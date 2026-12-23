@@ -7,6 +7,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { USER_AGENT } from "../../src/version.ts";
 import { callTool, closeTools } from "../support/call-tool.ts";
 import { assert, type LiveCase } from "./index.ts";
 
@@ -43,7 +44,35 @@ export const cases: LiveCase[] = [
       const a = rows(o.artikelen)[0];
       assert(a?.artikel === "3:4", `artikel ${a?.artikel}`);
       assert(String(a.tekst).includes("belangen"), "3:4 mentions belangen");
-      assert(String(a.url).startsWith("https://wetten.overheid.nl/jci1.3:c:BWBR0005537&artikel=3:4"), `url ${a.url}`);
+      assert(/^\d{4}-\d{2}-\d{2}_\d+$/.test(String(o.versie)), `versie ${o.versie}`);
+      assert(Date.parse(String(o.opgehaald_op)) <= Date.now(), `opgehaald_op ${o.opgehaald_op}`);
+      const url = /^https:\/\/wetten\.overheid\.nl\/jci1\.3:c:BWBR0005537&artikel=3:4&z=\d{4}-\d{2}-\d{2}&g=(\d{4}-\d{2}-\d{2})$/.exec(String(a.url));
+      assert(url?.[1] === o.versie_geldig_vanaf, `url ${a.url}`);
+    },
+  },
+  {
+    // the site must accept the link as made: a redirect to the version's page, not a 400 (the page is not fetched)
+    name: "text url is accepted by the site",
+    async run() {
+      const o = await obj("wetten_text", { wet: "Awb", artikel: "3:4" });
+      const url = String(rows(o.artikelen)[0]?.url);
+      const res = await fetch(url, { redirect: "manual", headers: { "user-agent": USER_AGENT } });
+      await res.body?.cancel();
+      assert(res.status >= 300 && res.status < 400, `${url}: HTTP ${res.status}`);
+      const location = res.headers.get("location") ?? "";
+      assert(location.includes("BWBR0005537"), `location ${location}`);
+    },
+  },
+  {
+    // a retroactive correction: the Awb of 2026-08-15 was corrected later, and z tells the two apart
+    name: "text Awb corrected version with and without z",
+    async run() {
+      const link = "jci1.3:c:BWBR0005537&artikel=3:4&g=2026-08-20";
+      const now = await obj("wetten_text", { wet: link });
+      const then = await obj("wetten_text", { wet: link.replace("&g=", "&z=2026-08-20&g=") });
+      assert(then.versie === "2026-08-15_0", `seen on 2026-08-20: ${then.versie}`);
+      assert(now.versie !== then.versie && String(now.versie).startsWith("2026-08-15_"), `today: ${now.versie}`);
+      assert(String(rows(then.artikelen)[0]?.url).endsWith("&z=2026-08-15&g=2026-08-15"), `url ${rows(then.artikelen)[0]?.url}`);
     },
   },
   {
@@ -72,7 +101,7 @@ export const cases: LiveCase[] = [
       assert(String(o.versie_geldig_tot) >= "2015-01-01", `versie_geldig_tot ${o.versie_geldig_tot}`);
       const a = rows(o.artikelen)[0];
       assert(a?.artikel === "2", `artikel ${a?.artikel}`);
-      assert(String(a.url).includes("&g=2015-01-01"), `url ${a.url}`);
+      assert(String(a.url).endsWith(`&g=${o.versie_geldig_vanaf}`) && String(a.url).includes("&z="), `url ${a.url}`);
     },
   },
   {

@@ -93,6 +93,8 @@ export interface ArtikelHit {
   titel: string;
   /** `geldig_vanaf` of the stored version the hit is from. */
   geldigVanaf: string;
+  /** Its file: which correction of that date was stored. */
+  xmlUrl: string;
   artikel: Artikel;
 }
 
@@ -868,10 +870,10 @@ function searchArtikelen(db: SqliteDb, fts: boolean, bwbId: string, xmlUrl: stri
   return db.prepare(sql).all<ArtikelRow>(bwbId, xmlUrl, ...words.map(likeArg)).map(toArtikel);
 }
 
-type HitRow = ArtikelRow & { bwb_id: string; law_titel: string; geldig_vanaf: string };
+type HitRow = ArtikelRow & { bwb_id: string; law_titel: string; geldig_vanaf: string; xml_url: string };
 
 function toHit(r: HitRow): ArtikelHit {
-  return { bwbId: r.bwb_id, titel: r.law_titel, geldigVanaf: r.geldig_vanaf, artikel: toArtikel(r) };
+  return { bwbId: r.bwb_id, titel: r.law_titel, geldigVanaf: r.geldig_vanaf, xmlUrl: r.xml_url, artikel: toArtikel(r) };
 }
 
 /**
@@ -884,7 +886,7 @@ const LAWS_ON = `SELECT l.xml_url FROM stored_laws l WHERE l.geldig_vanaf <= ? A
 function searchAll(db: SqliteDb, fts: boolean, input: string, max: number, peildatum: string): ArtikelHit[] {
   const words = wordsOf(input);
   if (words.length === 0 || max < 1) return [];
-  const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel, l.geldig_vanaf`;
+  const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel, l.geldig_vanaf, l.xml_url`;
   const on = [peildatum, peildatum, peildatum];
   if (fts) {
     // rank and cut inside FTS, then join only those: a common word hits tens of thousands of artikelen. The limit can

@@ -3,7 +3,7 @@
 // Every call runs in CLI process mode with the SpawnChild recorder, so no test ever starts a real index child.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Cause, Clock, Effect, Exit, Fiber, Schema } from "effect";
+import { Cause, Clock, Effect, Exit, Fiber, Ref, Schema } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
 import { BUDGETS } from "../../../scripts/tool-size.ts";
@@ -14,7 +14,8 @@ import { withDeadline } from "../../../src/core/deadline.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
-import { addDays, dayAt } from "../../../src/lib/dates.ts";
+import { addDays, amsterdamIso, dayAt } from "../../../src/lib/dates.ts";
+import { StaleNotes, type StaleNote } from "../../../src/core/cache/stale.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { indexDb } from "../../../src/sources/wetten/index-db.ts";
 import { parseJci } from "../../../src/sources/wetten/refs.ts";
@@ -89,10 +90,18 @@ interface Rec {
   titel: string;
   vanaf: string;
   xml: string;
+  /** zichtperiode start; default `vanaf`. */
+  zicht?: string;
 }
 
 const AWB_NOW: Rec = { id: AWB, titel: "Algemene wet bestuursrecht", vanaf: "2026-12-11", xml: `${REPO}/${AWB}/2026-12-11_0/xml/${AWB}_2026-12-11_0.xml` };
 const AWB_2019: Rec = { id: AWB, titel: "Algemene wet bestuursrecht", vanaf: "2019-07-01", xml: `${REPO}/${AWB}/2019-07-01_0/xml/${AWB}_2019-07-01_0.xml` };
+// a retroactive correction: the same geldigheidsperiode as AWB_NOW, seen from later
+const AWB_CORRECTED: Rec = { ...AWB_NOW, zicht: "2026-12-20", xml: `${REPO}/${AWB}/2026-12-11_1/xml/${AWB}_2026-12-11_1.xml` };
+/** The `&z=&g=` of a link to a version seen from its own start. */
+function dated(day: string): string {
+  return `&z=${day}&g=${day}`;
+}
 const BW6 = "BWBR0005289";
 const BW6_NOW: Rec = { id: BW6, titel: "Burgerlijk Wetboek Boek 6", vanaf: "2026-01-01", xml: `${REPO}/${BW6}/2026-01-01_0/xml/${BW6}_2026-01-01_0.xml` };
 // BW boeken number their artikelen without the boek: "Artikel 162" in boek 6 is cited as 6:162
@@ -113,7 +122,7 @@ function record(r: Rec): string {
     <overheidbwb:rechtsgebied>Bestuursrecht</overheidbwb:rechtsgebied>
     <overheidbwb:geldigheidsperiode_startdatum>${r.vanaf}</overheidbwb:geldigheidsperiode_startdatum>
     <overheidbwb:geldigheidsperiode_einddatum>9999-12-31</overheidbwb:geldigheidsperiode_einddatum>
-    <overheidbwb:zichtperiode_startdatum>${r.vanaf}</overheidbwb:zichtperiode_startdatum></bwbipm>
+    <overheidbwb:zichtperiode_startdatum>${r.zicht ?? r.vanaf}</overheidbwb:zichtperiode_startdatum></bwbipm>
     </overheidbwb:meta></originalData><enrichedData><overheidbwb:locatie_toestand>${r.xml}</overheidbwb:locatie_toestand></enrichedData></gzd></recordData></record>`;
 }
 
@@ -254,7 +263,7 @@ describe("wetten_search", () => {
       { route: routes() },
     );
     expect(sruQueries()).toEqual([]);
-    expect(out.regelingen[0]).toMatchObject({ bwb_id: AWB, titel: "Algemene wet bestuursrecht", afkorting: "Awb", type: "wet", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}` });
+    expect(out.regelingen[0]).toMatchObject({ bwb_id: AWB, titel: "Algemene wet bestuursrecht", afkorting: "Awb", type: "wet", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}${dated("2020-01-01")}` });
     expect(out.regelingen).toHaveLength(2);
     expect(out.let ?? []).toEqual([]);
     expect(spawned).toEqual([]);
@@ -344,7 +353,8 @@ describe("wetten_search", () => {
       { route: routes() },
     );
     expect(sruQueries()[0]).toContain("overheidbwb.geldigheidsdatum=2015-01-01");
-    expect(out.regelingen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&g=2015-01-01`);
+    // the link names the version found, not the date asked
+    expect(out.regelingen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}${dated(out.regelingen[0].geldig_vanaf)}`);
     expect(out.let.join(" ")).toContain("buiten");
   });
 
@@ -366,16 +376,21 @@ describe("wetten_search", () => {
     expect(out.after.let.join(" ")).toContain("eerder gelezen");
   });
 
+  const STORED = `https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4`;
+  const unconfirmed = [{ versie: "2026-12-11_0", url: `${STORED}&g=2026-12-11` }];
+
   test.each([
-    ["the index confirms the stored version: no date", "2026-12-11", [{ url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4` }]],
-    ["the index is older than the stored version: its date, in the link too", "2020-01-01", [{ versie: "2026-12-11", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4&g=2026-12-11` }]],
-    ["the index knows a newer version: no hit from the old one", "2026-12-15", []],
-  ])("in_tekst, %s", async (_name, geldigVanaf, rows) => {
+    ["the index confirms the stored version: its link, no versie", { geldigVanaf: "2026-12-11", zichtVanaf: "2026-12-11", xmlUrl: AWB_NOW.xml }, [{ url: `${STORED}${dated("2026-12-11")}` }]],
+    ["the index is older than the stored version: its id, and its date in the link", { geldigVanaf: "2020-01-01" }, unconfirmed],
+    ["the index has the same start under another file: not confirmed", { geldigVanaf: "2026-12-11" }, unconfirmed],
+    ["the index knows a newer version: no hit from the old one", { geldigVanaf: "2026-12-15" }, []],
+    ["the index knows a later correction of it: no hit from the old one", { geldigVanaf: "2026-12-11", xmlUrl: AWB_CORRECTED.xml }, []],
+  ])("in_tekst, %s", async (_name, indexed, rows) => {
     spawned = [];
     const out = await runDriven(
       Effect.gen(function* () {
         yield* callE("wetten_text", { wet: AWB, artikel: "3:4" });
-        yield* seed([version(AWB, "Algemene wet bestuursrecht", { geldigVanaf })]);
+        yield* seed([version(AWB, "Algemene wet bestuursrecht", indexed)]);
         return yield* callE("wetten_search", { query: "belangen" });
       }),
       { route: routes() },
@@ -428,24 +443,25 @@ describe("index state", () => {
 });
 
 describe("wetten_text", () => {
-  test("Awb 3:4 today: one artikel with regeling fields and a JCI url without &g=", async () => {
+  test("Awb 3:4 today: one artikel with regeling fields and a JCI url of that version", async () => {
     const out = await call("wetten_text", { wet: "Awb", artikel: "3:4" });
     expect(out).toMatchObject({ bwb_id: AWB, regeling: "Algemene wet bestuursrecht", type: "wet", peildatum: today(), versie_geldig_vanaf: "2026-12-11", xml_url: AWB_NOW.xml });
     expect(out.versie_geldig_tot).toBeNull();
     expect(out.artikelen).toHaveLength(1);
     expect(out.artikelen[0]).toMatchObject({ artikel: "3:4", pad: "Hoofdstuk 3 › Afdeling 3.2", status: "geldend", in_werking_sinds: "1994-01-01", gewijzigd_bij: "Stb.1994-1" });
-    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4`);
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4${dated("2026-12-11")}`);
+    expect(out.versie).toBe("2026-12-11_0");
     expect(out.artikelen[0].tekst).toContain("belangen");
     // the version comes from one live SRU request by identifier and date
     expect(sruQueries()).toEqual([`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${today()}`]);
   });
 
-  test("a past peildatum: that version's xml and &g= in the url", async () => {
+  test("a past peildatum: that version's xml, and its dates in the url", async () => {
     const out = await call("wetten_text", { wet: AWB, artikel: "3:4", peildatum: PAST });
     expect(out.versie_geldig_vanaf).toBe("2019-07-01");
     expect(out.xml_url).toBe(AWB_2019.xml);
     expect(world().calls.some((c) => c.url === AWB_2019.xml)).toBe(true);
-    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4&g=${PAST}`);
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4${dated("2019-07-01")}`);
   });
 
   test("the second read of a version comes from wetten-index.db: no repository request", async () => {
@@ -505,7 +521,7 @@ describe("wetten_text", () => {
   ])("BW boek 6 cited as 6:162: %p %p reads its Artikel 162", async (wet, artikel) => {
     const out = await call("wetten_text", { wet, ...(artikel ? { artikel } : {}) });
     expect(out).toMatchObject({ bwb_id: BW6, regeling: "Burgerlijk Wetboek Boek 6" });
-    expect(out.artikelen[0]).toMatchObject({ artikel: "162", url: `https://wetten.overheid.nl/jci1.3:c:${BW6}&artikel=162` });
+    expect(out.artikelen[0]).toMatchObject({ artikel: "162", url: `https://wetten.overheid.nl/jci1.3:c:${BW6}&artikel=162${dated("2026-01-01")}` });
     expect(out.artikelen[0].tekst).toContain("onrechtmatige daad worden");
   });
 
@@ -657,7 +673,7 @@ describe("wetten_text", () => {
     spawned = [];
     const rows = await runDriven(
       Effect.gen(function* () {
-        const key = `sru:${sruUrl(`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${yield* todayE}`, 1, 20)}`;
+        const key = `version:${sruUrl(`dcterms.identifier="${AWB}" and overheidbwb.geldigheidsdatum=${yield* todayE}`, 1, 20)}`;
         const store = yield* CacheStore;
         yield* callE("wetten_search", { query: "Awb" });
         const afterSearch = yield* store.get("wetten", key);
@@ -667,6 +683,9 @@ describe("wetten_text", () => {
       { route: routes(), env: { WETTEN_INDEX: "off" } },
     );
     expect(rows.afterSearch).toBeDefined();
+    // one request, shared: the text read is served the entry the search made
+    expect(rows.afterText?.fetchedAt).toBe(rows.afterSearch?.fetchedAt);
+    expect(sruQueries().filter((q) => q.startsWith("dcterms.identifier="))).toHaveLength(1);
     for (const r of [rows.afterSearch, rows.afterText]) expect((r?.freshUntil ?? 0) - (r?.fetchedAt ?? 0)).toBe(6 * 3600 * 1000);
   });
 
@@ -758,13 +777,14 @@ describe("a peildatum after today", () => {
   test("wetten_text: a note says this is today's text, and the link does not claim the date", async () => {
     const out = await call("wetten_text", { wet: AWB, artikel: "9:36", peildatum: LATER });
     expect(out.let.join(" ")).toContain("vandaag");
-    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=9:36`);
+    // the version's own dates: a g after today is refused by the site
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=9:36${dated("2026-12-11")}`);
   });
 
   test("wetten_search says the same", async () => {
     const out = await call("wetten_search", { query: "algemene wet bestuursrecht", peildatum: LATER }, { env: { WETTEN_INDEX: "off" } });
     expect(out.let.join(" ")).toContain("vandaag");
-    expect(out.regelingen[0].url).not.toContain("&g=");
+    expect(out.regelingen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}${dated("2026-12-11")}`);
   });
 
   test("today gives no such note", async () => {
@@ -841,7 +861,7 @@ describe("an artikel that only a bijlage has", () => {
 
   test.each(["5", "Bijlage 2 artikel 5"])("asked as %s: its link keeps the bijlage", async (artikel) => {
     const out = await call("wetten_text", { wet: AWB, artikel }, o);
-    expect(out.artikelen[0]).toMatchObject({ tekst: "Bijlage vijf.", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&bijlage=2&artikel=5` });
+    expect(out.artikelen[0]).toMatchObject({ tekst: "Bijlage vijf.", url: `https://wetten.overheid.nl/jci1.3:c:${AWB}&bijlage=2&artikel=5${dated("2026-12-11")}` });
     expect((out.let ?? []).join(" ").includes("staat in Bijlage 2, niet in de wet zelf")).toBe(artikel === "5");
   });
 });
@@ -920,9 +940,9 @@ describe("every reference a tool shows reads back its own artikel", () => {
   });
 
   test("a bijlage without a number links the regeling, not the law's own artikel", async () => {
-    expect((await read("Bijlage (2) artikel 7")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}`);
-    expect((await read("Lijst I artikel 9")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&bijlage=I&artikel=9`);
-    expect((await read("Bijlage bij artikel 3")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}`);
+    expect((await read("Bijlage (2) artikel 7")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}${dated("2026-12-11")}`);
+    expect((await read("Lijst I artikel 9")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&bijlage=I&artikel=9${dated("2026-12-11")}`);
+    expect((await read("Bijlage bij artikel 3")).url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}${dated("2026-12-11")}`);
   });
 
   test("a missing artikel of a bijlage suggests that bijlage's", async () => {
@@ -1002,4 +1022,173 @@ describe("wetten_search at the edges", () => {
     );
     expect(out.in_tekst.map((h: { bwb_id: string }) => h.bwb_id)).toEqual([20, 21, 22, 23, 24].map(id));
   });
+});
+
+// ---------- opgehaald_op: when the version was last checked at the source ----------
+
+describe("opgehaald_op", () => {
+  const HOUR = 3_600_000;
+  // both after the wall clock, so the driven clock is not moved forward from them
+  const WINTER = Date.parse("2030-01-15T12:00:00Z");
+  const SUMMER = Date.parse("2030-07-15T12:00:00Z");
+
+  function read() {
+    return drive(callE("wetten_text", { wet: AWB, artikel: "3:4" }));
+  }
+
+  /** Between the two clock readings, at whole seconds as `amsterdamIso` writes it. */
+  function expectBetween(iso: string, from: number, to: number): void {
+    expect(Date.parse(iso)).toBeGreaterThanOrEqual(Math.floor(from / 1000) * 1000);
+    expect(Date.parse(iso)).toBeLessThanOrEqual(to);
+  }
+
+  test.each([
+    ["winter", WINTER, "+01:00"],
+    ["summer", SUMMER, "+02:00"],
+  ])("Amsterdam time in %s", async (_name, at, offset) => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(at);
+        const first = yield* read();
+        return { first, to: yield* Clock.currentTimeMillis };
+      }),
+      { route: routes(), clock: "test" },
+    );
+    expect(out.first.opgehaald_op).toEndWith(offset);
+    expect(out.first.opgehaald_op).toStartWith(amsterdamIso(at).slice(0, 14));
+    expectBetween(out.first.opgehaald_op, at, out.to);
+  });
+
+  test("the first answer's moment as long as it is cached, a new one after 6 h, the old one when the SRU is down", async () => {
+    let down = false;
+    const up = routes();
+    const route: Route = (u, c) => (down && u.hostname === "zoekservice.overheid.nl" ? text("Service Unavailable", 503) : up(u, c));
+    const out = await runTest(
+      Effect.gen(function* () {
+        // early in the day: all reads fall on one date, so on one cached request
+        yield* TestClock.setTime(WINTER - 6 * HOUR);
+        const first = yield* read();
+        yield* TestClock.adjust(2 * HOUR);
+        const cached = yield* read();
+        yield* TestClock.adjust(5 * HOUR);
+        const from = yield* Clock.currentTimeMillis;
+        const refreshed = yield* read();
+        const to = yield* Clock.currentTimeMillis;
+        yield* TestClock.adjust(7 * HOUR);
+        down = true;
+        const notes = yield* Ref.make<StaleNote[]>([]);
+        const stale = yield* read().pipe(Effect.provideService(StaleNotes, notes));
+        return { first, cached, from, refreshed, to, stale, notes: yield* Ref.get(notes) };
+      }),
+      { route, clock: "test" },
+    );
+    expect(out.cached.opgehaald_op).toBe(out.first.opgehaald_op);
+    expectBetween(out.refreshed.opgehaald_op, out.from, out.to);
+    expect(out.stale.opgehaald_op).toBe(out.refreshed.opgehaald_op);
+    expect(out.notes.map((n) => n.source)).toContain("wetten");
+  });
+
+  test.each([WINTER, SUMMER])("from the local index: the index's own moment, not now, and the note names it (%p)", async (now) => {
+    const caughtUp = now - 30 * 24 * HOUR;
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(now);
+        const db = yield* seed([version(AWB, "Algemene wet bestuursrecht", { geldigVanaf: "2026-12-11", xmlUrl: AWB_NOW.xml })]);
+        yield* db.markCaughtUp(caughtUp, dayAt(caughtUp));
+        return yield* read();
+      }),
+      { route: routes({ sruDown: "dcterms.identifier" }), env: { WETTEN_INDEX: "off" }, clock: "test" },
+    );
+    expect(out.opgehaald_op).toBe(amsterdamIso(caughtUp));
+    expect(out.let.join(" ")).toContain(`uit de lokale index van ${amsterdamIso(caughtUp)}`);
+    expect(out.versie).toBe("2026-12-11_0");
+  });
+
+  test("no version on the date: that claim carries its moment too", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "1" }, { route: (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru([])) : undefined) });
+    expect(out.let.join(" ")).toContain("Geen versie");
+    expect(Date.parse(out.opgehaald_op)).toBeGreaterThan(0);
+  });
+
+  test("CACHE_DISABLED: the moment of this call", async () => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(SUMMER);
+        yield* read();
+        yield* TestClock.adjust(HOUR);
+        const from = yield* Clock.currentTimeMillis;
+        const second = yield* read();
+        return { from, second, to: yield* Clock.currentTimeMillis };
+      }),
+      { route: routes(), env: { CACHE_DISABLED: "true" }, clock: "test" },
+    );
+    expectBetween(out.second.opgehaald_op, out.from, out.to);
+  });
+});
+
+// ---------- the version a link names ----------
+
+describe("a Juriconnect id with &z= keeps its version", () => {
+  const JCI = `jci1.3:c:${AWB}&artikel=3:4&z=2026-12-11&g=2026-12-11`;
+
+  /** Asked as seen on the 11th the SRU gives `seen`; asked without, the correction. */
+  function corrected(seen: Rec[] = [AWB_NOW]): TestOptions {
+    const up = routes();
+    const route: Route = (u, c) => {
+      const q = u.searchParams.get("query") ?? "";
+      if (!q.startsWith("dcterms.identifier=")) return up(u, c);
+      return text(sru(q.includes("zichtdatum=2026-12-11") ? seen : [AWB_CORRECTED]));
+    };
+    return { route };
+  }
+
+  test("without z the newest correction answers, its link fixed to it", async () => {
+    const out = await call("wetten_text", { wet: AWB, artikel: "3:4" }, corrected());
+    expect(out.versie).toBe("2026-12-11_1");
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4&z=2026-12-20&g=2026-12-11`);
+  });
+
+  test.each([
+    ["no peildatum", {}],
+    ["the id's own date as peildatum", { peildatum: "2026-12-11" }],
+  ])("read back with %s: the version the link was made from, and the same link", async (_name, extra) => {
+    const out = await call("wetten_text", { wet: JCI, ...extra }, corrected());
+    expect(out.versie).toBe("2026-12-11_0");
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/${JCI}`);
+    expect((out.let ?? []).join(" ")).not.toContain("zichtbaar");
+  });
+
+  test("another peildatum: z is not used", async () => {
+    const out = await call("wetten_text", { wet: JCI, peildatum: "2026-12-15" }, corrected());
+    expect(out.versie).toBe("2026-12-11_1");
+    expect(sruQueries().join(" ")).not.toContain("zichtdatum");
+  });
+
+  test("no version seen on z: the current reading, with a note", async () => {
+    const out = await call("wetten_text", { wet: JCI }, corrected([]));
+    expect(out.versie).toBe("2026-12-11_1");
+    expect(out.let.join(" ")).toContain("zichtbaar op 2026-12-11 is niet gevonden");
+    expect(sruQueries()).toHaveLength(2);
+  });
+
+  test("from the index with a later correction: said too", async () => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* seed([version(AWB, "Algemene wet bestuursrecht", { geldigVanaf: "2026-12-11", zichtVanaf: "2026-12-20", xmlUrl: AWB_CORRECTED.xml })]);
+        return yield* drive(callE("wetten_text", { wet: JCI }));
+      }),
+      { route: routes({ sruDown: "dcterms.identifier" }), env: { WETTEN_INDEX: "off" }, clock: "test" },
+    );
+    expect(out.versie).toBe("2026-12-11_1");
+    expect(out.let.join(" ")).toContain("zichtbaar op 2026-12-11 is niet gevonden");
+  });
+});
+
+test("kandidaten link the versions found", async () => {
+  const out = await call("wetten_text", { wet: "Ow" });
+  expect(out.kandidaten.map((k: { url: string }) => k.url).sort()).toEqual([
+    `https://wetten.overheid.nl/jci1.3:c:BWBR0001848${dated("2024-01-01")}`,
+    `https://wetten.overheid.nl/jci1.3:c:BWBR0037885${dated("2026-01-01")}`,
+  ]);
+  expect(out.opgehaald_op).toBeUndefined();
 });

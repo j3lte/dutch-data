@@ -8,7 +8,8 @@ description: "Find and read Dutch national legislation (Basiswettenbestand, wett
 Source: `https://wetten.overheid.nl` (KOOP), the Basiswettenbestand (BWB): ~22 000 regelingen in force, each in versions
 per date. Public, no key. Search by the SRU at `zoekservice.overheid.nl`, text from the repository XML.
 
-Never quote a law from memory: read it with `wetten_text` and cite the `bwb_id`, the artikel and its `url`.
+Never quote a law from memory: read it with `wetten_text` and cite the `bwb_id`, the artikel, its `url`, the `versie` and
+`opgehaald_op`.
 
 ## Data access: MCP tools first, direct API as fallback
 
@@ -50,7 +51,7 @@ Connect the server:
 | One lid / sub | `wetten_text` wet `"BWBR0005289"`, artikel `"6:162 lid 2 sub b"` |
 | Table of contents | `wetten_text` wet `"Sr"` (no artikel, no zoekterm): `inhoud` plus the start of the text |
 | Artikelen with a word | `wetten_text` wet `"Awb"`, zoekterm `"zorgvuldigheid"` (every word must occur) |
-| Paste a JCI id | `wetten_text` wet `"jci1.3:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (`jci1.31` is accepted too; the date in the id is the peildatum) |
+| Paste a JCI id | `wetten_text` wet `"jci1.3:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (`jci1.31` is accepted too; the `&g=` date in the id is the peildatum, and its `&z=` keeps the version a link was made from) |
 | Past version | `wetten_text` … peildatum `"2019-07-01"` |
 | More text per artikel | `chars` up to 20 000 (default 4 000; `ingekort` says the text was cut) · read on with `artikel` and `offset` = its `volgende` (a zoekterm row with `vanaf` starts near the word) |
 | Own CQL on the SRU | `wetten_raw` query `overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18` |
@@ -70,26 +71,33 @@ Connect the server:
    Pass `artikel` values back as `inhoud`, `zoekterm` and `in_tekst` give them (`Lijst I artikel 9`).
 4. **Missing artikel:** the answer has `artikelen: []` and `suggesties`, or a note with the nearest artikelen. Report
    that it isn't in that version; check the `peildatum` (the artikel may be vervallen or not yet in force).
-5. **Cite:** `bwb_id`, regeling title, artikel, `versie_geldig_vanaf` and the artikel's `url`.
+5. **Cite:** `bwb_id`, regeling title, artikel, `versie`, `versie_geldig_vanaf`, the artikel's `url` and `opgehaald_op`.
 
 ## Interpreting results
 
 - `in_tekst` (`wetten_search`) are artikelen of laws that were read before; `versie` marks a hit whose stored version
-  could not be confirmed as the one in force on the peildatum (read it again with `wetten_text`). `wetten_text`: `status` says whether the
+  could not be confirmed as the one in force on the peildatum (read it again with `wetten_text`); its link names only the
+  date the version started. `wetten_text`: `versie` is the version that was read (`2026-12-17_0`; `_1` and higher are
+  later corrections of the same date) and `opgehaald_op` is the last moment that version was checked at the source
+  (Europe/Amsterdam; from the cache it is the moment of that earlier answer, not of your call). `status` says whether the
   artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original).
   Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]` (bijlagen have `pad: bijlage`), `begin`.
   `zoekterm` searches bijlagen too.
 - `totaal` (or `meer: true` when it is not known) says `max` cut the `regelingen` list: raise `max` or narrow the query.
 - A `peildatum` after today gets today's text, with a note: changes that take effect later are not visible here.
-- `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>`, `&bijlage=<nr>` for a bijlage). It carries `&g=<date>` when the
-  peildatum is in the past, so the link opens the same version you read.
+- `url` is a wetten.overheid.nl deep link (Juriconnect, `jci1.3:c:<BWBR>&artikel=<nr>&z=<date>&g=<date>`, `&bijlage=<nr>`
+  for a bijlage). It is fixed to the version you read: `g` is the day that version took effect (not your peildatum) and
+  `z` the day it is seen from, so a later amendment or correction does not change what the link shows.
 - `let` = notes to pass on. The ones that matter:
   - "de lokale index wordt op de achtergrond opgebouwd": search runs live on title words only and isn't ranked. It
     improves by itself once the index is built (a full metadata listing, about 23 sequential SRU requests, once per
     30 days, in the background); ask the same question again later.
   - "lokale index uitgeschakeld (WETTEN_INDEX=off)" or "cache uitgeschakeld (CACHE_DISABLED)": always live, same caveat.
   - "in_tekst: alleen artikelen van eerder gelezen wetten": content search only covers laws already downloaded, see below.
-  - "versie niet live te controleren": the SRU was down, the version comes from the index and may be outdated.
+  - "versie niet live te controleren": the SRU was down, the version comes from the index and may be outdated; the note
+    and `opgehaald_op` give the age of the index.
+  - "de versie zoals zichtbaar op <date> is niet gevonden": the version a pasted link names could not be read; the
+    answer is the current reading of it, so say that it may differ from what the link shows.
 
 ## Topic questions: "wat zegt de wet over X"
 
@@ -107,7 +115,8 @@ The tools find laws by name and subject, not by words inside all law texts. For 
 
 - Only Staatsblad and Staatscourant publications are authentic. The tool returns KOOP's consolidated text
   (geconsolideerde tekst): fine for explaining, but name it as such when the exact wording matters legally. Not legal advice.
-- Always give the `peildatum`: "artikel 3:4 Awb, geldend op 2026-12-18".
+- Always give the `peildatum` and the version: "artikel 3:4 Awb, geldend op 2026-12-18, versie 2026-12-11_0, opgehaald op
+  2026-12-18", with the `url`.
 - A result with `status` other than in force (vervallen, nog niet in werking) is not the current rule: say so.
 - Law text isn't policy or application: for how courts read an artikel, use `rechtspraak`; for the parliamentary
   history of a change, use `tweede-kamer`.
@@ -128,7 +137,7 @@ downloads. A law's text is one XML file per version (the Awb is ~3.4 MB), so rea
 | Law in force on a date, by afkorting | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&maximumRecords=5&query=overheidbwb.afkorting="Awb" and overheidbwb.geldigheidsdatum=2026-12-18` |
 | By title words | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&maximumRecords=10&query=overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18` |
 | The law's text | the record's `overheidbwb:toestand` / `locatie_toestand` URL (XML on `repository.officiele-overheidspublicaties.nl/bwb/…`) |
-| Human page of an artikel | `https://wetten.overheid.nl/jci1.3:c:BWBR0005537&artikel=3:4` (add `&g=2020-01-01` for a past date) |
+| Human page of an artikel | `https://wetten.overheid.nl/jci1.3:c:BWBR0005537&artikel=3:4` (add `&z=<date>&g=<date>`, the version's start date, to keep it on one version; a later correction needs its own `z`) |
 
 - The SRU has no free-text index (it refuses it as "Unsupported index"): search `overheidbwb.titel`, `afkorting`,
   `rechtsgebied`, `dcterms.identifier`, `type`. Without `overheidbwb.geldigheidsdatum` a title query returns every old

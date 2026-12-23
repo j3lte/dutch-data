@@ -11,10 +11,10 @@ import { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure, ToolServices } from "../../core/tool.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { aliasFor } from "./aliases.ts";
-import { type IndexState, indexDb } from "./index-db.ts";
+import { type ArtikelHit, type IndexState, indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { refOf, targetOf } from "./toestand.ts";
-import { jciUrl } from "./refs.ts";
+import { jciUrl, versionId } from "./refs.ts";
 import { isSruBody, liveFind, type LiveFound, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import type { BwbVersion } from "./types.ts";
 
@@ -54,7 +54,7 @@ function covers(st: IndexState, peildatum: string, today: string): boolean {
   return st.coverage !== null && peildatum >= st.coverage.from && peildatum <= today;
 }
 
-function searchRow(v: BwbVersion, peildatum: string, today: string): Record<string, unknown> {
+function searchRow(v: BwbVersion): Record<string, unknown> {
   return {
     bwb_id: v.bwbId,
     titel: v.titel,
@@ -64,7 +64,7 @@ function searchRow(v: BwbVersion, peildatum: string, today: string): Record<stri
     rechtsgebied: v.rechtsgebied.join("; "),
     geldig_vanaf: v.geldigVanaf,
     geldig_tot: v.geldigTot,
-    url: jciUrl(v.bwbId, undefined, peildatum, today),
+    url: jciUrl(v),
   };
 }
 
@@ -105,7 +105,7 @@ const aliasFirst = Effect.fn("wetten.aliasFirst")(function* (rows: BwbVersion[],
   const id = input.type || input.rechtsgebied ? undefined : aliasFor(input.query);
   if (!id) return rows;
   const hit = rows.find((v) => v.bwbId === id);
-  const named = hit ?? (fromIndex ? yield* (yield* indexDb()).byBwbId(id, peildatum) : yield* liveVersion(id, peildatum));
+  const named = hit ?? (fromIndex ? yield* (yield* indexDb()).byBwbId(id, peildatum) : (yield* liveVersion(id, peildatum)).version);
   return named ? [named, ...rows.filter((v) => v.bwbId !== id)] : rows;
 });
 
@@ -129,18 +129,35 @@ const afkortingFirst = Effect.fn("wetten.afkortingFirst")(function* (rows: BwbVe
 /** How many stored artikelen are read to fill the hits when superseded versions drop out: the second is the bound. */
 const HIT_READS = [CONTENT_HITS + DEDUPE_SLACK, CONTENT_HITS * 20];
 
+/** The `_N` of a version id: corrections of one start date count up. */
+function revision(xmlUrl: string): number | undefined {
+  const nr = versionId(xmlUrl)?.split("_")[1];
+  return nr === undefined ? undefined : Number(nr);
+}
+
+/** The index knows a later version on the date, or a later correction of this one. */
+function superseded(h: ArtikelHit, known: BwbVersion): boolean {
+  if (known.geldigVanaf !== h.geldigVanaf) return known.geldigVanaf > h.geldigVanaf;
+  const stored = revision(h.xmlUrl);
+  return stored !== undefined && (revision(known.xmlUrl) ?? stored) > stored;
+}
+
+/**
+ * A hit the index confirms (the same file) links that version. Any other says which it is from (`versie`), and its link
+ * carries only the start date: when it was seen is not stored.
+ */
+function hitRow(h: ArtikelHit, known: BwbVersion | undefined) {
+  if (known && superseded(h, known)) return undefined;
+  const base = { bwb_id: h.bwbId, regeling: h.titel, artikel: refOf(h.artikel) };
+  if (known?.xmlUrl === h.xmlUrl) return { ...base, url: jciUrl(known, targetOf(h.artikel)) };
+  return { ...base, versie: versionId(h.xmlUrl) ?? h.geldigVanaf, url: jciUrl({ bwbId: h.bwbId, geldigVanaf: h.geldigVanaf }, targetOf(h.artikel)) };
+}
+
 /** At most `limit` stored hits, less those the index knows to be superseded; `more` when the limit was reached. */
-const storedHits = Effect.fn("wetten.storedHits")(function* (query: string, peildatum: string, today: string, limit: number) {
+const storedHits = Effect.fn("wetten.storedHits")(function* (query: string, peildatum: string, limit: number) {
   const db = yield* indexDb();
   const hits = yield* db.searchAllArtikelen(query, limit, peildatum);
-  const rows = yield* Effect.forEach(hits, (h) =>
-    Effect.map(db.byBwbId(h.bwbId, peildatum), (known) => {
-      if (known && known.geldigVanaf > h.geldigVanaf) return undefined;
-      const versie = known?.geldigVanaf === h.geldigVanaf ? undefined : h.geldigVanaf;
-      const url = jciUrl(h.bwbId, targetOf(h.artikel), versie ?? peildatum, today);
-      return { bwb_id: h.bwbId, regeling: h.titel, artikel: refOf(h.artikel), ...(versie ? { versie } : {}), url };
-    }),
-  );
+  const rows = yield* Effect.forEach(hits, (h) => Effect.map(db.byBwbId(h.bwbId, peildatum), (known) => hitRow(h, known)));
   // bijlagen without a number share the regeling's link: the number tells them apart
   const unique = [...new Map(rows.flatMap((r) => (r ? [[`${r.url} ${r.artikel}`, r] as const] : []))).values()];
   return { rows: unique.slice(0, CONTENT_HITS), more: hits.length === limit };
@@ -148,11 +165,11 @@ const storedHits = Effect.fn("wetten.storedHits")(function* (query: string, peil
 
 /**
  * Hits from laws read before. A stored version the index knows to be superseded on the date is left out; one the index
- * cannot confirm carries its own date (`versie`), in the link too.
+ * cannot confirm carries its own version id (`versie`), and its date in the link.
  */
-const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, peildatum: string, today: string) {
-  let found = yield* storedHits(query, peildatum, today, HIT_READS[0] as number);
-  if (found.rows.length < CONTENT_HITS && found.more) found = yield* storedHits(query, peildatum, today, HIT_READS[1] as number);
+const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, peildatum: string) {
+  let found = yield* storedHits(query, peildatum, HIT_READS[0] as number);
+  if (found.rows.length < CONTENT_HITS && found.more) found = yield* storedHits(query, peildatum, HIT_READS[1] as number);
   return found.rows;
 });
 
@@ -166,8 +183,8 @@ export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: Searc
   const on = fromIndex ? asOf : peildatum;
   const found: LiveFound = fromIndex ? yield* indexRows(input, on) : yield* liveRows(input, on);
   const versions = yield* aliasFirst(uniqueRegelingen(found.versions), input, on, fromIndex);
-  const rows = versions.slice(0, input.max).map((v) => searchRow(v, peildatum, today));
-  const inTekst = yield* contentHits(input.query, asOf, today);
+  const rows = versions.slice(0, input.max).map((v) => searchRow(v));
+  const inTekst = yield* contentHits(input.query, asOf);
   const notes: string[] = [];
   if (peildatum > today) notes.push(NOTE_LATER);
   if (!fromIndex) notes.push(`${liveReason(note, (yield* AppConfig).cacheDisabled)}; ${NOTE_LIVE}`);
