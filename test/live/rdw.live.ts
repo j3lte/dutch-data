@@ -149,9 +149,11 @@ export const cases: LiveCase[] = [
   {
     name: "parking a gemeente without paid zones says so",
     async run() {
-      // Ameland registers no BETAALDP area (2026-12-24)
+      // Ameland registers no BETAALDP area, but others such as ONTHEF (2026-12-24)
       const r = await zonesOf("Ameland");
-      assert(r.totaal === 0 && String(r.noot).includes("registers no paid zones"), `unexpected: ${String(r.noot)}`);
+      const noot = String(r.noot);
+      assert(r.totaal === 0 && noot.includes("Ameland has no paid zones registered"), `unexpected: ${noot}`);
+      assert(/other usage codes: [A-Z]/.test(noot), `no other usage codes: ${noot}`);
     },
   },
 ];

@@ -28,7 +28,7 @@ const NONE: Readonly<Record<Soort, readonly [what: string, caution: string]>> = 
 };
 
 /** Current areas per usage id that no soort asks for, most first. */
-export function otherCodes(areas: readonly Row[], gebied: readonly Row[], today: string): [string, number][] {
+function otherCodes(areas: readonly Row[], gebied: readonly Row[], today: string): [string, number][] {
   const periods = newest(gebied, "startdatearea");
   const count = new Map<string, number>();
   for (const r of areas) {
