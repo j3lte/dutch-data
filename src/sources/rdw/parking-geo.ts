@@ -12,6 +12,7 @@ import { cacheKey } from "../../lib/cache-key.ts";
 import { insidePoint, parseWktParts, toWkt, type Geometry } from "../../lib/geo.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { round } from "../../lib/numbers.ts";
+import { inNetherlands } from "../../lib/rd.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { SOURCE, soql, type Row } from "./client.ts";
 import { inList, textOrNull, toNum } from "./fields.ts";
@@ -54,9 +55,12 @@ export function ancestors(areaId: string): string[] {
   return out;
 }
 
-/** A few rows carry latitude 0 or swapped numbers: only a point in the Netherlands is a place. */
-function inNetherlands(p: Point): boolean {
-  return p.lat >= 50.5 && p.lat <= 53.8 && p.lon >= 3.1 && p.lon <= 7.4;
+/**
+ * Only a point in the Netherlands is a place. A few rows carry latitude 0, and some 45 entrances in Zuid-Limburg have
+ * minutes for decimals (50°56.4' as 50.564), which puts them in Belgium.
+ */
+function isPlace(p: Point): boolean {
+  return inNetherlands({ kind: "wgs84", ...p, swapped: false });
 }
 
 /** The geometries of one area: the union of its current rows, each distinct text once. */
@@ -66,7 +70,7 @@ function shapeOf(areaId: string, texts: ReadonlySet<string>, wantWkt: boolean): 
   const inside = insidePoint(parts);
   if (!inside) return null;
   const point = { lat: round(inside[1], POINT_DECIMALS), lon: round(inside[0], POINT_DECIMALS) };
-  if (!inNetherlands(point)) return null;
+  if (!isPlace(point)) return null;
   const vlak = parts.some((g) => g.type.endsWith("Polygon"));
   return { areaId, ...point, vlak, wkt: wantWkt ? toWkt(parts, WKT_DECIMALS) : null };
 }
@@ -100,15 +104,17 @@ function areaWhere(refs: readonly AreaRef[]): string {
 
 /**
  * The current shapes of the areas asked (rows of their managers). A manager's rows are up to 1.7 MB, so the reduced
- * value is cached, not the body; WKT is only kept when asked (the source's cache is 50 MB).
+ * value is cached, not the body; WKT is only kept when asked (the source's cache is 50 MB). The day is not in the key:
+ * a key of its own per day would leave nothing to fall back on when RDW is down the next day.
  */
 export const zoneShapes = Effect.fn("rdw.parking.shapes")(function* (refs: readonly AreaRef[], today: string, wantWkt: boolean): Effect.fn.Return<Record<string, Shape>, UpstreamError | SourceUnavailable, Upstream | AppConfig | Cache> {
   if (refs.length === 0) return {};
   const now = sqlString(`${today}T00:00:00`);
-  const where = `startdatearea <= ${now} AND (enddatearea IS NULL OR enddatearea > ${now}) AND ${areaWhere(refs)}`;
+  const areas = areaWhere(refs);
+  const where = `startdatearea <= ${now} AND (enddatearea IS NULL OR enddatearea > ${now}) AND ${areas}`;
   const load = soql("geometrie", { select: "areamanagerid,areaid,areageometryastext", where, order: "areamanagerid,areaid,startdatearea", limit: SHAPE_LIMIT });
   const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE, key: cacheKey(wantWkt ? "parking:shapes:wkt" : "parking:shapes", where), ttlSeconds: DAY_SECONDS }, Effect.map(load, (rows) => shapesOf(rows, wantWkt)));
+  return yield* cache.cached({ source: SOURCE, key: cacheKey(wantWkt ? "parking:shapes:wkt" : "parking:shapes", areas), ttlSeconds: DAY_SECONDS }, Effect.map(load, (rows) => shapesOf(rows, wantWkt)));
 });
 
 /** A period in `YYYYMMDD…` text columns that holds on `day`: started, and not ended. */
@@ -128,7 +134,7 @@ function positions(rows: readonly Row[], day: string): Map<string, Point> {
   for (const r of rows) {
     const lat = toNum(r.latitude);
     const lon = toNum(r.longitude);
-    if (lat === null || lon === null || !holds(r.startdatelocation, r.enddatelocation, day) || !inNetherlands({ lat, lon })) continue;
+    if (lat === null || lon === null || !holds(r.startdatelocation, r.enddatelocation, day) || !isPlace({ lat, lon })) continue;
     const id = String(r.locationreference);
     const start = String(r.startdatelocation ?? "");
     const known = newest.get(id);

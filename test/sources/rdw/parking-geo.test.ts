@@ -53,5 +53,7 @@ describe("entrancePoints", () => {
   test("a point outside the Netherlands is skipped for the next entrance", () => {
     expect(pick([entrance("1"), entrance("2", "0")], [at("1", "0"), at("2", "52")])).toEqual({ lat: 52, lon: 5 });
     expect(pick([entrance("1")], [at("1", "0")])).toBeUndefined();
+    // some 45 entrances in Zuid-Limburg have minutes for decimals (50°56.4' as 50.564, not 50.94), which is in Belgium
+    expect(pick([entrance("1")], [at("1", "50.56374")])).toBeUndefined();
   });
 });

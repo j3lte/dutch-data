@@ -391,6 +391,32 @@ describe("rdw_parking locations", () => {
   });
 });
 
+/** `next` after a first call, `hours` later, in one world: what the first call cached is still there. */
+function twice(input: Obj, hours: number, routes: { first: Route; next: Route }): Promise<Result> {
+  let now = routes.first;
+  const run = Effect.gen(function* () {
+    yield* TestClock.setTime(DEC_21);
+    yield* callE("rdw_parking", input);
+    now = routes.next;
+    yield* TestClock.setTime(DEC_21 + hours * 3_600_000);
+    return yield* callE("rdw_parking", input);
+  });
+  return runTest(drive(run), { clock: "test", route: (u, c) => now(u, c) }) as unknown as Promise<Result>;
+}
+
+/** `route`, except that these datasets answer 500. */
+function down(ids: readonly string[], base: Route = route): Route {
+  return (u, c) => (ids.some((id) => u.pathname.includes(id)) ? json({}, 500) : base(u, c));
+}
+
+describe("rdw_parking locations while RDW fails", () => {
+  test("a day later the shapes of the day before still answer", async () => {
+    const base = zonesRoute(ZONES);
+    const r = await twice({ gemeente: "Utrecht", soort: "betaald" }, 30, { first: base, next: down(["nsk3-v9n7"], base) });
+    expect(r.gebieden.find((g) => g.areaId === "ZN")).toMatchObject({ locatie: "vlak", lat: 52.005 });
+  });
+});
+
 describe("rdw_parking gemeente without zones", () => {
   const sets = { ...ZONES, "mz4f-59fw": (ZONES["mz4f-59fw"] as Obj[]).filter((r) => r.usageid !== "BETAALDP") };
   const FREE = "That does not mean parking is free: see the gemeente's website or the verordening in bekendmakingen_search.";
