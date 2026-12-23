@@ -45,6 +45,7 @@ describe("siteName", () => {
     ["DEN HAAG-Strandweg", "Garage Strandweg (Den Haag)", "'s-Gravenhage"],
     ["Parkeergarage De Meent", "Meent (3011)", "Rotterdam"],
     ["P & R Noord", "Noord P+R", "Amsterdam"],
+    ["Prins & Keizer", "Garage Prins en Keizer", "Amsterdam"],
   ])("%j and %j are one site in %s", (a, b, gemeente) => {
     expect(siteName(a, gemeente)).not.toBe("");
     expect(siteName(a, gemeente)).toBe(siteName(b, gemeente));

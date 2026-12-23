@@ -84,12 +84,12 @@ export const firstRound = Effect.fn("rdw.parking.first")(function* (scope: Scope
   const where = usage.length > 0 ? `${inArea} AND ${inList("usageid", usage)}` : inArea;
   const [areas, garages] = yield* Effect.all(
     [
-      soql("parkeergebied", { select: "areamanagerid,areaid,usageid,areaname", where, order: "areaid", limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:areas", where)) }),
-      garageList ? soql("garagesGeo", { select: "areamanagerid,areaid,location", where: inArea, limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:garages", inArea)) }) : Effect.succeed<Row[]>([]),
+      soql("parkeergebied", { select: "areamanagerid,areaid,usageid,areaname", where, order: "areaid,usageid", limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:areas", where)) }),
+      garageList ? soql("garagesGeo", { select: "areamanagerid,areaid,areadesc,location", where: inArea, limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:garages", inArea)) }) : Effect.succeed<Row[]>([]),
     ],
     { concurrency: 2 },
   );
-  return { areas: inScope(areas, scope), garages };
+  return { areas: inScope(areas, scope), garages: inScope(garages, scope) };
 });
 
 export const secondRound = Effect.fn("rdw.parking.second")(function* (entries: readonly { manager: string; areaId: string }[]): Effect.fn.Return<{ specs: Row[]; gebied: Row[] }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {

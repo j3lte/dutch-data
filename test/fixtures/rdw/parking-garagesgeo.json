@@ -47,5 +47,29 @@
   },
   "startdataarea": "20150101",
   "enddataarea": "29991231"
+ },
+ {
+  "areamanagerid": "2448",
+  "areaid": "344_WEG",
+  "areadesc": "Garage Verdwenen (Utrecht)",
+  "usageid": "GARAGEP",
+  "location": {
+   "latitude": "52.08",
+   "longitude": "5.12"
+  },
+  "startdataarea": "20131108",
+  "enddataarea": "29991231"
+ },
+ {
+  "areamanagerid": "363",
+  "areaid": "344_ELD",
+  "areadesc": "Garage Anders",
+  "usageid": "GARAGEP",
+  "location": {
+   "latitude": "52.3",
+   "longitude": "4.9"
+  },
+  "startdataarea": "20131108",
+  "enddataarea": "29991231"
  }
 ]

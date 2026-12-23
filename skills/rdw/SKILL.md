@@ -84,7 +84,8 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   points: those, and which are free, are `ndw_charging`. `gemeente` says which areamanagerid was matched.
 - `ookAls` names other registrations of the same site that were merged into the row (with their capacity when it
   differs); `totaal` counts the merged rows. `onduidelijk` lists areas under general parking whose name does not say
-  whether they are a garage: mention them, do not count them as garages. `noot` says what was left out.
+  whether they are a garage: mention them, do not count them as garages. `gebruik` holds every RDW usage id of the area
+  (`BETAALDP, GPK`). `noot` says what was left out, and names garages that only RDW's old garage list still has.
 
 ## Gotchas
 
@@ -112,12 +113,15 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   Interparking), which sit under the operator's areamanagerid (e.g. 2449) with the gemeente id as areaid prefix
   (`344_P2`); `exploitant` names the manager.
 - **Garages are not only `GARAGEP`:** many gemeenten register theirs as general parking (`PARKEREN`), together with
-  lots and P+R. The tools tell them apart by name, so a garage with an unusual name can be in `onduidelijk` or
+  lots and P+R. The tool tells them apart by name, so a garage with an unusual name can be in `onduidelijk` or
   missing; the list is not guaranteed to be complete. `soort: parkride` takes the P+R areas under `PARKEREN` too.
-- **Merging is by name:** a site registered under two different names stays two rows, so check before adding up
-  capacities. `soort: alle` merges nothing.
-- The garage coordinates were last updated 2025-03: newer garages have none. Ended areas are left out unless
-  `ookBeeindigd`.
+- **Merging is by name:** a site registered under two different names stays two rows, so summed
+  capacities are an upper estimate. `soort: alle` merges nothing.
+- **Some operator areas are not found by gemeente:** some P+R of Nederlandse Spoorwegen (own prefix `2199_`)
+  and a few garages under the id of a gemeente that no longer exists. When a site is missing, ask for the operator
+  (`gemeente: Nederlandse Spoorwegen`).
+- The garage coordinates come from a list last updated 2025-03; garages not on it, municipal ones included, mostly have
+  none. Ended areas are left out unless `ookBeeindigd`.
 - Counts over the whole register can take up to a minute when the server is slow; the tools wait for it.
 
 ## Direct API fallback

@@ -10,9 +10,10 @@ import { dayAt } from "../../lib/dates.ts";
 import { datasetPage, type DatasetKey } from "./datasets.ts";
 import { answer, type Answer } from "./parking-answer.ts";
 import { byId, isGemeente, relatedManagers, resolveGemeente } from "./parking-gemeente.ts";
+import { onlyInGarageList } from "./parking-merge.ts";
 import { firstRound, managers, secondRound } from "./parking-query.ts";
 import { areasOf, entriesOf, newest } from "./parking-rows.ts";
-import type { ParkeerKlasse } from "./parking-soort.ts";
+import type { GevraagdeKlasse } from "./parking-soort.ts";
 
 export const SOORTEN = ["garage", "parkride", "betaald", "vergunning", "alle"] as const;
 export type Soort = (typeof SOORTEN)[number];
@@ -21,7 +22,7 @@ interface SoortSpec {
   /** RDW usage ids; none: no usage filter, the usage id is returned raw. */
   usage: readonly string[];
   /** Which PARKEREN areas belong to the soort. */
-  klasse?: ParkeerKlasse;
+  klasse?: GevraagdeKlasse;
   /** Whether the garage list is read for coordinates. */
   coordinates?: true;
 }
@@ -61,15 +62,17 @@ export const parkingLookup = Effect.fn("rdw.parking")(function* (input: ParkingI
   const scope = { id: gemeente.id, managers: [gemeente.id, ...relatedManagers(gemeente, list, day).map((b) => b.id)] };
   const spec = SPECS[input.soort];
   const first = yield* firstRound(scope, spec.usage, spec.coordinates === true);
-  const entries = [...entriesOf(first.areas, first.garages).values()];
-  const second = yield* secondRound(entries);
+  const entries = entriesOf(first.areas, first.garages);
+  const second = yield* secondRound([...entries.values()]);
   const joined = { specs: newest(second.specs, "startdatespecifications"), gebied: newest(second.gebied, "startdatearea"), beheerders: byId(list, day), today };
-  const result = answer(areasOf(entries, joined, spec.klasse !== undefined), {
+  const inGemeente = isGemeente(gemeente.id);
+  const result = answer(areasOf(entries.values(), joined, spec.klasse !== undefined), {
     wanted: spec.klasse,
-    mergeFor: spec.klasse !== undefined && isGemeente(gemeente.id) ? gemeente.naam : undefined,
+    mergeFor: spec.klasse !== undefined && inGemeente ? gemeente.naam : undefined,
     all: input.soort === "alle",
     limit: input.limit,
     ookBeeindigd: input.ookBeeindigd,
+    onlyInList: inGemeente ? onlyInGarageList(first.garages, entries, joined.gebied, gemeente.naam) : [],
   });
   return {
     gemeente: { naam: gemeente.naam, areamanagerid: gemeente.id },

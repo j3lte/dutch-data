@@ -105,7 +105,7 @@ describe("rdw_parking garages", () => {
     expect(r.totaal).toBe(9);
     expect(r.afgekapt).toBeUndefined();
     expect(byAreaId(r, "344_GALG")).toEqual({ areaId: "344_GALG", naam: "Garage Galgenwaard (Utrecht)", gebruik: "GARAGEP", capaciteit: 1008, laadpunten: 0, maxHoogteCm: 200, lat: 52.0780792, lon: 5.1470599, actief: true, einde: null, exploitant: "Q-Park Nederland BV", ookAls: null });
-    expect(r.noot).toContain("2025-03-03");
+    expect(r.noot).toContain("Coordinates come from RDW's garage list, last updated 2025-03-03: garages not on it have none.");
     expect(r.bron).toContain("https://opendata.rdw.nl/d/t5pc-eb34");
   });
 
@@ -137,14 +137,32 @@ describe("rdw_parking garages", () => {
     const r = await parking({ gemeente: "Utrecht" });
     expect(r.noot).toContain("Left out: 1 lot, 2 P+R, 1 test row (PARKEREN areas that are no garage); soort alle lists them.");
     expect(r.noot).toContain("1 area under general parking (PARKEREN) does not say whether it is a garage: see `onduidelijk`; it is not in `totaal`.");
-    expect(r.onduidelijk).toEqual([{ areaId: "STADH", naam: "Stadhuis", capaciteit: 90, maxHoogteCm: 200, exploitant: "Utrecht" }]);
+    expect(r.onduidelijk).toEqual([{ areaId: "STADH", naam: "Stadhuis", capaciteit: 90, maxHoogteCm: 200, einde: null, exploitant: "Utrecht" }]);
+  });
+
+  test("an ended area with an unclear name: only with ookBeeindigd, in onduidelijk with its end date", async () => {
+    expect((await parking({ gemeente: "Utrecht" })).onduidelijk?.map((u) => u.areaId)).toEqual(["STADH"]);
+    const r = await parking({ gemeente: "Utrecht", ookBeeindigd: true });
+    expect(r.onduidelijk?.map((u) => [u.areaId, u.einde])).toEqual([["PLEIN", "2022-06-30"], ["STADH", null]]);
+  });
+
+  test("a garage that only the old garage list has is named in the note, not listed", async () => {
+    const r = await parking({ gemeente: "Utrecht" });
+    // 344_OLD is there too, but the registry has that garage (Stationsplein) under a new id
+    expect(r.noot).toContain("RDW's garage list also names Garage Verdwenen (Utrecht): not in the registry under that name (closed or renamed).");
+    expect(r.gebieden.map((g) => g.areaId)).not.toContain("344_WEG");
+    expect((await parking({ gemeente: "Utrecht", soort: "alle" })).noot).toContain("Garage Verdwenen");
+    expect((await parking({ gemeente: "Utrecht", soort: "parkride" })).noot).not.toContain("Garage Verdwenen");
+    expect((await parking({ gemeente: "Q-Park Nederland BV" })).noot ?? "").not.toContain("Garage Verdwenen");
   });
 
   test("double registrations of a site are one row, with the capacity's row kept and coordinates filled in", async () => {
     const r = await parking({ gemeente: "Utrecht" });
     expect(byAreaId(r, "PBU1")).toMatchObject({ naam: "Garage Jaarbeurs", capaciteit: 900, lat: 52.085, lon: 5.105, ookAls: "JBPARK" });
     expect(byAreaId(r, "JBPARK")).toBeUndefined();
-    expect(r.noot).toContain("1 double registration of a site was merged (`ookAls`).");
+    expect(r.noot).toContain(
+      "1 double registration of a site was merged (`ookAls`). A site registered under two different names can still be listed twice, so summed capacities are an upper estimate.",
+    );
   });
 
   test("an ended registration is never merged", async () => {
@@ -153,7 +171,13 @@ describe("rdw_parking garages", () => {
     expect(byAreaId(r, "344_GALG")?.ookAls).toBeNull();
   });
 
-  test("an operator asked by itself: nothing is merged, no prefix", async () => {
+  test("an operator asked by itself: garages with one name in two gemeenten stay two rows", async () => {
+    const r = await parking({ gemeente: "2448" });
+    expect(r.gebieden.filter((g) => g.naam === "Garage Centrum").map((g) => [g.areaId, g.ookAls])).toEqual([["363_CENTR", null], ["599_CENTR", null]]);
+    expect(r.noot ?? "").not.toContain("merged");
+  });
+
+  test("an operator asked by itself: no prefix", async () => {
     await parking({ gemeente: "Interparking" });
     expect(areaQuery("mz4f-59fw")).toBe("areamanagerid in ('2449') AND usageid in ('GARAGEP','PARKEREN')");
   });
@@ -248,6 +272,7 @@ describe("rdw_parking soorten", () => {
     expect(r.gebieden.every((g) => g.ookAls === null)).toBe(true);
     expect(byAreaId(r, "JBPARK")).toBeDefined();
     expect(byAreaId(r, "LOT")).toBeDefined();
+    expect(r.noot).not.toContain("upper estimate");
     expect(r.onduidelijk).toBeUndefined();
     expect(r.noot).toContain("a site can be listed more than once");
     expect(areaQuery("mz4f-59fw")).toBe(SCOPE);

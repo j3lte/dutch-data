@@ -6,6 +6,8 @@ import { fold } from "../../lib/closest.ts";
 import { aliasPhrases, base, norm } from "../../lib/text.ts";
 
 export type ParkeerKlasse = "test" | "anders" | "parkride" | "garage" | "terrein" | "onduidelijk";
+/** The classes a soort can ask for. */
+export type GevraagdeKlasse = Extract<ParkeerKlasse, "garage" | "parkride">;
 
 /** Checked in this order, before the garage and lot words: a "Paraplugebied Garage Parkeren" is no garage. */
 const RULES: readonly (readonly [ParkeerKlasse, RegExp])[] = [
@@ -31,7 +33,7 @@ const PARENS = /\(([^()]*)\)/g;
 const DIGITS = /^\s*\d+\s*$/;
 const PARK_AND_RIDE = /\bp ?[+&] ?r\b/g;
 const NOT_WORD = /[^a-z0-9]+/;
-const GENERIC: ReadonlySet<string> = new Set(["parkeergarage", "garage", "parking", "pr", "station", "de", "het", "t"]);
+const GENERIC: ReadonlySet<string> = new Set(["parkeergarage", "garage", "parking", "pr", "station", "de", "het", "t", "en"]);
 
 function words(s: string): string[] {
   return s.split(NOT_WORD).filter((w) => w !== "");

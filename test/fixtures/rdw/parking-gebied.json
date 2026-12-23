@@ -138,5 +138,12 @@
   "areadesc": "Garage Galgenwaard",
   "startdatearea": "20100101",
   "enddatearea": "20200101"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "PLEIN",
+  "areadesc": "Oud plein",
+  "startdatearea": "20110101",
+  "enddatearea": "20220630"
  }
 ]

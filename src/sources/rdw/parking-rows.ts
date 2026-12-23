@@ -33,6 +33,7 @@ export interface Area {
 export interface Entry {
   manager: string;
   areaId: string;
+  /** The usage id; several are joined ("BETAALDP, GPK"). */
   usage: string | null;
   name: string | null;
   lat: number | null;
@@ -48,7 +49,8 @@ export interface Joined {
 
 const SEPARATORS = /^[\s_-]+/;
 
-function rowPair(r: Row): string {
+/** The key of a row: an areaid alone is not unique. */
+export function rowPair(r: Row): string {
   return `${String(r.areamanagerid ?? "")}|${String(r.areaid ?? "")}`;
 }
 
@@ -56,14 +58,24 @@ function coord(location: unknown, axis: "latitude" | "longitude"): number | null
   return location && typeof location === "object" ? toNum((location as Record<string, unknown>)[axis]) : null;
 }
 
+function addUsage(e: Entry, usage: string | null, name: string | null): void {
+  e.name ??= name;
+  if (usage !== null && usage !== e.usage) e.usage = e.usage === null ? usage : `${e.usage}, ${usage}`;
+}
+
 /**
- * The areas of the registry, keyed on (manager, area). The garage list only gives coordinates: what is only there is
- * not listed (its old operator ids are the same garages under an id that is gone from the registry).
+ * The areas of the registry, keyed on (manager, area): it has one row per usage of an area. The garage list only gives
+ * coordinates: what is only there is not listed (mostly the same garages under an id that is gone from the registry).
  */
 export function entriesOf(areas: readonly Row[], garages: readonly Row[]): Map<string, Entry> {
   const m = new Map<string, Entry>();
   for (const r of areas) {
-    m.set(rowPair(r), { manager: String(r.areamanagerid), areaId: String(r.areaid), usage: textOrNull(r.usageid), name: textOrNull(r.areaname), lat: null, lon: null });
+    const key = rowPair(r);
+    const usage = textOrNull(r.usageid);
+    const name = textOrNull(r.areaname);
+    const known = m.get(key);
+    if (known) addUsage(known, usage, name);
+    else m.set(key, { manager: String(r.areamanagerid), areaId: String(r.areaid), usage, name, lat: null, lon: null });
   }
   for (const r of garages) {
     const e = m.get(rowPair(r));
@@ -85,12 +97,12 @@ export function newest(rows: readonly Row[], stamp: string): Map<string, Row> {
   return m;
 }
 
-/** The registered name without the area's own id in front ("GAR002KVD Garage Kop van Diemen"), else the description. */
+/** The registered name without the area's own id in front ("GAR002KVD Garage Kop van Diemen"), else the description, else the id. */
 function nameOf(e: Entry, desc: string | null): string | null {
   if (e.name === null) return desc;
   if (!e.name.startsWith(e.areaId)) return e.name;
   const rest = e.name.slice(e.areaId.length);
-  if (!SEPARATORS.test(rest)) return e.name;
+  if (rest !== "" && !SEPARATORS.test(rest)) return e.name;
   return rest.replace(SEPARATORS, "") || (desc ?? e.name);
 }
 
