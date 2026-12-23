@@ -28,6 +28,13 @@ export interface AreaRef {
   areaId: string;
 }
 
+/** The ids a sub-area may hang under: `A_B_C` → `A_B`, `A`. */
+export function ancestors(areaId: string): string[] {
+  const out: string[] = [];
+  for (let at = areaId.lastIndexOf("_"); at > 0; at = areaId.lastIndexOf("_", at - 1)) out.push(areaId.slice(0, at));
+  return out;
+}
+
 /** A row of the answer with the registrations behind it, the kept one first. */
 export interface Site {
   row: AreaRow;
@@ -59,6 +66,11 @@ export interface Joined {
 }
 
 const SEPARATORS = /^[\s_-]+/;
+
+/** The key of an area, as `rowPair` makes it of a row. */
+export function areaKey(ref: AreaRef): string {
+  return `${ref.manager}|${ref.areaId}`;
+}
 
 /** The key of a row: an areaid alone is not unique. */
 export function rowPair(r: Row): string {
@@ -105,7 +117,7 @@ function nameOf(e: Entry, desc: string | null): string | null {
 }
 
 function areaOf(e: Entry, j: Joined, classify: boolean): Area {
-  const key = `${e.manager}|${e.areaId}`;
+  const key = areaKey(e);
   const spec = j.specs.get(key) ?? {};
   const area = j.gebied.get(key) ?? {};
   const einde = rdwDate(area.enddatearea);

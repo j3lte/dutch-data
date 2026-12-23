@@ -2,13 +2,15 @@
  * rdw_parking: gives the listed rows their lat/lon (and shape). A garage, P+R or lot takes its vehicle entrance, else
  * its own shape; a zone takes a point in its shape, else one in the shape of its parent area. Pure.
  */
-import { ancestors, shapeKey, type Point, type Shape } from "./parking-geo.ts";
-import type { AreaRef, AreaRow, Site } from "./parking-rows.ts";
+import type { Row } from "./client.ts";
+import { textOrNull } from "./fields.ts";
+import { shapeKey, type Point, type Shape } from "./parking-geo.ts";
+import { ancestors, areaKey, type AreaRef, type AreaRow, type Site } from "./parking-rows.ts";
+import { isSite } from "./parking-soort.ts";
 
-/** The usage ids of places with an entrance; every other usage is a zone. */
-const SITE_USAGE: ReadonlySet<string> = new Set(["GARAGEP", "PARKRIDE", "CARPOOL", "TERREINP", "PARKEREN"]);
 /** WKT characters in one answer: shapes go up to about 50 000 each. */
 const WKT_BUDGET = 60_000;
+const PARENT = "oudergebied";
 const POINT_NOTE = "lat/lon of a zone is a point inside its largest part, not an address.";
 
 /** What was found; undefined: that request failed, so nothing is known. */
@@ -29,10 +31,6 @@ export interface LocatedRow extends AreaRow {
 export interface Located {
   gebieden: LocatedRow[];
   notes: string[];
-}
-
-export function isSite(gebruik: string | null): boolean {
-  return gebruik !== null && gebruik.split(", ").some((u) => SITE_USAGE.has(u));
 }
 
 /** What to ask for: the entrances of the sites, and the shapes of every row plus, for zones, of their parent areas. */
@@ -70,21 +68,31 @@ function placed(p: Point, locatie: string): Place {
   return { lat: p.lat, lon: p.lon, locatie };
 }
 
-function parentShape(ref: AreaRef, places: Places): Shape | undefined {
-  return first(
-    ancestors(ref.areaId).map((areaId) => ({ manager: ref.manager, areaId })),
-    (r) => places.shapes?.[shapeKey(r.manager, r.areaId)],
-  );
+/** The point of the nearest parent area with a shape. */
+function parentPlace({ manager, areaId }: AreaRef, places: Places, gebied: ReadonlyMap<string, Row>): Place | undefined {
+  for (const id of ancestors(areaId)) {
+    const shape = places.shapes?.[shapeKey(manager, id)];
+    if (shape) return placed(shape, parentLabel(shape.areaId, nameIn(gebied, { manager, areaId: id })));
+  }
+  return undefined;
+}
+
+/** `oudergebied 1001 (Wiepkingstraat)`: often the only name there is, as sub-areas may have none. */
+function parentLabel(areaId: string, name: string | null): string {
+  return `${PARENT} ${areaId}${name === null || name === areaId ? "" : ` (${name})`}`;
+}
+
+function nameIn(gebied: ReadonlyMap<string, Row>, ref: AreaRef): string | null {
+  return textOrNull(gebied.get(areaKey(ref))?.areadesc);
 }
 
 /** A merged site's registrations are tried in order: the point hangs on any one of their ids. */
-function placeOf(site: Site, own: Shape | undefined, places: Places): Place {
+function placeOf(site: Site, own: Shape | undefined, places: Places, gebied: ReadonlyMap<string, Row>): Place {
   const atSite = isSite(site.row.gebruik);
   const entrance = atSite ? first(site.refs, (r) => places.entrances?.get(shapeKey(r.manager, r.areaId))) : undefined;
   if (entrance) return placed(entrance, "ingang");
   if (own) return placed(own, own.vlak ? "vlak" : "punt");
-  const parent = atSite ? undefined : first(site.refs, (r) => parentShape(r, places));
-  return parent ? placed(parent, `oudergebied ${parent.areaId}`) : NOWHERE;
+  return (atSite ? undefined : first(site.refs, (r) => parentPlace(r, places, gebied))) ?? NOWHERE;
 }
 
 /** The shapes within the budget, in row order; the rest null. Returns how many were left out. */
@@ -109,14 +117,15 @@ function lookedUp(row: LocatedRow, places: Places): boolean {
 function missingNote(rows: readonly LocatedRow[], places: Places): string[] {
   const missing = rows.filter((r) => r.locatie === null && lookedUp(r, places));
   if (missing.length === 0) return [];
-  const what = missing.some((r) => isSite(r.gebruik)) ? "entrance or shape" : "shape";
+  const what = missing.some((r) => isSite(r.gebruik)) ? "current entrance or shape" : "current shape";
   return [`${missing.length} of ${rows.length} listed areas ${missing.length === 1 ? "has" : "have"} no ${what} in the registry (locatie null).`];
 }
 
 function parentNote(rows: readonly LocatedRow[]): string[] {
-  const n = rows.filter((r) => r.locatie?.startsWith("oudergebied ")).length;
+  const n = rows.filter((r) => r.locatie?.startsWith(`${PARENT} `)).length;
   if (n === 0) return [];
-  return [n === 1 ? "1 sub-area takes the point of its parent area." : `${n} sub-areas take the point of their parent area.`];
+  const [areas, their] = n === 1 ? ["area has", "its"] : ["areas have", "their"];
+  return [`${n} listed ${areas} no shape of ${their} own: lat/lon is a point inside the parent area named in locatie, not an address.`];
 }
 
 function droppedNote(dropped: number): string[] {
@@ -125,10 +134,10 @@ function droppedNote(dropped: number): string[] {
 }
 
 /** The rows with their point, and with `vorm` when asked, plus the sentences on what the points are and which lack. */
-export function locate(sites: readonly Site[], places: Places, vorm: boolean): Located {
+export function locate(sites: readonly Site[], places: Places, gebied: ReadonlyMap<string, Row>, vorm: boolean): Located {
   const gebieden: LocatedRow[] = sites.map((site) => {
     const own = first(site.refs, (r) => places.shapes?.[shapeKey(r.manager, r.areaId)]);
-    const row: LocatedRow = { ...site.row, ...placeOf(site, own, places) };
+    const row: LocatedRow = { ...site.row, ...placeOf(site, own, places, gebied) };
     if (vorm) row.vorm = own?.wkt ?? null;
     return row;
   });

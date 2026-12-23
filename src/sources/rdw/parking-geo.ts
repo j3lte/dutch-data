@@ -48,13 +48,6 @@ export function shapeKey(manager: string, areaId: string): string {
   return `${manager}|${areaId.toUpperCase()}`;
 }
 
-/** The ids a sub-area may hang under: `A_B_C` → `A_B`, `A`. */
-export function ancestors(areaId: string): string[] {
-  const out: string[] = [];
-  for (let at = areaId.lastIndexOf("_"); at > 0; at = areaId.lastIndexOf("_", at - 1)) out.push(areaId.slice(0, at));
-  return out;
-}
-
 /**
  * Only a point in the Netherlands is a place. A few rows carry latitude 0, and some 45 entrances in Zuid-Limburg have
  * minutes for decimals (50°56.4' as 50.564), which puts them in Belgium.

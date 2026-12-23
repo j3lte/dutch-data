@@ -307,11 +307,25 @@ describe("rdw_parking locations", () => {
     const r = await zones({});
     const at = Object.fromEntries(r.gebieden.map((g) => [String(g.areaId), [g.locatie, g.lat, g.lon]]));
     expect(at).toEqual({ ZN: ["vlak", 52.005, 5.005], ZN_A_1: ["oudergebied Zn", 52.005, 5.005], LEEG: [null, null, null] });
-    expect(r.noot).toBe(`${POINT_NOTE} 1 of 3 listed areas has no shape in the registry (locatie null). 1 sub-area takes the point of its parent area.`);
+    expect(r.noot).toBe(`${POINT_NOTE} 1 of 3 listed areas has no current shape in the registry (locatie null). 1 listed area has no shape of its own: lat/lon is a point inside the parent area named in locatie, not an address.`);
     expect(r.vormenUrl).toBe(VORMEN);
     expect(r.gebieden.every((g) => !("vorm" in g))).toBe(true);
     expect(dataCalls()).not.toContain("c653-u9z2");
     expect(r.bron).not.toContain("https://opendata.rdw.nl/d/c653-u9z2");
+  });
+
+  test("a sub-area without a name is told by its parent's: the name is asked with the area's own, in one request", async () => {
+    const sets = {
+      ...ZONES,
+      "mz4f-59fw": ["1001_818", "1001_819"].map((areaid) => ({ areamanagerid: "344", areaid, usageid: "BETAALDP" })),
+      "adw6-9hsg": [{ areamanagerid: "344", areaid: "1001_818" }, { areamanagerid: "344", areaid: "1001_819" }, { areamanagerid: "344", areaid: "1001", areadesc: "Wiepkingstraat" }],
+      "nsk3-v9n7": [{ areamanagerid: "344", areaid: "1001", areageometryastext: "POLYGON ((5 52, 5.01 52, 5.01 52.01, 5 52.01, 5 52))" }],
+    };
+    const r = await zones({}, sets);
+    expect(r.gebieden.map((g) => [g.areaId, g.naam, g.locatie])).toEqual([["1001_818", null, "oudergebied 1001 (Wiepkingstraat)"], ["1001_819", null, "oudergebied 1001 (Wiepkingstraat)"]]);
+    expect(r.noot).toBe("2 listed areas have no shape of their own: lat/lon is a point inside the parent area named in locatie, not an address.");
+    expect(areaQuery("adw6-9hsg")).toBe("(areamanagerid = '344' AND areaid in ('1001_818','1001','1001_819'))");
+    expect(areaQuery("b3us-f26s")).toBe("(areamanagerid = '344' AND areaid in ('1001_818','1001_819'))");
   });
 
   test("the shape query: current rows, ids and their parents in upper case", async () => {
@@ -334,7 +348,7 @@ describe("rdw_parking locations", () => {
     expect(byAreaId(r, "BERLIJN")).toMatchObject({ locatie: null, lat: null, lon: null });
     expect(byAreaId(r, "344_NEW")).toMatchObject({ locatie: null });
     expect((await parking({ gemeente: "Utrecht", soort: "alle" })).gebieden.find((g) => g.areaId === "LOT")).toMatchObject({ locatie: "vlak", lat: 52.0705 });
-    expect(r.noot).toContain("listed areas have no entrance or shape in the registry (locatie null).");
+    expect(r.noot).toContain("listed areas have no current entrance or shape in the registry (locatie null).");
     expect(r.noot).not.toContain(POINT_NOTE);
     expect(r.vormenUrl).toBeUndefined();
   });

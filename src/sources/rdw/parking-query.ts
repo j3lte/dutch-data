@@ -14,7 +14,8 @@ import { sqlString } from "../../lib/sql.ts";
 import { soql, type Row } from "./client.ts";
 import { inList, selectOf, startsWith, type Field } from "./fields.ts";
 import { beheerderRows, isGemeente, type Beheerder } from "./parking-gemeente.ts";
-import type { AreaRef } from "./parking-rows.ts";
+import { ancestors, areaKey, type AreaRef, type Entry } from "./parking-rows.ts";
+import { isSite } from "./parking-soort.ts";
 
 const DAY_SECONDS = 86_400;
 const WEEK_SECONDS = 7 * DAY_SECONDS;
@@ -94,13 +95,25 @@ export const gebiedRows = Effect.fn("rdw.parking.gebied")(function* (entries: re
   return yield* soql("gebied", { select: "areamanagerid,areaid,areadesc,startdatearea,enddatearea", where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:gebied", where)) });
 });
 
-export const secondRound = Effect.fn("rdw.parking.second")(function* (entries: readonly AreaRef[]): Effect.fn.Return<{ specs: Row[]; gebied: Row[] }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {
+/** The areas and, for zones, the areas they may hang under: a sub-area without a name or shape gets its parent's. */
+function withParents(entries: readonly Entry[]): AreaRef[] {
+  const out = new Map<string, AreaRef>();
+  for (const { manager, areaId, usage } of entries) {
+    for (const id of [areaId, ...(isSite(usage) ? [] : ancestors(areaId))]) {
+      const ref = { manager, areaId: id };
+      out.set(areaKey(ref), ref);
+    }
+  }
+  return [...out.values()];
+}
+
+export const secondRound = Effect.fn("rdw.parking.second")(function* (entries: readonly Entry[]): Effect.fn.Return<{ specs: Row[]; gebied: Row[] }, UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   if (entries.length === 0) return { specs: [], gebied: [] };
   const where = joinWhere(entries);
   const [specs, gebied] = yield* Effect.all(
     [
       soql("specificaties", { select: selectOf(SPEC_FIELDS, "areamanagerid", "areaid", "startdatespecifications"), where, limit: JOIN_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:specs", where)) }),
-      gebiedRows(entries),
+      gebiedRows(withParents(entries)),
     ],
     { concurrency: 2 },
   );

@@ -119,7 +119,7 @@ export const parkingLookup = Effect.fn("rdw.parking")(function* (input: ParkingI
   });
   const ask = wanted(sites);
   const { places, fout: unplaced } = yield* placesOf(ask, today, input.vorm);
-  const located = locate(sites, places, input.vorm);
+  const located = locate(sites, places, joined.gebied, input.vorm);
   const codes = leeg && input.soort !== "alle" ? yield* part(codesNote(scope, today), (why) => `Other usage codes not loaded (${why}).`) : undefined;
   const noot = [...(leeg ? noneNote(input.soort) : []), ...(codes?.value ?? []), ...notes, ...located.notes].join(" ");
   const fout = [...unplaced, codes?.fout].filter(Boolean).join(" ");

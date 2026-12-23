@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { ancestors, entrancePoints, shapeKey, shapesOf } from "../../../src/sources/rdw/parking-geo.ts";
+import { entrancePoints, shapeKey, shapesOf } from "../../../src/sources/rdw/parking-geo.ts";
 import { inPoly, parseWktParts } from "../../../src/lib/geo.ts";
+import { ancestors } from "../../../src/sources/rdw/parking-rows.ts";
 import type { Obj } from "./support.ts";
 
 const square = (lon: number, lat: number, d: number): string => `POLYGON ((${lon} ${lat}, ${lon + d} ${lat}, ${lon + d} ${lat + d}, ${lon} ${lat + d}, ${lon} ${lat}))`;
