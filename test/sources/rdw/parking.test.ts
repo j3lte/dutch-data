@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
+import { withDeadline } from "../../../src/core/deadline.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { drive, json, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
 import { callE, fixture, quoted, tool, type Obj } from "./support.ts";
@@ -45,6 +46,7 @@ interface Result {
   gebieden: Obj[];
   onduidelijk?: Obj[];
   noot?: string;
+  fout?: string;
   vormenUrl?: string;
   bron: string[];
 }
@@ -414,6 +416,53 @@ describe("rdw_parking locations while RDW fails", () => {
     const base = zonesRoute(ZONES);
     const r = await twice({ gemeente: "Utrecht", soort: "betaald" }, 30, { first: base, next: down(["nsk3-v9n7"], base) });
     expect(r.gebieden.find((g) => g.areaId === "ZN")).toMatchObject({ locatie: "vlak", lat: 52.005 });
+    expect(r.fout).toBeUndefined();
+  });
+
+  const failing = async (input: Obj, ids: string[], base?: Route) => (await call({ gemeente: "Utrecht", ...input }, { route: down(ids, base) })) as unknown as Result;
+
+  test("no shapes: the zones are listed without a place, fout says why, and nothing claims that the registry has none", async () => {
+    const r = await failing({ soort: "betaald", vorm: true }, ["nsk3-v9n7"], zonesRoute(ZONES));
+    expect(r.gebieden.map((g) => [g.areaId, g.naam, g.lat, g.locatie, g.vorm])).toEqual([["LEEG", "Zonder vlak", null, null, null], ["ZN_A_1", "Straat A", null, null, null], ["ZN", "Zone Noord", null, null, null]].sort((a, b) => String(a[1]).localeCompare(String(b[1]))));
+    expect(r.fout).toBe("Shapes not loaded (500: {}): locatie, vorm and lat/lon can be null for an area that has them. Try again later.");
+    expect(r.noot).toBeUndefined();
+    expect(r.bron).toHaveLength(4);
+    expect(r.vormenUrl).toBe(VORMEN);
+  });
+
+  test.each([["c653-u9z2"], ["k3dr-ge3w"]])("no entrances (%s): the garages are listed, those with a shape still have a place", async (id) => {
+    const r = await failing({ soort: "alle" }, [id]);
+    expect(byAreaId(r, "344_GALG")).toMatchObject({ capaciteit: 1008, lat: null, locatie: null });
+    expect(byAreaId(r, "LOT")).toMatchObject({ locatie: "vlak", lat: 52.0705 });
+    expect(r.fout).toBe("Entrances not loaded (500: {}): locatie and lat/lon can be null for a garage, P+R or lot that has them. Try again later.");
+    expect(r.noot).not.toContain("locatie null");
+    expect(r.bron).toContain("https://opendata.rdw.nl/d/nsk3-v9n7");
+    expect(r.bron).not.toContain("https://opendata.rdw.nl/d/c653-u9z2");
+  });
+
+  test("RDW that stops answering halfway: the areas come before the deadline of the call", async () => {
+    const hang: Route = (u, c) => (["nsk3-v9n7", "c653-u9z2"].some((id) => u.pathname.includes(id)) ? new Promise<Response>(() => {}) : route(u, c));
+    const run = Effect.gen(function* () {
+      yield* TestClock.setTime(DEC_21);
+      return yield* withDeadline("rdw_parking", 60)(callE("rdw_parking", { gemeente: "Utrecht" }));
+    });
+    const r = (await runTest(drive(run, 500), { clock: "test", route: hang })) as unknown as Result;
+    expect(r.totaal).toBe(9);
+    expect(r.fout).toContain("Shapes not loaded (");
+    expect(r.fout).toContain("Entrances not loaded (");
+  });
+
+  test("the areas themselves failing still fails the call", async () => {
+    const exit = await runTestExit(drive(callE("rdw_parking", { gemeente: "Utrecht" })), { clock: "test", route: down(["b3us-f26s"]) });
+    expect(exit._tag).toBe("Failure");
+  });
+
+  test("a gemeente without zones whose other codes cannot be read: still the answer that it has none", async () => {
+    const none = { ...ZONES, "mz4f-59fw": [{ areamanagerid: "344", areaid: "BW1", usageid: "BEWONERP" }] };
+    const r = await failing({ soort: "betaald" }, ["adw6-9hsg"], zonesRoute(none));
+    expect(r.totaal).toBe(0);
+    expect(r.noot).toContain("no paid zones with RDW");
+    expect(r.fout).toBe("Other usage codes not loaded (500: {}).");
   });
 });
 

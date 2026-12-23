@@ -10,10 +10,10 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { datasetPage, DATASETS, type DatasetKey } from "./datasets.ts";
 import { answer, type Unclear } from "./parking-answer.ts";
-import { emptyNotes } from "./parking-empty.ts";
+import { codesNote, noneNote } from "./parking-empty.ts";
 import { byId, isGemeente, relatedManagers, resolveGemeente } from "./parking-gemeente.ts";
 import { entrances, zoneShapes } from "./parking-geo.ts";
-import { locate, wanted, type LocatedRow } from "./parking-locate.ts";
+import { locate, wanted, type LocatedRow, type Places, type Wanted } from "./parking-locate.ts";
 import { firstRound, managers, secondRound } from "./parking-query.ts";
 import { areasOf, entriesOf, newest } from "./parking-rows.ts";
 import type { GevraagdeKlasse } from "./parking-soort.ts";
@@ -55,24 +55,51 @@ export interface ParkingResult {
   gebieden: LocatedRow[];
   onduidelijk?: Unclear[];
   noot?: string;
+  /** What could not be loaded; the areas themselves are complete. */
+  fout?: string;
   vormenUrl?: string;
   bron: string[];
 }
 
 const BASE_SOURCES: readonly DatasetKey[] = ["gebiedsbeheerder", "parkeergebied", "gebied", "specificaties"];
 
-function sourcesOf(shapes: boolean, sites: boolean): DatasetKey[] {
-  const geo: DatasetKey[] = shapes ? ["geometrie"] : [];
-  const points: DatasetKey[] = sites ? ["ingangen", "gps"] : [];
+/** The datasets the answer rests on: a set that was not asked for or did not answer is not one of them. */
+function sourcesOf(ask: Wanted, places: Places): DatasetKey[] {
+  const geo: DatasetKey[] = ask.shapes.length > 0 && places.shapes ? ["geometrie"] : [];
+  const points: DatasetKey[] = ask.entrances.length > 0 && places.entrances ? ["ingangen", "gps"] : [];
   return [...BASE_SOURCES, ...geo, ...points];
 }
+
+type ParkingError = UpstreamError | SourceUnavailable;
+
+/** What one of the additions to the list gave: a failure is a line in `fout`, as the areas are an answer without it. */
+type Part<A> = { value: A; fout?: undefined } | { value?: undefined; fout: string };
+
+function part<A, R>(load: Effect.Effect<A, ParkingError, R>, fout: (why: string) => string): Effect.Effect<Part<A>, never, R> {
+  return load.pipe(
+    Effect.map((value): Part<A> => ({ value })),
+    Effect.catch((e) => Effect.succeed<Part<A>>({ fout: fout(e._tag === "SourceUnavailable" ? "RDW is temporarily unavailable" : e.message) })),
+  );
+}
+
+/** Where the areas are: shapes and entrances are apart, so that one still helps when the other fails. */
+const placesOf = Effect.fn("rdw.parking.places")(function* (ask: Wanted, today: string, vorm: boolean): Effect.fn.Return<{ places: Places; fout: (string | undefined)[] }, never, Upstream | AppConfig | Cache> {
+  const [shapes, points] = yield* Effect.all(
+    [
+      part(zoneShapes(ask.shapes, today, vorm), (why) => `Shapes not loaded (${why}): locatie${vorm ? ", vorm" : ""} and lat/lon can be null for an area that has them. Try again later.`),
+      part(entrances(ask.entrances, today.replaceAll("-", "")), (why) => `Entrances not loaded (${why}): locatie and lat/lon can be null for a garage, P+R or lot that has them. Try again later.`),
+    ],
+    { concurrency: 2 },
+  );
+  return { places: { shapes: shapes.value, entrances: points.value }, fout: [shapes.fout, points.fout] };
+});
 
 /** Only the gemeente's own manager: the link has room for one. */
 function shapesUrl(manager: string): string {
   return `https://opendata.rdw.nl/resource/${DATASETS.geometrie.id}.json?areamanagerid=${manager}&$limit=5000`;
 }
 
-export const parkingLookup = Effect.fn("rdw.parking")(function* (input: ParkingInput): Effect.fn.Return<ParkingResult, ToolInputError | UpstreamError | SourceUnavailable, Upstream | AppConfig | Cache> {
+export const parkingLookup = Effect.fn("rdw.parking")(function* (input: ParkingInput): Effect.fn.Return<ParkingResult, ToolInputError | ParkingError, Upstream | AppConfig | Cache> {
   const today = dayAt(yield* Clock.currentTimeMillis);
   const day = today.replaceAll("-", "");
   const list = yield* managers();
@@ -91,17 +118,19 @@ export const parkingLookup = Effect.fn("rdw.parking")(function* (input: ParkingI
     zoek: input.zoek,
   });
   const ask = wanted(sites);
-  const [shapes, points] = yield* Effect.all([zoneShapes(ask.shapes, today, input.vorm), entrances(ask.entrances, day)], { concurrency: 2 });
-  const located = locate(sites, { shapes, entrances: points }, input.vorm);
-  const empty = leeg && input.soort !== "alle" ? yield* emptyNotes(scope, input.soort, today) : [];
-  const noot = [...empty, ...notes, ...located.notes].join(" ");
+  const { places, fout: unplaced } = yield* placesOf(ask, today, input.vorm);
+  const located = locate(sites, places, input.vorm);
+  const codes = leeg && input.soort !== "alle" ? yield* part(codesNote(scope, today), (why) => `Other usage codes not loaded (${why}).`) : undefined;
+  const noot = [...(leeg ? noneNote(input.soort) : []), ...(codes?.value ?? []), ...notes, ...located.notes].join(" ");
+  const fout = [...unplaced, codes?.fout].filter(Boolean).join(" ");
   return {
     gemeente: { naam: gemeente.naam, areamanagerid: gemeente.id },
     soort: input.soort,
     ...counted,
     gebieden: located.gebieden,
     ...(noot ? { noot } : {}),
+    ...(fout ? { fout } : {}),
     ...(spec.vormen && sites.length > 0 ? { vormenUrl: shapesUrl(gemeente.id) } : {}),
-    bron: sourcesOf(ask.shapes.length > 0, ask.entrances.length > 0).map(datasetPage),
+    bron: sourcesOf(ask, places).map(datasetPage),
   };
 });

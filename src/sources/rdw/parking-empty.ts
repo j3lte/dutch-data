@@ -35,7 +35,13 @@ export function otherCodes(areas: readonly Row[], gebied: readonly Row[], today:
   return [...count].sort(([a, n], [b, m]) => m - n || a.localeCompare(b));
 }
 
-function codesNote(codes: readonly [string, number][]): string[] {
+/** The sentence that there are none; nothing for a soort that needs none. */
+export function noneNote(soort: string): string[] {
+  const none = NONE.get(soort);
+  return none ? [none] : [];
+}
+
+function codesText(codes: readonly [string, number][]): string[] {
   const [first] = codes;
   if (!first) return [];
   const listed = codes.slice(0, CODES_MAX).map(([code, n]) => `${code} ${n}`);
@@ -43,9 +49,9 @@ function codesNote(codes: readonly [string, number][]): string[] {
   return [`Registered under other codes: ${listed.join(", ")}${rest > 0 ? ` and ${rest} more` : ""}; soort alle with zoek ${first[0]} (or another of these codes) lists them.`];
 }
 
-export const emptyNotes = Effect.fn("rdw.parking.empty")(function* (scope: Scope, soort: string, today: string): Effect.fn.Return<string[], UpstreamError | SourceUnavailable, Upstream | AppConfig> {
+/** The sentence naming the other usage codes of the scope. */
+export const codesNote = Effect.fn("rdw.parking.codes")(function* (scope: Scope, today: string): Effect.fn.Return<string[], UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const areas = yield* firstRound(scope, []);
   const gebied = yield* gebiedRows([...entriesOf(areas).values()]);
-  const none = NONE.get(soort);
-  return [...(none ? [none] : []), ...codesNote(otherCodes(areas, gebied, today))];
+  return codesText(otherCodes(areas, gebied, today));
 });

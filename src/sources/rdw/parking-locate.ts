@@ -11,9 +11,15 @@ const SITE_USAGE: ReadonlySet<string> = new Set(["GARAGEP", "PARKRIDE", "CARPOOL
 const WKT_BUDGET = 60_000;
 const POINT_NOTE = "lat/lon of a zone is a point inside its largest part, not an address.";
 
+/** What was found; undefined: that request failed, so nothing is known. */
 export interface Places {
-  shapes: Readonly<Record<string, Shape>>;
-  entrances: ReadonlyMap<string, Point>;
+  shapes: Readonly<Record<string, Shape>> | undefined;
+  entrances: ReadonlyMap<string, Point> | undefined;
+}
+
+export interface Wanted {
+  entrances: AreaRef[];
+  shapes: AreaRef[];
 }
 
 export interface LocatedRow extends AreaRow {
@@ -30,7 +36,7 @@ export function isSite(gebruik: string | null): boolean {
 }
 
 /** What to ask for: the entrances of the sites, and the shapes of every row plus, for zones, of their parent areas. */
-export function wanted(sites: readonly Site[]): { entrances: AreaRef[]; shapes: AreaRef[] } {
+export function wanted(sites: readonly Site[]): Wanted {
   const entrances: AreaRef[] = [];
   const shapes: AreaRef[] = [];
   for (const { row, refs } of sites) {
@@ -67,14 +73,14 @@ function placed(p: Point, locatie: string): Place {
 function parentShape(ref: AreaRef, places: Places): Shape | undefined {
   return first(
     ancestors(ref.areaId).map((areaId) => ({ manager: ref.manager, areaId })),
-    (r) => places.shapes[shapeKey(r.manager, r.areaId)],
+    (r) => places.shapes?.[shapeKey(r.manager, r.areaId)],
   );
 }
 
 /** A merged site's registrations are tried in order: the point hangs on any one of their ids. */
 function placeOf(site: Site, own: Shape | undefined, places: Places): Place {
   const atSite = isSite(site.row.gebruik);
-  const entrance = atSite ? first(site.refs, (r) => places.entrances.get(shapeKey(r.manager, r.areaId))) : undefined;
+  const entrance = atSite ? first(site.refs, (r) => places.entrances?.get(shapeKey(r.manager, r.areaId))) : undefined;
   if (entrance) return placed(entrance, "ingang");
   if (own) return placed(own, own.vlak ? "vlak" : "punt");
   const parent = atSite ? undefined : first(site.refs, (r) => parentShape(r, places));
@@ -95,8 +101,13 @@ function withinBudget(rows: LocatedRow[]): number {
   return dropped;
 }
 
-function missingNote(rows: readonly LocatedRow[]): string[] {
-  const missing = rows.filter((r) => r.locatie === null);
+/** Whether every set that could place this row answered: only then does a missing point mean that there is none. */
+function lookedUp(row: LocatedRow, places: Places): boolean {
+  return places.shapes !== undefined && (places.entrances !== undefined || !isSite(row.gebruik));
+}
+
+function missingNote(rows: readonly LocatedRow[], places: Places): string[] {
+  const missing = rows.filter((r) => r.locatie === null && lookedUp(r, places));
   if (missing.length === 0) return [];
   const what = missing.some((r) => isSite(r.gebruik)) ? "entrance or shape" : "shape";
   return [`${missing.length} of ${rows.length} listed areas ${missing.length === 1 ? "has" : "have"} no ${what} in the registry (locatie null).`];
@@ -116,12 +127,12 @@ function droppedNote(dropped: number): string[] {
 /** The rows with their point, and with `vorm` when asked, plus the sentences on what the points are and which lack. */
 export function locate(sites: readonly Site[], places: Places, vorm: boolean): Located {
   const gebieden: LocatedRow[] = sites.map((site) => {
-    const own = first(site.refs, (r) => places.shapes[shapeKey(r.manager, r.areaId)]);
+    const own = first(site.refs, (r) => places.shapes?.[shapeKey(r.manager, r.areaId)]);
     const row: LocatedRow = { ...site.row, ...placeOf(site, own, places) };
     if (vorm) row.vorm = own?.wkt ?? null;
     return row;
   });
   const dropped = vorm ? withinBudget(gebieden) : 0;
   const zonePoint = gebieden.some((r) => r.locatie === "vlak" && !isSite(r.gebruik));
-  return { gebieden, notes: [...(zonePoint ? [POINT_NOTE] : []), ...missingNote(gebieden), ...parentNote(gebieden), ...droppedNote(dropped)] };
+  return { gebieden, notes: [...(zonePoint ? [POINT_NOTE] : []), ...missingNote(gebieden, places), ...parentNote(gebieden), ...droppedNote(dropped)] };
 }
