@@ -37,7 +37,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // raised 2026-12-22: overheid_get names woo_* as the tools for Woo documents (+11 bytes)
   overheid: 8_505, // 8 503
   // wetten_raw's description carries the SRU's index list
-  wetten: 3_200, // 2 906
+  // raised 2026-12-23 (#152): wetten_text says what to cite a version by, and that an id's dates are kept (+126 bytes)
+  wetten: 3_300, // 3 291
   // the accident tools carry BRON's value lists as enums (provincie, aard, wegbeheerder), rws_assets its 12 asset kinds
   rws: 12_300, // 12 022
   // 2026-12-22 (#142): ndw_charging 1 138 bytes (9 parameters)

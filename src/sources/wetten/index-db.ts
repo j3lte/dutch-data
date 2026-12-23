@@ -93,6 +93,8 @@ export interface ArtikelHit {
   titel: string;
   /** `geldig_vanaf` of the stored version the hit is from. */
   geldigVanaf: string;
+  /** Its file: which correction of that date was stored. */
+  xmlUrl: string;
   artikel: Artikel;
 }
 
@@ -144,7 +146,7 @@ export interface IndexDb {
   searchArtikelen(bwbId: string, xmlUrl: string, words: string): Effect.Effect<Artikel[]>;
   /**
    * Artikelen containing every word across the stored (downloaded) laws, best first: per regeling only its newest
-   * stored version in force on `peildatum`.
+   * stored version in force on `peildatum`, and of that version only the last stored correction.
    */
   searchAllArtikelen(words: string, max: number, peildatum: string): Effect.Effect<ArtikelHit[]>;
   evictLaws(maxMb: number): Effect.Effect<void>;
@@ -457,6 +459,9 @@ const V_UPDATE_COLS: readonly (readonly [string, string])[] = [
   ["modified", "excluded.modified"],
 ];
 /**
+ * Corrections of one start date share a row, and the last one written stays. That is the newest: the SRU lists them
+ * oldest first and stamps them `modified` together (276 groups checked, 2026-12-23), so a build and a catch-up both end on it.
+ *
  * The WHERE skips a conflict row that would not change: an UPDATE fires `versions_au` (FTS delete + insert), the cost of a
  * catch-up over unchanged rows. `gen` is part of the conflict key, so an update never writes it. NULL-safe (IS NOT).
  */
@@ -868,23 +873,27 @@ function searchArtikelen(db: SqliteDb, fts: boolean, bwbId: string, xmlUrl: stri
   return db.prepare(sql).all<ArtikelRow>(bwbId, xmlUrl, ...words.map(likeArg)).map(toArtikel);
 }
 
-type HitRow = ArtikelRow & { bwb_id: string; law_titel: string; geldig_vanaf: string };
+type HitRow = ArtikelRow & { bwb_id: string; law_titel: string; geldig_vanaf: string; xml_url: string };
 
 function toHit(r: HitRow): ArtikelHit {
-  return { bwbId: r.bwb_id, titel: r.law_titel, geldigVanaf: r.geldig_vanaf, artikel: toArtikel(r) };
+  return { bwbId: r.bwb_id, titel: r.law_titel, geldigVanaf: r.geldig_vanaf, xmlUrl: r.xml_url, artikel: toArtikel(r) };
 }
 
 /**
  * The stored versions that may answer for a date: in force by their stored dates, and no newer stored version of the
- * regeling started by then (the stored end date of a version read while it was open-ended stays empty).
+ * regeling started by then (the stored end date of a version read while it was open-ended stays empty). Of the
+ * corrections of one start date the highest number: their URLs differ only in it (`…_9.xml`, `…_10.xml`), so the
+ * longer URL is the later one, then the greater.
  */
 const LAWS_ON = `SELECT l.xml_url FROM stored_laws l WHERE l.geldig_vanaf <= ? AND (l.geldig_tot IS NULL OR l.geldig_tot >= ?)
-  AND NOT EXISTS (SELECT 1 FROM stored_laws n WHERE n.bwb_id = l.bwb_id AND n.geldig_vanaf > l.geldig_vanaf AND n.geldig_vanaf <= ?)`;
+  AND NOT EXISTS (SELECT 1 FROM stored_laws n WHERE n.bwb_id = l.bwb_id AND n.geldig_vanaf > l.geldig_vanaf AND n.geldig_vanaf <= ?)
+  AND NOT EXISTS (SELECT 1 FROM stored_laws c WHERE c.bwb_id = l.bwb_id AND c.geldig_vanaf = l.geldig_vanaf
+    AND (length(c.xml_url), c.xml_url) > (length(l.xml_url), l.xml_url))`;
 
 function searchAll(db: SqliteDb, fts: boolean, input: string, max: number, peildatum: string): ArtikelHit[] {
   const words = wordsOf(input);
   if (words.length === 0 || max < 1) return [];
-  const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel, l.geldig_vanaf`;
+  const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel, l.geldig_vanaf, l.xml_url`;
   const on = [peildatum, peildatum, peildatum];
   if (fts) {
     // rank and cut inside FTS, then join only those: a common word hits tens of thousands of artikelen. The limit can

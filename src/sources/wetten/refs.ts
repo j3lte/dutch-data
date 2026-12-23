@@ -8,8 +8,11 @@ export interface ArtikelRef {
   onderdeel?: string;
 }
 
-/** `peildatum`: the id's `&g=` date (the version it cites), when that is a real day. */
-export type JciRef = { bwbId: string; ref?: ArtikelRef; peildatum?: string };
+/**
+ * `peildatum`: the id's `&g=` date (the version it cites). `zichtdatum`: its `&z=`, the day that version is seen from.
+ * `ongeldig`: the dates in the id that are no real day, as written; they are not used.
+ */
+export type JciRef = { bwbId: string; ref?: ArtikelRef; peildatum?: string; zichtdatum?: string; ongeldig?: string[] };
 
 export type WetInput = { bwbId: string } | { jci: JciRef } | { name: string; boek?: string };
 
@@ -28,6 +31,8 @@ const DOTTED_ARTIKEL = /^(\d+[a-z]*)\.(\d+[a-z]*)(\s.*)?$/i;
 const JCI_URL = /(?:^|\/)jci\d+\.\d+:c:(BWBR\d{7})((?:&[^&\s]*)*)/i;
 const BWB_ID = /^BWBR\d{7}$/i;
 const BW_BOEK = /^bw\s*(?:boek\s*)?([1-8])$/i;
+/** The version folder and file name of a toestand: `…_2026-12-17_0.xml`, `_1` and up are corrections of it. */
+const VERSION_ID = /_(\d{4}-\d{2}-\d{2}_\d+)\.xml$/;
 
 export function parseArtikelRef(s: string): { ref: ArtikelRef } | { suggestion: string } | { error: string } {
   const text = s.trim().replace(ARTIKEL_PREFIX, "").trim();
@@ -80,9 +85,25 @@ export function parseJci(s: string): JciRef | undefined {
   const artikel = params.get("artikel") ?? (bijlage ? `bijlage ${bijlage}` : undefined);
   if (artikel) out.ref = buildRef(artikel, params.get("lid"), params.get("onderdeel"));
   if (out.ref && bijlage && params.has("artikel")) out.ref.bijlage = `Bijlage ${bijlage}`;
-  const g = params.get("g");
-  if (g && isDay(g)) out.peildatum = g;
-  return out;
+  return { ...out, ...citedDates(params) };
+}
+
+/**
+ * The site reads a `z` without `g` as both dates (checked 2026-12-23: `&z=2026-08-20` opens the version in force that
+ * day). It refuses a `z` before `g`; here that is read as `g`, the first day a link to that version can name.
+ */
+function citedDates(params: ReadonlyMap<string, string>): Pick<JciRef, "peildatum" | "zichtdatum" | "ongeldig"> {
+  const bad = ["g", "z"].filter((k) => params.get(k) && !isDay(params.get(k) ?? ""));
+  const out = bad.length > 0 ? { ongeldig: bad.map((k) => `${k}=${params.get(k)}`) } : {};
+  if (bad.includes("g")) return out;
+  const z = bad.includes("z") ? undefined : params.get("z") || undefined;
+  const g = params.get("g") || z;
+  if (!g) return out;
+  return z ? { ...out, peildatum: g, zichtdatum: later(z, g) } : { ...out, peildatum: g };
+}
+
+function later(a: string, b: string): string {
+  return a > b ? a : b;
 }
 
 export function parseWetInput(s: string): WetInput {
@@ -121,13 +142,34 @@ function linkPart(target: LinkTarget): string {
   return BIJLAGE_REF.test(target) ? bijlagePart(target) : artikelPart(target);
 }
 
+/** What of a version names it in a link. */
+export interface LinkVersion {
+  bwbId: string;
+  geldigVanaf: string;
+  zichtVanaf?: string;
+}
+
+export function versionId(xmlUrl: string): string | undefined {
+  return VERSION_ID.exec(xmlUrl)?.[1];
+}
+
 /**
- * wetten.overheid.nl deep link (Juriconnect): the regeling, or one artikel or bijlage of it, as in force on `peildatum`. `&g=` only
- * for a past date: without it the site shows the version in force now, which is what a link for today means, and
- * what a later date gets too (its version is not known yet).
+ * `&g=` alone opens the newest correction of that version, so a later correction would change what a citation shows:
+ * `&z=` fixes it. The site answers 400 for a z before g (a version published ahead of its date), so z is the later
+ * of the two.
  */
-export function jciUrl(bwbId: string, artikel: LinkTarget | undefined, peildatum: string, today: string): string {
-  const art = artikel ? linkPart(artikel) : "";
-  const g = peildatum >= today ? "" : `&g=${peildatum}`;
-  return `https://wetten.overheid.nl/jci1.3:c:${bwbId}${art}${g}`;
+function datePart({ geldigVanaf: g, zichtVanaf: z }: LinkVersion): string {
+  if (!g) return "";
+  if (!z) return `&g=${g}`;
+  return `&z=${later(z, g)}&g=${g}`;
+}
+
+/**
+ * wetten.overheid.nl deep link (Juriconnect): the regeling, or one artikel or bijlage of it, in the version given.
+ * The dates come from the version, never from the peildatum or today (a `g` after today is a 400), so a later
+ * peildatum and an expired law need no special case.
+ */
+export function jciUrl(v: LinkVersion, target?: LinkTarget): string {
+  const art = target ? linkPart(target) : "";
+  return `https://wetten.overheid.nl/jci1.3:c:${v.bwbId}${art}${datePart(v)}`;
 }

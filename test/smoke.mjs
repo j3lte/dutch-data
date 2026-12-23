@@ -358,6 +358,10 @@ function wettenText(id) {
   return { jsonrpc: "2.0", id, method: "tools/call", params: { name: "wetten_text", arguments: { wet: "Awb", artikel: "3:4" } } };
 }
 
+function wettenRaw(id) {
+  return { jsonrpc: "2.0", id, method: "tools/call", params: { name: "wetten_raw", arguments: { query: "dcterms.identifier=BWBR0005537" } } };
+}
+
 /** stdio server: wetten_text answers; the build runs in this process (its pid holds the lease), no child. */
 async function wettenStdio(upstream) {
   upstream.reset();
@@ -390,8 +394,11 @@ async function wettenStdio(upstream) {
     const call = await send(wettenText(2));
     const text = call.result?.content?.[0]?.text ?? "";
     check(!call.result?.isError && text.includes("belangen"), `wetten stdio: tools/call wetten_text Awb 3:4${call.result?.isError ? `: ${text.slice(0, 200)}` : ""}`);
-    // the SRU answer (6.6 KB) was stored compressed (written by this bundle on this runtime), shows as a blob, and the same
-    // call again is answered from it, byte for byte: no second fetch
+    // wetten_raw caches the SRU answer (6.6 KB) as it came (wetten_text keeps only the small version it picked from one):
+    // stored compressed (written by this bundle on this runtime), shows as a blob, and the same call again is answered
+    // from it, byte for byte: no second fetch. A repeated wetten_text is answered without a fetch too.
+    const raw = await send(wettenRaw(3));
+    const rawText = raw.result?.content?.[0]?.text ?? "";
     const stored = parseJson(
       run(["cache", "query", "wetten", "SELECT kind, codec, raw_bytes AS rawBytes, bytes, body FROM entries WHERE codec != 'none'"], { CACHE_DIR: w.cache }).stdout,
     );
@@ -400,8 +407,10 @@ async function wettenStdio(upstream) {
       `wetten stdio: a large body is stored compressed (${JSON.stringify(stored?.map((r) => [r.kind, r.codec, r.rawBytes, r.bytes]))})`,
     );
     const fetches = upstream.sru;
-    const again = await send(wettenText(3));
-    check(again.result?.content?.[0]?.text === text && upstream.sru === fetches, "wetten stdio: the compressed row reads back equal, without a fetch");
+    const rawAgain = await send(wettenRaw(4));
+    check(!raw.result?.isError && rawAgain.result?.content?.[0]?.text === rawText && upstream.sru === fetches, "wetten stdio: the compressed row reads back equal, without a fetch");
+    const again = await send(wettenText(5));
+    check(again.result?.content?.[0]?.text === text && upstream.sru === fetches, "wetten stdio: wetten_text again gives the same answer, without a fetch");
     const forked = await waitFor(() => upstream.held > 0 && leaseOwnerPid(w.cache) === child.pid);
     check(forked && upstream.builds === 1, `wetten stdio: the index build runs in the server process (lease pid ${leaseOwnerPid(w.cache)}, server ${child.pid})`);
     const exited = new Promise((resolve) => child.once("close", resolve));

@@ -6,7 +6,7 @@
  * searchable but not returned): both stay undefined here. the local index fills them from the toestand when cheap;
  * otherwise aliases plus a live `overheidbwb.afkorting=` lookup cover abbreviations.
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
@@ -106,9 +106,9 @@ export interface LiveQuery {
   type?: string;
   rechtsgebied?: string;
   peildatum: string;
+  /** Ask for the version as it was seen on this day: without it the newest correction answers. */
+  zichtdatum?: string;
   max: number;
-  /** Cache TTL of the response; default one day. */
-  ttlSeconds?: number;
 }
 
 function clauses(q: LiveQuery): string[] {
@@ -119,6 +119,7 @@ function clauses(q: LiveQuery): string[] {
   if (q.type) c.push(`dcterms.type=${cqlEscape(q.type)}`);
   if (q.rechtsgebied) c.push(`overheidbwb.rechtsgebied=${cqlEscape(q.rechtsgebied)}`);
   c.push(`overheidbwb.geldigheidsdatum=${q.peildatum}`);
+  if (q.zichtdatum) c.push(`overheidbwb.zichtdatum=${q.zichtdatum}`);
   return c;
 }
 
@@ -145,24 +146,40 @@ export interface LiveFound {
   totaal?: number;
 }
 
+/** Both days are spliced into CQL unquoted: only a real YYYY-MM-DD may pass. */
+function badDay(q: LiveQuery): ToolInputError | undefined {
+  if (!isDay(q.peildatum)) return inputError(`Ongeldige peildatum: ${q.peildatum}`, "Gebruik YYYY-MM-DD, bijvoorbeeld 2026-12-18.");
+  if (q.zichtdatum !== undefined && !isDay(q.zichtdatum)) return inputError(`Ongeldige zichtdatum: ${q.zichtdatum}`, "Gebruik YYYY-MM-DD, bijvoorbeeld 2026-12-18.");
+  return undefined;
+}
+
+function queryUrl(q: LiveQuery, window: number): string {
+  return sruUrl(clauses(q).join(" and "), 1, Math.min(PAGE_MAX, window));
+}
+
+function sruRequest(url: string) {
+  return { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/xml" } };
+}
+
+/** A diagnostic or non-SRU body (an HTML error page) is no answer. */
+function refusal(url: string, body: string): UpstreamError | undefined {
+  const diag = sruDiagnostic(body);
+  if (!diag && isSruBody(body)) return undefined;
+  const message = diag ? `SRU weigert de zoekopdracht: ${diag}` : "Geen SRU-antwoord van de zoekservice";
+  return new UpstreamError({ source: SOURCE, status: 200, message, url, reason: "status" });
+}
+
 export const liveFind = Effect.fn("wetten.liveFind")(function* (q: LiveQuery): Effect.fn.Return<LiveFound, UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
-  // spliced into CQL unquoted: only a real YYYY-MM-DD may pass
-  if (!isDay(q.peildatum)) return yield* inputError(`Ongeldige peildatum: ${q.peildatum}`, "Gebruik YYYY-MM-DD, bijvoorbeeld 2026-12-18.");
+  const bad = badDay(q);
+  if (bad) return yield* bad;
   const upstream = yield* Upstream;
   // versions of one id collapse to one row, so ask for more records than rows wanted
   const window = q.query ? TITLE_WINDOW : Math.max(q.max * 3, 20);
-  const url = sruUrl(clauses(q).join(" and "), 1, Math.min(PAGE_MAX, window));
-  const body = yield* upstream.text({
-    source: SOURCE,
-    url,
-    throttle: THROTTLE,
-    headers: { accept: "application/xml" },
-    // a diagnostic or non-SRU body (an HTML error page) is no answer: never served from the cache
-    cache: { key: `sru:${url}`, ttlSeconds: q.ttlSeconds ?? DAY_S, valid: isSruBody },
-  });
-  const diag = sruDiagnostic(body);
-  if (!diag && !isSruBody(body)) return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Geen SRU-antwoord van de zoekservice", url, reason: "status" });
-  if (diag) return yield* new UpstreamError({ source: SOURCE, status: 200, message: `SRU weigert de zoekopdracht: ${diag}`, url, reason: "status" });
+  const url = queryUrl(q, window);
+  // a refused body is never served from the cache
+  const body = yield* upstream.text({ ...sruRequest(url), cache: { key: `sru:${url}`, ttlSeconds: DAY_S, valid: isSruBody } });
+  const refused = refusal(url, body);
+  if (refused) return yield* refused;
   const parsed = parseRecords(body);
   const found = pick(parsed.versions, q.query);
   const versions = found.slice(0, q.max);
@@ -176,16 +193,46 @@ export const liveSearch = Effect.fn("wetten.liveSearch")(function* (q: LiveQuery
 /** Which version is in force changes rarely within a day; 6 h keeps a same-day change from hiding for long. */
 export const VERSION_TTL_S = 6 * 3600;
 
-/**
- * The version of `bwbId` in force on `peildatum` (undefined: none), from one live SRU request cached 6 h. Every caller
- * goes through here: the request has one cache key, so a longer TTL anywhere would serve an older version to all.
- */
-export const liveVersion = Effect.fn("wetten.liveVersion")(function* (bwbId: string, peildatum: string): Effect.fn.Return<BwbVersion | undefined, UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
-  return (yield* liveSearch({ bwbId, peildatum, max: 1, ttlSeconds: VERSION_TTL_S }))[0];
+export interface CheckedVersion {
+  /** Undefined: the SRU knows no version for the date. */
+  version?: BwbVersion;
+  /** When the SRU answered (epoch ms). */
+  checkedAt: number;
+}
+
+const fetchVersion = Effect.fn("wetten.fetchVersion")(function* (url: string): Effect.fn.Return<CheckedVersion, UpstreamError | SourceUnavailable, Upstream> {
+  const body = yield* (yield* Upstream).text(sruRequest(url));
+  // read once the answer is in: before the request, throttle waits and retries would make the check look older
+  const checkedAt = yield* Clock.currentTimeMillis;
+  const refused = refusal(url, body);
+  if (refused) return yield* refused;
+  const version = pick(parseRecords(body).versions, undefined)[0];
+  return version ? { version, checkedAt } : { checkedAt };
 });
 
-/** One row per regeling (the index can hold two versions valid on one day around a change). */
+/**
+ * The version of `bwbId` in force on `peildatum`, as seen on `zichtdatum` (default: now), from one live SRU request
+ * cached 6 h. Every caller goes through here: the request has one cache key, so a longer TTL anywhere would serve an
+ * older version to all. The moment of the answer is kept inside the cached value, so a cache hit, a shared request and
+ * the stale fallback all give the true time.
+ */
+export const liveVersion = Effect.fn("wetten.liveVersion")(function* (bwbId: string, peildatum: string, zichtdatum?: string): Effect.fn.Return<CheckedVersion, UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {
+  const q: LiveQuery = { bwbId, peildatum, max: 1, ...(zichtdatum === undefined ? {} : { zichtdatum }) };
+  const bad = badDay(q);
+  if (bad) return yield* bad;
+  const url = queryUrl(q, 20);
+  return yield* (yield* Cache).cached({ source: SOURCE, key: `version:${url}`, ttlSeconds: VERSION_TTL_S }, fetchVersion(url));
+});
+
+/**
+ * One row per regeling, in the place of its first. The index can hold two versions valid on one day around a change:
+ * the one that started last is in force, and the row's link is fixed to the version given here.
+ */
 export function uniqueRegelingen(vs: readonly BwbVersion[]): BwbVersion[] {
-  const seen = new Set<string>();
-  return vs.filter((v) => !seen.has(v.bwbId) && seen.add(v.bwbId));
+  const byId = new Map<string, BwbVersion>();
+  for (const v of vs) {
+    const first = byId.get(v.bwbId);
+    if (!first || v.geldigVanaf > first.geldigVanaf) byId.set(v.bwbId, v);
+  }
+  return [...byId.values()];
 }
