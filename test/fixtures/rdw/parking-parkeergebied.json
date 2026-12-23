@@ -39,5 +39,94 @@
   "areaid": "Z1",
   "usageid": "VERGUNZ",
   "areaname": "Vergunning zone 1"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "KVL",
+  "usageid": "PARKEREN",
+  "areaname": "Kop van Lombok"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "BERLIJN",
+  "usageid": "PARKEREN"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "GAR7",
+  "usageid": "PARKEREN",
+  "areaname": "GAR7 Garage Vaartsche Rijn"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "LOT",
+  "usageid": "PARKEREN",
+  "areaname": "Parkeerterrein Noord"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "PRPAP",
+  "usageid": "PARKEREN",
+  "areaname": "P+R Papendorp"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "FICT",
+  "usageid": "PARKEREN",
+  "areaname": "Skidatagarage fictief"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "STADH",
+  "usageid": "PARKEREN",
+  "areaname": "Stadhuis"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "PRUIT",
+  "usageid": "PARKEREN",
+  "areaname": "PR De Uithof"
+ },
+ {
+  "areamanagerid": "2590",
+  "areaid": "PBU1",
+  "usageid": "GARAGEP",
+  "areaname": "Garage Jaarbeurs"
+ },
+ {
+  "areamanagerid": "2448",
+  "areaid": "344_NEW",
+  "usageid": "GARAGEP",
+  "areaname": "Garage Stationsplein"
+ },
+ {
+  "areamanagerid": "363",
+  "areaid": "344_VREEMD",
+  "usageid": "GARAGEP",
+  "areaname": "Garage Elders"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "JBPARK",
+  "usageid": "PARKEREN",
+  "areaname": "UTRECHT-Jaarbeurs"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "GALGOUD",
+  "usageid": "GARAGEP",
+  "areaname": "Garage Galgenwaard"
+ },
+ {
+  "areamanagerid": "2449",
+  "areaid": "344_P2",
+  "usageid": "GARAGEP",
+  "areaname": "Garage Hoog Catharijne P2 (Utrecht)"
+ },
+ {
+  "areamanagerid": "2448",
+  "areaid": "344_GALG",
+  "usageid": "GARAGEP",
+  "areaname": "Garage Galgenwaard (Utrecht)"
  }
 ]

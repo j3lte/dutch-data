@@ -87,11 +87,12 @@ const parkingTool = defineTool({
   description:
     "Parking garages (default), park-and-ride, paid or permit areas of one gemeente from RDW's parking registry: " +
     "capacity, charging points, max height, coordinates (garages), operator. Gemeente by name as RDW lists it (Utrecht) " +
-    "or areamanagerid; a wrong name returns close matches. Operator garages (Q-Park, Interparking) are included " +
-    "for soort garage. Ended areas are left out. Garage coordinates last updated 2025-03.",
+    "or areamanagerid; a wrong name returns close matches. Garages include those under general parking and operators' " +
+    "(Q-Park, Interparking); double registrations are merged, unclear names listed apart. Ended areas are left out. " +
+    "Garage coordinates last updated 2025-03.",
   parameters: Schema.Struct({
     gemeente: str("Gemeente name, e.g. Utrecht, or the numeric areamanagerid.", { min: 1, trim: true }),
-    soort: oneOfDefault("garage (incl. operator garages), parkride, betaald (paid street parking), vergunning (permit), alle.", SOORTEN, "garage"),
+    soort: oneOfDefault("garage (incl. general parking and operators'), parkride, betaald (paid street parking), vergunning (permit), alle (nothing merged).", SOORTEN, "garage"),
     limit: intDefault("Most areas returned, sorted by name.", 50, { min: 1, max: 200 }),
     ookBeeindigd: boolDefault("Also list areas that have ended.", false),
   }),

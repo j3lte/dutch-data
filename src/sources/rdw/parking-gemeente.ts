@@ -1,6 +1,7 @@
 /** rdw_parking: the area managers (gemeenten, provincies, garage operators) and the gemeente name → areamanagerid step. */
 import { inputError } from "../../core/errors.ts";
 import { closest, fold } from "../../lib/closest.ts";
+import { base, escapeRegExp, norm } from "../../lib/text.ts";
 import type { Row } from "./client.ts";
 
 /** An area manager as RDW lists it; dates are the stored `YYYYMMDD` strings (`29991231` = open). */
@@ -64,4 +65,26 @@ export function resolveGemeente(input: string, list: readonly Beheerder[], today
     throw inputError(`no area manager "${input}" in the RDW parking data`, near.length > 0 ? `Did you mean: ${near.join(", ")}?` : "Give the gemeente name as in the RDW list (e.g. Utrecht) or its numeric areamanagerid.");
   }
   return rest.reduce((a, b) => better(a, b, today), first);
+}
+
+/** RDW numbers gemeenten below 2060; garage operators, companies and others from 2060, provinces from 3000. */
+export const EERSTE_OVERIGE_ID = 2060;
+const EERSTE_PROVINCIE_ID = 3000;
+
+export function isGemeente(id: string): boolean {
+  return Number(id) < EERSTE_OVERIGE_ID;
+}
+
+/**
+ * The other managers that carry the gemeente's name as a whole word ("Parkeren Amersfoort BV"): some municipal garages
+ * sit under a municipal company. No aliases for the manager's name: "Rotterdam The Hague Airport" is not of
+ * 's-Gravenhage. None for an input that is no gemeente.
+ */
+export function relatedManagers(gemeente: Beheerder, list: readonly Beheerder[], today: string): Beheerder[] {
+  if (!isGemeente(gemeente.id)) return [];
+  const name = new RegExp(`(?<![a-z0-9])${escapeRegExp(base(gemeente.naam))}(?![a-z0-9])`);
+  return [...byId(list, today).values()].filter((b) => {
+    const id = Number(b.id);
+    return id >= EERSTE_OVERIGE_ID && id < EERSTE_PROVINCIE_ID && name.test(norm(b.naam));
+  });
 }

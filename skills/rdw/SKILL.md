@@ -82,6 +82,9 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
 - `rdw_parking`: one row per area with `capaciteit`, `laadpunten` (charging points), `maxHoogteCm`, `lat`/`lon`
   (garages), `exploitant` and `actief`. `laadpunten` is the capacity a garage registered, not the public charging
   points: those, and which are free, are `ndw_charging`. `gemeente` says which areamanagerid was matched.
+- `ookAls` names other registrations of the same site that were merged into the row (with their capacity when it
+  differs); `totaal` counts the merged rows. `onduidelijk` lists areas under general parking whose name does not say
+  whether they are a garage: mention them, do not count them as garages. `noot` says what was left out.
 
 ## Gotchas
 
@@ -104,11 +107,17 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   `Bedrijfsauto`, `Motorfiets`, `Bromfiets`, `Aanhangwagen`.
 - **Privacy: no plate lists.** The tools look up plates the user gives and count vehicles; they never list plates by
   make, colour or owner. Do not work around this with `overheid_query`.
-- **Parking:** `gemeente` is the area manager as RDW lists it, and ids are unique per manager, not nationwide.
-  Operator garages (Q-Park, Interparking) sit under the operator's areamanagerid (e.g. 2449) with the gemeente id as
-  areaid prefix (`344_P2`); `exploitant` names the operator. The
-  garage coordinates (`garagesGeo`) were last updated 2025-03: newer garages can be missing. Ended areas are left out
-  unless `ookBeeindigd`.
+- **Parking:** `gemeente` is the area manager as RDW lists it, and ids are unique per manager, not nationwide. A
+  gemeente's answer also has the areas of companies named after it (Parkeren Amersfoort BV) and of operators (Q-Park,
+  Interparking), which sit under the operator's areamanagerid (e.g. 2449) with the gemeente id as areaid prefix
+  (`344_P2`); `exploitant` names the manager.
+- **Garages are not only `GARAGEP`:** many gemeenten register theirs as general parking (`PARKEREN`), together with
+  lots and P+R. The tools tell them apart by name, so a garage with an unusual name can be in `onduidelijk` or
+  missing; the list is not guaranteed to be complete. `soort: parkride` takes the P+R areas under `PARKEREN` too.
+- **Merging is by name:** a site registered under two different names stays two rows, so check before adding up
+  capacities. `soort: alle` merges nothing.
+- The garage coordinates were last updated 2025-03: newer garages have none. Ended areas are left out unless
+  `ookBeeindigd`.
 - Counts over the whole register can take up to a minute when the server is slow; the tools wait for it.
 
 ## Direct API fallback
@@ -125,7 +134,10 @@ optional). Plates are stored uppercase without dashes; every value comes back as
 | Current APK expiry of a plate (not the history) | `https://opendata.rdw.nl/resource/vkij-7mwc.json?kenteken=GTZ35H` |
 | APK inspection history of a plate (empty until the first APK) | `https://opendata.rdw.nl/resource/sgfe-77wx.json?kenteken=GTZ35H&$order=meld_datum_door_keuringsinstantie%20DESC&$limit=20` |
 | Parking: gemeente id by name | `https://opendata.rdw.nl/resource/2uc2-nnv3.json?$where=areamanagerdesc like 'Utrecht%'` |
-| Parking: garages with coordinates | `https://opendata.rdw.nl/resource/t5pc-eb34.json?$where=starts_with(areaid,'344_')` |
+| Parking: garages of a gemeente (under `PARKEREN` also lots and P+R: check the name) | `https://opendata.rdw.nl/resource/mz4f-59fw.json?$where=(areamanagerid='344' OR starts_with(areaid,'344_')) AND usageid in ('GARAGEP','PARKEREN')` |
+| Parking: name, start and end of those areas | `https://opendata.rdw.nl/resource/adw6-9hsg.json?areamanagerid=344` |
+| Parking: capacity and max height | `https://opendata.rdw.nl/resource/b3us-f26s.json?areamanagerid=344` |
+| Parking: coordinates (garage list of 2025-03) | `https://opendata.rdw.nl/resource/t5pc-eb34.json?$where=starts_with(areaid,'344_')` |
 
 - Encode the query (`curl -G --data-urlencode`). Never use a leading wildcard (`like '%x%'`) or an ungrouped count
   on `m9d7-ebf2`: both scan 17 million rows and take a minute or more.

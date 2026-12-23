@@ -40,5 +40,11 @@
   "areamanagerdesc": "Oudstad",
   "startdateareamanagerid": "20190102",
   "enddateareamanagerid": "29991231"
+ },
+ {
+  "areamanagerid": "2590",
+  "areamanagerdesc": "Parkeren Utrecht BV",
+  "startdateareamanagerid": "20150101",
+  "enddateareamanagerid": "29991231"
  }
 ]

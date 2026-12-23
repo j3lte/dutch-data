@@ -38,5 +38,77 @@
   "capacity": "500",
   "chargingpointcapacity": "0",
   "maximumvehicleheight": "210"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "KVL",
+  "startdatespecifications": "20200101000000",
+  "capacity": "240",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "BERLIJN",
+  "startdatespecifications": "20200101000000",
+  "capacity": "600",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "GAR7",
+  "startdatespecifications": "20200101000000",
+  "capacity": "300",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "LOT",
+  "startdatespecifications": "20200101000000",
+  "capacity": "80",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "PRPAP",
+  "startdatespecifications": "20200101000000",
+  "capacity": "700",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "STADH",
+  "startdatespecifications": "20200101000000",
+  "capacity": "90",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "2590",
+  "areaid": "PBU1",
+  "startdatespecifications": "20200101000000",
+  "capacity": "900",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "2448",
+  "areaid": "344_NEW",
+  "startdatespecifications": "20260701000000",
+  "capacity": "450",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
+ },
+ {
+  "areamanagerid": "363",
+  "areaid": "344_VREEMD",
+  "startdatespecifications": "20200101000000",
+  "capacity": "10",
+  "chargingpointcapacity": "0",
+  "maximumvehicleheight": "200"
  }
 ]

@@ -23,5 +23,29 @@
   },
   "startdataarea": "20131108",
   "enddataarea": "29991231"
+ },
+ {
+  "areamanagerid": "2448",
+  "areaid": "344_OLD",
+  "areadesc": "Garage Stationsplein (Utrecht)",
+  "usageid": "GARAGEP",
+  "location": {
+   "latitude": "52.09",
+   "longitude": "5.11"
+  },
+  "startdataarea": "20131108",
+  "enddataarea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "JBPARK",
+  "areadesc": "Parkeergarage Jaarbeurs",
+  "usageid": "GARAGEP",
+  "location": {
+   "latitude": "52.085",
+   "longitude": "5.105"
+  },
+  "startdataarea": "20150101",
+  "enddataarea": "29991231"
  }
 ]

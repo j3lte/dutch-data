@@ -29,8 +29,8 @@ describe("rdw source", () => {
   });
 
   test("short descriptions: they are paid on every prompt", () => {
-    // rdw_parking says how to name the gemeente and where the garage data is dated; rdw_fleet_count carries the fuel × make limit, the proxy and the stored-value spelling: a model without the skill needs them
-    for (const t of source.tools) expect(t.description.length).toBeLessThan(t.name === "rdw_fleet_count" ? 900 : t.name === "rdw_parking" ? 560 : 420);
+    // rdw_parking says how to name the gemeente, what counts as a garage, that doubles are merged and where the coordinates are dated; rdw_fleet_count carries the fuel × make limit, the proxy and the stored-value spelling: a model without the skill needs them
+    for (const t of source.tools) expect(t.description.length).toBeLessThan(t.name === "rdw_fleet_count" ? 900 : t.name === "rdw_parking" ? 620 : 420);
   });
 });
 

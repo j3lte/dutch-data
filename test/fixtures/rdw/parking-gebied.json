@@ -47,5 +47,96 @@
   "areadesc": "P+R De Uithof",
   "startdatearea": "20110101",
   "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "KVL",
+  "areadesc": "Garage Kop van Lombok",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "BERLIJN",
+  "areadesc": "Garage Berlijnplein",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "GAR7",
+  "areadesc": "Garage Vaartsche Rijn",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "LOT",
+  "areadesc": "Parkeerterrein Noord",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "PRPAP",
+  "areadesc": "P+R Papendorp",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "FICT",
+  "areadesc": "Skidatagarage fictief",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "STADH",
+  "areadesc": "Stadhuis",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "PRUIT",
+  "areadesc": "PR De Uithof",
+  "startdatearea": "20250101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "2590",
+  "areaid": "PBU1",
+  "areadesc": "Garage Jaarbeurs",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "2448",
+  "areaid": "344_NEW",
+  "areadesc": "UTRECHT-Stationsplein",
+  "startdatearea": "20260701",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "363",
+  "areaid": "344_VREEMD",
+  "areadesc": "Garage Elders",
+  "startdatearea": "20200101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "JBPARK",
+  "areadesc": "Parkeergarage Jaarbeurs",
+  "startdatearea": "20150101",
+  "enddatearea": "29991231"
+ },
+ {
+  "areamanagerid": "344",
+  "areaid": "GALGOUD",
+  "areadesc": "Garage Galgenwaard",
+  "startdatearea": "20100101",
+  "enddatearea": "20200101"
  }
 ]
