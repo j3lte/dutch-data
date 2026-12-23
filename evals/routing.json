@@ -2326,5 +2326,45 @@
     "eerste_tool": [
       "ndw_charging"
     ]
+  },
+  {
+    "id": "route-230",
+    "vraag": "In welke zones van Breda geldt betaald parkeren?",
+    "skills": [
+      "rdw"
+    ],
+    "eerste_tool": [
+      "rdw_parking"
+    ]
+  },
+  {
+    "id": "route-231",
+    "vraag": "Waar in Apeldoorn liggen de vergunningzones voor bewoners die hun auto op straat zetten?",
+    "skills": [
+      "rdw"
+    ],
+    "eerste_tool": [
+      "rdw_parking"
+    ]
+  },
+  {
+    "id": "route-232",
+    "vraag": "Hoeveel plekken zijn er nu vrij in de parkeergarages van Rotterdam?",
+    "skills": [
+      "rdw"
+    ],
+    "eerste_tool": [
+      "rdw_parking"
+    ]
+  },
+  {
+    "id": "route-233",
+    "vraag": "Which park-and-ride sites in Amsterdam still have free spaces right now?",
+    "skills": [
+      "rdw"
+    ],
+    "eerste_tool": [
+      "rdw_parking"
+    ]
   }
 ]
