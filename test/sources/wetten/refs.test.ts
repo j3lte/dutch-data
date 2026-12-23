@@ -96,9 +96,17 @@ test("jciUrl puts the dates after bijlage and artikel, and parseJci reads them b
   expect(parseJci(jciUrl(v, "3:4"))).toEqual({ bwbId: "BWBR0005537", ref: { artikel: "3:4" }, peildatum: "2026-08-15", zichtdatum: "2026-11-10" });
 });
 
-test("parseJci reads z only as a real day beside a real g", () => {
-  expect(parseJci("jci1.3:c:BWBR0005537&z=2026-11-10")).toEqual({ bwbId: "BWBR0005537" });
-  expect(parseJci("jci1.3:c:BWBR0005537&z=2026-02-30&g=2026-01-01")).toEqual({ bwbId: "BWBR0005537", peildatum: "2026-01-01" });
+test.each([
+  ["z before g in the id", "&z=2026-11-10&g=2026-08-15", { peildatum: "2026-08-15", zichtdatum: "2026-11-10" }],
+  ["g before z in the id", "&g=2026-08-15&z=2026-11-10", { peildatum: "2026-08-15", zichtdatum: "2026-11-10" }],
+  ["g alone", "&g=2026-08-15", { peildatum: "2026-08-15" }],
+  ["z alone: the site opens the version in force on z", "&z=2026-08-20", { peildatum: "2026-08-20", zichtdatum: "2026-08-20" }],
+  ["a z earlier than g: the first day of the version", "&z=2026-08-01&g=2026-08-15", { peildatum: "2026-08-15", zichtdatum: "2026-08-15" }],
+  ["a z that is no day", "&z=2026-02-30&g=2026-01-01", { peildatum: "2026-01-01", ongeldig: ["z=2026-02-30"] }],
+  ["a g that is no day: z has nothing to go with", "&z=2026-01-01&g=2026", { ongeldig: ["g=2026"] }],
+  ["empty dates", "&z=&g=", {}],
+])("parseJci, dates: %s", (_name, dates, want) => {
+  expect(parseJci(`jci1.3:c:BWBR0005537${dates}`)).toEqual({ bwbId: "BWBR0005537", ...want });
 });
 
 test.each([

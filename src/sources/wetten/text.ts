@@ -7,8 +7,10 @@
  *   6 h), never from the index: the SRU does not list future-dated versions, so the index can keep a version past its
  *   end for up to 30 days (its next full rebuild). Only when that request fails does the index's version answer, with a
  *   note that it was not verified live.
- * - `opgehaald_op` is when the answering source was last asked: the SRU's answer (kept with the cached value), or for
- *   the index's version the start of the run that last filled it. Never later than the truth.
+ * - `opgehaald_op` is when the SRU was last asked: the moment of its answer (kept with the cached value), or for the
+ *   index's version the start of the last build or catch-up. A catch-up counts for every row: it asks what
+ *   changed since the run before, and no version is stamped `modified` before it takes effect (1 275 records checked,
+ *   2026-12-23).
  * - The toestand (one XML per version, immutable) is read from wetten-index.db when stored, else downloaded (25 MiB,
  *   60 s, not through the response cache: it is parsed and stored instead), checked, parsed and stored. Reads of one
  *   version that come in meanwhile share that one download.
@@ -24,7 +26,7 @@ import { boundText, textWindow } from "../../lib/output.ts";
 import { findPassages, foldAligned, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { aliasFor, bwBoekOf } from "./aliases.ts";
-import { type IndexState, indexDb } from "./index-db.ts";
+import { indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { type ArtikelRef, jciUrl, parseArtikelRef, parseWetInput, versionId, type WetInput } from "./refs.ts";
 import { NOTE_LATER } from "./search.ts";
@@ -64,8 +66,6 @@ interface Ctx {
   peildatum: string;
   /** A Juriconnect id's `&z=`: read the version as seen on this day. */
   zicht?: string;
-  /** The index as this call found it, for the age of a version taken from it. */
-  index?: IndexState;
   chars: number;
   notes: string[];
 }
@@ -154,10 +154,13 @@ interface Checked {
 }
 
 const indexVersion = Effect.fn("wetten.indexVersion")(function* (bwbId: string, ctx: Ctx, e: UpstreamError | SourceUnavailable): Effect.fn.Return<Checked, UpstreamError | SourceUnavailable, ToolServices> {
-  const version = yield* (yield* indexDb()).byBwbId(bwbId, ctx.peildatum);
+  const db = yield* indexDb();
+  // the state before the row: a run that ends in between then makes the row look older than it is, never newer
+  const index = yield* db.state();
+  const version = yield* db.byBwbId(bwbId, ctx.peildatum);
   if (!version) return yield* e;
-  // both are the start of the run that wrote the rows: never later than the SRU's real answer
-  const checkedAt = ctx.index?.caughtUpAt ?? ctx.index?.builtAt ?? null;
+  // both are the start of a run: never later than the SRU's real answer
+  const checkedAt = index.caughtUpAt ?? index.builtAt;
   const from = checkedAt === null ? "" : ` van ${amsterdamIso(checkedAt)}`;
   ctx.notes.push(`versie niet live te controleren (SRU onbereikbaar): versie uit de lokale index${from}, mogelijk verouderd`);
   return { version, checkedAt };
@@ -392,6 +395,7 @@ function contextOf(wet: WetInput, input: TextInput, today: string): Ctx {
   const peildatum = input.peildatum ?? jci?.peildatum ?? today;
   const ctx: Ctx = { peildatum, chars: input.chars, notes: [] };
   if (jci?.zichtdatum && peildatum === jci.peildatum) ctx.zicht = jci.zichtdatum;
+  if (jci?.ongeldig) ctx.notes.push(`${jci.ongeldig.join(" en ")} in de id: geen bestaande datum (YYYY-MM-DD), genegeerd`);
   return ctx;
 }
 
@@ -405,7 +409,6 @@ export const readLaw = Effect.fn("wetten.readLaw")(function* (input: TextInput):
   if (plan && input.zoekterm) ctx.notes.push("artikel en zoekterm samen gegeven: artikel gebruikt, zoekterm genegeerd");
   if (!plan && input.offset) ctx.notes.push("offset geldt alleen met artikel: genegeerd");
   const { note, state } = yield* checkIndex();
-  if (state) ctx.index = state;
   if ((yield* AppConfig).cacheDisabled) ctx.notes.push("cache uitgeschakeld (CACHE_DISABLED): tekst live opgehaald en niet bewaard");
   const resolved = yield* resolveWet(wet, plan?.ref, ctx.peildatum, note);
   if ("candidates" in resolved) return candidatesAnswer(input, resolved.candidates, ctx);

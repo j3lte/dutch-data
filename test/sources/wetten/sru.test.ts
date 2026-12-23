@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { Clock, Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
-import { cqlEscape, liveSearch, liveVersion, parseRecords, sruUrl, VERSION_TTL_S } from "../../../src/sources/wetten/sru.ts";
+import { cqlEscape, liveSearch, liveVersion, parseRecords, sruUrl, uniqueRegelingen, VERSION_TTL_S } from "../../../src/sources/wetten/sru.ts";
 import { drive, runTest, runTestExit, text, world } from "../../support/effect.ts";
 
 const xml = await Bun.file(new URL("../../fixtures/wetten/sru-awb.xml", import.meta.url)).text();
@@ -132,4 +132,12 @@ test("liveVersion: a zichtdatum that is no day is refused; a refusal or an HTML 
     const err = await runTest(Effect.flip(liveVersion("BWBR0005537", "2026-08-20")), { route: () => text(body) });
     expect(err).toBeInstanceOf(UpstreamError);
   }
+});
+
+test("uniqueRegelingen: the version that started last, in the place of the first", () => {
+  const base = parseRecords(xml).versions[0];
+  if (!base) throw new Error("fixture without records");
+  const v = (bwbId: string, geldigVanaf: string) => ({ ...base, bwbId, geldigVanaf });
+  const rows = uniqueRegelingen([v("BWBR0000001", "2020-01-01"), v("BWBR0000002", "2021-01-01"), v("BWBR0000001", "2026-12-17"), v("BWBR0000001", "2024-01-01")]);
+  expect(rows.map((r) => `${r.bwbId} ${r.geldigVanaf}`)).toEqual(["BWBR0000001 2026-12-17", "BWBR0000002 2021-01-01"]);
 });

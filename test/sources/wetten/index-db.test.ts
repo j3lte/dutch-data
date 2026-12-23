@@ -770,6 +770,23 @@ describe("searchAllArtikelen and versions", () => {
     );
     expect(r).toEqual({ now: ["2025-01-01 besluit nieuw"], past: ["2020-01-01 besluit oud"], older: ["2018-01-01 besluit ooit"], before: [] });
   });
+
+  test.each([true, false])("of two stored corrections of one start date only the last, fts %p", async (fts) => {
+    const r = await runTest(
+      Effect.gen(function* () {
+        const db = yield* openIndexDb({ fts });
+        const correction = (nr: number) => version("BWBR0000001", "Wet", { xmlUrl: `https://repository.test/bwb/BWBR0000001/2020-01-01_${nr}/xml/BWBR0000001_2020-01-01_${nr}.xml` });
+        // 10 comes after 9, and the order in which they were read says nothing
+        for (const nr of [10, 9, 0]) yield* db.putLaw(correction(nr), { artikelen: [artikel("1", nr === 10 ? "besluit" : "besluit besluit vervangen")] });
+        const out = { hits: yield* db.searchAllArtikelen("besluit", 5, "2026-12-18"), gone: yield* db.searchAllArtikelen("vervangen", 5, "2026-12-18") };
+        yield* db.close();
+        return out;
+      }),
+    );
+    expect(r.hits.map((h) => h.xmlUrl)).toEqual(["https://repository.test/bwb/BWBR0000001/2020-01-01_10/xml/BWBR0000001_2020-01-01_10.xml"]);
+    // the correction took the word out: the version it replaced is no answer
+    expect(r.gone).toEqual([]);
+  });
 });
 
 // ---------- old and new processes on one file ----------

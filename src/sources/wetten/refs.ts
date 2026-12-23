@@ -9,10 +9,10 @@ export interface ArtikelRef {
 }
 
 /**
- * `peildatum`: the id's `&g=` date (the version it cites), when that is a real day. `zichtdatum`: its `&z=`, the day
- * that version is seen from; it means nothing without `g`.
+ * `peildatum`: the id's `&g=` date (the version it cites). `zichtdatum`: its `&z=`, the day that version is seen from.
+ * `ongeldig`: the dates in the id that are no real day, as written; they are not used.
  */
-export type JciRef = { bwbId: string; ref?: ArtikelRef; peildatum?: string; zichtdatum?: string };
+export type JciRef = { bwbId: string; ref?: ArtikelRef; peildatum?: string; zichtdatum?: string; ongeldig?: string[] };
 
 export type WetInput = { bwbId: string } | { jci: JciRef } | { name: string; boek?: string };
 
@@ -88,11 +88,22 @@ export function parseJci(s: string): JciRef | undefined {
   return { ...out, ...citedDates(params) };
 }
 
-function citedDates(params: ReadonlyMap<string, string>): Pick<JciRef, "peildatum" | "zichtdatum"> {
-  const g = params.get("g");
-  if (!g || !isDay(g)) return {};
-  const z = params.get("z");
-  return z && isDay(z) ? { peildatum: g, zichtdatum: z } : { peildatum: g };
+/**
+ * The site reads a `z` without `g` as both dates (checked 2026-12-23: `&z=2026-08-20` opens the version in force that
+ * day). It refuses a `z` before `g`; here that is read as `g`, the first day a link to that version can name.
+ */
+function citedDates(params: ReadonlyMap<string, string>): Pick<JciRef, "peildatum" | "zichtdatum" | "ongeldig"> {
+  const bad = ["g", "z"].filter((k) => params.get(k) && !isDay(params.get(k) ?? ""));
+  const out = bad.length > 0 ? { ongeldig: bad.map((k) => `${k}=${params.get(k)}`) } : {};
+  if (bad.includes("g")) return out;
+  const z = bad.includes("z") ? undefined : params.get("z") || undefined;
+  const g = params.get("g") || z;
+  if (!g) return out;
+  return z ? { ...out, peildatum: g, zichtdatum: later(z, g) } : { ...out, peildatum: g };
+}
+
+function later(a: string, b: string): string {
+  return a > b ? a : b;
 }
 
 export function parseWetInput(s: string): WetInput {
@@ -150,7 +161,7 @@ export function versionId(xmlUrl: string): string | undefined {
 function datePart({ geldigVanaf: g, zichtVanaf: z }: LinkVersion): string {
   if (!g) return "";
   if (!z) return `&g=${g}`;
-  return `&z=${z > g ? z : g}&g=${g}`;
+  return `&z=${later(z, g)}&g=${g}`;
 }
 
 /**

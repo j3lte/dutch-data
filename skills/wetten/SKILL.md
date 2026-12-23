@@ -51,7 +51,7 @@ Connect the server:
 | One lid / sub | `wetten_text` wet `"BWBR0005289"`, artikel `"6:162 lid 2 sub b"` |
 | Table of contents | `wetten_text` wet `"Sr"` (no artikel, no zoekterm): `inhoud` plus the start of the text |
 | Artikelen with a word | `wetten_text` wet `"Awb"`, zoekterm `"zorgvuldigheid"` (every word must occur) |
-| Paste a JCI id | `wetten_text` wet `"jci1.3:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (`jci1.31` is accepted too; the `&g=` date in the id is the peildatum, and its `&z=` keeps the version a link was made from) |
+| Paste a JCI id | `wetten_text` wet `"jci1.3:c:BWBR0005537&artikel=3:4&g=2024-01-01"` (`jci1.31` is accepted too; the `&g=` date in the id is the peildatum, its `&z=` keeps the version a link was made from, and another `peildatum` replaces both) |
 | Past version | `wetten_text` … peildatum `"2019-07-01"` |
 | More text per artikel | `chars` up to 20 000 (default 4 000; `ingekort` says the text was cut) · read on with `artikel` and `offset` = its `volgende` (a zoekterm row with `vanaf` starts near the word) |
 | Own CQL on the SRU | `wetten_raw` query `overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18` |
@@ -76,11 +76,12 @@ Connect the server:
 ## Interpreting results
 
 - `in_tekst` (`wetten_search`) are artikelen of laws that were read before; `versie` marks a hit whose stored version
-  could not be confirmed as the one in force on the peildatum (read it again with `wetten_text`); its link names only the
-  date the version started. `wetten_text`: `versie` is the version that was read (`2026-12-17_0`; `_1` and higher are
-  later corrections of the same date) and `opgehaald_op` is the last moment that version was checked at the source
-  (Europe/Amsterdam; from the cache it is the moment of that earlier answer, not of your call). `status` says whether the
-  artikel is in force on the peildatum; `gewijzigd_bij` names the amending law (null if unchanged since the original).
+  could not be confirmed as the one in force on the peildatum. Its link names only the date that version started and
+  opens the newest correction of it, so read the artikel with `wetten_text` before you cite it.
+- `wetten_text`: `versie` is the version that was read (`2026-12-17_0`; `_1` and higher are later corrections of the same
+  date) and `opgehaald_op` is the last moment that version was checked at the source (Europe/Amsterdam; from the cache it
+  is the moment of that earlier answer, not of your call). `status` says whether the artikel is in force on the peildatum;
+  `gewijzigd_bij` names the amending law (null if unchanged since the original).
   Without an artikel: `artikelen_totaal`, `inhoud [{artikel, titel, pad}]` (bijlagen have `pad: bijlage`), `begin`.
   `zoekterm` searches bijlagen too.
 - `totaal` (or `meer: true` when it is not known) says `max` cut the `regelingen` list: raise `max` or narrow the query.
@@ -137,8 +138,10 @@ downloads. A law's text is one XML file per version (the Awb is ~3.4 MB), so rea
 | Law in force on a date, by afkorting | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&maximumRecords=5&query=overheidbwb.afkorting="Awb" and overheidbwb.geldigheidsdatum=2026-12-18` |
 | By title words | `https://zoekservice.overheid.nl/sru/Search?x-connection=BWB&operation=searchRetrieve&version=1.2&maximumRecords=10&query=overheidbwb.titel all "kinderopvang" and overheidbwb.geldigheidsdatum=2026-12-18` |
 | The law's text | the record's `overheidbwb:toestand` / `locatie_toestand` URL (XML on `repository.officiele-overheidspublicaties.nl/bwb/…`) |
-| Human page of an artikel | `https://wetten.overheid.nl/jci1.3:c:BWBR0005537&artikel=3:4` (add `&z=<date>&g=<date>`, the version's start date, to keep it on one version; a later correction needs its own `z`) |
+| Human page of an artikel | `https://wetten.overheid.nl/jci1.3:c:BWBR0005537&artikel=3:4` (to keep it on one version add `&z=<date>&g=<date>`: `g` is the record's `geldigheidsperiode_startdatum`, `z` its `zichtperiode_startdatum`, or `g` again when that is earlier) |
 
+- One date can give several records of one law: later corrections of the same version. The one with the latest
+  `zichtperiode_startdatum` is the current text.
 - The SRU has no free-text index (it refuses it as "Unsupported index"): search `overheidbwb.titel`, `afkorting`,
   `rechtsgebied`, `dcterms.identifier`, `type`. Without `overheidbwb.geldigheidsdatum` a title query returns every old
   version, oldest first.

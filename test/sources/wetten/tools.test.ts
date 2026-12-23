@@ -331,6 +331,10 @@ describe("wetten_search", () => {
     );
     expect(out.regelingen).toHaveLength(2);
     expect(new Set(out.regelingen.map((r: { bwb_id: string }) => r.bwb_id)).size).toBe(2);
+    // the link is fixed to a version: it must be the one that started last, not the one it replaced
+    const een = out.regelingen.find((r: { bwb_id: string }) => r.bwb_id === "BWBR0000001");
+    expect(een.geldig_vanaf).toBe(out.peildatum);
+    expect(een.url).toEndWith(`&g=${out.peildatum}`);
   });
 
   test("no index yet (CLI): starts the child once, answers live and says so", async () => {
@@ -396,6 +400,8 @@ describe("wetten_search", () => {
       { route: routes() },
     );
     expect((out.in_tekst ?? []).map((h: { url: string; versie?: string }) => ({ url: h.url, ...(h.versie ? { versie: h.versie } : {}) }))).toEqual(rows);
+    // a link by start date alone opens the newest correction: said when there is one
+    expect((out.let ?? []).join(" ").includes("nieuwste correctie")).toBe(rows === unconfirmed);
   });
 
   test("CACHE_DISABLED: live only, said in the result, no child", async () => {
@@ -632,7 +638,7 @@ describe("wetten_text", () => {
 
   test("a Juriconnect id with &g= reads the version of that date when no peildatum is given", async () => {
     expect(parseJci(`jci1.31:c:${AWB}&artikel=3:4&g=${PAST}`)).toEqual({ bwbId: AWB, ref: { artikel: "3:4" }, peildatum: PAST });
-    expect(parseJci(`jci1.31:c:${AWB}&g=2026-02-30`)).toEqual({ bwbId: AWB });
+    expect(parseJci(`jci1.31:c:${AWB}&g=2026-02-30`)).toEqual({ bwbId: AWB, ongeldig: ["g=2026-02-30"] });
     const out = await call("wetten_text", { wet: `jci1.31:c:${AWB}&artikel=3:4&g=${PAST}` });
     expect(out).toMatchObject({ peildatum: PAST, versie_geldig_vanaf: "2019-07-01" });
     const given = await call("wetten_text", { wet: `jci1.31:c:${AWB}&artikel=3:4&g=${PAST}`, peildatum: "2026-12-11" });
@@ -1104,6 +1110,23 @@ describe("opgehaald_op", () => {
     expect(out.versie).toBe("2026-12-11_0");
   });
 
+  test("from an index refreshed while this call waited for the SRU: the moment of that refresh", async () => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(WINTER);
+        const db = yield* seed([version(AWB, "Algemene wet bestuursrecht", { geldigVanaf: "2026-12-11", xmlUrl: AWB_NOW.xml })]);
+        yield* db.markCaughtUp(WINTER - 48 * HOUR, dayAt(WINTER - 48 * HOUR));
+        const reading = yield* Effect.forkChild(read());
+        // the call has begun and is in its retries: now the refresh ends
+        while (world().calls.length === 0) yield* Effect.promise(() => new Promise<void>((done) => setImmediate(done)));
+        yield* db.markCaughtUp(WINTER - HOUR, dayAt(WINTER));
+        return yield* Fiber.join(reading);
+      }),
+      { route: routes({ sruDown: "dcterms.identifier" }), env: { WETTEN_INDEX: "off" }, clock: "test" },
+    );
+    expect(out.opgehaald_op).toBe(amsterdamIso(WINTER - HOUR));
+  });
+
   test("no version on the date: that claim carries its moment too", async () => {
     const out = await call("wetten_text", { wet: AWB, artikel: "1" }, { route: (u) => (u.hostname === "zoekservice.overheid.nl" ? text(sru([])) : undefined) });
     expect(out.let.join(" ")).toContain("Geen versie");
@@ -1162,6 +1185,20 @@ describe("a Juriconnect id with &z= keeps its version", () => {
     const out = await call("wetten_text", { wet: JCI, peildatum: "2026-12-15" }, corrected());
     expect(out.versie).toBe("2026-12-11_1");
     expect(sruQueries().join(" ")).not.toContain("zichtdatum");
+  });
+
+  test("a z that is no day is ignored, and said", async () => {
+    const out = await call("wetten_text", { wet: JCI.replace("z=2026-12-11", "z=2026-02-30") }, corrected());
+    expect(out.versie).toBe("2026-12-11_1");
+    expect(out.let.join(" ")).toContain("z=2026-02-30");
+    expect(sruQueries().join(" ")).not.toContain("zichtdatum");
+  });
+
+  test("a z before g: the first day of the version, so the link made from it opens the text returned", async () => {
+    const out = await call("wetten_text", { wet: JCI.replace("z=2026-12-11", "z=2026-12-01") }, corrected());
+    expect(sruQueries()[0]).toContain("overheidbwb.zichtdatum=2026-12-11");
+    expect(out.versie).toBe("2026-12-11_0");
+    expect(out.artikelen[0].url).toBe(`https://wetten.overheid.nl/${JCI}`);
   });
 
   test("no version seen on z: the current reading, with a note", async () => {

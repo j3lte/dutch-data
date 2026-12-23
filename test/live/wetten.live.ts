@@ -71,6 +71,9 @@ export const cases: LiveCase[] = [
       const now = await obj("wetten_text", { wet: link });
       const then = await obj("wetten_text", { wet: link.replace("&g=", "&z=2026-08-20&g=") });
       assert(then.versie === "2026-08-15_0", `seen on 2026-08-20: ${then.versie}`);
+      // the site reads a z without g as both dates
+      const zOnly = await obj("wetten_text", { wet: link.replace("&g=", "&z=") });
+      assert(zOnly.versie === then.versie, `z alone: ${zOnly.versie}`);
       assert(now.versie !== then.versie && String(now.versie).startsWith("2026-08-15_"), `today: ${now.versie}`);
       assert(String(rows(then.artikelen)[0]?.url).endsWith("&z=2026-08-15&g=2026-08-15"), `url ${rows(then.artikelen)[0]?.url}`);
     },

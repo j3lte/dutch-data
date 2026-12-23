@@ -202,7 +202,7 @@ export interface CheckedVersion {
 
 const fetchVersion = Effect.fn("wetten.fetchVersion")(function* (url: string): Effect.fn.Return<CheckedVersion, UpstreamError | SourceUnavailable, Upstream> {
   const body = yield* (yield* Upstream).text(sruRequest(url));
-  // read after the answer is in, so a citation never claims a check earlier than the one made, nor a later one
+  // read once the answer is in: before the request, throttle waits and retries would make the check look older
   const checkedAt = yield* Clock.currentTimeMillis;
   const refused = refusal(url, body);
   if (refused) return yield* refused;
@@ -224,8 +224,15 @@ export const liveVersion = Effect.fn("wetten.liveVersion")(function* (bwbId: str
   return yield* (yield* Cache).cached({ source: SOURCE, key: `version:${url}`, ttlSeconds: VERSION_TTL_S }, fetchVersion(url));
 });
 
-/** One row per regeling (the index can hold two versions valid on one day around a change). */
+/**
+ * One row per regeling, in the place of its first. The index can hold two versions valid on one day around a change:
+ * the one that started last is in force, and the row's link is fixed to the version given here.
+ */
 export function uniqueRegelingen(vs: readonly BwbVersion[]): BwbVersion[] {
-  const seen = new Set<string>();
-  return vs.filter((v) => !seen.has(v.bwbId) && seen.add(v.bwbId));
+  const byId = new Map<string, BwbVersion>();
+  for (const v of vs) {
+    const first = byId.get(v.bwbId);
+    if (!first || v.geldigVanaf > first.geldigVanaf) byId.set(v.bwbId, v);
+  }
+  return [...byId.values()];
 }

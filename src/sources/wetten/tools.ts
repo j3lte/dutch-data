@@ -40,7 +40,7 @@ const textTool = defineTool({
     "Per artikel status, in force since, changed by, JCI url fixed to the version read. Cite it with versie and " +
     "opgehaald_op (when last checked at the source). Ambiguous wet: kandidaten; missing artikel: suggesties.",
   parameters: Schema.Struct({
-    wet: str("BWB id, Juriconnect id (jci1.3:c:BWBR...&artikel=...), name or afkorting (Awb, Sr, 'BW boek 6').", { trim: true, min: 1 }),
+    wet: str("BWB id, Juriconnect id (jci1.3:c:BWBR...&artikel=...; its g and z dates are kept), name or afkorting (Awb, Sr, 'BW boek 6').", { trim: true, min: 1 }),
     artikel: optStr("Artikel or bijlage, e.g. '3:4', '6:162 lid 2 sub b', '1a', 'Lijst I'.", { trim: true }),
     zoekterm: optStr("Words every returned artikel contains.", { trim: true, min: 2 }),
     peildatum,
