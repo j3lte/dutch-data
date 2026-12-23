@@ -240,6 +240,7 @@ describe("woo_search", () => {
     expect(out.totaal).toBe(0);
     expect(rows(out)).toEqual([]);
     expect(notes(out)).toContain("all words");
+    expect(notes(out)).toContain("not every government document is published here");
   });
 
   test("groepeerOp: counts from the facets of one request, most first", async () => {

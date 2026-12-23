@@ -14,6 +14,8 @@ export const NOTE_VANAF = "vanaf is the oldest dated item held, not a guarantee 
 export const NOTE_AFTER_IMPORT = "After laatsteImport, documents and minutes may be missing.";
 
 export const HINT_BESLUITEN = "Published raadsbesluiten and verordeningen: bekendmakingen_search with organisatie.";
+/** Zero hits without a council: the search covers only the councils that take part. */
+export const NOTE_ZERO_ANY = "Not every council takes part (raad_sources lists them): no hits does not mean no council discussed it.";
 export const HINT_SOURCES = `Not every council takes part (raad_sources lists them). ${HINT_BESLUITEN}`;
 
 export const NOTE_ESTIMATE = "totaal is an estimate. Page on with offset = volgende while meer is true; a long list can end before totaal (somewhere past 1 000 hits): slice with van/tot for the rest.";

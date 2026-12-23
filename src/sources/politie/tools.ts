@@ -240,7 +240,7 @@ const trendTool = defineTool({
   name: "politie_trend",
   title: "Yearly trend with % change",
   description:
-    "Yearly series with % change (default 10 years). The partial current year gets no %: use politie_year_to_date. perMaand: mean per calendar month + seasonal index.",
+    "Yearly series with % change (default 10). Registered ≠ actual crime. The partial current year gets no %: politie_year_to_date. perMaand: mean per calendar month + seasonal index.",
   parameters: Schema.Struct({
     ...seriesFields,
     from: optStr("First year (default latest-9).", { pattern: YEAR }),
@@ -315,7 +315,7 @@ const rankingTool = defineTool({
   name: "politie_ranking",
   title: "Rank areas",
   description:
-    "Rank areas on one category by count, per-1000 rate or change. Counts favour big cities: use perInhabitant for 'veiligste'. compareTo compares equal months.",
+    "Rank areas by count, per-1000 rate or change. Registered ≠ actual crime. Counts favour big cities: use perInhabitant for 'veiligste'. compareTo compares equal months.",
   parameters: Schema.Struct({
     ...areaFields,
     ascending: boolDefault("Lowest first (safest).", false),

@@ -89,6 +89,12 @@ function addNote(out: Record<string, unknown>, note: string | undefined): void {
   if (note) out.let = typeof out.let === "string" ? `${note} ${out.let}` : note;
 }
 
+/** Rulings the text filter could not judge: without this, an empty answer reads as "no such ruling". */
+function noSummaryNote(r: ScanResult): string | undefined {
+  if (!r.zonderSamenvatting) return undefined;
+  return `${r.zonderSamenvatting} van ${r.gescand} gescande uitspraken hebben geen samenvatting (vooral oudere): het tekstfilter kan daar relevante uitspraken missen.`;
+}
+
 /** The search output: counts, paging, the filters as resolved, the rows and the notes. */
 function searchOutput(r: ScanResult, f: Filters, shown: ShownRows, phrase: string | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = { totaal: r.totaal, getoond: shown.rows.length };
@@ -114,6 +120,7 @@ export const searchRulings = Effect.fn("rechtspraak.searchRulings")(function* (i
   const out = searchOutput(r, f, shown, phrase);
   Object.assign(out, yield* withoutTextNote(f, r.totaal));
   if (shown.let) out.let = shown.let;
+  addNote(out, noSummaryNote(r));
   if (phrase && !shown.rows.length) addNote(out, noRegexNote(phrase, "summaryRegex"));
   return out;
 });

@@ -189,6 +189,14 @@ describe("raad_search", () => {
     expect(seen.map((u) => u.pathname).sort()).toEqual(["/api/search", "/api/sources", "/api/status"]);
   });
 
+  test("no hits in any council: not every council takes part; an offset past the end does not say so", async () => {
+    const empty = raadRoute((u) => (u.pathname === "/api/search" ? json(emptySearch) : undefined));
+    const notes = async (i: Obj) => (((await search(i, empty)).data.notes as string[] | undefined) ?? []).join("\n");
+    expect(await notes({ zoek: "xylofoonbeleid" })).toContain("Not every council takes part");
+    expect(await notes({ zoek: "xylofoonbeleid", offset: 40 })).not.toContain("Not every council");
+    expect(await notes({ zoek: "xylofoonbeleid", organisatie: "Houten" })).not.toContain("Not every council");
+  });
+
   test("no motie hits: the council may not register moties", async () => {
     const out = await search({ zoek: "stikstof", organisatie: "Groningen", soort: "motie" }, raadRoute((u) => (u.pathname === "/api/search" ? json(emptySearch) : undefined)));
     const notes = (out.data.notes as string[]).join("\n");
