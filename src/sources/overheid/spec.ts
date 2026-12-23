@@ -180,14 +180,8 @@ export function literal(v: string, numeric: boolean | undefined): string {
   return isNum(v) && (numeric ?? !CODE_LIKE.test(v)) ? v : sqlString(v);
 }
 
-const LIKE_SPECIAL = /[\\%_]/g;
 /** A `~` value with a LIKE wildcard (% or _) in it: needs escaping, or local matching. */
 export const LIKE_WILDCARD = /[%_]/;
-
-/** Escape %, _ and the escape character itself with a backslash, for `LIKE … ESCAPE '\'` (or PostgreSQL's default). */
-export function likeEscape(v: string): string {
-  return v.replace(LIKE_SPECIAL, "\\$&");
-}
 
 /** Client-side scans need every row (group, order, non-server filters). */
 export function needsScan(s: Spec, local: readonly Cond[]): boolean {

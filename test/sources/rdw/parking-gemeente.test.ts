@@ -101,12 +101,22 @@ describe("scope of a gemeente", () => {
   });
 
   test("a gemeente also takes its areaid prefix; another manager does not", () => {
-    expect(scopeWhere({ id: "599", managers: ["599", "2582"] })).toBe("(areamanagerid in ('599','2582') OR starts_with(areaid, '599_'))");
+    expect(scopeWhere({ id: "599", managers: ["599", "2582"] })).toBe("(areamanagerid in ('599','2582') OR starts_with(areaid, '599\\_') OR starts_with(areaid, '599-'))");
     expect(scopeWhere({ id: "2449", managers: ["2449"] })).toBe("areamanagerid in ('2449')");
   });
 
   test("a prefix row under another gemeente is dropped", () => {
     const rows = ["344", "2590", "2448", "363"].map((areamanagerid) => ({ areamanagerid, areaid: "344_X" }));
     expect(inScope(rows, { id: "344", managers: ["344", "2590"] }).map((r) => r.areamanagerid)).toEqual(["344", "2590", "2448"]);
+  });
+
+  test("the id must be the whole prefix: Almere (34) does not get the operators' areas of Utrecht (344)", () => {
+    const rows = ["34_P1", "34-P2", "344_P3", "34X", "34"].map((areaid) => ({ areamanagerid: "2448", areaid }));
+    expect(inScope(rows, { id: "34", managers: ["34"] }).map((r) => r.areaid)).toEqual(["34_P1", "34-P2"]);
+  });
+
+  test("an operator asked by itself keeps its areas under any prefix", () => {
+    const rows = [{ areamanagerid: "2448", areaid: "344_X" }, { areamanagerid: "2449", areaid: "2448_X" }];
+    expect(inScope(rows, { id: "2448", managers: ["2448"] })).toEqual([{ areamanagerid: "2448", areaid: "344_X" }]);
   });
 });

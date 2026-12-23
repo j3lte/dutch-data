@@ -12,8 +12,8 @@ import { cacheKey } from "../../lib/cache-key.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { soql, type Row } from "./client.ts";
-import { inList, selectOf, type Field } from "./fields.ts";
-import { beheerderRows, EERSTE_OVERIGE_ID, isGemeente, type Beheerder } from "./parking-gemeente.ts";
+import { inList, selectOf, startsWith, type Field } from "./fields.ts";
+import { beheerderRows, isGemeente, type Beheerder } from "./parking-gemeente.ts";
 
 const DAY_SECONDS = 86_400;
 const WEEK_SECONDS = 7 * DAY_SECONDS;
@@ -40,18 +40,25 @@ function cacheOf(ttlSeconds: number, key: string): { key: string; ttlSeconds: nu
   return { key, ttlSeconds };
 }
 
+/** What follows the gemeente id in an operator's areaid: `344_P2`, once `505-DRIEVR`. */
+const PREFIX_ENDS = ["_", "-"] as const;
+
 export function scopeWhere(scope: Scope): string {
   const own = inList("areamanagerid", scope.managers);
-  return isGemeente(scope.id) ? `(${own} OR starts_with(areaid, ${sqlString(`${scope.id}_`)}))` : own;
+  return isGemeente(scope.id) ? `(${[own, ...PREFIX_ENDS.map((end) => startsWith("areaid", `${scope.id}${end}`))].join(" OR ")})` : own;
 }
 
 /**
- * The rows of the scope. A gemeente's id as areaid prefix only counts for managers from 2060 up: under another
+ * The rows of the scope. A gemeente's id as areaid prefix only counts for managers that are no gemeente: under another
  * gemeente it is a coincidence of numbers.
  */
 export function inScope(rows: readonly Row[], scope: Scope): Row[] {
   const own = new Set(scope.managers);
-  return rows.filter((r) => own.has(String(r.areamanagerid)) || Number(r.areamanagerid) >= EERSTE_OVERIGE_ID);
+  const prefixes = isGemeente(scope.id) ? PREFIX_ENDS.map((end) => `${scope.id}${end}`) : [];
+  return rows.filter((r) => {
+    const manager = String(r.areamanagerid);
+    return own.has(manager) || (!isGemeente(manager) && prefixes.some((p) => String(r.areaid).startsWith(p)));
+  });
 }
 
 /** `(areamanagerid = 'M' AND areaid in (…))` per manager, or the whole manager when it has many areas; OR-ed. */

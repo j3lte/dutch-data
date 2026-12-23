@@ -101,6 +101,13 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "parking garages Almere (34): none of Utrecht's (344_…)",
+    async run() {
+      const g = await garages("Almere");
+      assert(g.length > 0 && !g.some((x) => String(x.areaId).startsWith("34") && !String(x.areaId).startsWith("34_")), "another gemeente's garages under Almere");
+    },
+  },
+  {
     name: "parking P+R Rotterdam, Kralingse Zoom once",
     async run() {
       const g = await garages("Rotterdam", "parkride");

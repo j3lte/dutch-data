@@ -1,6 +1,6 @@
 /** Row-field readers for RDW rows: every value arrives as a string, null fields are left out. */
 import { num } from "../../lib/numbers.ts";
-import { sqlString } from "../../lib/sql.ts";
+import { likeEscape, sqlString } from "../../lib/sql.ts";
 import { rdwDate } from "./dates.ts";
 
 export type Kind = "s" | "n" | "d";
@@ -49,6 +49,14 @@ export function selectOf(fields: readonly Field[], ...extra: string[]): string {
 /** `<column> in ('A','B')`, every value through `sqlString`. */
 export function inList(column: string, values: readonly string[]): string {
   return `${column} in (${values.map(sqlString).join(",")})`;
+}
+
+/**
+ * `<column>` starts with `prefix`. Socrata's `starts_with` reads `%` and `_` in the prefix as LIKE wildcards (live
+ * 2026-12-23: `starts_with(areaid,'34_')` also matched `344_P2`); a backslash makes them text.
+ */
+export function startsWith(column: string, prefix: string): string {
+  return `starts_with(${column}, ${sqlString(likeEscape(prefix))})`;
 }
 
 /** A row's kenteken. */

@@ -134,12 +134,13 @@ optional). Plates are stored uppercase without dashes; every value comes back as
 | Current APK expiry of a plate (not the history) | `https://opendata.rdw.nl/resource/vkij-7mwc.json?kenteken=GTZ35H` |
 | APK inspection history of a plate (empty until the first APK) | `https://opendata.rdw.nl/resource/sgfe-77wx.json?kenteken=GTZ35H&$order=meld_datum_door_keuringsinstantie%20DESC&$limit=20` |
 | Parking: gemeente id by name | `https://opendata.rdw.nl/resource/2uc2-nnv3.json?$where=areamanagerdesc like 'Utrecht%'` |
-| Parking: garages of a gemeente (under `PARKEREN` also lots and P+R: check the name) | `https://opendata.rdw.nl/resource/mz4f-59fw.json?$where=(areamanagerid='344' OR starts_with(areaid,'344_')) AND usageid in ('GARAGEP','PARKEREN')` |
+| Parking: garages of a gemeente (under `PARKEREN` also lots and P+R: check the name) | `https://opendata.rdw.nl/resource/mz4f-59fw.json?$where=(areamanagerid='344' OR starts_with(areaid,'344\_')) AND usageid in ('GARAGEP','PARKEREN')` |
 | Parking: name, start and end of those areas | `https://opendata.rdw.nl/resource/adw6-9hsg.json?areamanagerid=344` |
 | Parking: capacity and max height | `https://opendata.rdw.nl/resource/b3us-f26s.json?areamanagerid=344` |
-| Parking: coordinates (garage list of 2025-03) | `https://opendata.rdw.nl/resource/t5pc-eb34.json?$where=starts_with(areaid,'344_')` |
+| Parking: coordinates (garage list of 2025-03) | `https://opendata.rdw.nl/resource/t5pc-eb34.json?$where=starts_with(areaid,'344\_')` |
 
 - Encode the query (`curl -G --data-urlencode`). Never use a leading wildcard (`like '%x%'`) or an ungrouped count
   on `m9d7-ebf2`: both scan 17 million rows and take a minute or more.
+- In `starts_with` and `like`, `_` and `%` are wildcards; put a backslash before them to match the character itself.
 - A wrong column name is a 400 `query.soql.no-such-column`; Socrata has no joins.
 - Cite the dataset page `https://opendata.rdw.nl/d/<id>`.

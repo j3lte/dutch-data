@@ -95,7 +95,7 @@ function areaQuery(dataset: string): string {
   return new URL(world().calls.find((c) => c.url.includes(`/${dataset}.json`))?.url ?? "").searchParams.get("$where") ?? "";
 }
 
-const SCOPE = "(areamanagerid in ('344','2590') OR starts_with(areaid, '344_'))";
+const SCOPE = "(areamanagerid in ('344','2590') OR starts_with(areaid, '344\\_') OR starts_with(areaid, '344-'))";
 
 describe("rdw_parking garages", () => {
   test("registered garages, those under general parking, operators' and a municipal company's, sorted by name", async () => {
