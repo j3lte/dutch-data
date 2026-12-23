@@ -27,9 +27,14 @@ export interface Bron {
   catalogusBron?: string;
   /** words/phrases that mean the question is about another source (e.g. "eerste kamer" for the Tweede Kamer) */
   uitsluiten?: string[];
+  /** keywords that do not count when one of the words in `bij` occurs; the source's other keywords still do */
+  tellenNiet?: readonly { trefwoorden: readonly string[]; bij: readonly string[] }[];
   geverifieerd: "live" | "docs";
   let?: string;
 }
+
+const PARKEERGEBIEDEN = ["parkeerzone", "parkeerzones", "parkeergebied", "parkeergebieden", "parkeervergunning", "parkeervergunningen"];
+const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone", "blauwe zones", ...PARKEERGEBIEDEN];
 
 export const BRONNEN: readonly Bron[] = [
   {
@@ -192,9 +197,19 @@ export const BRONNEN: readonly Bron[] = [
     naam: "RDW Open Data",
     beheerder: "RDW",
     wat: "Gekentekende voertuigen (merk, model, brandstof, APK-vervaldatum, emissie, gewicht), parkeerdata (garages, P+R, betaald-parkeren- en vergunninggebieden met ligging), erkende bedrijven.",
-    trefwoorden: ["rdw", "kenteken", "kentekens", "voertuig", "voertuigen", "auto", "autos", "apk", "brandstof", "elektrisch", "parkeren", "parkeergarage", "parkeerzone", "parkeerzones", "parkeergebied", "parkeergebieden", "betaald parkeren", "vergunninghouders", "parkeervergunning", "parkeervergunningen", "blauwe zone", "blauwe zones", "motor", "vrachtwagen"],
-    // what a gemeente published about parking is an announcement, not the registry
-    uitsluiten: ["gemeenteblad", "staatscourant", "bekendmaking", "bekendmakingen", "verkeersbesluit", "verkeersbesluiten"],
+    trefwoorden: ["rdw", "kenteken", "kentekens", "voertuig", "voertuigen", "auto", "autos", "apk", "brandstof", "elektrisch", ...PARKEREN, "motor", "vrachtwagen"],
+    tellenNiet: [
+      {
+        // what a gemeente published or its council said about parking is not in the registry; about vehicles, RDW still answers
+        trefwoorden: PARKEREN,
+        bij: [
+          "gemeenteblad", "staatscourant", "bekendmaking", "bekendmakingen", "verkeersbesluit", "verkeersbesluiten", "besluit", "besluiten", "verordening",
+          "gemeenteraad", "raadsvoorstel", "raadsvoorstellen", "raadsbesluit", "raadsvragen", "motie", "moties", "amendement",
+        ],
+      },
+      // a park is the start of each of these words: "monumenten in het park" would score on all of them
+      { trefwoorden: PARKEERGEBIEDEN, bij: ["park", "parken"] },
+    ],
     skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "waar betaald parkeren en vergunninggebieden liggen, parkeergarages en P+R van een gemeente (rdw_parking)"] },
     api: {
       type: "Socrata SODA (JSON/CSV, SoQL)",

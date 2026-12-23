@@ -81,6 +81,15 @@ describe("routing", () => {
     ["is er een blauwe zone in Ede", "rdw"],
     ["Wat publiceerde de gemeente Haarlem het afgelopen jaar in het Gemeenteblad over de uitbreiding van betaald parkeren?", "officiele-publicaties"],
     ["verkeersbesluit parkeervergunningen", "officiele-publicaties"],
+    ["besluit invoering betaald parkeren", "officiele-publicaties"],
+    ["raadsvoorstel betaald parkeren", "ori"],
+    ["gemeenteraad betaald parkeren motie", "ori"],
+    ["monumenten in het park", "rce"],
+    ["grenzen nationaal park geojson", "pdok"],
+    // words of a publication do not take a vehicle question away from RDW
+    ["bekendmakingen van de RDW over kentekens", "rdw"],
+    ["Staatscourant tarieven RDW kenteken", "rdw"],
+    ["hoeveel elektrische auto's staan er geregistreerd volgens de bekendmaking", "rdw"],
     ["woo-besluiten over stikstof", "open-overheid"], // hyphenated word split
     ["aanbestedingen van de gemeente Utrecht", "tenderned"],
     ["algoritmes van de Belastingdienst", "algoritmeregister"],
@@ -133,6 +142,15 @@ describe("routing", () => {
   });
   test.each(["ov-chipkaart opladen", "telefoon opladen", "where can I charge my phone"])("%s is not about charging points", (q) => {
     expect(route(q).map((m) => m.bron.id)).not.toContain("ndw");
+  });
+  test.each(["welke auto's vallen onder het verkeersbesluit zero-emissiezone", "kenteken verkeersbesluit", "staatscourant apk regeling"])("%s: RDW is still named", (q) => {
+    expect(route(q).map((m) => m.bron.id)).toContain("rdw");
+  });
+  test("vergunninghouders are also refugees with a permit to stay: the word alone is not about parking", () => {
+    expect(route("hoeveel vergunninghouders zijn gehuisvest in Breda").map((m) => m.bron.id)).not.toContain("rdw");
+  });
+  test("a publication about parking does not name RDW", () => {
+    expect(route("bekendmaking betaald parkeren Breda").map((m) => m.bron.id)).not.toContain("rdw");
   });
   test("budget words of a gemeente don't route to Rijksfinanciën", () => {
     expect(top("begroting gemeente Amsterdam")).not.toBe("rijksfinancien");

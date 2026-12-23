@@ -46,12 +46,20 @@ function keywordScore(q: Question, k: string): number {
   return best;
 }
 
+/** The source's keywords that count for this question. */
+function countedKeywords(b: Bron, q: Question): readonly string[] {
+  const rules = b.tellenNiet?.filter((r) => r.bij.some((k) => hasKeyword(q, k)));
+  if (!rules?.length) return b.trefwoorden;
+  const off = new Set(rules.flatMap((r) => r.trefwoorden));
+  return b.trefwoorden.filter((k) => !off.has(k));
+}
+
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
 function scoreBron(b: Bron, q: Question): Match | undefined {
   if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
   let score = 0;
   const op = new Set<string>();
-  for (const k of b.trefwoorden) {
+  for (const k of countedKeywords(b, q)) {
     const m = keywordScore(q, k);
     if (!m) continue;
     score += m;
