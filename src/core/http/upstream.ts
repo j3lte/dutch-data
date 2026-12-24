@@ -22,7 +22,7 @@
  * - `open` is `request` plus the body as a stream, read only as fast as the consumer pulls: one reader, one chunk in
  *   hand, nothing buffered. It asks for an unencoded body (`accept-encoding: identity`) and refuses, before any chunk,
  *   all but a whole document: a status other than 200, a declared `content-length` over `maxBytes`, or an HTTP/1
- *   answer with neither `content-length` nor `transfer-encoding`, whose end looks like a cut connection. The stream
+ *   answer without `content-length` or chunked framing, whose end looks like a cut connection. The stream
  *   fails past `maxBytes` decoded bytes (`refused`), when no chunk arrives within the route timeout while the consumer
  *   is pulling (`timeout`), on a reset (`network`), when it ends with other than the declared bytes (`network`) and
  *   once the caller's `Scope` closed (`network`). It is read once: a failure stays, and a second run fails. No retry
@@ -143,7 +143,7 @@ export class Upstream extends Context.Service<
      * `accept-encoding: identity` unless the spec sets that header. Fails `refused` before any chunk on a status other
      * than 200 (`allowStatus` ones included), on a `content-length` over `maxBytes` (spec, else settings; a
      * `isTooLarge` one, also when content-encoded, although that gives no `length`) and on an answer with no declared
-     * end (no `content-length`, no `transfer-encoding`, and `http:` or a `connection` header). The stream fails
+     * end (no `content-length`, and a `transfer-encoding` not ending in `chunked`, or none with `http:` or a `connection` header). The stream fails
      * `refused` past `maxBytes` decoded bytes, `timeout` when no chunk arrives within the route timeout
      * (`spec.timeoutMs`, else settings) while the consumer is pulling, and `network` on a reset, on a body that ends
      * with other than `length` bytes, when the scope closed (which cancels the fetch body) or on a second run. A
@@ -781,7 +781,7 @@ function ended(b: Pulled): Effect.Effect<undefined, UpstreamError> {
 }
 
 /** The next chunk as an `unfold` step; undefined ends the stream. */
-const readNext = Effect.fn("core.pullChunk")(function* (b: Pulled): Effect.fn.Return<readonly [Uint8Array, Pulled] | undefined, UpstreamError> {
+const readNext = Effect.fn("core.readNext")(function* (b: Pulled): Effect.fn.Return<readonly [Uint8Array, Pulled] | undefined, UpstreamError> {
   const out = yield* readChunk(b);
   // asked after the read: the scope may have closed while it was pending
   if (b.closed) return yield* fail(b.spec, "network", `connection failed ${READ}: closed`);
@@ -826,12 +826,18 @@ function readerOf(res: HttpClientResponse.HttpClientResponse) {
   return (bodyOf(res) ?? new ReadableStream<Uint8Array>({ start: (c) => c.close() })).getReader();
 }
 
+const CHUNKED_LAST = /(^|,)\s*chunked\s*$/i;
+
 /**
  * Whether a cut connection can be told from the body's end. HTTP/2 frames the end without any header; an answer is
  * HTTP/1 for certain over `http:`, or with a `connection` header, which HTTP/2 forbids.
  */
 function hasDeclaredEnd(res: HttpClientResponse.HttpClientResponse): boolean {
-  if (declaredLength(res) !== undefined || res.headers["transfer-encoding"] !== undefined) return true;
+  if (declaredLength(res) !== undefined) return true;
+  // only chunked as the last coding frames the end; any other value ends where the connection does (HTTP/2 forbids
+  // the header altogether)
+  const coding = res.headers["transfer-encoding"];
+  if (coding !== undefined) return CHUNKED_LAST.test(coding);
   // the request of the last hop: where the answer really came from
   return res.headers.connection === undefined && new URL(res.request.url).protocol !== "http:";
 }

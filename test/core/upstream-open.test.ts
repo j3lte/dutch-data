@@ -237,6 +237,9 @@ describe("Upstream.open asks for and accepts only a body whose end can be truste
   test.each<[string, string, Record<string, string>]>([
     ["plain http", "http://example.org/x", {}],
     ["https with a connection header", URL_X, { connection: "close" }],
+    ["http with a transfer-encoding that is not chunked", "http://example.org/x", { "transfer-encoding": "identity" }],
+    ["https with a transfer-encoding that is not chunked", URL_X, { "transfer-encoding": "identity" }],
+    ["http with chunked before another coding", "http://example.org/x", { "transfer-encoding": "chunked, gzip" }],
   ])("refuses %s without content-length or chunking", async (_name, url, headers) => {
     const { route, state } = source(["abc"], headers);
     const error = failure(await runTestExit(open({ url }), { route }));
@@ -256,6 +259,7 @@ describe("Upstream.open asks for and accepts only a body whose end can be truste
     ["https without content-length, chunking or connection (HTTP/2)", URL_X, {}],
     ["http with chunking", "http://example.org/x", { "transfer-encoding": "chunked", connection: "keep-alive" }],
     ["http with a content-length", "http://example.org/x", { "content-length": "3", connection: "close" }],
+    ["http with chunked as the last coding", "http://example.org/x", { "transfer-encoding": "gzip, Chunked" }],
   ])("streams %s", async (_name, url, headers) => {
     const { route } = source(["abc"], headers);
     expect((await runTest(collect({ url }), { route })).text).toBe("abc");

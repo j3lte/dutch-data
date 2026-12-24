@@ -65,7 +65,7 @@ function trimmed(s: string): string {
   return s.replace(/^[.-]+|(?<![.-])[.-]+$/g, "");
 }
 
-/** A dot and the letters or digits after it: at most MAX_EXTENSION characters, or it is cut like the rest. */
+/** An extension is a dot and 1 to 19 letters, digits or underscores; a longer ending is cut like the rest of the name. */
 const EXTENSION = /\.[A-Za-z0-9_]{1,19}$/;
 
 /**
