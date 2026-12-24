@@ -86,14 +86,14 @@ describe("rdw_apk", () => {
     expect(calls).toHaveLength(6);
   });
 
-  test.each([[{ kenteken: "GT%" }], [{ kenteken: "" }], [{ kenteken: "A", max: 0 }], [{ kenteken: "A", max: 101 }], [{}]])("%j is refused before any request", async (input) => {
+  test.each([[{ kenteken: "AB%" }], [{ kenteken: "" }], [{ kenteken: "A", max: 0 }], [{ kenteken: "A", max: 101 }], [{}]])("%j is refused before any request", async (input) => {
     const exit = await runDrivenExit(callE("rdw_apk", input as Obj), { route });
     expect(exit._tag).toBe("Failure");
     expect(world().calls).toHaveLength(0);
   });
 
   test("a wildcard plate gets the full-plate hint", async () => {
-    const exit = await runDrivenExit(callE("rdw_apk", { kenteken: "GT*" }), { route });
+    const exit = await runDrivenExit(callE("rdw_apk", { kenteken: "AB*" }), { route });
     const err = exit._tag === "Failure" ? (exit.cause.reasons[0] as { error?: unknown }).error : undefined;
     expect(err).toBeInstanceOf(ToolInputError);
   });

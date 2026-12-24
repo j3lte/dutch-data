@@ -4,20 +4,20 @@ import { normaliseKenteken, normaliseKentekens } from "../../../src/sources/rdw/
 
 describe("normaliseKenteken", () => {
   test.each([
-    ["GTZ35H", "GTZ35H"],
-    ["gtz-35-h", "GTZ35H"],
-    [" GT-Z3.5 H ", "GTZ35H"],
+    ["AB12CD", "AB12CD"],
+    ["ab-12-cd", "AB12CD"],
+    [" AB-1.2 CD ", "AB12CD"],
     ["1-AB-23", "1AB23"],
-    ["K026SV", "K026SV"],
+    ["A000AA", "A000AA"],
     ["AB", "AB"],
-    ["GTZ\u201035\u2011H", "GTZ35H"], // hyphen, non-breaking hyphen
-    ["GTZ\u201335\u2014H", "GTZ35H"], // en dash, em dash
-    ["GTZ\u201535H", "GTZ35H"], // horizontal bar
+    ["AB\u201012\u2011CD", "AB12CD"], // hyphen, non-breaking hyphen
+    ["AB\u201312\u2014CD", "AB12CD"], // en dash, em dash
+    ["AB\u201512CD", "AB12CD"], // horizontal bar
   ])("%j → %j", (raw, want) => {
     expect(normaliseKenteken(raw)).toBe(want);
   });
 
-  test.each(["", "---", "GTZ*", "GT%", "GT_35H", "GTZ35H12345", "GTZ'35", "é-12-ab", "GTZ\u221235H", "GT Z;35"])("%j is refused with a hint", (raw) => {
+  test.each(["", "---", "AB1*", "AB%", "AB_12CD", "AB12CD12345", "AB'12", "é-12-ab", "AB\u221212CD", "AB 1;2C"])("%j is refused with a hint", (raw) => {
     try {
       normaliseKenteken(raw);
       throw new Error("did not throw");
@@ -30,9 +30,9 @@ describe("normaliseKenteken", () => {
 
 describe("normaliseKentekens", () => {
   test("duplicates after normalising are removed, first-seen order", () => {
-    expect(normaliseKentekens(["gtz-35-h", "AB-12-CD", "GTZ35H"])).toEqual(["GTZ35H", "AB12CD"]);
+    expect(normaliseKentekens(["ab-12-cd", "ZZ-99-ZZ", "AB12CD"])).toEqual(["AB12CD", "ZZ99ZZ"]);
   });
   test("one bad plate refuses the list", () => {
-    expect(() => normaliseKentekens(["GTZ35H", "AB*"])).toThrow(ToolInputError);
+    expect(() => normaliseKentekens(["AB12CD", "AB*"])).toThrow(ToolInputError);
   });
 });

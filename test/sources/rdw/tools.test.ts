@@ -68,7 +68,7 @@ describe("MCP round trip", () => {
   }
 
   test("tools listed, a call answered", async () => {
-    const { names, result } = await viaMcp(rdwRoute(VEHICLE_SETS), { kentekens: ["GTZ-35-H"] });
+    const { names, result } = await viaMcp(rdwRoute(VEHICLE_SETS), { kentekens: ["AB-12-CD"] });
     expect(names).toEqual(["rdw_vehicle", "rdw_apk", "rdw_fleet_count", "rdw_parking", "rdw_parking_now"]);
     expect(result.isError).toBeFalsy();
     const first = result.content[0];
@@ -76,7 +76,7 @@ describe("MCP round trip", () => {
   });
 
   test("an upstream 500 is an isError result naming the source", async () => {
-    const { result } = await viaMcp(() => json({}, 500), { kentekens: ["GTZ35H"] });
+    const { result } = await viaMcp(() => json({}, 500), { kentekens: ["AB12CD"] });
     expect(result.isError).toBe(true);
     const first = result.content[0];
     expect(first?.type === "text" ? first.text : "").toContain("rdw upstream error (HTTP 500)");

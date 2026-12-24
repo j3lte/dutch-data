@@ -1,6 +1,6 @@
 ---
 name: rdw
-description: "Dutch vehicle registry and parking data from the RDW (rdw_* tools): what a kenteken (licence plate) belongs to (make, model, colour, first registration, mass, fuel, emissions, APK expiry), APK history, defects and recalls of one vehicle, counts of registered vehicles by make, model, year, colour or fuel (never lists of plates), where paid parking and permit zones are, and parking garages and P+R per gemeente with location, capacity, charging points, height and free spaces right now. Use whenever the user asks about cars, plates or parking in the Netherlands, even when RDW isn't named (\"welke auto is kenteken GTZ-35-H\", \"wanneer verloopt mijn APK\", \"is er een terugroepactie\", \"hoeveel Tesla's zijn er\", \"parkeergarages in Utrecht\", \"waar is betaald parkeren in Breda\", \"is er plek in de parkeergarages van Rotterdam\", \"look up this licence plate\"). Not for car ownership or sales per gemeente (cbs-data), traffic jams (ndw), road accidents (rws) or other RDW datasets (overheid-data)."
+description: "Dutch vehicle registry and parking data from the RDW (rdw_* tools): what a kenteken (licence plate) belongs to (make, model, colour, first registration, mass, fuel, emissions, APK expiry), APK history, defects and recalls of one vehicle, counts of registered vehicles by make, model, year, colour or fuel (never lists of plates), where paid parking and permit zones are, and parking garages and P+R per gemeente with location, capacity, charging points, height and free spaces right now. Use whenever the user asks about cars, plates or parking in the Netherlands, even when RDW isn't named (\"welke auto is kenteken AB-12-CD\", \"wanneer verloopt mijn APK\", \"is er een terugroepactie\", \"hoeveel Tesla's zijn er\", \"parkeergarages in Utrecht\", \"waar is betaald parkeren in Breda\", \"is er plek in de parkeergarages van Rotterdam\", \"look up this licence plate\"). Not for car ownership or sales per gemeente (cbs-data), traffic jams (ndw), road accidents (rws) or other RDW datasets (overheid-data)."
 ---
 
 # RDW (rdw)
@@ -162,16 +162,17 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
 ## Direct API fallback
 
 Only when the tools are unavailable (see "Data access" above). Socrata SODA, keyless (an `X-App-Token` header is
-optional). Plates are stored uppercase without dashes; every value comes back as a string.
+optional). Put the user's plate in place of the
+example `AB12CD`. Plates are stored uppercase without dashes; every value comes back as a string.
 
 | Need | Request |
 |---|---|
-| Vehicle by plate | `https://opendata.rdw.nl/resource/m9d7-ebf2.json?kenteken=GTZ35H` |
-| Fuel and emissions of that plate | `https://opendata.rdw.nl/resource/8ys7-d773.json?kenteken=GTZ35H` |
+| Vehicle by plate | `https://opendata.rdw.nl/resource/m9d7-ebf2.json?kenteken=AB12CD` |
+| Fuel and emissions of that plate | `https://opendata.rdw.nl/resource/8ys7-d773.json?kenteken=AB12CD` |
 | Teslas per first-registration year | `https://opendata.rdw.nl/resource/m9d7-ebf2.json?$select=date_extract_y(datum_eerste_toelating_dt) as jaar,count(*) as aantal&$where=merk='TESLA' AND voertuigsoort='Personenauto'&$group=jaar&$order=jaar` |
 | Electric registrations by hybrid class | `https://opendata.rdw.nl/resource/8ys7-d773.json?$select=klasse_hybride_elektrisch_voertuig,count(*) as aantal&$where=brandstof_omschrijving='Elektriciteit'&$group=klasse_hybride_elektrisch_voertuig` |
-| Current APK expiry of a plate (not the history) | `https://opendata.rdw.nl/resource/vkij-7mwc.json?kenteken=GTZ35H` |
-| APK inspection history of a plate (empty until the first APK) | `https://opendata.rdw.nl/resource/sgfe-77wx.json?kenteken=GTZ35H&$order=meld_datum_door_keuringsinstantie%20DESC&$limit=20` |
+| Current APK expiry of a plate (not the history) | `https://opendata.rdw.nl/resource/vkij-7mwc.json?kenteken=AB12CD` |
+| APK inspection history of a plate (empty until the first APK) | `https://opendata.rdw.nl/resource/sgfe-77wx.json?kenteken=AB12CD&$order=meld_datum_door_keuringsinstantie%20DESC&$limit=20` |
 | Parking: gemeente id by name | `https://opendata.rdw.nl/resource/2uc2-nnv3.json?$where=areamanagerdesc like 'Utrecht%'` |
 | Parking: garages of a gemeente (under `PARKEREN` also lots and P+R: check the name) | `https://opendata.rdw.nl/resource/mz4f-59fw.json?$where=(areamanagerid='344' OR starts_with(areaid,'344\_')) AND usageid in ('GARAGEP','PARKEREN')` |
 | Parking: name, start and end of those areas | `https://opendata.rdw.nl/resource/adw6-9hsg.json?areamanagerid=344` |
