@@ -5,27 +5,41 @@
 import { bboxOf, distanceToGeometry, polygonsOf, ringArea, type Geometry, type Position } from "./geo.ts";
 import { round } from "./numbers.ts";
 
-/** Rows of one grid at most: a tiny area spread over a huge box would otherwise ask for millions. */
+/** Rows of one pass at most: a tiny area spread over a tall box would otherwise ask for millions. */
 const MAX_ROWS = 4000;
-/** A strip narrower than the step can lie between all rows: the step is halved this often before giving up. */
+/** A strip narrower than the step can lie between all rows: the step is halved at most this often. */
 const HALVINGS = 6;
-
-interface Polygon {
-  rings: Position[][];
-  box: [number, number, number, number];
-}
+/** Points measured per `max`, over all passes of one call: a shape that no point fits in must not cost millions. */
+const WORK = 20;
+/** Fewer points than this and the next margin is tried. */
+const MIN_POINTS = 5;
+/**
+ * A vertex farther than this (or than two steps, if that is more) from every point lies in a piece that got none. A
+ * square corner is within a few metres of one, a sharp tip within about ten; an arm or a tail that was stepped over is
+ * not. The area the points stand for would not show this: a long path beside a field is a few percent of it.
+ */
+const FAR_M = 10;
 
 interface Area {
-  polygons: Polygon[];
+  rings: readonly Position[][];
   edges: Geometry;
-  origin: [number, number];
+  box: [number, number, number, number];
   margin: number;
+  /** Points that may still be measured. */
+  left: number;
 }
 
 export interface Grid {
   points: [number, number][];
-  /** Spacing of the points in metres; 0 without points. */
+  /** Spacing of neighbouring points in metres, at most; 0 without points. */
   step: number;
+}
+
+export interface Sampled extends Grid {
+  /** Part of the polygon has no point near it. */
+  short: boolean;
+  /** Points measured against the edges: the work done. */
+  tested: number;
 }
 
 /** Area of a (Multi)Polygon: the outer rings less their holes; other geometries have none. `ringArea` is twice it. */
@@ -52,37 +66,29 @@ function crossings(rings: readonly Position[][], y: number): number[] {
   return xs.sort((a, b) => a - b);
 }
 
-/** The points of row `j` inside the polygon and clear of all edges, added to `out`. */
-function addRow(a: Area, { rings }: Polygon, step: number, j: number, seen: Set<string>, out: [number, number][]): void {
+/** The points of row `j` inside the polygon and clear of all edges, added to `out`, while there is work left. */
+function addRow(a: Area, step: number, j: number, out: [number, number][]): void {
   // rounded first: the point that is returned is the point that was tested
-  const y = round(a.origin[1] + (j + 0.5) * step, 2);
-  const xs = crossings(rings, y);
+  const y = round(a.box[1] + (j + 0.5) * step, 2);
+  const xs = crossings(a.rings, y);
   for (let k = 0; k + 1 < xs.length; k += 2) {
     const from = xs[k] as number;
     const to = xs[k + 1] as number;
-    const [i0, i1] = cells(a.origin[0], step, from, to);
-    for (let i = i0; i <= i1; i++) {
-      const x = round(a.origin[0] + (i + 0.5) * step, 2);
-      const key = `${i} ${j}`;
-      if (x <= from || x >= to || seen.has(key) || distanceToGeometry(a.edges, x, y) < a.margin) continue;
-      seen.add(key);
-      out.push([x, y]);
+    const [i0, i1] = cells(a.box[0], step, from, to);
+    for (let i = i0; i <= i1 && a.left > 0; i++) {
+      const x = round(a.box[0] + (i + 0.5) * step, 2);
+      if (x <= from || x >= to) continue;
+      a.left--;
+      if (distanceToGeometry(a.edges, x, y) >= a.margin) out.push([x, y]);
     }
   }
 }
 
-/**
- * The grid points of spacing `step` inside the polygons and clear of their edges. One grid for all, walked polygon by
- * polygon, so parts far apart cost nothing for the space between them. O((rows + points inside) × vertices): a row is
- * cut against the edges once, and only a point inside is measured against them.
- */
+/** One pass: O((rows + points inside) × vertices), as only a point inside is measured against the edges. */
 function pointsAt(a: Area, step: number): [number, number][] {
-  const seen = new Set<string>();
   const out: [number, number][] = [];
-  for (const polygon of a.polygons) {
-    const [j0, j1] = cells(a.origin[1], step, polygon.box[1], polygon.box[3]);
-    for (let j = j0; j <= j1; j++) addRow(a, polygon, step, j, seen, out);
-  }
+  const [j0, j1] = cells(a.box[1], step, a.box[1], a.box[3]);
+  for (let j = j0; j <= j1 && a.left > 0; j++) addRow(a, step, j, out);
   return out;
 }
 
@@ -92,40 +98,55 @@ function fitted(a: Area, points: [number, number][], step: number, max: number):
     // the count can exceed area / step² by the cells along the edges: widen until it fits
     const wider = step * Math.max(Math.sqrt(points.length / max), 1.02);
     const at = pointsAt(a, wider);
-    if (at.length === 0) break;
+    // a pass cut short covers only the first rows
+    if (at.length === 0 || a.left <= 0) break;
     [points, step] = [at, wider];
   }
   const nth = Math.ceil(points.length / max);
   return nth > 1 ? { points: points.filter((_, i) => i % nth === 0), step: step * nth } : { points, step: points.length ? step : 0 };
 }
 
-/**
- * About `max` points on a regular grid over the (Multi)Polygons of `parts` (spaced by their area), never more; each
- * inside a part, outside its holes, and at least `margin` from every edge of every part. Other geometries are ignored.
- */
-export function gridInside(parts: readonly Geometry[], o: { max: number; margin: number }): Grid {
-  const polygons: Polygon[] = [];
-  const rings: Position[][] = [];
-  let area = 0;
-  let [minX, minY, maxY] = [Infinity, Infinity, -Infinity];
-  for (const geometry of parts) {
-    area += areaOf(geometry);
-    for (const p of polygonsOf(geometry)) {
-      const box = bboxOf({ type: "Polygon", coordinates: p });
-      if (!box) continue;
-      polygons.push({ rings: p, box });
-      for (const r of p) rings.push(r);
-      [minX, minY, maxY] = [Math.min(minX, box[0]), Math.min(minY, box[1]), Math.max(maxY, box[3])];
-    }
-  }
-  if (area <= 0) return { points: [], step: 0 };
-  const a: Area = { polygons, edges: { type: "MultiLineString", coordinates: rings }, origin: [minX, minY], margin: o.margin };
-  const finest = (maxY - minY) / MAX_ROWS;
-  let step = Math.max(Math.sqrt(area / o.max), finest);
+function gridAt(a: Area, area: number, max: number): Grid {
+  const finest = (a.box[3] - a.box[1]) / MAX_ROWS;
+  let step = Math.max(Math.sqrt(area / max), finest);
   let points = pointsAt(a, step);
-  for (let i = 0; i < HALVINGS && points.length === 0; i++) {
+  for (let i = 0; i < HALVINGS && points.length === 0 && a.left > 0; i++) {
     step = Math.max(step / 2, finest);
     points = pointsAt(a, step);
   }
-  return fitted(a, points, step, o.max);
+  return fitted(a, points, step, max);
+}
+
+/** How many vertices have no point near. O(vertices × points), the points being at most `max`. */
+function unreached(rings: readonly Position[][], { points, step }: Grid): number {
+  const far = Math.max(FAR_M, 2 * step);
+  let count = 0;
+  for (const ring of rings) for (const [x = 0, y = 0] of ring) if (!points.some(([px, py]) => Math.hypot(px - x, py - y) <= far)) count++;
+  return count;
+}
+
+/**
+ * At most `max` points on a regular grid inside one polygon (its outer ring and holes), spaced by its area. The
+ * `margins` are tried in order, each the least distance to the edges, until one gives points near every vertex;
+ * otherwise the one that misses the fewest, the later one on a tie.
+ */
+export function gridInside(rings: readonly Position[][], o: { max: number; margins: readonly number[] }): Sampled {
+  const coordinates = rings as Position[][];
+  const area = areaOf({ type: "Polygon", coordinates });
+  const box = bboxOf({ type: "Polygon", coordinates });
+  let best: Grid = { points: [], step: 0 };
+  let missed = Infinity;
+  let tested = 0;
+  if (!box || area <= 0 || o.max < 1) return { ...best, short: area > 0, tested };
+  const edges: Geometry = { type: "MultiLineString", coordinates };
+  const work = Math.floor((WORK * o.max) / o.margins.length);
+  for (const margin of o.margins) {
+    const a: Area = { rings, edges, box, margin, left: work };
+    const grid = gridAt(a, area, o.max);
+    tested += work - a.left;
+    const count = grid.points.length ? unreached(rings, grid) : Infinity;
+    if (count <= missed) [best, missed] = [grid, count];
+    if (count === 0 && grid.points.length >= MIN_POINTS) break;
+  }
+  return { ...best, short: missed > 0, tested };
 }

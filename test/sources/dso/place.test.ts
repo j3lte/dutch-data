@@ -151,8 +151,43 @@ describe("resolvePlace: an address", () => {
     expect(small.rasterM).toBeLessThanOrEqual(5);
     const big = linked(parcel("P1", square(149000, 410000, 1000)));
     const r = await runTest(resolvePlace(ADDRESS), { route: server(big.address, big.parcels) });
-    expect(r.rasterM).toBe(50);
-    expect(r.notities).toEqual([apart(50)]);
+    // 400 cells would fit at 50 m: one point is kept for the address point, so the grid widens
+    expect(r.rasterM).toBe(52.1);
+    expect(r.notities).toEqual([apart(52.1)]);
+    expect(r.vlak?.length).toBeLessThanOrEqual(400);
+  });
+
+  test("gives the widest step of the parcels, whichever comes last", async () => {
+    const two = linked(parcel("P1", square(149000, 410000, 1000)), parcel("P2", square(149700, 410900, 20)));
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(two.address, two.parcels) });
+    expect(r.rasterM).toBeGreaterThan(50);
+  });
+
+  test("never gives a step of 0 m", async () => {
+    const tiny = linked(parcel("P1", square(149000, 410800, 0.8)));
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(tiny.address, tiny.parcels) });
+    expect(r.rasterM).toBe(0.1);
+  });
+
+  function partly(id: string): string {
+    return `part of parcel ${id} has no point near (a narrow arm or a small separate piece): another plan or bestemming can apply there`;
+  }
+
+  test("samples each polygon of a parcel on its own", async () => {
+    const wkt = "MULTIPOLYGON(((149000 410800,149310 410800,149310 411100,149000 411100,149000 410800)),((149600 410900,149603 410900,149603 410903,149600 410903,149600 410900)))";
+    const two = linked(parcel("P1", wkt));
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(two.address, two.parcels) });
+    expect(r.vlak?.filter(([x]) => x >= 149600).length).toBeGreaterThanOrEqual(5);
+    expect(r.notities).toEqual([apart(r.rasterM as number)]);
+  });
+
+  test("says when a piece of a parcel got no point", async () => {
+    // a yard with a path of 1.5 m wide and 200 m long, and a parcel with a second, hopelessly narrow polygon
+    const yard = "POLYGON((149000 410800,149100 410800,149100 410900,149001.5 410900,149001.5 411100,149000 411100,149000 410800))";
+    const two = "MULTIPOLYGON(((149200 410800,149220 410800,149220 410820,149200 410820,149200 410800)),((149600 410900,149700 410900,149700 410900.5,149600 410900.5,149600 410900)))";
+    const some = linked(parcel("P1", yard), parcel("P2", two));
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(some.address, some.parcels) });
+    expect(r.notities).toContain(partly("P1, P2"));
   });
 
   test("says how many parcels above the maximum of 10 were not checked", async () => {

@@ -6,8 +6,8 @@ import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { inPoly, parseWktParts, wktPoint, type Geometry } from "../../lib/geo.ts";
-import { areaOf, gridInside, type Grid } from "../../lib/grid.ts";
+import { inPoly, parseWktParts, polygonsOf, wktPoint, type Geometry, type Position } from "../../lib/geo.ts";
+import { areaOf, gridInside } from "../../lib/grid.ts";
 import { round } from "../../lib/numbers.ts";
 import { inNetherlands, parsePoint, wgs84ToRd, type ParsedPoint } from "../../lib/rd.ts";
 import { normQuotes, placeAlias } from "../../lib/text.ts";
@@ -15,13 +15,11 @@ import { linkedParcels, noHuisnummerMessage, quote, searchFree, type AdresDoc, t
 
 const CALLER: PdokCaller = { source: "dso", breakerKey: "dso-pdok" };
 const MAX_PARCELS = 10;
-const MAX_POINTS = 400;
-/** Metres from the parcel border: keeps out neighbours' plans that overlap it by centimetres. */
-const MARGIN = 1;
-/** For a parcel so narrow that MARGIN leaves fewer than MIN_POINTS. */
-const NARROW_MARGIN = 0.3;
-const MIN_POINTS = 5;
-/** Points every parcel gets whatever its size: a garage next to a field must not be skipped. */
+/** A MultiPoint of at most 400, one of them kept for the address point. */
+const GRID_POINTS = 399;
+/** Metres from the parcel border, which keeps out neighbours' plans that overlap it by centimetres; then for narrow parts. */
+const MARGINS = [1, 0.3];
+/** Points every polygon of a parcel gets whatever its size: a garage next to a field must not be skipped. */
 const MIN_QUOTA = 20;
 /** Metres between points above which the answer says that something smaller can be missed. */
 const COARSE_STEP = 5;
@@ -42,7 +40,10 @@ export interface Place {
   punt: Xy;
   /** Points spread over the parcels of an address, the address point included when it lies on one. */
   vlak?: Xy[];
-  /** The widest spacing of the points on a parcel, in metres. */
+  /**
+   * The widest distance between neighbouring grid points on a parcel, in metres, rounded up. It says nothing about parts
+   * that got no point: `notities` does.
+   */
   rasterM?: number;
   percelen: { id: string; grootteM2: number | null }[];
   /** `code` as the Omgevingswet APIs write a bevoegd gezag: gm0344. */
@@ -84,25 +85,21 @@ function rdOf(d: PlaceDoc, naam: string): Effect.Effect<Xy, ToolInputError> {
   return p ? Effect.succeed(p) : Effect.fail(inputError(`PDOK returned no coordinate for ${naam}`, HINT));
 }
 
-/** The grid over one parcel, closer to its border when it is narrow. */
-function gridOver(parts: readonly Geometry[], max: number): Grid {
-  const grid = gridInside(parts, { max, margin: MARGIN });
-  return grid.points.length < MIN_POINTS ? gridInside(parts, { max, margin: NARROW_MARGIN }) : grid;
-}
-
 function onAny(parts: readonly Geometry[], [x, y]: Xy): boolean {
   return parts.some((g) => inPoly(x, y, g));
 }
 
-interface Outline {
-  id: string;
-  parts: Geometry[];
+interface Piece {
+  parcel: string;
+  rings: Position[][];
   area: number;
 }
 
-function outlineOf(p: PerceelDoc): Outline {
-  const parts = parseWktParts(p.geometrie_rd ?? "");
-  return { id: p.identificatie ?? "", parts, area: parts.reduce((sum, g) => sum + areaOf(g), 0) };
+/** The polygons of the parcels: each is sampled on its own, so a small piece is not left to the grid of a large one. */
+function piecesOf(parcels: ReadonlyArray<{ id: string; parts: readonly Geometry[] }>): Piece[] {
+  return parcels.flatMap(({ id, parts }) =>
+    parts.flatMap((g) => polygonsOf(g).map((rings) => ({ parcel: id, rings, area: areaOf({ type: "Polygon", coordinates: rings }) }))),
+  );
 }
 
 interface Sample {
@@ -110,27 +107,43 @@ interface Sample {
   step: number;
   /** Parcels that got no point. */
   missed: string[];
+  /** Parcels with points, but a part without any near. */
+  partly: string[];
 }
 
-/** A grid per parcel, at most MAX_POINTS in all: each its minimum, the rest by area. */
-function sample(outlines: readonly Outline[]): Sample {
-  const usable = outlines.filter((o) => o.area > 0);
-  const total = usable.reduce((sum, o) => sum + o.area, 0);
-  const rest = MAX_POINTS - MIN_QUOTA * usable.length;
+/** A grid per polygon, at most GRID_POINTS in all: each its minimum, the rest by area. */
+function sample(ids: readonly string[], pieces: readonly Piece[]): Sample {
+  const usable = pieces.filter((p) => p.area > 0);
+  const total = usable.reduce((sum, p) => sum + p.area, 0);
+  const least = Math.min(MIN_QUOTA, Math.floor(GRID_POINTS / (usable.length || 1)));
+  const rest = GRID_POINTS - least * usable.length;
   const points = new Map<string, Xy>();
-  const sampled = new Set<Outline>();
+  const sampled = new Set<string>();
+  const short = new Set<string>();
   let step = 0;
-  for (const outline of usable) {
-    const grid = gridOver(outline.parts, MIN_QUOTA + Math.floor((rest * outline.area) / total));
-    if (grid.points.length) sampled.add(outline);
+  for (const piece of usable) {
+    const grid = gridInside(piece.rings, { max: least + Math.floor((rest * piece.area) / total), margins: MARGINS });
+    if (grid.points.length) sampled.add(piece.parcel);
+    if (grid.short) short.add(piece.parcel);
     for (const p of grid.points) points.set(p.join(" "), p);
     step = Math.max(step, grid.step);
   }
-  return { points: [...points.values()], step: round(step, 1), missed: outlines.filter((o) => !sampled.has(o)).map((o) => o.id) };
+  return {
+    points: [...points.values()],
+    step: Math.ceil(step * 10) / 10,
+    missed: ids.filter((id) => !sampled.has(id)),
+    partly: ids.filter((id) => sampled.has(id) && short.has(id)),
+  };
 }
 
 function noPointNote(missed: readonly string[]): string[] {
   return missed.length ? [`no point checked on parcel ${missed.join(", ")} (no usable outline, or too narrow): another plan or bestemming can apply there`] : [];
+}
+
+function partlyNote(partly: readonly string[]): string[] {
+  return partly.length
+    ? [`part of parcel ${partly.join(", ")} has no point near (a narrow arm or a small separate piece): another plan or bestemming can apply there`]
+    : [];
 }
 
 function uncheckedNote(r: LinkedParcels<Address, PerceelDoc>): string[] {
@@ -144,12 +157,12 @@ function stepNote(step: number): string[] {
 
 /** What the parcels of an address add: the points to check and what the reader must know about them. */
 function sampled(r: LinkedParcels<Address, PerceelDoc>, punt: Xy): { vlak?: Xy[]; rasterM?: number; notities: string[] } {
-  const outlines = r.parcels.map(outlineOf);
-  const parts = outlines.flatMap((o) => o.parts);
-  const { points, step, missed } = sample(outlines);
+  const parcels = r.parcels.map((p) => ({ id: p.identificatie ?? "", parts: parseWktParts(p.geometrie_rd ?? "") }));
+  const parts = parcels.flatMap((p) => p.parts);
+  const { points, step, missed, partly } = sample(parcels.map((p) => p.id), piecesOf(parcels));
   const onParcel = onAny(parts, punt);
   const offParcel = parts.length && !onParcel ? [OFF_PARCEL] : [];
-  const gaps = [...noPointNote(missed), ...uncheckedNote(r)];
+  const gaps = [...noPointNote(missed), ...partlyNote(partly), ...uncheckedNote(r)];
   if (!points.length) return { notities: [...offParcel, ONLY_POINT, ...gaps] };
   if (onParcel) points.push(punt);
   return { vlak: points.map(safePoint), rasterM: step, notities: [...offParcel, ...gaps, ...stepNote(step)] };
