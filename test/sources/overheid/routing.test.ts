@@ -1,6 +1,7 @@
 // Pure routing, text and classification logic (no network).
 import { describe, expect, test } from "bun:test";
 import { sources } from "../../../src/app/registry.ts";
+import { loadConfig } from "../../../src/core/config.ts";
 import { classify } from "../../../src/sources/overheid/access.ts";
 import { BRON_BY_ID, BRONNEN } from "../../../src/sources/overheid/bronnen.ts";
 import { toHit } from "../../../src/sources/overheid/catalog.ts";
@@ -8,6 +9,8 @@ import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "../.
 import { fmt, label, licentie, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
 
 const FT = "http://publications.europa.eu/resource/authority/file-type/";
+
+const CONFIG = loadConfig({});
 
 describe("text", () => {
   test("terms drops stopwords and numbers, keeps years", () => {
@@ -192,9 +195,9 @@ describe("routing", () => {
     expect(missing).toEqual([]);
   });
   test("bronView has one key set for every source", () => {
-    const keys = new Set(BRONNEN.map((b) => Object.keys(bronView(b)).join(",")));
+    const keys = new Set(BRONNEN.map((b) => Object.keys(bronView(b, CONFIG)).join(",")));
     expect(keys.size).toBe(1);
-    const knmi = bronView(BRON_BY_ID.get("knmi")!);
+    const knmi = bronView(BRON_BY_ID.get("knmi")!, CONFIG);
     expect(knmi).toMatchObject({ skill: null });
     expect((knmi.api as { sleutel: string }).sleutel).toContain("dutch-data ondersteunt die sleutel (nog) niet");
     expect(Object.keys(knmi).filter((k) => k.startsWith("sleutel"))).toEqual([]); // no key status: dutch-data sends none
@@ -203,16 +206,16 @@ describe("routing", () => {
 
 describe("advise", () => {
   test("prefers a covering sibling and fills in the search words", () => {
-    const tips = advise(route("werkloosheid per gemeente"), [], [], ["werkloosheid", "gemeente"]);
+    const tips = advise(route("werkloosheid per gemeente"), [], [], ["werkloosheid", "gemeente"], CONFIG);
     expect(tips[0]).toBe("Gedekt door skill cbs-data (tools cbs_*): zoek StatLine-tabellen op 'werkloosheid gemeente' en haal waarden per gemeente op");
   });
   test("Eerste Kamer advice names the source, not a covering skill", () => {
-    const tips = advise(route("hoe stemde de eerste kamer over het wetsvoorstel"), [], [], ["wetsvoorstel"]);
+    const tips = advise(route("hoe stemde de eerste kamer over het wetsvoorstel"), [], [], ["wetsvoorstel"], CONFIG);
     expect(tips[0]).toStartWith("Bron: Eerste Kamer");
     expect(tips.join(" ")).not.toContain("Gedekt door skill");
   });
   test("rechtspraak questions route to the rechtspraak tools", () => {
-    expect(advise(route("uitspraken van de hoge raad over witwassen"), [], [])[0]).toStartWith("Gedekt door skill rechtspraak (tools rechtspraak_*)");
+    expect(advise(route("uitspraken van de hoge raad over witwassen"), [], [], [], CONFIG)[0]).toStartWith("Gedekt door skill rechtspraak (tools rechtspraak_*)");
   });
   test.each([
     ["wat zegt artikel 3:4 Awb", "wetten (tools wetten_*)"],
@@ -220,13 +223,13 @@ describe("advise", () => {
     ["dodelijke verkeersongevallen Utrecht", "rws (tools rws_*)"],
     ["file op de A2 nu", "ndw (tools ndw_*)"],
   ])("'%s' is covered by %s, not sent to the raw API", (vraag, skill) => {
-    expect(advise(route(vraag), [], [])[0]).toStartWith(`Gedekt door skill ${skill}`);
+    expect(advise(route(vraag), [], [], [], CONFIG)[0]).toStartWith(`Gedekt door skill ${skill}`);
   });
   test("a queryable catalog hit gets overheid_query calls; no hits a search tip", () => {
     const hit = hitView(toHit({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/abcd-ef12" }));
-    const tips = advise([], [hit], []);
+    const tips = advise([], [hit], [], [], CONFIG);
     expect(tips[0]).toContain('overheid_query {dataset: "rdw-x", schema: true}');
-    expect(advise([], [], ["BRP is niet open"]).join("\n")).toContain("overheid_search_datasets");
+    expect(advise([], [], ["BRP is niet open"], [], CONFIG).join("\n")).toContain("overheid_search_datasets");
   });
   test("catalog votes lift a source that the words missed", () => {
     const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
@@ -316,12 +319,12 @@ describe("classify", () => {
     }
   });
   test("publications are the primary route with the bekendmakingen skill and a filled-in example", () => {
-    const tip = advise(route("gemeenteblad parkeerverordening"), [], [], ["parkeerverordening"])[0];
+    const tip = advise(route("gemeenteblad parkeerverordening"), [], [], ["parkeerverordening"], CONFIG)[0];
     expect(tip).toStartWith("Gedekt door skill bekendmakingen (tools bekendmakingen_*)");
     expect(tip).toContain("parkeerverordening");
   });
   test("luchtmeetnet is the primary route with a filled-in skill example", () => {
-    expect(advise(route("luchtkwaliteit Rotterdam"), [], [], ["luchtkwaliteit", "rotterdam"])[0]).toStartWith("Gedekt door skill luchtmeetnet (tools lucht_*)");
+    expect(advise(route("luchtkwaliteit Rotterdam"), [], [], ["luchtkwaliteit", "rotterdam"], CONFIG)[0]).toStartWith("Gedekt door skill luchtmeetnet (tools lucht_*)");
   });
   test("a dataset served by www.tenderned.nl/papi routes to the tenderned source and names the tenderned_* tools", () => {
     const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://www.tenderned.nl/papi/tenderned-rs-tns/publicaties"] };
@@ -341,23 +344,23 @@ describe("classify", () => {
     expect(classify(d).type).not.toBe("rijksfin");
   });
   test("rijksfinancien is the primary route with the rijksfinancien skill", () => {
-    expect(advise(route("rijksbegroting defensie uitgaven"), [], [], ["defensie"])[0]).toStartWith("Gedekt door skill rijksfinancien (tools rijksfin_*)");
+    expect(advise(route("rijksbegroting defensie uitgaven"), [], [], ["defensie"], CONFIG)[0]).toStartWith("Gedekt door skill rijksfinancien (tools rijksfin_*)");
   });
   test("other tenderned.nl pages are not the API route", () => {
     const d = { name: "x", res_format: [`${FT}HTML`], res_url: ["https://www.tenderned.nl/cms/aanbesteden-in-cijfers/datasets-aanbestedingen"] };
     expect(classify(d).type).not.toBe("tenderned");
   });
   test("woo publications are the primary route with the woo skill", () => {
-    expect(advise(route("woo-besluiten over stikstof"), [], [], ["stikstof"])[0]).toStartWith("Gedekt door skill woo (tools woo_*)");
+    expect(advise(route("woo-besluiten over stikstof"), [], [], ["stikstof"], CONFIG)[0]).toStartWith("Gedekt door skill woo (tools woo_*)");
   });
   test("school questions are the primary route with the duo skill", () => {
-    expect(advise(route("slagingspercentage middelbare scholen Enschede"), [], [], ["enschede"])[0]).toStartWith("Gedekt door skill duo (tools duo_*)");
+    expect(advise(route("slagingspercentage middelbare scholen Enschede"), [], [], ["enschede"], CONFIG)[0]).toStartWith("Gedekt door skill duo (tools duo_*)");
   });
   test("RIVM health figures are the primary route with the rivm skill", () => {
-    expect(advise(route("vaccinatiegraad in Enschede"), [], [], ["vaccinatiegraad"])[0]).toStartWith("Gedekt door skill rivm (tools rivm_*)");
+    expect(advise(route("vaccinatiegraad in Enschede"), [], [], ["vaccinatiegraad"], CONFIG)[0]).toStartWith("Gedekt door skill rivm (tools rivm_*)");
   });
   test("tenderned is the primary route with a filled-in skill example", () => {
-    expect(advise(route("openstaande aanbestedingen software"), [], [], ["openstaande", "aanbestedingen", "software"])[0]).toStartWith("Gedekt door skill tenderned (tools tenderned_*)");
+    expect(advise(route("openstaande aanbestedingen software"), [], [], ["openstaande", "aanbestedingen", "software"], CONFIG)[0]).toStartWith("Gedekt door skill tenderned (tools tenderned_*)");
   });
   test("BAG, BRK kadastrale kaart and Locatieserver endpoints route to bag-brk", () => {
     for (const url of [
@@ -368,10 +371,10 @@ describe("classify", () => {
       expect(bronVoor({ toegang: { type: "ogc-api", endpoint: url, tabel: null, skill: null }, organisatie: null, bron: null })).toBe("bag-brk");
   });
   test("knmi-klimatologie is the primary route for weather history, with the knmi skill and tools", () => {
-    expect(advise(route("neerslag De Bilt vorige maand"), [], [], ["neerslag", "bilt"])[0]).toStartWith("Gedekt door skill knmi (tools knmi_*)");
+    expect(advise(route("neerslag De Bilt vorige maand"), [], [], ["neerslag", "bilt"], CONFIG)[0]).toStartWith("Gedekt door skill knmi (tools knmi_*)");
   });
   test("bag-brk is the primary route with a filled-in skill example", () => {
-    expect(advise(route("bouwjaar Dam 1"), [], [], ["bouwjaar", "dam"])[0]).toStartWith("Gedekt door skill pdok (tools pdok_*)");
+    expect(advise(route("bouwjaar Dam 1"), [], [], ["bouwjaar", "dam"], CONFIG)[0]).toStartWith("Gedekt door skill pdok (tools pdok_*)");
   });
   test("non-PDOK geo, ArcGIS, downloads, web pages", () => {
     expect(classify({ name: "x", res_format: [`${FT}WFS_SRVC`], res_url: ["https://geodata.utrecht.nl/geoserver/wfs?request=GetCapabilities"] }).type).toBe("wfs");

@@ -4,7 +4,7 @@
  */
 import { Effect, type Scope } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
-import { AppConfig } from "../../core/config.ts";
+import { AppConfig, type Config } from "../../core/config.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
@@ -13,7 +13,7 @@ import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
 import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type PackageSearch, type SearchResult } from "./catalog.ts";
 import { cachedDerived, canonical, type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from "./http.ts";
 import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, runQuery, schema, type Target } from "./query.ts";
-import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
+import { advise, bronRow, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
 import { boundJson, boundRows, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../lib/output.ts";
 import { groupBy, notesOf, parseAgg, parseFilters, parseOrder, type Result, type Row, type Spec } from "./spec.ts";
 import { fmt, label, licentie, terms } from "./text.ts";
@@ -59,11 +59,11 @@ export function toFilters(i: CatalogFilterInput): Filters {
 type Out = Effect.Effect<unknown, ToolFailure, Upstream | Cache>;
 type OutFn = Effect.fn.Return<unknown, ToolFailure, Upstream | Cache>;
 
-export function routeQuestion(i: CatalogFilterInput & { question: string; top: number }): Out {
-  return Effect.map(search(i.question, toFilters(i), i.top), (cat) => routeAnswer(i.question, cat));
+export function routeQuestion(i: CatalogFilterInput & { question: string; top: number }): Effect.Effect<unknown, ToolFailure, Upstream | Cache | AppConfig> {
+  return Effect.flatMap(AppConfig, (config) => Effect.map(search(i.question, toFilters(i), i.top), (cat) => routeAnswer(i.question, cat, config)));
 }
 
-function routeAnswer(q: string, cat: SearchResult): unknown {
+function routeAnswer(q: string, cat: SearchResult, config: Config): unknown {
   const ws = terms(q);
   const ms = route(q, ws);
   const no = nietOpen(q);
@@ -73,7 +73,7 @@ function routeAnswer(q: string, cat: SearchResult): unknown {
     vraag: q,
     zoektermen: ws,
     ...(no.length ? { niet_open: no } : {}),
-    bronnen: ranked.map((m) => bronView(m.bron, { score: m.score, op: m.op })),
+    bronnen: ranked.map((m) => bronView(m.bron, config, { score: m.score, op: m.op })),
     catalogus: {
       totaal: cat.totaal,
       zoekwijze: cat.zoekwijze,
@@ -82,7 +82,7 @@ function routeAnswer(q: string, cat: SearchResult): unknown {
       formaten: Object.fromEntries(cat.formaten.slice(0, 6)),
       datasets,
     },
-    advies: advise(ranked, datasets, no, ws),
+    advies: advise(ranked, datasets, no, ws, config),
   };
 }
 
@@ -155,20 +155,20 @@ function datasetView(d: CkanPackage): unknown {
 
 // ---------- overheid_sources (bronnen) ----------
 
-export function listSources(i: { query?: string }): Effect.Effect<unknown, ToolInputError | UpstreamError> {
-  return fromPure(() => sourcesView(i));
+export function listSources(i: { query?: string }): Effect.Effect<unknown, ToolInputError | UpstreamError, AppConfig> {
+  return Effect.flatMap(AppConfig, (config) => fromPure(() => sourcesView(i, config)));
 }
 
-function sourcesView(i: { query?: string }): unknown {
+function sourcesView(i: { query?: string }, config: Config): unknown {
   const q = i.query?.trim() ?? "";
   if (!q) {
-    return BRONNEN.map((b) => ({ id: b.id, naam: b.naam, skill: b.skill?.naam ?? null, tools: b.skill?.tools ?? null, api: b.api.type, sleutel: b.api.sleutel, wat: b.wat }));
+    return BRONNEN.map((b) => bronRow(b, config));
   }
   const exact = BRON_BY_ID.get(q.toLowerCase());
-  if (exact) return bronView(exact);
+  if (exact) return bronView(exact, config);
   const ms = route(q);
   if (!ms.length) throw inputError(`no registry source for '${q}'`, `Try overheid_route with the question, or overheid_sources without a query for the full list.`);
-  return ms.map((m) => bronView(m.bron, { score: m.score, op: m.op }));
+  return ms.map((m) => bronView(m.bron, config, { score: m.score, op: m.op }));
 }
 
 // ---------- overheid_catalog_overview (overzicht) ----------
@@ -391,6 +391,8 @@ interface Reply {
   url: string;
   /** the POST body, for the --full hint */
   body: string | undefined;
+  /** the reader has this process's shell: a one-shot CLI call */
+  cli: boolean;
   /** --full: no cut, no 512 KB refusal */
   full: boolean;
   status: number;
@@ -471,11 +473,20 @@ function shellQuote(s: string): string {
 
 /**
  * Narrow the request first; when the whole reply is needed, the CLI's --full writes it to a file, from which the agent
- * reads parts (jq, head) instead of pulling megabytes into the chat.
+ * reads parts (jq, head) instead of pulling megabytes into the chat. Who talks to a server (maybe a hosted one) may
+ * have no shell, so there the URL comes first.
  */
 function tooBigHint(r: Reply): string {
-  const cmd = `dutch-data overheid get ${shellQuote(r.url)}${r.body === undefined ? "" : ` --body ${shellQuote(r.body)}`} --full > /tmp/reply.json`;
-  return `Narrow the request with the API's own paging/limit parameters (e.g. $limit, rows, size, page). Need all of it? From a shell: ${cmd}, then read parts of the file (jq, head).`;
+  const cmd = `dutch-data overheid get ${shellQuote(r.url)}${r.body === undefined ? "" : ` --body ${shellQuote(r.body)}`} --full > /tmp/reply.json, then read parts of the file (jq, head).`;
+  return `Narrow the request with the API's own paging/limit parameters (e.g. $limit, rows, size, page). Need all of it? ${wholeReply(r, cmd)}`;
+}
+
+/** How to get the whole of a reply that is too big for a tool answer. */
+function wholeReply(r: Reply, cmd: string): string {
+  if (r.cli) return `From a shell: ${cmd}`;
+  const shell = `with a shell and dutch-data installed: ${cmd}`;
+  if (r.body !== undefined) return `A POST request has no plain download link. With ${shell.slice("with ".length)}`;
+  return `Open or download it directly: ${r.url} (in a browser or with any download tool). Or, ${shell}`;
 }
 
 /**
@@ -492,11 +503,11 @@ function getSpec(url: string, body: string | undefined): RequestSpec {
 export const getUrl = Effect.fn("overheid.getUrl")(
   function* (i: { url: string; body?: string }): Effect.fn.Return<unknown, ToolFailure, Upstream | AppConfig | Scope.Scope> {
     const url = yield* fromPure(() => httpUrl(i.url));
-    const full = (yield* AppConfig).fullOutput;
+    const { fullOutput: full, processMode } = yield* AppConfig;
     const spec = getSpec(url, i.body);
     const res = yield* open(spec);
     const ct = res.headers["content-type"] ?? "";
-    const r: Reply = { url, body: i.body, full, status: res.status, ct, mime: (ct.split(";")[0] ?? "").trim().toLowerCase() };
+    const r: Reply = { url, body: i.body, cli: processMode === "cli", full, status: res.status, ct, mime: (ct.split(";")[0] ?? "").trim().toLowerCase() };
     // refused before the body is read; the scope releases the unread response
     if (BINARY_TYPE.test(r.mime)) return yield* binary(url, r.mime);
     const body = yield* readCapped(res, spec, full ? FULL_GET_BYTES : MAX_GET_BYTES);

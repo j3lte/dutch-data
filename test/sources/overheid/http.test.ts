@@ -3,12 +3,15 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { BREAKER, Breaker } from "../../../src/core/breaker.ts";
+import { loadConfig } from "../../../src/core/config.ts";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { LUCHT_THROTTLE } from "../../../src/sources/lucht/client.ts";
 import { RAAD_THROTTLE } from "../../../src/sources/raad/client.ts";
 import { KOOP_SRU_THROTTLE } from "../../../src/sources/shared/koop-sru.ts";
 import { getJson, keyHint, requestSpec } from "../../../src/sources/overheid/http.ts";
 import { json, runTest, text, world } from "../../support/effect.ts";
+
+const CONFIG = loadConfig({});
 
 describe("keyHint", () => {
   test.each([
@@ -18,26 +21,26 @@ describe("keyHint", () => {
     ["https://api.developer.overheid.nl/api-register/v1/apis", "api-register"],
   ])("%s → not supported, look up '%s'", (url, id) => {
     for (const status of [401, 403]) {
-      const hint = keyHint(url, status);
+      const hint = keyHint(url, status, CONFIG);
       expect(hint).toContain("needs a personal key, which dutch-data does not support (yet)");
       expect(hint).toContain(`overheid_sources query "${id}"`);
       expect(hint).toContain("overheid_route");
     }
   });
   test("exact host or a subdomain only, https only", () => {
-    expect(keyHint("https://sub.api.kvk.nl/x", 401)).toContain('"kvk"');
-    expect(keyHint("https://API.KVK.NL/x", 401)).toContain('"kvk"');
-    expect(keyHint("https://api.kvk.nl.evil.example/x", 401)).toBe("");
-    expect(keyHint("https://evilapi.kvk.nl/x", 401)).toBe("");
-    expect(keyHint("https://kvk.nl/x", 401)).toBe("");
-    expect(keyHint("http://api.kvk.nl/x", 401)).toBe("");
-    expect(keyHint("https://example.org/?u=https://api.kvk.nl", 401)).toBe("");
-    expect(keyHint("https://opendata.rdw.nl/resource/m9d7-ebf2.json", 403)).toBe(""); // RDW needs no key
-    expect(keyHint("https://93.184.216.34/x", 401)).toBe("");
-    expect(keyHint("not a url", 401)).toBe("");
+    expect(keyHint("https://sub.api.kvk.nl/x", 401, CONFIG)).toContain('"kvk"');
+    expect(keyHint("https://API.KVK.NL/x", 401, CONFIG)).toContain('"kvk"');
+    expect(keyHint("https://api.kvk.nl.evil.example/x", 401, CONFIG)).toBe("");
+    expect(keyHint("https://evilapi.kvk.nl/x", 401, CONFIG)).toBe("");
+    expect(keyHint("https://kvk.nl/x", 401, CONFIG)).toBe("");
+    expect(keyHint("http://api.kvk.nl/x", 401, CONFIG)).toBe("");
+    expect(keyHint("https://example.org/?u=https://api.kvk.nl", 401, CONFIG)).toBe("");
+    expect(keyHint("https://opendata.rdw.nl/resource/m9d7-ebf2.json", 403, CONFIG)).toBe(""); // RDW needs no key
+    expect(keyHint("https://93.184.216.34/x", 401, CONFIG)).toBe("");
+    expect(keyHint("not a url", 401, CONFIG)).toBe("");
   });
   test("other statuses get no hint", () => {
-    for (const status of [400, 404, 429, 500]) expect(keyHint("https://api.dataplatform.knmi.nl/x", status)).toBe("");
+    for (const status of [400, 404, 429, 500]) expect(keyHint("https://api.dataplatform.knmi.nl/x", status, CONFIG)).toBe("");
   });
 });
 

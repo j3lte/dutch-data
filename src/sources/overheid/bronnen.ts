@@ -9,6 +9,8 @@
  * `geverifieerd`: "live" = called from this skill's tests/exploration; "docs" = from the official docs
  * page only (the dev sandbox couldn't reach the host) — check `docs` before relying on details.
  */
+import type { KeyInfo } from "../../core/keys.ts";
+
 export interface Bron {
   id: string;
   naam: string;
@@ -31,6 +33,8 @@ export interface Bron {
   tellenNiet?: readonly { trefwoorden: readonly string[]; bij: readonly string[] }[];
   geverifieerd: "live" | "docs";
   let?: string;
+  /** keys that the tools of `skill` need (not an optional one, like RDW's app token); set, the state replaces api.sleutel */
+  sleutels?: readonly KeyInfo[];
 }
 
 const PARKEERGEBIEDEN = ["parkeerzone", "parkeerzones", "parkeergebied", "parkeergebieden", "parkeervergunning", "parkeervergunningen"];

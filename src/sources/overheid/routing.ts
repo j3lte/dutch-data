@@ -3,6 +3,8 @@
  * source a catalog hit belongs to, and next-step advice that names tools (overheid_*, or the sibling sources'
  * cbs_*, politie_*, tk_*, rechtspraak_* tools).
  */
+import type { Config } from "../../core/config.ts";
+import { howToSetKey, keyState, keyUsable, type KeyState } from "../../core/keys.ts";
 import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron } from "./bronnen.ts";
 import type { Toegang } from "./access.ts";
 import type { Hit } from "./catalog.ts";
@@ -141,19 +143,51 @@ export function hitView(h: Hit): HitView {
   return { ...h, bronId: bronVoor(h) ?? null };
 }
 
+const STATE_NL: Readonly<Record<Exclude<KeyState, "not set">, string>> = { set: "ingesteld", proxy: "ingesteld via een proxy" };
+
+/** What the registry says about a key, or for a source with its own keys their state here. */
+function sleutelText(b: Bron, config: Config): string {
+  if (!b.sleutels?.length) return b.api.sleutel;
+  return b.sleutels
+    .map((k) => {
+      const state = keyState(config, k.name);
+      return `${k.name}: ${state === "not set" ? `hier niet ingesteld; aanvragen: ${k.request}` : STATE_NL[state]}`;
+    })
+    .join(" · ");
+}
+
+/**
+ * Set when the source has keys and none is usable: its tools are hidden then, so no text may send the agent to them.
+ * One usable key is enough, because each key may unlock its own part (the state per key shows which).
+ */
+function lockedText(b: Bron, config: Config): string | undefined {
+  if (!b.sleutels?.length || b.sleutels.some((k) => keyUsable(config, k.name))) return undefined;
+  return `${b.naam} is hier niet te gebruiken zonder API-sleutel. ${sleutelText(b, config)}. ${howToSetKey(config)}`;
+}
+
+/** The row of the full list. */
+export function bronRow(b: Bron, config: Config): Record<string, unknown> {
+  const tools = lockedText(b, config) ? null : (b.skill?.tools ?? null);
+  return { id: b.id, naam: b.naam, skill: b.skill?.naam ?? null, tools, api: b.api.type, sleutel: sleutelText(b, config), wat: b.wat };
+}
+
 /** Compact view of a registry source. Same key set for every source (null when absent). */
-export function bronView(b: Bron, extra: { score: number; op: string[] } | undefined = undefined): Record<string, unknown> {
+export function bronView(b: Bron, config: Config, extra: { score: number; op: string[] } | undefined = undefined): Record<string, unknown> {
+  const locked = lockedText(b, config);
+  const skill = locked ? undefined : b.skill;
+  // `let` often says which tools to use: the refusal goes first
+  const letOp = [locked, b.let].filter(Boolean).join(" ");
   return {
     id: b.id,
     naam: b.naam,
     ...(extra ? { score: extra.score, op: extra.op } : {}),
     wat: b.wat,
     skill: b.skill?.naam ?? null,
-    tools: b.skill?.tools ?? null,
-    voorbeelden: b.skill?.voorbeelden ?? null,
-    api: { type: b.api.type, basis: b.api.basis, docs: b.api.docs ?? null, sleutel: b.api.sleutel, voorbeeld: b.api.voorbeeld ?? null },
+    tools: skill?.tools ?? null,
+    voorbeelden: skill?.voorbeelden ?? null,
+    api: { type: b.api.type, basis: b.api.basis, docs: b.api.docs ?? null, sleutel: sleutelText(b, config), voorbeeld: b.api.voorbeeld ?? null },
     geverifieerd: b.geverifieerd,
-    let: b.let ?? null,
+    let: letOp || null,
   };
 }
 
@@ -194,16 +228,18 @@ const SKILL_NOT_PRIMARY = new Set(["pdok", "eerste-kamer"]);
 const QUERYABLE_TYPES = new Set(["socrata", "arcgis", "ogc-api", "wfs", "download"]);
 
 /** The top source: its covering sibling skill with a filled-in example call, or its API (not for data.overheid itself). */
-function topTip(top: Match | undefined, ws: readonly string[]): string | undefined {
+function topTip(top: Match | undefined, ws: readonly string[], config: Config): string | undefined {
   if (!top) return undefined;
   const { bron } = top;
+  const locked = lockedText(bron, config);
+  if (locked) return locked;
   if (bron.skill && !SKILL_NOT_PRIMARY.has(bron.id)) {
     const words = ws.filter((t) => !YEAR.test(t)).join(" ") || "<woorden>";
     const example = (bron.skill.voorbeelden[0] ?? "").replace("<woorden>", words);
     return `Gedekt door skill ${bron.skill.naam} (tools ${bron.skill.tools}): ${example}`;
   }
   if (bron.id === "dataoverheid") return undefined;
-  return `Bron: ${bron.naam} — ${bron.api.type} ${bron.api.basis} (sleutel: ${bron.api.sleutel})`;
+  return `Bron: ${bron.naam} — ${bron.api.type} ${bron.api.basis} (sleutel: ${sleutelText(bron, config)})`;
 }
 
 /** Sibling skills of the first (up to 3) catalog hits that are tables (StatLine and the like). */
@@ -226,9 +262,9 @@ function datasetTip(datasets: readonly HitView[]): string | undefined {
 }
 
 /** Next steps, as tool calls. */
-export function advise(ms: readonly Match[], datasets: readonly HitView[], vrij: readonly string[], ws: readonly string[] = []): string[] {
+export function advise(ms: readonly Match[], datasets: readonly HitView[], vrij: readonly string[], ws: readonly string[], config: Config): string[] {
   const tips: string[] = [];
-  const top = topTip(ms[0], ws);
+  const top = topTip(ms[0], ws, config);
   if (top) tips.push(top);
   const tables = tableSkills(datasets);
   for (const t of tables) tips.push(`Catalogus-tabel: ${t}`);
