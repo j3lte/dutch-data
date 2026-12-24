@@ -530,6 +530,16 @@ No API keys are needed. APIs that require a personal key are not supported yet:
 - `overheid_route` and `overheid_sources` name them, say a key is needed and point to keyless alternatives where
   there is one.
 
+## API keys
+
+<!-- keys:start -->
+
+| Variable | Unlocks | Required by | Request it |
+|---|---|---|---|
+| `RDW_APP_TOKEN` | a higher request limit for the rdw tools | optional | <https://dev.socrata.com/docs/app-tokens.html> |
+
+<!-- keys:end -->
+
 ## Cache
 
 Responses that rarely change (catalogs, table metadata, code lists, rulings) are cached on disk, one SQLite file per

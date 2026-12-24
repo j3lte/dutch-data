@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sources } from "../src/app/registry.ts";
+import { SOURCE_ENV } from "../src/core/config.ts";
 
 const root = join(import.meta.dirname, "..");
 
@@ -141,5 +142,31 @@ describe("short source names", () => {
 
   test.each(plugins.map((p, i) => [i, p] as const))("marketplace.json plugin %i description", (_i, p) => {
     expect(missing(stringAt(p, "description"), shorts)).toEqual([]);
+  });
+});
+
+/** What is missing for the key `name`, one line per file to change. */
+function unwired(name: string): string[] {
+  const option = name.toLowerCase();
+  const manifest = objectAt(readJson(".claude-plugin/plugin.json"), "userConfig")[option] as { sensitive?: unknown } | undefined;
+  const env = objectAt(objectAt(objectAt(readJson(".mcp.json"), "mcpServers"), "dutch-data"), "env");
+  const table = /<!-- keys:start -->([\s\S]*?)<!-- keys:end -->/.exec(read("README.md"))?.[1] ?? "";
+  const checks: readonly (readonly [boolean, string])[] = [
+    [manifest?.sensitive === true, `.claude-plugin/plugin.json: add userConfig.${option} with "sensitive": true`],
+    [env[`DUTCH_DATA_${name}`] === `\${user_config.${option}}`, `.mcp.json: add "DUTCH_DATA_${name}": "\${user_config.${option}}" to env`],
+    [new RegExp(`^#?${name}=`, "m").test(read("deploy/.env.example")), `deploy/.env.example: add a "#${name}=" line`],
+    [table.includes(`\n| \`${name}\` |`), `README.md: no row for ${name} in the API keys table; add it to the source's keys and run \`bun run docs\``],
+  ];
+  return checks.filter(([ok]) => !ok).map(([, message]) => message);
+}
+
+describe("key wiring", () => {
+  test.each([...SOURCE_ENV])("%s reaches the plugin, the deploy example and the README", (name) => {
+    expect(unwired(name)).toEqual([]);
+  });
+
+  test("a key that is nowhere is reported per file", () => {
+    const problems = unwired("FAKE_API_KEY");
+    expect(problems.map((p) => p.split(":")[0])).toEqual([".claude-plugin/plugin.json", ".mcp.json", "deploy/.env.example", "README.md"]);
   });
 });
