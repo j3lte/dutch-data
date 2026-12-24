@@ -100,10 +100,10 @@ describe("keyNeeded for one of several keys", () => {
 });
 
 describe("keyGap", () => {
-  test.each([...PLACES])("%s: what was not checked, why and how to set the key", (place) => {
+  test.each([...PLACES])("%s: what is not checked, why and how to set the key", (place) => {
     const config = cfg("not set", place);
     expect(keyGap(config, KEY, "The fake register")).toBe(
-      `The fake register was not checked: FAKE_API_KEY is not set here. It unlocks the fake tools. Request it at https://example.org/request. ${howToSetKey(config)}`,
+      `Not checked: The fake register. FAKE_API_KEY is not set here. It unlocks the fake tools. Request it at https://example.org/request. ${howToSetKey(config)}`,
     );
   });
   test.each(["set", "proxy"] as const)("a key that is %s is a defect to report as a gap", (state) => {

@@ -919,7 +919,9 @@ describe("a source with a key", () => {
     }));
 
   test("the help names --env-file", () => {
-    expect(helpText(KEY_LIST)).toContain("--env-file <file>");
+    expect(helpText(KEY_LIST)).toContain("\nOptions for every command:\n  --env-file <file>  ");
+    // its own block: the output paragraph runs on unbroken
+    expect(helpText(KEY_LIST)).toContain("parts of it.\nMCP results (mcp, serve): --toon or --json, else OUTPUT_FORMAT, else TOON.\nEnvironment: ");
   });
 
   test("serve is hosted", async () => {

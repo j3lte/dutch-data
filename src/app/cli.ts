@@ -544,11 +544,13 @@ Usage:
                                           <blob N bytes>; plain JSON: WHERE codec = 'none' AND kind = 'json', json_extract)
   dutch-data --version | --help
 
+Options for every command:
+  --env-file <file>                       read NAME=value lines (API keys, settings) from a file; repeatable, a later
+                                          file wins; a variable already set in the environment wins
+
 Output: pretty JSON (default), --json (NDJSON), --toon (TOON). --full: a raw tool's whole reply, no size cap
 (overheid get); write it to a file (> /tmp/reply.json) and read parts of it.
 MCP results (mcp, serve): --toon or --json, else OUTPUT_FORMAT, else TOON.
-  --env-file <file>                       read NAME=value lines (API keys, settings) from a file, for any command;
-                                          repeatable, a later file wins; a variable already set in the environment wins
 Environment: see https://github.com/j3lte/dutch-data#configuration
 Disclaimer: ${DISCLAIMER}
 `;

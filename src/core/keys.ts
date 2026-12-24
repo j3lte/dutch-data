@@ -68,7 +68,7 @@ export function keyGap(config: Config, key: KeyInfo, part: string): string {
   const state = keyState(config, key.name);
   // a bug in the caller: it would tell a user to set a key that is there
   if (state !== "not set") throw new Error(`keyGap: ${key.name} is ${state}`);
-  return `${part} was not checked: ${missing(key)} ${howToSetKey(config)}`;
+  return `Not checked: ${part}. ${missing(key)} ${howToSetKey(config)}`;
 }
 
 const REFUSED: Readonly<Record<KeyState, (key: KeyInfo, status: number) => string>> = {
