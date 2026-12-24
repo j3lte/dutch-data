@@ -2,7 +2,8 @@
  * Upstream: every HTTP call a source makes (spec "A tool call", step 3), on Effect `HttpClient`:
  *
  * - User-Agent on every request; tracing headers are never sent upstream.
- * - Optional per-key throttle (`throttle.ts`), waited for before the attempt's timeout starts.
+ * - Optional per-key throttle (`throttle.ts`), waited for before the attempt's timeout starts. With `maxInFlight` a
+ *   try holds its place until it failed or its body was read, a `request` response until its scope closes.
  * - Per attempt the route's timeout (default `UpstreamSettings.timeoutMs`) capped by `attemptBudget`: an attempt the
  *   deadline cuts short fails `reason: "deadline"` (no retry, the time is gone), so `Cache` can fall back to stale
  *   data. A full route timeout fails `reason: "timeout"` and is retried.
@@ -40,8 +41,7 @@
  * sleeps and throttle waits. `request` hands back the response with its body unread: it stays open until the
  * caller's `Scope` closes.
  */
-import { Clock, Context, Effect, Layer, Option, Random, Stream } from "effect";
-import type { Scope } from "effect";
+import { Clock, Context, Effect, Exit, Layer, Option, Random, Scope, Stream } from "effect";
 import { FetchHttpClient, HttpBody, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import type { HttpClientError } from "effect/http";
 import { USER_AGENT } from "../../version.ts";
@@ -52,7 +52,7 @@ import { SourceUnavailable, UpstreamError, type UpstreamReason } from "../errors
 import { checkPublicUrl, completingChain, detectPinning, HostResolver, isNotPublicRefusal, pinnedWire, type Pinning, type Wire } from "./public-url.ts";
 import { byteMask, redact, redactCut, type ByteMask } from "./secret.ts";
 import { UpstreamSettings, type UpstreamSettingsShape } from "./settings.ts";
-import { throttleWait, type Slots, type ThrottleSpec, type Windows } from "./throttle.ts";
+import { takePlace, throttleWait, type Places, type Slots, type ThrottleSpec, type Windows } from "./throttle.ts";
 
 export interface RequestSpec {
   /** Source id: error attribution, stats, breaker key by default. */
@@ -181,6 +181,7 @@ interface Ctx {
   client: HttpClient.HttpClient.With<HttpClientError.HttpClientError, Scope.Scope>;
   slots: Slots;
   windows: Windows;
+  places: Places;
   stats: Map<string, HttpStats>;
   /** How `publicOnly` requests are pinned, per resolver (one in practice; tests bring their own). */
   pins: Map<HostResolver, Pinning>;
@@ -384,10 +385,13 @@ const follow = Effect.fn("core.follow")(function* (ctx: Ctx, x: Exchange): Effec
   return yield* fail(x.spec, "refused", "too many redirects");
 });
 
-/** One try: throttle slot, deadline-capped budget, send (all hops and SSRF checks within the budget). */
+/** One try: throttle place and slot, deadline-capped budget, send (all hops and SSRF checks within the budget). */
 const attempt = Effect.fn("core.attempt")(function* (ctx: Ctx, x: Exchange): Effect.fn.Return<Outcome, UpstreamError, Scope.Scope> {
   const { spec } = x;
-  if (spec.throttle) yield* throttleWait(ctx.slots, ctx.windows, spec.throttle, spec.source, spec.url);
+  if (spec.throttle) {
+    const queued = yield* takePlace(ctx.places, spec.throttle, spec.source, spec.url);
+    yield* throttleWait(ctx.slots, ctx.windows, spec.throttle, spec.source, spec.url, queued);
+  }
   const budget = yield* attemptBudget(x.routeMs);
   if (budget === undefined) return yield* fail(spec, "deadline", NO_TIME);
   x.stats.calls++;
@@ -538,8 +542,8 @@ function outcomeText(out: Outcome): string {
   return out._tag === "failed" ? out.message : `${out.res.status}`;
 }
 
-/** After failed try `i`: fail when it is final, else wait (Retry-After or backoff) if the deadline allows it. */
-const backoffOrFail = Effect.fn("core.backoffOrFail")(function* (x: Exchange, out: Outcome, i: number): Effect.fn.Return<void, UpstreamError> {
+/** After failed try `i`: fail when it is final, else how long to wait (Retry-After or backoff), if the deadline allows it. */
+const backoffOrFail = Effect.fn("core.backoffOrFail")(function* (x: Exchange, out: Outcome, i: number): Effect.fn.Return<number, UpstreamError> {
   const res = out._tag === "response" ? out.res : undefined;
   const status = res?.status ?? 0;
   if ((res && !isRetryableStatus(status)) || i >= x.retries) return yield* finalError(x, out);
@@ -551,7 +555,7 @@ const backoffOrFail = Effect.fn("core.backoffOrFail")(function* (x: Exchange, ou
   const wait = after ?? Math.round(settings.backoffMs * 2 ** i * (0.75 + (yield* Random.next) * 0.5));
   if (!(yield* fitsBudget(wait))) return yield* fail(x.spec, "deadline", `${outcomeText(out)}; ${NO_TIME} for a retry`, status);
   x.stats.retries++;
-  yield* Effect.sleep(wait);
+  return wait;
 });
 
 function accepted(spec: RequestSpec, out: Outcome): HttpClientResponse.HttpClientResponse | undefined {
@@ -560,17 +564,34 @@ function accepted(spec: RequestSpec, out: Outcome): HttpClientResponse.HttpClien
   return (status >= 200 && status < 300) || spec.allowStatus?.includes(status) ? out.res : undefined;
 }
 
-/** The retry loop: a failed try, or a failed read of an accepted response, retries the whole exchange. */
+type Tried<A> = { _tag: "value"; value: A } | { _tag: "retry"; waitMs: number };
+
+/** Try `i`, read included; a final failure fails. */
+const tryOnce = Effect.fn("core.tryOnce")(function* <A>(ctx: Ctx, x: Exchange, consume: Consume<A>, i: number): Effect.fn.Return<Tried<A>, UpstreamError, Scope.Scope> {
+  const out = yield* attempt(ctx, x);
+  const res = accepted(x.spec, out);
+  const read = res ? yield* consume(x, res) : out;
+  if (read._tag !== "value") return { _tag: "retry", waitMs: yield* backoffOrFail(x, read, i) };
+  if (res) x.status = res.status;
+  return read;
+});
+
+/**
+ * The retry loop: a failed try, or a failed read of an accepted response, retries the whole exchange. Each try has its
+ * own scope, closed before the backoff so that it holds no throttle place while asleep; the last one stays open with
+ * the caller's scope (`request` hands its response back unread).
+ */
 const exchange = Effect.fn("core.exchange")(function* <A>(ctx: Ctx, x: Exchange, consume: Consume<A>): Effect.fn.Return<A, UpstreamError, Scope.Scope> {
+  const outer = yield* Effect.scope;
   for (let i = 0; ; i++) {
-    const out = yield* attempt(ctx, x);
-    const res = accepted(x.spec, out);
-    const read = res ? yield* consume(x, res) : out;
-    if (read._tag === "value") {
-      if (res) x.status = res.status;
-      return read.value;
-    }
-    yield* backoffOrFail(x, read, i);
+    const scope = yield* Scope.fork(outer);
+    const tried = yield* tryOnce(ctx, x, consume, i).pipe(
+      Scope.provide(scope),
+      Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+    );
+    if (tried._tag === "value") return tried.value;
+    yield* Scope.close(scope, Exit.void);
+    yield* Effect.sleep(tried.waitMs);
   }
 });
 
@@ -884,7 +905,7 @@ const make = Effect.gen(function* () {
   const client = HttpClient.withScope(yield* HttpClient.HttpClient);
   const breaker = yield* Breaker;
   const cache = yield* Cache;
-  const ctx: Ctx = { client, slots: new Map(), windows: new Map(), stats: new Map(), pins: new Map(), chains: new Map() };
+  const ctx: Ctx = { client, slots: new Map(), windows: new Map(), places: new Map(), stats: new Map(), pins: new Map(), chains: new Map() };
   // the response lives until the read is done: then the scope closes and the fetch is released
   function body<A>(spec: RequestSpec, consume: Consume<A>): Effect.Effect<A, Errors> {
     return Effect.scoped(run(ctx, breaker, spec, consume));
