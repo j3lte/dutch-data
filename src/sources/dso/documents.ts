@@ -4,7 +4,7 @@ import { dayAt } from "../../lib/dates.ts";
 import { uniformRows } from "../../lib/output.ts";
 import { approximate, gapsOf, geometryAt, header, NO_ADVICE, part, unlessAllFailed, type Part } from "./answer.ts";
 import { documentsAt, documentsOf } from "./client.ts";
-import { documentList, draftList, planList, type Doc, type DocList, type DsoFn, type Listed } from "./data.ts";
+import { documentList, draftList, laterList, planList, type Doc, type DocList, type DsoFn, type Listed } from "./data.ts";
 import type { Draft } from "./drafts.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 import { planRow, policyRow, splitByPons, type OldPlans } from "./old-plans.ts";
@@ -24,6 +24,7 @@ const NAMES: Record<Soort, string> = {
   ontwerp: "drafts (ontwerpregelingen) at this place",
   alles: "the documents of the Omgevingswet at this place",
 };
+const LATER = "documents that are decided but not in force yet";
 const OLD_PLANS = "old plans (bestemmingsplannen) at this place, which may apply";
 const PLAN_NAMES: Record<Soort, string> = {
   regels: OLD_PLANS,
@@ -50,6 +51,7 @@ const NOTES = {
   searched: "Searched: drafts of every kind (omgevingsplan, verordeningen, visies, programma's, projectbesluiten).",
   searchedGemeente: "Searched: drafts of every kind that the gemeente itself published, not those of the provincie, waterschap or Rijk.",
   wro: "Old-style (Wro) plans that are not in force yet are in plannen_in_ontwikkeling.",
+  moreLater: "More documents that are not in force yet than were read: the list is not complete.",
   wroGemeente: "Old-style (Wro) draft plans are searched per address only.",
 } as const;
 
@@ -104,22 +106,44 @@ interface Parts {
   documents?: Part<DocList>;
   plans?: Part<Listed<Plan>>;
   drafts?: Part<Listed<Draft>>;
+  later?: Part<Listed<Doc>>;
 }
 
 function search(place: Place) {
   return place.soort === "gemeente" && place.gemeente ? documentsOf(place.gemeente.code) : documentsAt(geometryAt(place));
 }
 
+/** Documents that the list of today does not hold; without that list none of them can be told apart. */
+function laterPart(place: Place, datum: string, documents: Part<DocList> | undefined) {
+  if (!documents) return Effect.succeed(undefined);
+  if (!documents.ok) return Effect.succeed<Part<Listed<Doc>>>({ ok: false, note: `Not checked: ${LATER}.`, error: documents.error });
+  const now = new Set(documents.value.docs.map((d) => d.id));
+  const later = Effect.map(laterList(search(place), datum), ({ rows, compleet }) => ({ rows: rows.filter((d) => !now.has(d.id)), compleet }));
+  return part(PRESENTEREN_KEY, LATER, later);
+}
+
 const parts = Effect.fn("dso.documentParts")(function* (place: Place, soort: Soort, datum: string) {
   const address = place.soort !== "gemeente";
-  // the pons of the old plans is read from the documents, so they are asked for whenever the old plans are
+  const upcoming = soort === "ontwerp" || soort === "alles";
+  // the list of today tells the pons of the old plans, and which documents of later are new
   const asked = {
-    documents: soort === "ontwerp" ? Effect.succeed(undefined) : part(PRESENTEREN_KEY, NAMES[soort], documentList(search(place))),
+    documents: part(PRESENTEREN_KEY, soort === "ontwerp" ? LATER : NAMES[soort], documentList(search(place))),
     plans: address ? part(PLANNEN_KEY, PLAN_NAMES[soort], planList(geometryAt(place))) : Effect.succeed(undefined),
-    drafts: soort === "ontwerp" || soort === "alles" ? part(PRESENTEREN_KEY, NAMES.ontwerp, draftList(search(place), datum)) : Effect.succeed(undefined),
+    drafts: upcoming ? part(PRESENTEREN_KEY, NAMES.ontwerp, draftList(search(place), datum)) : Effect.succeed(undefined),
   };
-  return yield* Effect.all(asked, { concurrency: 3 });
+  const got = yield* Effect.all(asked, { concurrency: 3 });
+  const later = upcoming ? yield* laterPart(place, datum, got.documents) : undefined;
+  return { ...got, later };
 });
+
+function laterFields(later: Parts["later"]): { fields: Record<string, unknown>; notes: string[] } {
+  if (!later?.ok) return { fields: {}, notes: [] };
+  const rows = later.value.rows.map((d) => {
+    const { sinds, tot: _tot, ...row } = docRow(d) as ReturnType<typeof docRow> & { sinds?: string; tot?: string };
+    return { ...row, ...(sinds ? { vanaf: sinds } : {}) };
+  });
+  return { fields: rowsIf("nog_niet_in_werking", rows), notes: later.value.compleet ? [] : [NOTES.moreLater] };
+}
 
 function placeNotes(place: Place, soort: Soort): string[] {
   const gemeente = place.soort === "gemeente" && soort !== "ontwerp" ? [NOTES.gemeente, NOTES.gemeentePlans] : [];
@@ -162,22 +186,27 @@ export const dsoDocuments = Effect.fn("dso.documents")(function* (input: { locat
   const now = yield* Clock.currentTimeMillis;
   const datum = dayAt(now);
   const got = yield* parts(place, soort, datum);
-  yield* unlessAllFailed([got.documents, got.plans, got.drafts]);
-  const documents = got.documents?.ok ? documentFields(soort, got.documents.value) : undefined;
+  // the list of today is only shown for some soorten; the list of later never decides whether the tool failed
+  const listed = soort === "ontwerp" ? undefined : got.documents;
+  yield* unlessAllFailed([listed, got.plans, got.drafts]);
+  const documents = listed?.ok ? documentFields(soort, listed.value) : undefined;
   const plans = yield* planFields(soort, place, got, now);
   const drafts = got.drafts?.ok ? draftFields(got.drafts.value, place, datum) : undefined;
+  const later = laterFields(got.later);
   const hidden = [...(documents?.hidden ?? []), ...plans.hidden];
   return {
     ...header(place, datum),
     ...documents?.fields,
     ...plans.fields,
     ...(hidden.length ? { niet_getoond: hidden.join(", ") } : {}),
+    ...later.fields,
     ...drafts?.fields,
     let_op: [
-      ...gapsOf([got.documents, got.plans, got.drafts]),
-      ...(foundNothing(got) ? [NOTES.nothing] : []),
+      ...gapsOf([listed, got.plans, got.drafts, got.later]),
+      ...(foundNothing({ documents: listed, plans: got.plans }) ? [NOTES.nothing] : []),
       ...plans.notes,
-      ...incomplete(got),
+      ...incomplete({ documents: listed, plans: got.plans }),
+      ...later.notes,
       ...(drafts?.notes ?? []),
       ...placeNotes(place, soort),
       NO_ADVICE,

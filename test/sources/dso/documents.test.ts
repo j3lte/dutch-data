@@ -240,7 +240,7 @@ describe("dso_documents soort=ontwerp", () => {
     expect(notes(out)).toContain("drafts of every kind");
     expect(notes(out)).toContain("are in plannen_in_ontwikkeling");
     expect(requests(R_HOST)).toHaveLength(1);
-    expect(requests(P_HOST)).toEqual(["POST /ontwerpregelingen/_zoek?size=200"]);
+    expect(requests(P_HOST).filter((r) => r.includes("ontwerp"))).toEqual(["POST /ontwerpregelingen/_zoek?size=200"]);
   });
 
   test("no open draft: said for the date of today", async () => {
@@ -293,5 +293,44 @@ describe("dso, a document that a decided version will take over", () => {
     const out = await call(name, input, { p });
     expect(out.document.tot).toBe("2027-01-14");
     expect(notes(out)).toContain("A newer version of this document applies from 2027-01-14");
+  });
+});
+
+describe("dso_documents, what is decided but not in force yet", () => {
+  const today = () => fixture("documents-utrecht-today");
+  const later = () => fixture("documents-utrecht-later");
+  const ahead = (r: Request) => r.url.searchParams.has("inWerkingOp");
+  const p = (r: Request) => (r.path === "/regelingen/_zoek" ? (ahead(r) ? later() : today()) : undefined);
+
+  test.each(["ontwerp", "alles"])("soort=%s lists the documents of two years ahead that today does not have", async (soort) => {
+    const out = await call("dso_documents", { locatie: OUTSIDE, soort }, { p });
+    expect(out.nog_niet_in_werking).toEqual([
+      { id: "/akn/nl/act/pv26/2026/2_68", soort: "Programma", titel: expect.any(String), van: "provincie Utrecht", versie: 1, vanaf: "2027-01-01" },
+      expect.objectContaining({ id: "/akn/nl/act/pv26/2026/12_70_gm0344" }),
+    ]);
+    const day = `${Number(out.datum.slice(0, 4)) + 2}${out.datum.slice(4)}`.replace("-02-29", "-02-28");
+    expect(requests(P_HOST)).toContain(`POST /regelingen/_zoek?size=200&geldigOp=${day}&inWerkingOp=${day}`);
+  });
+
+  test.each(["regels", "beleid"])("soort=%s does not ask for them", async (soort) => {
+    const out = await call("dso_documents", { locatie: OUTSIDE, soort }, { p });
+    expect(out.nog_niet_in_werking).toBeUndefined();
+    expect(requests(P_HOST).filter((r) => r.includes("inWerkingOp"))).toEqual([]);
+  });
+
+  test.each(["ontwerp", "alles"])("soort=%s: that search failing is said, and the rest answers", async (soort) => {
+    const failing = (r: Request) => (r.path === "/regelingen/_zoek" && ahead(r) ? down() : undefined);
+    const out = await call("dso_documents", { locatie: OUTSIDE, soort }, { p: failing });
+    expect(out.ontwerp.length).toBeGreaterThan(0);
+    expect(out.nog_niet_in_werking).toBeUndefined();
+    expect(notes(out)).toContain("Not checked: documents that are decided but not in force yet. ");
+  });
+
+  test("without the list of today nothing can be told apart, and it says so", async () => {
+    const failing = (r: Request) => (r.path === "/regelingen/_zoek" ? down() : undefined);
+    const out = await call("dso_documents", { locatie: OUTSIDE, soort: "ontwerp" }, { p: failing });
+    expect(out.ontwerp.length).toBeGreaterThan(0);
+    expect(notes(out)).toContain("Not checked: documents that are decided but not in force yet.");
+    expect(requests(P_HOST).filter((r) => r.includes("inWerkingOp"))).toEqual([]);
   });
 });

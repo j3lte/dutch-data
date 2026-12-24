@@ -140,6 +140,22 @@ export function documentList(body: PresenterenBody) {
   return cached("documents", body, TTL.atPoint, fetch);
 }
 
+/** The same day two years on; 29 February becomes the 28th, which every year has. */
+function twoYearsOn(today: string): string {
+  return `${Number(today.slice(0, 4)) + 2}${today.slice(4).replace("-02-29", "-02-28")}`;
+}
+
+/** The documents as they will be two years ahead: what is decided and not in force yet is among them. */
+export function laterList(body: PresenterenBody, today: string) {
+  const day = twoYearsOn(today);
+  const query = { size: "200", geldigOp: day, inWerkingOp: day };
+  const fetch = Effect.map(presenterenPages("regelingen", "regelingen", body, query), ({ pages, compleet }): Listed<Doc> => ({
+    rows: pages.flatMap((p) => (listOfPage(p, "regelingen") ?? []) as Regeling[]).map(toDoc),
+    compleet,
+  }));
+  return cached("later", [body, day], TTL.atPoint, fetch);
+}
+
 export function draftList(body: PresenterenBody, today: string) {
   const fetch = Effect.map(presenterenPages("ontwerpregelingen", "ontwerpregelingen", body, { size: "200" }), ({ pages, compleet }): Listed<Draft> => ({
     rows: pages.flatMap((p) => listOfPage(p, "ontwerpregelingen") ?? []).map((d) => toDraft(d, today)),
