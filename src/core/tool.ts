@@ -60,6 +60,11 @@ export interface ToolDef<S extends Parameters = Parameters> {
   deadlineSeconds?: 60 | 180;
   /** Env vars without which this tool alone cannot work; `Source.requiresEnv` covers every tool and command. */
   requiresEnv?: readonly SourceEnvName[];
+  /**
+   * Env vars of which any one lets this tool work, if only partly: it is hidden only when none is usable, and says
+   * with `keyGap` what it could not check. At least two names, none also in `requiresEnv`.
+   */
+  requiresOneOf?: readonly SourceEnvName[];
   /** Deadline per decoded input, for a tool whose heavy mode alone needs 180 s; `deadlineSeconds` stays the maximum. */
   deadlineFor?(input: S["Type"]): 60 | 180;
   // method syntax on purpose: bivariant parameter, so ToolDef<Specific> fits in ToolDef[]
@@ -83,7 +88,7 @@ export interface Source {
   description: string;
   /** Env vars without which the source is disabled (its tools are not registered). */
   requiresEnv?: readonly SourceEnvName[];
-  /** Every key the source uses. One that no `requiresEnv` names is optional. */
+  /** Every key the source uses. One that no `requiresEnv` or `requiresOneOf` names is optional. */
   keys?: readonly KeyInfo[];
   /** Default cache TTL for this source's responses, seconds. Tools pick shorter/longer TTLs per call. */
   defaultTtlSeconds: number;

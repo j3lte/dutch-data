@@ -8,7 +8,7 @@ import { DISCLAIMER } from "../../src/app/disclaimer.ts";
 import { CliError, cliMain, helpText, parseToolArgs, processModeOf, runCli, splitFlag, takePositional, type CliIO, stdoutFailed } from "../../src/app/cli.ts";
 import { makeMetaSource, sources } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
-import { AppConfig, loadConfig } from "../../src/core/config.ts";
+import { AppConfig, loadConfig, type SourceEnvName } from "../../src/core/config.ts";
 import { howToSetKey, keyNeeded } from "../../src/core/keys.ts";
 import { SpawnChild, type Spawner } from "../../src/sources/wetten/spawn.ts";
 import { openDb } from "../../src/db/index.ts";
@@ -732,6 +732,49 @@ describe("source commands", () => {
     const help = await run(["wetten", "index", "--help"]);
     expect(help.code).toBe(0);
     expect(help.out).toStartWith("dutch-data wetten index [--quiet] [--catch-up]");
+  });
+});
+
+describe("a tool that works with one of several keys", () => {
+  const VALUE = "fake-key-0123456789";
+  const A = "RDW_APP_TOKEN";
+  const B = "FAKE_API_KEY" as SourceEnvName;
+  function key(name: SourceEnvName) {
+    return { name, header: "x-api-key", hosts: ["keyed.example"], unlocks: `the ${name} register`, request: "https://keyed.example/request" };
+  }
+  const either = defineTool({ name: "two_either", title: "Either", description: "Either.", parameters: Schema.Struct({}), readOnly: true, requiresOneOf: [A, B], handler: () => Effect.succeed("ran") });
+  const both = defineTool({ name: "two_both", title: "Both", description: "Both.", parameters: Schema.Struct({}), readOnly: true, requiresEnv: [A], requiresOneOf: [B, "OTHER_API_KEY" as SourceEnvName], handler: () => Effect.succeed("ran") });
+  const TWO: Source = { ...FAKE, id: "two", keys: [key(A), key(B), key("OTHER_API_KEY" as SourceEnvName)], tools: [either, both] };
+  const TWO_LIST: readonly Source[] = [makeMetaSource([TWO]), TWO];
+
+  function run(argv: readonly string[], env: Record<string, string> = {}) {
+    return runTestExit(runCli("two", argv, TWO_LIST).pipe(Effect.map((r) => r.text)), { env });
+  }
+  async function output(argv: readonly string[], env: Record<string, string> = {}): Promise<string> {
+    const exit = await run(argv, env);
+    return Exit.isSuccess(exit) ? exit.value : (Cause.squash(exit.cause) as CliError).message;
+  }
+
+  test("refused when none is usable, saying that one is enough", async () => {
+    const message = await output(["either"]);
+    expect(message).toStartWith("two_either needs an API key, one of these is enough: RDW_APP_TOKEN is not set here.");
+    expect(message).toContain("FAKE_API_KEY is not set here.");
+    expect(message.split("\n")).toHaveLength(2);
+    expect(await output(["either", "--json"], { RDW_APP_TOKEN: VALUE })).toContain("ran");
+  });
+
+  test("a tool that needs both kinds names both, with one hint", async () => {
+    const message = await output(["both"]);
+    expect(message).toStartWith("two_both needs an API key: RDW_APP_TOKEN is not set here.");
+    expect(message).toContain("two_both needs an API key, one of these is enough: FAKE_API_KEY is not set here.");
+    expect(message.split("\n")).toHaveLength(2);
+  });
+
+  test("source help: what it needs, then what it does more with", async () => {
+    const without = await output([]);
+    expect(without).toMatch(/ {2}either +Either \(needs RDW_APP_TOKEN or FAKE_API_KEY\)\n/);
+    expect(without).toMatch(/ {2}both +Both \(needs RDW_APP_TOKEN, and FAKE_API_KEY or OTHER_API_KEY\)\n/);
+    expect(await output([], { RDW_APP_TOKEN: VALUE })).toMatch(/ {2}either +Either \(does more with FAKE_API_KEY\)\n/);
   });
 });
 

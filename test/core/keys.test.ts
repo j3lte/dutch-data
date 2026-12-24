@@ -4,7 +4,7 @@ import { Cache } from "../../src/core/cache/cache.ts";
 import { AppConfig, loadConfig, type Config, type SourceEnvName } from "../../src/core/config.ts";
 import { isCounted, isFallbackEligible, ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream, type RequestSpec } from "../../src/core/http/upstream.ts";
-import { howToSetKey, keyNeeded, keyRefused, keyState, keyUsable, withKey, withOptionalKey, type KeyInfo } from "../../src/core/keys.ts";
+import { howToSetKey, keyGap, keyNeeded, keyRefused, keyState, keyUsable, optionalKeyNames, withKey, withOptionalKey, type KeyInfo } from "../../src/core/keys.ts";
 import { json, runTest, runTestExit, testSession, text, world } from "../support/effect.ts";
 
 const NAME = "FAKE_API_KEY" as SourceEnvName;
@@ -86,6 +86,36 @@ describe("keyNeeded", () => {
     expect(m).toContain("FAKE_API_KEY is not set here. It unlocks the fake tools.");
     expect(m).toContain("OTHER_API_KEY is not set here. It unlocks the other tools. Request it at https://example.org/other.");
   });
+});
+
+describe("keyNeeded for one of several keys", () => {
+  test("says that one of them is enough", () => {
+    const m = keyNeeded(cfg("not set"), [KEY, OTHER], "fake_get", "one").message;
+    expect(m).toStartWith("fake_get needs an API key, one of these is enough: FAKE_API_KEY is not set here.");
+    expect(m).toContain("OTHER_API_KEY is not set here.");
+  });
+  test("with a single key it reads as usual", () => {
+    expect(keyNeeded(cfg("not set"), [KEY], "fake_get", "one").message).toBe(keyNeeded(cfg("not set"), [KEY], "fake_get").message);
+  });
+});
+
+describe("keyGap", () => {
+  test.each([...PLACES])("%s: what was not checked, why and how to set the key", (place) => {
+    const config = cfg("not set", place);
+    expect(keyGap(config, KEY, "The fake register")).toBe(
+      `The fake register was not checked: FAKE_API_KEY is not set here. It unlocks the fake tools. Request it at https://example.org/request. ${howToSetKey(config)}`,
+    );
+  });
+  test.each(["set", "proxy"] as const)("a key that is %s is a defect to report as a gap", (state) => {
+    expect(() => keyGap(cfg(state), KEY, "The fake register")).toThrow(`keyGap: FAKE_API_KEY is ${state}`);
+    expect(() => keyGap(cfg(state), KEY, "x")).not.toThrow(VALUE);
+  });
+});
+
+test("optionalKeyNames: neither an all-of nor a one-of name is optional", () => {
+  const optional = "OPTIONAL_KEY" as SourceEnvName;
+  const source = { keys: [KEY, OTHER, { ...KEY, name: optional }], tools: [{ requiresOneOf: [NAME, OTHER.name] }] } as unknown as Parameters<typeof optionalKeyNames>[0];
+  expect(optionalKeyNames(source)).toEqual([optional]);
 });
 
 describe("keyRefused", () => {

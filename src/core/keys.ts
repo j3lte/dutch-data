@@ -36,7 +36,7 @@ export function keyUsable(config: Config, name: SourceEnvName): boolean {
 
 /** The source's keys that no tool needs: they raise a limit or add something. */
 export function optionalKeyNames(source: Source): SourceEnvName[] {
-  const required = new Set([source, ...source.tools].flatMap((s) => s.requiresEnv ?? []));
+  const required = new Set([...(source.requiresEnv ?? []), ...source.tools.flatMap((t) => [...(t.requiresEnv ?? []), ...(t.requiresOneOf ?? [])])]);
   return (source.keys ?? []).map((k) => k.name).filter((name) => !required.has(name));
 }
 
@@ -57,9 +57,18 @@ function missing(key: KeyInfo, status = ""): string {
   return `${key.name} is not set here${status}. It unlocks ${key.unlocks}. Request it at ${key.request}.`;
 }
 
-/** The refusal of a call (`what`) that cannot be made without `keys`. */
-export function keyNeeded(config: Config, keys: readonly KeyInfo[], what: string): ToolInputError {
-  return new ToolInputError({ message: `${what} needs an API key: ${keys.map((k) => missing(k)).join(" ")}`, hint: howToSetKey(config) });
+/** The refusal of a call (`what`) that cannot be made without `keys`: all of them, or with "one" any one of them. */
+export function keyNeeded(config: Config, keys: readonly KeyInfo[], what: string, mode: "all" | "one" = "all"): ToolInputError {
+  const enough = mode === "one" && keys.length > 1 ? ", one of these is enough" : "";
+  return new ToolInputError({ message: `${what} needs an API key${enough}: ${keys.map((k) => missing(k)).join(" ")}`, hint: howToSetKey(config) });
+}
+
+/** The note in a partial answer on the `part` left out for want of `key`. Only for a key that is not set. */
+export function keyGap(config: Config, key: KeyInfo, part: string): string {
+  const state = keyState(config, key.name);
+  // a bug in the caller: it would tell a user to set a key that is there
+  if (state !== "not set") throw new Error(`keyGap: ${key.name} is ${state}`);
+  return `${part} was not checked: ${missing(key)} ${howToSetKey(config)}`;
 }
 
 const REFUSED: Readonly<Record<KeyState, (key: KeyInfo, status: number) => string>> = {

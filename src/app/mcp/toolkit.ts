@@ -78,12 +78,12 @@ const READING =
   "Zero results without isError is a real empty answer, not a failure: this source holds no match, which is no proof that nothing exists. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
 
-/** Sources SOURCES selects that have tools or commands a missing key keeps away: else a model cannot know they exist. */
+/** Sources SOURCES selects that have tools a missing key keeps away: else a model cannot know they exist. */
 function keyLine(config: Config, list: readonly Source[]): string {
   const missing = list
     .filter((s) => !config.sources || config.sources.includes(s.id))
     .flatMap((s) => {
-      const names = keysNotSet(config, s).map((k) => k.name);
+      const names = keysNotSet(config, s).flatMap((k) => (k.tools ? [k.name] : []));
       return names.length ? [`${s.name} (${names.join(", ")})`] : [];
     });
   if (!missing.length) return "";

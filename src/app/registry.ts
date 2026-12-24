@@ -56,9 +56,14 @@ export function requiredKeys(source: Source, tool?: ToolDef): SourceEnvName[] {
   return [...new Set([...(source.requiresEnv ?? []), ...(tool?.requiresEnv ?? [])])];
 }
 
-/** True when every key the tool needs is set or added by a proxy. */
+/** True when one of the tool's `requiresOneOf` keys is there, or it has none. */
+export function oneOfMet(config: Config, tool: ToolDef): boolean {
+  return !tool.requiresOneOf || tool.requiresOneOf.some((name) => keyUsable(config, name));
+}
+
+/** True when the tool can be called: every `requiresEnv` key is there, and one of `requiresOneOf`. */
 export function toolUsable(config: Config, source: Source, tool: ToolDef): boolean {
-  return requiredKeys(source, tool).every((name) => keyUsable(config, name));
+  return requiredKeys(source, tool).every((name) => keyUsable(config, name)) && oneOfMet(config, tool);
 }
 
 /** The `keys` entry of each name. Throws for a name without one: a bug that a registry test catches. */
@@ -81,19 +86,43 @@ function sourceUsable(config: Config, s: Source): boolean {
   return shown.length ? shown.some((t) => toolUsable(config, s, t)) : requiredKeys(s).every((name) => keyUsable(config, name));
 }
 
-/** Every name the source or one of its tools requires. */
+/** Every name the source or one of its tools requires, alone or as one of several. */
 function everyRequired(s: Source): SourceEnvName[] {
-  return [...new Set([undefined, ...s.tools].flatMap((t) => requiredKeys(s, t)))];
+  return [...new Set([...requiredKeys(s), ...s.tools.flatMap((t) => [...(t.requiresEnv ?? []), ...(t.requiresOneOf ?? [])])])];
 }
 
-/** The required keys that are not there, each with the tools it blocks. A key only hidden raw tools need is left out. */
-export function keysNotSet(config: Config, s: Source) {
+/** The shown tools that a missing key `name` hides (`tools`) and those that work but do less without it (`partly`). */
+function toolsWithout(config: Config, s: Source, name: SourceEnvName): { tools: string[]; partly: string[] } {
+  const tools: string[] = [];
+  const partly: string[] = [];
+  for (const t of shownTools(config, s)) {
+    const oneOf = t.requiresOneOf?.includes(name) ?? false;
+    if (requiredKeys(s, t).includes(name) || (oneOf && !oneOfMet(config, t))) tools.push(t.name);
+    else if (oneOf && toolUsable(config, s, t)) partly.push(t.name);
+  }
+  return { tools, partly };
+}
+
+export interface KeyNotSet {
+  name: SourceEnvName;
+  unlocks: string;
+  request: string;
+  /** Hidden tools that this key would unlock, or help to. */
+  tools?: string[];
+  /** Tools that work but do less without this key. */
+  partly?: string[];
+}
+
+/**
+ * The required keys that are not there, with what each one means for the tools. A key that only hidden raw tools need
+ * is left out; a source with commands only has no tools to name.
+ */
+export function keysNotSet(config: Config, s: Source): KeyNotSet[] {
   const missing = everyRequired(s).filter((name) => !keyUsable(config, name));
   return keyInfos(s, missing).flatMap(({ name, unlocks, request }) => {
-    const tools = shownTools(config, s)
-      .filter((t) => requiredKeys(s, t).includes(name))
-      .map((t) => t.name);
-    return tools.length || !s.tools.length ? [{ name, unlocks, request, tools }] : [];
+    const { tools, partly } = toolsWithout(config, s, name);
+    if (s.tools.length && !tools.length && !partly.length) return [];
+    return [{ name, unlocks, request, ...(tools.length ? { tools } : {}), ...(partly.length ? { partly } : {}) }];
   });
 }
 

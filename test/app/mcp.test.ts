@@ -8,7 +8,7 @@ import { stdioProgram } from "../../src/app/mcp/stdio.ts";
 import { makeMetaSource, sources } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
 import { CacheStore } from "../../src/core/cache/store.ts";
-import { AppConfig, type Config } from "../../src/core/config.ts";
+import { AppConfig, type Config, type SourceEnvName } from "../../src/core/config.ts";
 import { ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
 import { inputJsonSchema, intDefault, optStr, optStrList, boolDefault, optOneOf, optInt, str } from "../../src/core/schema.ts";
@@ -215,6 +215,14 @@ describe("MCP toolkit", () => {
         { env },
       ));
   }
+
+  test("instructions: a one-of key is named only while it hides a tool", () => {
+    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
+    const other = "FAKE_API_KEY" as SourceEnvName;
+    const either: Source = { ...keyed, keys: [keyInfo, { ...keyInfo, name: other }], tools: [tool({ name: "keyed_either", requiresOneOf: ["RDW_APP_TOKEN", other], handler: () => Effect.succeed(1) })] };
+    expect(instructions(base, [either])).toContain("Keyed data (RDW_APP_TOKEN, FAKE_API_KEY)");
+    expect(instructions({ ...base, sourceEnv: { RDW_APP_TOKEN: "fake-key-0123456789" } }, [either])).not.toContain("API key");
+  });
 
   test("instructions: the key line keeps the real registry within the budgets, and only for selected sources", () => {
     const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;

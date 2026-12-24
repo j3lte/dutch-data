@@ -43,7 +43,7 @@ import { stdioProgram } from "./mcp/stdio.ts";
 import { downloadTo } from "./map/download.ts";
 import { mapGet, mapList, mapTool, type MapInput } from "./map/tool.ts";
 import { DISCLAIMER } from "./disclaimer.ts";
-import { checkSourceSelection, keyInfos, registerLimits, requiredKeys, sources, toolUsable } from "./registry.ts";
+import { checkSourceSelection, keyInfos, oneOfMet, registerLimits, requiredKeys, sources, toolUsable } from "./registry.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // tool commands
@@ -157,14 +157,23 @@ export function usage(source: Source | undefined, tool: ToolDef): string {
   return lines.join("\n");
 }
 
-/** The keys a tool (without one: a command of the source) needs and does not have. */
+/** The keys a tool (without one: a command of the source) needs, all of them, and does not have. */
 function missingKeys(config: Config, source: Source, tool?: ToolDef): SourceEnvName[] {
   return requiredKeys(source, tool).filter((name) => !keyUsable(config, name));
 }
 
+/** The `requiresOneOf` keys a tool lacks: all of them when it has none to work with, else those it does more with. */
+function missingOneOf(config: Config, tool?: ToolDef): SourceEnvName[] {
+  return (tool?.requiresOneOf ?? []).filter((name) => !keyUsable(config, name));
+}
+
 function needsMark(config: Config, source: Source, tool?: ToolDef): string {
-  const names = missingKeys(config, source, tool);
-  return names.length ? ` (needs ${names.join(", ")})` : "";
+  const all = missingKeys(config, source, tool).join(", ");
+  const rest = missingOneOf(config, tool);
+  const unmet = tool !== undefined && !oneOfMet(config, tool);
+  if (unmet) return ` (needs ${all ? `${all}, and ` : ""}${rest.join(" or ")})`;
+  if (all) return ` (needs ${all})`;
+  return rest.length ? ` (does more with ${rest.join(", ")})` : "";
 }
 
 function sourceHelp(config: Config, source: Source): string {
@@ -330,8 +339,19 @@ function refusal(config: Config, source: Source, what: string, tool?: ToolDef): 
   if (tool?.raw && !config.rawTools) return `${tool.name} is a raw tool and RAW_TOOLS=false`;
   const ids = config.sources;
   if (ids && source.id !== META_ID && !ids.includes(source.id)) return `${source.name} is not in SOURCES (${ids.join(",")})`;
-  const missing = missingKeys(config, source, tool);
-  return missing.length ? toolErrorText(keyNeeded(config, keyInfos(source, missing), what)) : undefined;
+  return keyRefusal(config, source, what, tool);
+}
+
+/** The refusal for the keys that are not there: one line per kind of need, the way to set them once. */
+function keyRefusal(config: Config, source: Source, what: string, tool?: ToolDef): string | undefined {
+  const all = missingKeys(config, source, tool);
+  const oneOf = tool && !oneOfMet(config, tool) ? missingOneOf(config, tool) : [];
+  const errors = [
+    ...(all.length ? [keyNeeded(config, keyInfos(source, all), what)] : []),
+    ...(oneOf.length ? [keyNeeded(config, keyInfos(source, oneOf), what, "one")] : []),
+  ];
+  const [first] = errors;
+  return first && toolErrorText(new ToolInputError({ message: errors.map((e) => e.message).join(" "), hint: first.hint }));
 }
 
 const ISSUE_LINE = /^ {2}(\S+): /;
