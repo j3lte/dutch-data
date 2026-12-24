@@ -19,7 +19,7 @@ Each case is one headless `claude -p` run. There are three sets:
   </picture>
 </p>
 
-Trigger and routing runs load the whole plugin, so the 25 skills compete as they do for a user. A skill loaded after
+Trigger and routing runs load the whole plugin, so the 26 skills compete as they do for a user. A skill loaded after
 the first tool call still counts as loaded. Task runs really call the tools, in two arms: the server alone (`mcp`) and
 the plugin with its skills (`skill`).
 
@@ -236,13 +236,20 @@ Run the same cases, model and `--runs` before and after the change, and put both
   cases where the tool is a right answer (`--ids`), then one full run for harm.
 - A baseline holds the latest runs per case, not one run: `perCase` gives the run count per case.
 
+## Sources that need a key
+
+A trigger or routing run stops at its first tool call, which is denied, so it makes no request. The runner names every
+required key in `KEYS_FROM_PROXY` for such a run: the keyed tools (`dso_*`) are listed and their cases can pass without
+a key. A task run does call the tools. `eval:skills --set tasks` and `eval:tasks:verify` skip a task whose expected tools
+all need a key that is not set, and print which key. Set the key in the shell to run it.
+
 ## Files
 
 - `evals/triggers/<skill>.json`: an array of `{ "id", "vraag", "verwacht", "soort" }`. `verwacht` is a skill name or
   `null`. `soort` is `raak` (the question should load `verwacht`) or `bijna` (a near miss that should not load this
   file's skill). Ids are `<prefix>-<soort>-<nn>`, numbered per soort, e.g. `cbs-raak-01`, `wet-bijna-03`. Ids are stable: a
   removed or moved question leaves a gap (the baseline keys its results by id), never a renumbering. Prefixes: cbs,
-  politie, tk, rs, wet, rws, ndw, rdw, pdok, lucht, knmi, tn, bm, raad, alg, rf, woo, duo, rivm, kies, mon, org, med, ovh, dd.
+  politie, tk, rs, wet, rws, ndw, rdw, pdok, lucht, knmi, tn, bm, raad, alg, rf, woo, duo, rivm, kies, mon, org, med, ow, ovh, dd.
 - `evals/routing.json`: an array of `{ "id", "vraag", "skills", "eerste_tool" }`. `skills` are the skills that should
   load (may be empty). `eerste_tool` lists the accepted first tools. Ids are `route-NNN`.
 - `evals/tasks.json`: an array of task cases, see below.
@@ -269,7 +276,7 @@ A task case:
 }
 ```
 
-Ids are `task-<cbs|politie|tk|rs|wet|rws|ndw|knmi|tn|rf|woo|duo|rivm|kies|rdw|pdok|lucht|bm|raad|alg|rce|roo|cbg|ovh|mix>-NN`. `skills` (non-empty) are the skills a good run loads;
+Ids are `task-<cbs|politie|tk|rs|wet|rws|ndw|knmi|tn|rf|woo|duo|rivm|kies|rdw|pdok|lucht|bm|raad|alg|rce|roo|cbg|ow|ovh|mix>-NN`. `skills` (non-empty) are the skills a good run loads;
 `expect.tools` (non-empty) are registry tools of which at least one must be called; at least one of `ids` or `values`
 is required. `check` is a list of CLI argvs (after `dutch-data`) whose output must still hold the expected ids and
 `checkValues` (default `expect.values`). An argv starts with a source id or `map`.

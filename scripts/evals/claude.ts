@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { withKeyedToolsShown } from "./keys.ts";
 import type { Einde } from "./score.ts";
 import { lineEndsRun } from "./transcript.ts";
 
@@ -164,7 +165,7 @@ function runChild(opts: RunOptions, cwd: string, cacheDir: string): Promise<Sess
       cwd,
       detached: true,
       stdio: ["pipe", "pipe", "pipe"],
-      env: childEnv(process.env, cacheDir),
+      env: session.stopAtTool ? withKeyedToolsShown(childEnv(process.env, cacheDir)) : childEnv(process.env, cacheDir),
     });
     const buffer = { text: "" };
     const timer = setTimeout(() => stopSession(child, session, "timeout"), opts.timeoutMs);

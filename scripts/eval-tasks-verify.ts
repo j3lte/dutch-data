@@ -11,6 +11,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { loadConfig } from "../src/core/config.ts";
+import { lockedReason } from "./evals/keys.ts";
 import { loadSets } from "./evals/sets.ts";
 import { selectVerifyCases, spawnOutcome, verifyCase, type CommandOutcome } from "./evals/task-verify.ts";
 import { loadTasks, type TaskCase } from "./evals/tasks.ts";
@@ -30,6 +32,11 @@ function runCheck(argv: readonly string[], cacheDir: string): CommandOutcome {
 }
 
 function verifyOne(task: TaskCase, cacheDir: string): boolean {
+  const locked = lockedReason(task.expect.tools ?? [], loadConfig(process.env));
+  if (locked !== undefined) {
+    console.log(`skip  ${task.id}: ${locked}`);
+    return true;
+  }
   const r = verifyCase(task, task.check.map((argv) => runCheck(argv, cacheDir)));
   const notes = [...r.errors, ...(r.missing.length > 0 ? [`missing ${r.missing.join("; ")}`] : [])];
   console.log(`${r.ok ? "ok   " : "DRIFT"} ${task.id}${r.ok ? "" : `: ${notes.join(" | ")}`}`);
