@@ -1,0 +1,142 @@
+{
+ "_embedded": {
+  "structuurvisieverklaringen": [],
+  "structuurvisiegebieden": [],
+  "bestemmingsvlakken": [
+   {
+    "id": "NL.IMRO.0014.DP26356451137-00",
+    "type": "dubbelbestemming",
+    "naam": "Waarde - Beschermd stadsgezicht",
+    "artikelnummer": "15",
+    "bestemmingshoofdgroep": "waarde",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP526Binnenstad-vg02/r_NL.IMRO.0014.BP526Binnenstad-vg02.html#_15_Waarde-Beschermdstadsgezicht"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels._15_Waarde-Beschermdstadsgezicht"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "Artikel 15 Waarde - Beschermd stadsgezicht",
+       "id": "NL.IMRO.PT.regels._15_Waarde-Beschermdstadsgezicht",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s40",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+         "kruimelpad": "Hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.0014.DP27356451171-00",
+    "type": "dubbelbestemming",
+    "naam": "Waarde - Archeologie 1",
+    "artikelnummer": "14",
+    "bestemmingshoofdgroep": "waarde",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP526Binnenstad-vg02/r_NL.IMRO.0014.BP526Binnenstad-vg02.html#_14_Waarde-Archeologie1"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels._14_Waarde-Archeologie1"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "Artikel 14 Waarde - Archeologie 1",
+       "id": "NL.IMRO.PT.regels._14_Waarde-Archeologie1",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s40",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+         "kruimelpad": "Hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.0014.EP5234448857-00",
+    "type": "enkelbestemming",
+    "naam": "Maatschappelijk",
+    "artikelnummer": "9",
+    "bestemmingshoofdgroep": "maatschappelijk",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP526Binnenstad-vg02/r_NL.IMRO.0014.BP526Binnenstad-vg02.html#_9_Maatschappelijk"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels._9_Maatschappelijk"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "Artikel 9 Maatschappelijk",
+       "id": "NL.IMRO.PT.regels._9_Maatschappelijk",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s40",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+         "kruimelpad": "Hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "bouwaanduidingen": [],
+  "bouwvlakken": [
+   {
+    "id": "NL.IMRO.0014.BP35248367201-00",
+    "naam": "bouwvlak"
+   }
+  ],
+  "besluitvlakken": [],
+  "besluitsubvlakken": [],
+  "figuren": [],
+  "functieaanduidingen": [],
+  "gebiedsaanduidingen": [],
+  "maatvoeringen": [
+   {
+    "id": "NL.IMRO.0014.MP32290686452-00",
+    "naam": "maximum goothoogte (m), maximum bouwhoogte (m)",
+    "omvang": [
+     {
+      "naam": "maximum bouwhoogte (m)",
+      "waarde": "17"
+     },
+     {
+      "naam": "maximum goothoogte (m)",
+      "waarde": "13"
+     }
+    ]
+   }
+  ],
+  "lettertekenaanduidingen": []
+ }
+}

@@ -1,0 +1,402 @@
+{
+ "_embedded": {
+  "teksten": [
+   {
+    "id": "NL.IMRO.PT.regels.s3",
+    "titel": "artikel 1 Begrippen",
+    "volgnummer": 4,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2",
+      "titel": "hoofdstuk 1 Inleidende regels",
+      "volgnummer": 3
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s71",
+    "titel": "artikel 2 Wijze van meten",
+    "volgnummer": 72,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2",
+      "titel": "hoofdstuk 1 Inleidende regels",
+      "volgnummer": 3
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s79",
+    "titel": "artikel 3 Bos",
+    "volgnummer": 81,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s92",
+    "titel": "artikel 4 Groen",
+    "volgnummer": 94,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s114",
+    "titel": "artikel 5 Horeca",
+    "volgnummer": 107,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s105",
+    "titel": "artikel 6 Horeca - Daghoreca",
+    "volgnummer": 116,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s123",
+    "titel": "artikel 7 Recreatie - Verblijfsrecreatie 1",
+    "volgnummer": 125,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s143",
+    "titel": "artikel 8 Recreatie - Verblijfsrecreatie 2",
+    "volgnummer": 146,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s161",
+    "titel": "artikel 9 Recreatie - Verblijfsrecreatie 3",
+    "volgnummer": 164,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s180",
+    "titel": "artikel 10 Recreatie - Verblijfsrecreatie 4",
+    "volgnummer": 183,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s197",
+    "titel": "artikel 11 Tuin",
+    "volgnummer": 200,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s210",
+    "titel": "artikel 12 Verkeer",
+    "volgnummer": 213,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s220",
+    "titel": "artikel 13 Water",
+    "volgnummer": 223,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s239",
+    "titel": "artikel 14 Waarde - Archeologie",
+    "volgnummer": 240,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s254",
+    "titel": "artikel 15 Waarde - Beschermd dorpsgezicht",
+    "volgnummer": 255,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s78",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 80
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s268",
+    "titel": "artikel 16 Anti-dubbeltelregel",
+    "volgnummer": 269,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s267",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 268
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s269",
+    "titel": "artikel 17 Algemene gebruiksregels",
+    "volgnummer": 270,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s267",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 268
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s270",
+    "titel": "artikel 18 Algemene afwijkingsregels",
+    "volgnummer": 271,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s267",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 268
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s273",
+    "titel": "artikel 19 Algemene procedureregels",
+    "volgnummer": 274,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s267",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 268
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s275",
+    "titel": "artikel 20 Overige regels",
+    "volgnummer": 276,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s267",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 268
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s279",
+    "titel": "artikel 21 Overgangsrecht",
+    "volgnummer": 280,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s278",
+      "titel": "hoofdstuk 4 Overgangs- en slotregels",
+      "volgnummer": 279
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s282",
+    "titel": "artikel 22 Slotregel",
+    "volgnummer": 283,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s1",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s278",
+      "titel": "hoofdstuk 4 Overgangs- en slotregels",
+      "volgnummer": 279
+     }
+    ],
+    "artikelType": "algemeen"
+   }
+  ]
+ }
+}

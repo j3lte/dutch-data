@@ -1,0 +1,78 @@
+{
+ "_embedded": {
+  "teksten": [
+   {
+    "id": "NL.IMRO.PT.regels._3.1_Bestemmingsomschrijving",
+    "titel": "3.1 Bestemmingsomschrijving",
+    "volgnummer": 55,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2410",
+      "titel": "artikel 3 Kantoor",
+      "volgnummer": 54
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2008/1\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">De voor <span class=\"interneVerwijzing\" data-imro-plan-id=\"NL.IMRO.0344.BPSTADSKANTOVTERM-0601\" data-imro-tekst-id=\"NL.IMRO.PT.regels.s2410\" role=\"link\">Kantoor</span> aangewezen gronden zijn bestemd voor:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2008/1\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>kantoren;</li> <li><span class=\"lijstnummer\">b. </span>ter plaatse van de aanduiding \"specifieke vorm van verkeer-openbaar vervoerstation (sv-ovs)\" tevens voor een hoogwaardig openbaar vervoer station als bedoeld in <span class=\"interneVerwijzing\" data-imro-plan-id=\"NL.IMRO.0344.BPSTADSKANTOVTERM-0601\" data-imro-tekst-id=\"NL.IMRO.PT.regels.s2502\" role=\"link\">Artikel 5</span> van deze voorschriften;</li> <li><span class=\"lijstnummer\">c. </span>ter plaatse van de aanduiding \"specifieke vorm van verkeer-openbaar vervoer (sv-ov)\" tevens voor openbaar vervoer en de daarbij behorende rails, wegen en voorzieningen;</li> <li><span class=\"lijstnummer\">d. </span>ter plaatse van de aanduiding \"gemengd (gd)\" tevens voor dienstverlening, reizigers gerelateerde detailhandel en horeca in de categorie C t/m D2 van de bij dit bestemmingsplan behorende Lijst van Horeca activiteiten;</li> <li><span class=\"lijstnummer\">e. </span>ter plaatse van de aanduiding \"specifieke vorm van verkeer-voetgangers wijkverbindingzone (sv-vwz)\" tevens voor een voetgangersverbinding langs de stationshal;</li> <li><span class=\"lijstnummer\">f. </span>de bij de bestemming behorende verkeers-, (gebouwde) parkeervoorzieningen, groenvoorzieningen, nutsvoorzieningen, water, erven en terreinen.</li></ol>",
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.2_Bouwregels",
+    "titel": "3.2 Bouwregels",
+    "volgnummer": 56,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2410",
+      "titel": "artikel 3 Kantoor",
+      "volgnummer": 54
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2008/1\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Binnen deze bestemming mogen bouwwerken ten dienste van deze bestemming worden gebouwd met inachtneming van de volgende bepalingen:</p>",
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.3_Ontheffingvandegebruiksregels",
+    "titel": "3.3 Ontheffing van de gebruiksregels",
+    "volgnummer": 59,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2410",
+      "titel": "artikel 3 Kantoor",
+      "volgnummer": 54
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2008/1\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Burgemeester en wethouders zijn bevoegd ontheffing te verlenen van het bepaalde in lid <span class=\"interneVerwijzing\" data-imro-plan-id=\"NL.IMRO.0344.BPSTADSKANTOVTERM-0601\" data-imro-tekst-id=\"NL.IMRO.PT.regels._3.1_Bestemmingsomschrijving\" role=\"link\">3.1</span> ten behoeve van het vestigen van een kinderdagverblijf, onder de volgende voorwaarden:</p><ul xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2008/1\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"> <li>er geen onevenredig nadelige gevolgen voor de omgeving wordenveroorzaakt, in de vorm van geluids-, verkeers- of parkeeroverlast;</li> <li>voldaan wordt aan de eisen die de Wet geluidhinder stelt ten aanzien van dergelijke voorzieningen;</li> <li>voorzien kan worden in voldoende buitenruimte.</li></ul>",
+    "artikelType": "geo"
+   }
+  ]
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "_embedded": {
+  "structuurvisieverklaringen": [],
+  "structuurvisiegebieden": [],
+  "bestemmingsvlakken": [],
+  "bouwaanduidingen": [],
+  "bouwvlakken": [],
+  "besluitvlakken": [
+   {
+    "id": "NL.IMRO.4e2de9fe7ff843e1af9418ceac8c7550",
+    "naam": "Bestemmingsplan Stadhart",
+    "verwijzingNaarTekst": [
+     "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BHV03-VG01/r_NL.IMRO.0995.BHV03-VG01.html#_2_Gebruiks-enbouwregels"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels._2_Gebruiks-enbouwregels"
+      }
+     ]
+    }
+   }
+  ],
+  "besluitsubvlakken": [],
+  "figuren": [],
+  "functieaanduidingen": [],
+  "gebiedsaanduidingen": [],
+  "maatvoeringen": [],
+  "lettertekenaanduidingen": []
+ }
+}

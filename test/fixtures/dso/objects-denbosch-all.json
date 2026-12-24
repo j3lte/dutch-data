@@ -1,0 +1,31 @@
+{
+ "_embedded": {
+  "structuurvisieverklaringen": [],
+  "structuurvisiegebieden": [],
+  "bestemmingsvlakken": [],
+  "bouwaanduidingen": [],
+  "bouwvlakken": [],
+  "besluitvlakken": [],
+  "besluitsubvlakken": [],
+  "figuren": [],
+  "functieaanduidingen": [],
+  "gebiedsaanduidingen": [
+   {
+    "id": "NL.IMRO.0796.GP27199879444-00",
+    "naam": "other: cultuurhistorische zone",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0796.0002067-1401/r_NL.IMRO.0796.0002067-1401_2.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s2367"
+      }
+     ]
+    }
+   }
+  ],
+  "maatvoeringen": [],
+  "lettertekenaanduidingen": []
+ }
+}

@@ -1,0 +1,264 @@
+{
+ "_embedded": {
+  "structuurvisieverklaringen": [],
+  "structuurvisiegebieden": [],
+  "bestemmingsvlakken": [
+   {
+    "id": "NL.IMRO.235",
+    "type": "dubbelbestemming",
+    "naam": "Waarde - Archeologie - 1",
+    "artikelnummer": "19",
+    "bestemmingshoofdgroep": "waarde",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0530.BPDeVesting2011-VG01/r_NL.IMRO.0530.BPDeVesting2011-VG01_2.19.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s218"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 19 Waarde - Archeologie - 1",
+       "id": "NL.IMRO.PT.regels.s218",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s1",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s134",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.384",
+    "type": "enkelbestemming",
+    "naam": "Centrum",
+    "artikelnummer": "4",
+    "bestemmingshoofdgroep": "centrum",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0530.BPDeVesting2011-VG01/r_NL.IMRO.0530.BPDeVesting2011-VG01_2.4.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s148"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 4 Centrum",
+       "id": "NL.IMRO.PT.regels.s148",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s1",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s134",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.404",
+    "type": "enkelbestemming",
+    "naam": "Maatschappelijk",
+    "artikelnummer": "10",
+    "bestemmingshoofdgroep": "maatschappelijk",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0530.BPDeVesting2011-VG01/r_NL.IMRO.0530.BPDeVesting2011-VG01_2.10.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s181"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 10 Maatschappelijk",
+       "id": "NL.IMRO.PT.regels.s181",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s1",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s134",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.442",
+    "type": "enkelbestemming",
+    "naam": "Verkeer",
+    "artikelnummer": "14",
+    "bestemmingshoofdgroep": "verkeer",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0530.BPDeVesting2011-VG01/r_NL.IMRO.0530.BPDeVesting2011-VG01_2.14.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s194"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 14 Verkeer",
+       "id": "NL.IMRO.PT.regels.s194",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s1",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s134",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.519",
+    "type": "dubbelbestemming",
+    "naam": "Waarde - Cultuurhistorie",
+    "artikelnummer": "22",
+    "bestemmingshoofdgroep": "waarde",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0530.BPDeVesting2011-VG01/r_NL.IMRO.0530.BPDeVesting2011-VG01_2.22.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s383"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 22 Waarde - Cultuurhistorie",
+       "id": "NL.IMRO.PT.regels.s383",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s1",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s134",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "bouwaanduidingen": [],
+  "bouwvlakken": [
+   {
+    "id": "NL.IMRO.145",
+    "naam": "bouwvlak"
+   },
+   {
+    "id": "NL.IMRO.200",
+    "naam": "bouwvlak"
+   }
+  ],
+  "besluitvlakken": [],
+  "besluitsubvlakken": [],
+  "figuren": [],
+  "functieaanduidingen": [
+   {
+    "id": "NL.IMRO.303",
+    "naam": "wonen uitgesloten"
+   },
+   {
+    "id": "NL.IMRO.319",
+    "naam": "horeca"
+   }
+  ],
+  "gebiedsaanduidingen": [
+   {
+    "id": "NL.IMRO.483",
+    "naam": "vrijwaringszone - molenbiotoop",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0530.BPDeVesting2011-VG01/r_NL.IMRO.0530.BPDeVesting2011-VG01_3.27.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s236"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 27 Algemene aanduidingsregels",
+       "id": "NL.IMRO.PT.regels.s236",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s1",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s229",
+         "kruimelpad": "hoofdstuk 3 Algemene regels"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "maatvoeringen": [
+   {
+    "id": "NL.IMRO.46",
+    "naam": "maximale goothoogte (m)",
+    "omvang": [
+     {
+      "naam": "maximum goothoogte (m)",
+      "waarde": "8"
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.47",
+    "naam": "maximale goothoogte (m)",
+    "omvang": [
+     {
+      "naam": "maximum goothoogte (m)",
+      "waarde": "11"
+     }
+    ]
+   }
+  ],
+  "lettertekenaanduidingen": []
+ }
+}

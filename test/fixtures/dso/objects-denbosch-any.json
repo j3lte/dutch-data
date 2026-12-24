@@ -1,0 +1,207 @@
+{
+ "_embedded": {
+  "structuurvisieverklaringen": [],
+  "structuurvisiegebieden": [],
+  "bestemmingsvlakken": [
+   {
+    "id": "NL.IMRO.0796.DP107215523970-00",
+    "type": "dubbelbestemming",
+    "naam": "Waarde - Archeologie - 2",
+    "artikelnummer": "18",
+    "bestemmingshoofdgroep": "waarde",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0796.0002067-1401/r_NL.IMRO.0796.0002067-1401_2.18.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s2956"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 18 Waarde-Archeologie 2",
+       "id": "NL.IMRO.PT.regels.s2956",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s2302",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s2367",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.0796.DP15215516575-00",
+    "type": "dubbelbestemming",
+    "naam": "Waarde - Archeologie - 1",
+    "artikelnummer": "17",
+    "bestemmingshoofdgroep": "waarde",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0796.0002067-1401/r_NL.IMRO.0796.0002067-1401_2.17.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s2861"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 17 Waarde-archeologie 1",
+       "id": "NL.IMRO.PT.regels.s2861",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s2302",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s2367",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.0796.EP100166715882-00",
+    "type": "enkelbestemming",
+    "naam": "Maatschappelijk",
+    "artikelnummer": "11",
+    "bestemmingshoofdgroep": "maatschappelijk",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0796.0002067-1401/r_NL.IMRO.0796.0002067-1401_2.11.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s2520"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 11 Maatschappelijk",
+       "id": "NL.IMRO.PT.regels.s2520",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s2302",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s2367",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.0796.EP307159451936-00",
+    "type": "enkelbestemming",
+    "naam": "Water",
+    "artikelnummer": "15",
+    "bestemmingshoofdgroep": "water",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0796.0002067-1401/r_NL.IMRO.0796.0002067-1401_2.15.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s2621"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 15 Water",
+       "id": "NL.IMRO.PT.regels.s2621",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.regels.s2302",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.regels.s2367",
+         "kruimelpad": "hoofdstuk 2 Bestemmingsregels"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "bouwaanduidingen": [],
+  "bouwvlakken": [
+   {
+    "id": "NL.IMRO.0796.BP402163086567-00",
+    "naam": "bouwvlak"
+   }
+  ],
+  "besluitvlakken": [],
+  "besluitsubvlakken": [],
+  "figuren": [],
+  "functieaanduidingen": [
+   {
+    "id": "NL.IMRO.0796.FA48163094733-00",
+    "naam": "parkeergarage"
+   }
+  ],
+  "gebiedsaanduidingen": [
+   {
+    "id": "NL.IMRO.0796.GP1195836935-00",
+    "naam": "other: binnendieze",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0796.0002067-1401/r_NL.IMRO.0796.0002067-1401_2.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s2367"
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.0796.GP27199879444-00",
+    "naam": "other: cultuurhistorische zone",
+    "verwijzingNaarTekst": [
+     "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0796.0002067-1401/r_NL.IMRO.0796.0002067-1401_2.html"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.regels.s2367"
+      }
+     ]
+    }
+   }
+  ],
+  "maatvoeringen": [
+   {
+    "id": "NL.IMRO.0796.MP164183729099-00",
+    "naam": "maximum bebouwingspercentage (%)",
+    "omvang": [
+     {
+      "naam": "maximum bebouwingspercentage terrein (%)",
+      "waarde": "10"
+     }
+    ]
+   }
+  ],
+  "lettertekenaanduidingen": []
+ }
+}

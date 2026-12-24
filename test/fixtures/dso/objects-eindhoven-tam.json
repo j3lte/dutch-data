@@ -1,0 +1,223 @@
+{
+ "_embedded": {
+  "structuurvisieverklaringen": [],
+  "structuurvisiegebieden": [],
+  "bestemmingsvlakken": [
+   {
+    "id": "NL.IMRO.09c290ae573c4bb1ba321bf78a750737",
+    "type": "dubbelbestemming",
+    "naam": "Waarde - Archeologische (verwachtings-)waarde: Categorie 5 Hoge archeologische verwachting",
+    "artikelnummer": "18.5",
+    "bestemmingshoofdgroep": "waarde",
+    "verwijzingNaarTekst": [
+     "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/pt_NL.IMRO.0772.014KanaaldijkZuid-0301.xml#NL.IMRO.PT.s1607"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.s1607"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 18 Beoordelingsregels, vergunningvoorschriften en aanvraagvereisten",
+       "id": "NL.IMRO.PT.s1313",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.s996",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.s1311",
+         "kruimelpad": "hoofdstuk 5 Activiteiten over bouwwerken"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.4a41d2131b1f4a98863e0b0597ed5295",
+    "type": "enkelbestemming",
+    "naam": "Maatschappelijk",
+    "artikelnummer": "11",
+    "bestemmingshoofdgroep": "maatschappelijk",
+    "verwijzingNaarTekst": [
+     "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/pt_NL.IMRO.0772.014KanaaldijkZuid-0301.xml#NL.IMRO.PT.s1287"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.s1287"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 11 Maatschappelijk",
+       "id": "NL.IMRO.PT.s1287",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.s996",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.s1282",
+         "kruimelpad": "hoofdstuk 3 Gebruiksdoel van gronden en bouwwerken, regels over gebruik"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "NL.IMRO.f2e6ca4abd054a0db02ce2be32a9b134",
+    "type": "enkelbestemming",
+    "naam": "Bedrijf",
+    "artikelnummer": "10",
+    "bestemmingshoofdgroep": "bedrijf",
+    "verwijzingNaarTekst": [
+     "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/pt_NL.IMRO.0772.014KanaaldijkZuid-0301.xml#NL.IMRO.PT.s1366"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.s1366"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 10 Bedrijf",
+       "id": "NL.IMRO.PT.s1366",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.s996",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.s1282",
+         "kruimelpad": "hoofdstuk 3 Gebruiksdoel van gronden en bouwwerken, regels over gebruik"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "bouwaanduidingen": [
+   {
+    "id": "NL.IMRO.c8ca00b6a59049d8b1d637a0f87c236d",
+    "naam": "specifieke bouwaanduiding - gezamenlijk geluid"
+   }
+  ],
+  "bouwvlakken": [
+   {
+    "id": "NL.IMRO.0772.BP1661517536-00",
+    "naam": "bouwvlak"
+   }
+  ],
+  "besluitvlakken": [],
+  "besluitsubvlakken": [],
+  "figuren": [],
+  "functieaanduidingen": [
+   {
+    "id": "NL.IMRO.7fdc3bcc20cf48d6a0e24cedfb87fe3b",
+    "naam": "bedrijf"
+   },
+   {
+    "id": "NL.IMRO.a4a60dd94dcb431e8a23cbcd0304911c",
+    "naam": "specifieke vorm van maatschappelijk - educatie"
+   },
+   {
+    "id": "NL.IMRO.cba9a8ba6789475fab4a12cd179564c5",
+    "naam": "specifieke vorm van bedrijf - milieuhindercategorie 1"
+   },
+   {
+    "id": "NL.IMRO.ef7092b6d730475491c5b0abccab02ad",
+    "naam": "specifieke vorm van bedrijf - milieuhindercategorie 2"
+   }
+  ],
+  "gebiedsaanduidingen": [
+   {
+    "id": "NL.IMRO.114553c28b5546fd9bf7a6197457441a",
+    "naam": "overige zone - beschermingszone archeologie",
+    "verwijzingNaarTekst": [
+     "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/pt_NL.IMRO.0772.014KanaaldijkZuid-0301.xml#NL.IMRO.PT.s1424"
+    ],
+    "_links": {
+     "teksten": [
+      {
+       "tekstId": "NL.IMRO.PT.s1424"
+      }
+     ]
+    },
+    "_embedded": {
+     "artikelen": [
+      {
+       "titel": "artikel 26 Vergunningplichtige aanlegactiviteiten 'beschermingszone archeologie'",
+       "id": "NL.IMRO.PT.s1424",
+       "kruimelpad": [
+        {
+         "id": "NL.IMRO.PT.s996",
+         "kruimelpad": "Regels"
+        },
+        {
+         "id": "NL.IMRO.PT.s1423",
+         "kruimelpad": "hoofdstuk 7 Aanlegactiviteiten"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
+  "maatvoeringen": [
+   {
+    "id": "NL.IMRO.0772.MP1659460396-00",
+    "naam": "maximum bruto vloeroppervlak bedrijf (m2)",
+    "omvang": [
+     {
+      "naam": "other: maximum bruto vloeroppervlak bedrijf (m2)",
+      "waarde": "10000"
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0772.MP3659460526-00",
+    "naam": "maximum bruto vloeroppervlak educatie (m2)",
+    "omvang": [
+     {
+      "naam": "other: maximum bruto vloeroppervlak educatie (m2)",
+      "waarde": "10000"
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.f5ce7f2c5abc457cba0e87ab9234e2e7",
+    "naam": "maximum bouwhoogte (m)",
+    "omvang": [
+     {
+      "naam": "maximum bouwhoogte (m)",
+      "waarde": "12"
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.f897b5268c3f4b35ba2c3af2274b3a23",
+    "naam": "maximum bebouwd oppervlak (m2)",
+    "omvang": [
+     {
+      "naam": "maximum bebouwd oppervlak (m2)",
+      "waarde": "6,500"
+     }
+    ]
+   }
+  ],
+  "lettertekenaanduidingen": []
+ }
+}

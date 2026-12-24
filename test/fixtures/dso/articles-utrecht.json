@@ -1,0 +1,798 @@
+{
+ "_embedded": {
+  "teksten": [
+   {
+    "id": "NL.IMRO.PT.regels.s2449",
+    "titel": "artikel 1 Begrippen",
+    "volgnummer": 4,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2448",
+      "titel": "hoofdstuk 1 Inleidende regels",
+      "volgnummer": 3
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2489",
+    "titel": "artikel 2 Wijze van meten",
+    "volgnummer": 49,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2448",
+      "titel": "hoofdstuk 1 Inleidende regels",
+      "volgnummer": 3
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2410",
+    "titel": "artikel 3 Kantoor",
+    "volgnummer": 54,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2431",
+    "titel": "artikel 4 Verkeer",
+    "volgnummer": 60,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2502",
+    "titel": "artikel 5 Verkeer - Openbaar vervoerstation",
+    "volgnummer": 65,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2437",
+    "titel": "artikel 6 Verkeer - Railverkeer",
+    "volgnummer": 71,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2440",
+    "titel": "artikel 7 Verkeer - Verkeer en verblijf",
+    "volgnummer": 77,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2516",
+    "titel": "artikel 8 Waarde - Archeologie",
+    "volgnummer": 84,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2393",
+      "titel": "hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 53
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2376",
+    "titel": "artikel 9 Antidubbeltelbepaling",
+    "volgnummer": 88,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2375",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 87
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2377",
+    "titel": "artikel 10 Algemene bouwregels",
+    "volgnummer": 89,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2375",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 87
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2378",
+    "titel": "artikel 11 Algemene gebruiksregels",
+    "volgnummer": 90,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2375",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 87
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2380",
+    "titel": "artikel 12 Algemene ontheffingsregels",
+    "volgnummer": 91,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2375",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 87
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2383",
+    "titel": "artikel 13 Algemene procedureregels",
+    "volgnummer": 92,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2375",
+      "titel": "hoofdstuk 3 Algemene regels",
+      "volgnummer": 87
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2386",
+    "titel": "artikel 14 Overgangsrecht",
+    "volgnummer": 94,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2385",
+      "titel": "hoofdstuk 4 Overgangs- en slotregels",
+      "volgnummer": 93
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s2389",
+    "titel": "artikel 15 Slotregel",
+    "volgnummer": 97,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s2013",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels.s2385",
+      "titel": "hoofdstuk 4 Overgangs- en slotregels",
+      "volgnummer": 93
+     }
+    ],
+    "artikelType": "algemeen"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1943",
+    "titel": "1.1 Doelstelling",
+    "volgnummer": 100,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1942",
+      "titel": "hoofdstuk 1 Inleiding",
+      "volgnummer": 99
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1944",
+    "titel": "1.2 Ligging en begrenzing plangebied",
+    "volgnummer": 101,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1942",
+      "titel": "hoofdstuk 1 Inleiding",
+      "volgnummer": 99
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1945",
+    "titel": "1.3 Vigerende plannen",
+    "volgnummer": 102,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1942",
+      "titel": "hoofdstuk 1 Inleiding",
+      "volgnummer": 99
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2524",
+    "titel": "1.4 Leeswijzer",
+    "volgnummer": 103,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1942",
+      "titel": "hoofdstuk 1 Inleiding",
+      "volgnummer": 99
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2526",
+    "titel": "2.1 Inleiding",
+    "volgnummer": 105,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2525",
+      "titel": "hoofdstuk 2 Beleidskader",
+      "volgnummer": 104
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2527",
+    "titel": "2.2 Nationaal beleid",
+    "volgnummer": 106,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2525",
+      "titel": "hoofdstuk 2 Beleidskader",
+      "volgnummer": 104
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2529",
+    "titel": "2.3 Provinciaal beleid",
+    "volgnummer": 108,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2525",
+      "titel": "hoofdstuk 2 Beleidskader",
+      "volgnummer": 104
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2531",
+    "titel": "2.4 Gemeentelijk beleid",
+    "volgnummer": 110,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2525",
+      "titel": "hoofdstuk 2 Beleidskader",
+      "volgnummer": 104
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2538",
+    "titel": "2.5 Lokaal beleid",
+    "volgnummer": 115,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2525",
+      "titel": "hoofdstuk 2 Beleidskader",
+      "volgnummer": 104
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2546",
+    "titel": "2.6 Conclusies",
+    "volgnummer": 118,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2525",
+      "titel": "hoofdstuk 2 Beleidskader",
+      "volgnummer": 104
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1949",
+    "titel": "3.1 Inleiding",
+    "volgnummer": 120,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1948",
+      "titel": "hoofdstuk 3 Planbeschrijving",
+      "volgnummer": 119
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1950",
+    "titel": "3.2 Stadskantoor",
+    "volgnummer": 121,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1948",
+      "titel": "hoofdstuk 3 Planbeschrijving",
+      "volgnummer": 119
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1956",
+    "titel": "3.3 Planbeschrijving OV-terminal",
+    "volgnummer": 126,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1948",
+      "titel": "hoofdstuk 3 Planbeschrijving",
+      "volgnummer": 119
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2593",
+    "titel": "4.1 Stadskantoor",
+    "volgnummer": 133,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2559",
+      "titel": "hoofdstuk 4 Verkeersaspecten",
+      "volgnummer": 132
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2560",
+    "titel": "4.2 OV-terminal",
+    "volgnummer": 136,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2559",
+      "titel": "hoofdstuk 4 Verkeersaspecten",
+      "volgnummer": 132
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2563",
+    "titel": "5.1 Inleiding",
+    "volgnummer": 140,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1966",
+      "titel": "hoofdstuk 5 Onderzoeken",
+      "volgnummer": 139
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2564",
+    "titel": "5.2 Stadskantoor",
+    "volgnummer": 141,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1966",
+      "titel": "hoofdstuk 5 Onderzoeken",
+      "volgnummer": 139
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2578",
+    "titel": "5.3 OV-terminal",
+    "volgnummer": 154,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1966",
+      "titel": "hoofdstuk 5 Onderzoeken",
+      "volgnummer": 139
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2002",
+    "titel": "6.1 Algemeen",
+    "volgnummer": 169,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2003",
+    "titel": "6.2 Planvorm",
+    "volgnummer": 170,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2596",
+    "titel": "6.3 Systematiek",
+    "volgnummer": 171,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2004",
+    "titel": "6.4 Opbouw Regels",
+    "volgnummer": 172,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2005",
+    "titel": "6.5 Nadere toelichting begripsomschrijvingen",
+    "volgnummer": 173,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2007",
+    "titel": "6.6 Artikelsgewijze toelichting",
+    "volgnummer": 174,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2009",
+    "titel": "6.7 Lijst van bedrijfsactiviteiten",
+    "volgnummer": 175,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2010",
+    "titel": "6.8 Lijst van horeca-inrichtingen",
+    "volgnummer": 176,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s2011",
+    "titel": "6.9 Handhaving",
+    "volgnummer": 177,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s2001",
+      "titel": "hoofdstuk 6 Juridische plantoelichting",
+      "volgnummer": 168
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1996",
+    "titel": "7.1 Economische uitvoerbaarheid",
+    "volgnummer": 179,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1995",
+      "titel": "hoofdstuk 7 Uitvoerbaarheid",
+      "volgnummer": 178
+     }
+    ],
+    "artikelType": "geo"
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1997",
+    "titel": "7.2 Maatschappelijke uitvoerbaarheid",
+    "volgnummer": 180,
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1941",
+      "titel": "Toelichting",
+      "volgnummer": 98
+     },
+     {
+      "id": "NL.IMRO.PT.toelichting.s1995",
+      "titel": "hoofdstuk 7 Uitvoerbaarheid",
+      "volgnummer": 178
+     }
+    ],
+    "artikelType": "geo"
+   }
+  ]
+ }
+}
