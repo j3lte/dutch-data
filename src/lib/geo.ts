@@ -77,7 +77,7 @@ function inRing(lon: number, lat: number, ring: readonly Position[]): boolean {
 }
 
 /** The polygons of a (Multi)Polygon as rings lists; other types have none. */
-function polygonsOf(geom: Geometry): Position[][][] {
+export function polygonsOf(geom: Geometry): Position[][][] {
   if (geom.type === "Polygon") return [geom.coordinates as Position[][]];
   if (geom.type === "MultiPolygon") return geom.coordinates as Position[][][];
   return [];
@@ -251,7 +251,7 @@ export function parseWktParts(wkt: string): Geometry[] {
 }
 
 /** Twice the area of a ring (shoelace), in square coordinate units; good enough to compare neighbouring polygons. */
-function ringArea(ring: readonly Position[]): number {
+export function ringArea(ring: readonly Position[]): number {
   let sum = 0;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi = 0, yi = 0] = ring[i] as Position;
