@@ -6,7 +6,7 @@
  * kept here only as their SHA-256, for 15 minutes and 5 downloads. A link stands for a GET without a body and nothing
  * else. It goes through the source's throttle, and through a breaker of its own. Nothing of the source (URL, headers, error text, the code itself) reaches a response, a header or a log line.
  *
- * A transfer takes one of 8 slots and lives in a child scope of the request's scope: the fetch and the slot are
+ * A transfer takes one of 8 slots, at most 3 of them for one client, and lives in a child scope of the request's scope: the fetch and the slot are
  * released together, whether the body ended, the client left, the source failed or the time limit passed.
  */
 import { randomBytes } from "node:crypto";
@@ -29,6 +29,7 @@ export const DOWNLOAD = {
   perCode: 5,
   maxBytes: 64 * 1024 * 1024,
   simultaneous: 8,
+  perClientAtOnce: 3,
   perClientPerMinute: 20,
   maxCodes: 1000,
   openSeconds: 60,
@@ -70,11 +71,14 @@ interface Store {
   codes: Map<string, Entry>;
   requests: Buckets;
   active: number;
+  /** Transfers under way per client; a client with none is not in it. */
+  atOnce: Map<string, number>;
 }
 
 /** One transfer that holds a slot, as its log line will tell it. */
 interface Transfer {
   source: string;
+  client: string;
   started: number;
   bytes: number;
   /** The first ending recorded; without one the request's scope closed under us: the client left, or a shutdown. */
@@ -164,6 +168,26 @@ function lookup(codes: Map<string, Entry>, path: string, now: number): { hash: s
   return undefined;
 }
 
+/** The refusal when there is no room for one more transfer, the client's own share first. */
+function full(store: Store, client: string): Response | undefined {
+  if ((store.atOnce.get(client) ?? 0) >= DOWNLOAD.perClientAtOnce)
+    return retryLater(429, "Too many downloads at once from your address. Try again in 30 seconds.", 30);
+  if (store.active >= DOWNLOAD.simultaneous) return retryLater(503, "Too many downloads at once. Try again in 30 seconds.", 30);
+  return undefined;
+}
+
+function take(store: Store, client: string): void {
+  store.active++;
+  store.atOnce.set(client, (store.atOnce.get(client) ?? 0) + 1);
+}
+
+function giveBack(store: Store, client: string): void {
+  store.active--;
+  const left = (store.atOnce.get(client) ?? 1) - 1;
+  if (left > 0) store.atOnce.set(client, left);
+  else store.atOnce.delete(client);
+}
+
 type Admission = { response: Response; transfer?: undefined } | { downloadable: Downloadable; transfer: Transfer };
 
 /**
@@ -180,10 +204,11 @@ function admit(store: Store, method: string, path: string, client: string, now: 
   const { hash, entry } = found;
   const { downloadable } = entry;
   if (method === "HEAD") return { response: headOf(downloadable) };
-  if (store.active >= DOWNLOAD.simultaneous) return { response: retryLater(503, "Too many downloads at once. Try again in 30 seconds.", 30) };
-  store.active++;
+  const refusal = full(store, client);
+  if (refusal) return { response: refusal };
+  take(store, client);
   if (--entry.left === 0) store.codes.delete(hash);
-  return { downloadable, transfer: { source: downloadable.request.source, started: now, bytes: 0 } };
+  return { downloadable, transfer: { source: downloadable.request.source, client, started: now, bytes: 0 } };
 }
 
 /** The document's headers without a length, which only asking the source would tell. */
@@ -200,7 +225,7 @@ function ended(t: Transfer, result: string, status?: number): void {
 
 /** The slot's finalizer: it runs once, so a transfer gives its slot back and is logged exactly once. */
 const finish = Effect.fn("app.downloads.finish")(function* (store: Store, t: Transfer) {
-  store.active--;
+  giveBack(store, t.client);
   const ms = Math.round((yield* Clock.currentTimeMillis) - t.started);
   yield* Effect.logInfo("download").pipe(
     Effect.annotateLogs({ source: t.source, bytes: t.bytes, ms, result: t.end?.result ?? "interrupted", status: t.end?.status }),
@@ -368,7 +393,7 @@ function fallback(cause: Cause.Cause<never>): Effect.Effect<Response> {
 }
 
 export function downloadServer(base: string, upstream: Context.Service.Shape<typeof Upstream>): DownloadServer {
-  const store: Store = { base, upstream, codes: new Map(), requests: tokenBuckets(DOWNLOAD.perClientPerMinute), active: 0 };
+  const store: Store = { base, upstream, codes: new Map(), requests: tokenBuckets(DOWNLOAD.perClientPerMinute), active: 0, atOnce: new Map() };
   return {
     downloads: { offer: (d) => offer(store, d) },
     // interruptible inside the catch: a client that leaves before the source answered stops the exchange

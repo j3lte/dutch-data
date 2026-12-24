@@ -157,7 +157,16 @@ function setup(options: { lines?: string[]; level?: "info" | "debug"; auth?: Rec
       });
     const get = (path: string, init: RequestInit = {}, ip?: string) => send(new Request(`http://localhost${path}`, init), ip);
     const downloadLines = () => lines.filter((l) => l.includes(" INFO download "));
-    return { send, answer, link, get, lines, downloadLines };
+    /** A download read to its end; its slot is free again when this returns. */
+    const whole = (path: string, ip?: string) =>
+      Effect.gen(function* () {
+        const before = downloadLines().length;
+        const res = yield* get(path, {}, ip);
+        yield* Effect.promise(() => res.text());
+        if (res.status === 200) yield* settled(() => downloadLines().length > before);
+        return res.status;
+      });
+    return { send, answer, link, get, whole, lines, downloadLines };
   });
 }
 
@@ -188,13 +197,16 @@ function expectSafeHeaders(res: Response): void {
   expect(res.headers.get("referrer-policy")).toBe("no-referrer");
 }
 
+/** The client of the `i`th of several transfers: 3 each, as many as one may have at once. */
+const clientOf = (i: number) => `client-${Math.floor(i / 3)}`;
+
 /** All 8 slots are free: 8 transfers open at once and the 9th is refused. Leaves them open. */
 function expectAllSlotsFree(server: Server) {
   return Effect.gen(function* () {
     const path = yield* server.link({ path: "hang" });
     const other = yield* server.link({ path: "hang" });
-    for (let i = 0; i < 8; i++) expect((yield* server.get(i < 5 ? path : other)).status).toBe(200);
-    expect((yield* server.get(other)).status).toBe(503);
+    for (let i = 0; i < 8; i++) expect((yield* server.get(i < 5 ? path : other, {}, clientOf(i))).status).toBe(200);
+    expect((yield* server.get(other, {}, "one more")).status).toBe(503);
   });
 }
 
@@ -285,7 +297,7 @@ describe("a link that does not work", () => {
   test("malformed, unknown, expired and used up all get the same 404", () =>
     run(
       Effect.gen(function* () {
-        const { link, get } = yield* setup();
+        const { link, get, whole } = yield* setup();
         const unknown = yield* shape(yield* get(`/download/${NO_CODE}`));
         expect([unknown.status, unknown.body]).toEqual([404, GONE]);
         expectSafeHeaders(yield* get(`/download/${NO_CODE}`));
@@ -293,7 +305,7 @@ describe("a link that does not work", () => {
         const code = path.slice("/download/".length);
         const malformed = ["", code.slice(1), `${code}A`, "%2e", `${code.slice(0, 42)}%2e`, `${code}/x`, "a".repeat(5_000)];
         for (const bad of malformed) expect(yield* shape(yield* get(`/download/${bad}`))).toEqual(unknown);
-        for (let i = 0; i < 5; i++) expect((yield* get(path)).status).toBe(200);
+        for (let i = 0; i < 5; i++) expect(yield* whole(path)).toBe(200);
         expect(yield* shape(yield* get(path))).toEqual(unknown);
         const later = yield* link();
         yield* TestClock.adjust("15 minutes");
@@ -332,7 +344,7 @@ describe("a link that does not work", () => {
   test("HEAD gives the headers, no body, and costs neither the source nor a download", () =>
     run(
       Effect.gen(function* () {
-        const { link, get } = yield* setup();
+        const { link, get, whole } = yield* setup();
         const path = yield* link();
         for (let i = 0; i < 10; i++) {
           const res = yield* get(path, { method: "HEAD" });
@@ -346,7 +358,7 @@ describe("a link that does not work", () => {
           expect(res.headers.get("content-length")).toBeNull();
         }
         expect(world().calls).toEqual([]);
-        for (let i = 0; i < 5; i++) expect((yield* get(path)).status).toBe(200);
+        for (let i = 0; i < 5; i++) expect(yield* whole(path)).toBe(200);
         expect((yield* get(path)).status).toBe(404);
       }),
     ));
@@ -438,9 +450,9 @@ describe("limits", () => {
         const server = yield* setup();
         const paths = [yield* server.link({ path: "hang" }), yield* server.link({ path: "hang" })];
         const open: Response[] = [];
-        for (let i = 0; i < 8; i++) open.push(yield* server.get(paths[i < 5 ? 0 : 1] ?? ""));
+        for (let i = 0; i < 8; i++) open.push(yield* server.get(paths[i < 5 ? 0 : 1] ?? "", {}, clientOf(i)));
         for (let i = 0; i < 4; i++) {
-          const busy = yield* server.get(paths[1] ?? "");
+          const busy = yield* server.get(paths[1] ?? "", {}, "one more");
           expect([busy.status, busy.headers.get("retry-after")]).toEqual([503, "30"]);
           expectSafeHeaders(busy);
         }
@@ -461,6 +473,52 @@ describe("limits", () => {
       { route: source(bodies), clock: "test" },
     );
   });
+
+  test("a fourth transfer at once of one client is 429 without costing a download; others go on", () => {
+    const bodies: SourceBody[] = [];
+    return run(
+      Effect.gen(function* () {
+        const server = yield* setup();
+        const hang = yield* server.link({ path: "hang" });
+        const doc = yield* server.link();
+        for (let i = 0; i < 3; i++) expect((yield* server.get(hang, {}, "a")).status).toBe(200);
+        for (let i = 0; i < 6; i++) {
+          const over = yield* server.get(doc, {}, "a");
+          expect([over.status, over.headers.get("retry-after"), yield* bodyText(over)]).toEqual([
+            429,
+            "30",
+            "Too many downloads at once from your address. Try again in 30 seconds.",
+          ]);
+          expectSafeHeaders(over);
+        }
+        expect((yield* server.get(doc, { method: "HEAD" }, "a")).status).toBe(200);
+        // the refusals spent nothing: the other client gets all five downloads of the link
+        for (let i = 0; i < 5; i++) expect(yield* server.whole(doc, "b")).toBe(200);
+        yield* TestClock.adjust(DOWNLOAD.transferMs);
+        yield* settled(() => server.downloadLines().length === 8);
+        // all ended: the client may have three again, and not four
+        const again = yield* server.link({ path: "hang" });
+        for (let i = 0; i < 3; i++) expect((yield* server.get(again, {}, "a")).status).toBe(200);
+        expect((yield* server.get(again, {}, "a")).status).toBe(429);
+      }),
+      { route: source(bodies), clock: "test" },
+    );
+  });
+
+  test("one transfer that ends makes room for one more of the same client", () =>
+    run(
+      Effect.gen(function* () {
+        const server = yield* setup();
+        const hang = yield* server.link({ path: "hang" });
+        const doc = yield* server.link();
+        for (let i = 0; i < 2; i++) expect((yield* server.get(hang, {}, "a")).status).toBe(200);
+        const third = yield* server.get(doc, {}, "a");
+        expect(yield* bodyText(third)).toBe(DOC);
+        yield* settled(() => server.downloadLines().length === 1);
+        expect((yield* server.get(hang, {}, "a")).status).toBe(200);
+        expect((yield* server.get(hang, {}, "a")).status).toBe(429);
+      }),
+    ));
 
   test("the 21st request of a client in a minute is 429, unknown codes not counted and other clients not held up", () =>
     run(
