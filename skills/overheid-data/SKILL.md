@@ -10,7 +10,7 @@ registry of the sources that matter — several of which aren't in the catalog (
 stale URLs (old `*.basisregistraties.overheid.nl`). Plus one query tool that speaks five dataset protocols.
 
 Vehicle questions (what a kenteken is, APK, recalls, counts of registered vehicles, parking garages, paid and permit parking zones) go to the `rdw`
-skill (`rdw_vehicle`, `rdw_apk`, `rdw_fleet_count`, `rdw_parking`). Other RDW datasets stay here, through
+skill (`rdw_vehicle`, `rdw_apk`, `rdw_fleet_count`, `rdw_parking`, `rdw_parking_now`). Other RDW datasets stay here, through
 `overheid_query`.
 
 Charging points for electric cars (laadpalen): where they are, how many there are and which are free go to the `ndw`

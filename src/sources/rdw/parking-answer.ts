@@ -107,13 +107,13 @@ function mergedNote(merged: number): string[] {
   ];
 }
 
-type Matcher = (ids: readonly string[], naam: string | null) => boolean;
+export type Matcher = (ids: readonly string[], naam: string | null) => boolean;
 
 /**
  * Whether `zoek` means this area: its id or usage id (in full), or part of its name. Folded: case and marks ignored,
  * except between ids when one is written exactly so (Amersfoort has both `BDR_A1` and `BDR-A1`).
  */
-function matcher(zoek: string | undefined, areas: readonly Area[]): Matcher {
+export function matcher(zoek: string | undefined, areas: readonly Area[]): Matcher {
   if (zoek === undefined) return () => true;
   const exact = zoek.toUpperCase();
   const want = fold(zoek);
@@ -122,7 +122,7 @@ function matcher(zoek: string | undefined, areas: readonly Area[]): Matcher {
   return (ids, naam) => ids.some(same) || (want !== "" && naam !== null && fold(naam).includes(want));
 }
 
-function idsOf(site: Site): string[] {
+export function idsOf(site: Site): string[] {
   return [...site.refs.map((r) => r.areaId), ...(site.row.gebruik?.split(", ") ?? [])];
 }
 

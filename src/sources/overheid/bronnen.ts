@@ -34,7 +34,12 @@ export interface Bron {
 }
 
 const PARKEERGEBIEDEN = ["parkeerzone", "parkeerzones", "parkeergebied", "parkeergebieden", "parkeervergunning", "parkeervergunningen"];
-const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone", "blauwe zones", ...PARKEERGEBIEDEN];
+// free spaces only as a phrase about parking: "bezetting" or "vrije plaatsen" alone is also about hospital beds or schools
+const PARKEERBEZETTING = [
+  "vrije parkeerplaats", "vrije parkeerplaatsen", "vrije parkeerplek", "vrije parkeerplekken", "parkeerplaats vrij", "parkeerplek vrij",
+  "live parkeren", "bezetting parkeergarage", "bezetting van de parkeergarage", "bezetting van parkeergarages",
+];
+const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone", "blauwe zones", ...PARKEERGEBIEDEN, ...PARKEERBEZETTING];
 
 export const BRONNEN: readonly Bron[] = [
   {
@@ -196,7 +201,7 @@ export const BRONNEN: readonly Bron[] = [
     id: "rdw",
     naam: "RDW Open Data",
     beheerder: "RDW",
-    wat: "Gekentekende voertuigen (merk, model, brandstof, APK-vervaldatum, emissie, gewicht), parkeerdata (garages, P+R, betaald-parkeren- en vergunninggebieden met ligging), erkende bedrijven.",
+    wat: "Gekentekende voertuigen (merk, model, brandstof, APK-vervaldatum, emissie, gewicht), parkeerdata (garages, P+R, betaald-parkeren- en vergunninggebieden met ligging, actuele vrije plaatsen), erkende bedrijven.",
     trefwoorden: ["rdw", "kenteken", "kentekens", "voertuig", "voertuigen", "auto", "autos", "apk", "brandstof", "elektrisch", ...PARKEREN, "motor", "vrachtwagen"],
     tellenNiet: [
       {
@@ -210,7 +215,7 @@ export const BRONNEN: readonly Bron[] = [
       // a park is the start of each of these words: "monumenten in het park" would score on all of them
       { trefwoorden: PARKEERGEBIEDEN, bij: ["park", "parken"] },
     ],
-    skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "waar betaald parkeren en vergunninggebieden liggen, parkeergarages en P+R van een gemeente (rdw_parking)"] },
+    skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "waar betaald parkeren en vergunninggebieden liggen, parkeergarages en P+R van een gemeente (rdw_parking)", "vrije parkeerplaatsen nu in de garages en P+R van een gemeente (rdw_parking_now)"] },
     api: {
       type: "Socrata SODA (JSON/CSV, SoQL)",
       basis: "https://opendata.rdw.nl/resource/<4x4-id>.json",
@@ -220,7 +225,7 @@ export const BRONNEN: readonly Bron[] = [
     },
     catalogusOrg: "opendata-rdw-nl",
     geverifieerd: "live",
-    let: "Kenteken-opzoekingen, voertuigaantallen, APK/terugroepacties en parkeren lopen via rdw_vehicle / rdw_fleet_count / rdw_apk / rdw_parking; overheid_query (dataset = <4x4-id> of catalogusnaam) voor andere RDW-sets. SoQL: $select, $where, $group, $order, $limit (server-side aggregatie in één call). Dataset-id staat in de catalogus-identifier (…/api/views/<id>).",
+    let: "Kenteken-opzoekingen, voertuigaantallen, APK/terugroepacties en parkeren lopen via rdw_vehicle / rdw_fleet_count / rdw_apk / rdw_parking / rdw_parking_now; overheid_query (dataset = <4x4-id> of catalogusnaam) voor andere RDW-sets. SoQL: $select, $where, $group, $order, $limit (server-side aggregatie in één call). Dataset-id staat in de catalogus-identifier (…/api/views/<id>).",
   },
   {
     id: "knmi-klimatologie",

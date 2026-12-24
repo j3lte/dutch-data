@@ -36,6 +36,15 @@ async function discoverPlate(): Promise<string> {
   return plate;
 }
 
+/** Fresh readings only: free places within the capacity, measured in the last hour. */
+async function liveRows(gemeente: string): Promise<Row[]> {
+  const list = rows((await obj("rdw_parking_now", { gemeente })).plaatsen);
+  assert(list.length >= 5, `only ${list.length} live rows in ${gemeente}`);
+  assert(list.every((p) => Number(p.vrij) >= 0 && Number(p.vrij) <= Number(p.capaciteit)), "free places outside the capacity");
+  assert(list.every((p) => Date.now() - Date.parse(String(p.gemeten)) < 61 * 60_000), "a reading older than an hour among the rows");
+  return list;
+}
+
 async function zonesOf(gemeente: string, extra: Row = {}): Promise<Row> {
   return obj("rdw_parking", { gemeente, soort: "betaald", limit: 200, ...extra });
 }
@@ -154,6 +163,20 @@ export const cases: LiveCase[] = [
       const noot = String(r.noot);
       assert(r.totaal === 0 && noot.includes("Ameland has no paid zones registered"), `unexpected: ${noot}`);
       assert(/other usage codes: [A-Z]/.test(noot), `no other usage codes: ${noot}`);
+    },
+  },
+  {
+    name: "parking free spaces in Rotterdam and Amsterdam now",
+    async run() {
+      for (const gemeente of ["Rotterdam", "Amsterdam"]) await liveRows(gemeente);
+    },
+  },
+  {
+    // none of Ameland's areas has an NPR id that publishes readings (2026-12-24)
+    name: "parking free spaces of a gemeente without live facilities",
+    async run() {
+      const r = await obj("rdw_parking_now", { gemeente: "Ameland" });
+      assert(rows(r.plaatsen).length === 0 && String(r.noot).includes("has a public live feed"), `unexpected: ${String(r.noot)}`);
     },
   },
 ];

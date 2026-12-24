@@ -11,7 +11,7 @@ Toolkit that gives LLM agents access to Dutch public data. One codebase, three w
 
 Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl + curated government APIs** (`overheid`),
 **Rechtspraak** (`rechtspraak`), **Tweede Kamer** (`tk`), **Basiswettenbestand / wetten.overheid.nl** (`wetten`),
-**Rijkswaterstaat** (`rws`), **NDW** (`ndw`), **RDW** (`rdw`), **PDOK** (`pdok`), **Luchtmeetnet** (`lucht`), **KNMI** (`knmi`), **TenderNed** (`tenderned`, experimental undocumented API),
+**Rijkswaterstaat** (`rws`), **NDW** (`ndw`), **RDW** (`rdw`; live parking occupancy from its NPR API is experimental), **PDOK** (`pdok`), **Luchtmeetnet** (`lucht`), **KNMI** (`knmi`), **TenderNed** (`tenderned`, experimental undocumented API),
 **Officiële bekendmakingen** (`bekendmakingen`), **Raadsinformatie** (`raad`, OpenBesluitvorming; see the exception in SCOPE.md), **Algoritmeregister** (`algoritmes`), **Rijksfinanciën** (`rijksfin`: rijksbegroting and subsidy recipients), **Woo documents** (`woo`: published government documents on open.overheid.nl), **DUO Onderwijsdata** (`duo`: schools, pupils, exam results, students), **RIVM** (`rivm`: health per neighbourhood, vaccination, causes of death, care costs; StatLine on dataderden.cbs.nl), **Kiesraad** (`kiesraad`: election results; verkiezingsuitslagen.nl JSON routes are experimental and undocumented), **Rijksmonumenten** (`rce`: the national monuments register of the Rijksdienst voor het Cultureel Erfgoed, over SPARQL), **Register van Overheidsorganisaties** (`roo`: government
 bodies, their codes and addresses, mergers; GET only, no people), **CBG medicines** (`cbg`: registered medicines from
 the one CSV the Geneesmiddeleninformatiebank publishes; no medical advice).
@@ -387,4 +387,8 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   `roo_*` tool reports events it did not fetch. The raw folder keeps every answer; what can have changed since the
   committed seed (the lists, existing bodies, events after its check date) is asked again once the answer is a week
   old, so the same command refreshes and resumes. Tests use their own small seed (`test/fixtures/roo/seed.ts`).
+- **Exception: the NPR index.** RDW's NPR API (`npropendata.rdw.nl`) has no filter on its list of parking facilities
+  (4.7 MB, 1 MB gzip). `rdw_parking_now` downloads it at most once a day and keeps only the few hundred entries with
+  live data; after a timeout or a wrong answer it waits 10 minutes before it asks again. Readings are fetched one
+  facility at a time, at most 60 per call.
 - No other source may bulk download without the same written exception here.

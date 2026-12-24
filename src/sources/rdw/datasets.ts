@@ -74,7 +74,7 @@ export const DATASETS = {
   },
   parkeergebied: {
     id: "mz4f-59fw",
-    kolommen: ["areamanagerid", "areaid", "usageid", "areaname"],
+    kolommen: ["areamanagerid", "areaid", "usageid", "areaname", "uuid"],
   },
   gebied: {
     id: "adw6-9hsg",
@@ -112,7 +112,7 @@ const PARKING = "rdw_parking";
 const TOOLS: Record<keyof typeof DATASETS, string> = {
   voertuigen: FLEET, brandstof: FLEET, carrosserie: VEHICLE, assen: VEHICLE,
   keuringen: APK, meldingen: APK, gebrekenGeconstateerd: APK, gebrekenRef: APK, terugroepStatus: APK, terugroepActie: APK,
-  gebiedsbeheerder: PARKING, parkeergebied: PARKING, gebied: PARKING, specificaties: PARKING,
+  gebiedsbeheerder: PARKING, parkeergebied: "rdw_parking, rdw_parking_now", gebied: PARKING, specificaties: PARKING,
   geometrie: PARKING, ingangen: PARKING, gps: PARKING,
 };
 

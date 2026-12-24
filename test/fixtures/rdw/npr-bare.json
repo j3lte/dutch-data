@@ -1,0 +1,14 @@
+{
+  "description": "KPK",
+  "identifier": "4209942e-00e7-491b-b4d9-09c0cc012038",
+  "name": "KPK",
+  "facilityActualStatus": {
+    "chargePointVacantSpaces": 0,
+    "full": true,
+    "lastUpdated": 1639497663.126,
+    "open": true,
+    "parkingCapacity": 422,
+    "statusDescription": "",
+    "vacantSpaces": -51
+  }
+}

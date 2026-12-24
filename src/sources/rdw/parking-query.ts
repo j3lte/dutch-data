@@ -84,7 +84,8 @@ export const managers = Effect.fn("rdw.parking.managers")(function* (): Effect.f
 export const firstRound = Effect.fn("rdw.parking.first")(function* (scope: Scope, usage: readonly string[]): Effect.fn.Return<Row[], UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const inArea = scopeWhere(scope);
   const where = usage.length > 0 ? `${inArea} AND ${inList("usageid", usage)}` : inArea;
-  const areas = yield* soql("parkeergebied", { select: "areamanagerid,areaid,usageid,areaname", where, order: "areaid,usageid", limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:areas", where)) });
+  // the key holds the filter, not the columns: a new column needs a new number, or a body cached before it answers for a day
+  const areas = yield* soql("parkeergebied", { select: "areamanagerid,areaid,usageid,areaname,uuid", where, order: "areaid,usageid", limit: AREA_LIMIT }, { cache: cacheOf(DAY_SECONDS, cacheKey("parking:areas:2", where)) });
   return inScope(areas, scope);
 });
 

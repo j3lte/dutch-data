@@ -1,0 +1,14 @@
+{
+  "parkingFacilityDynamicInformation": {
+    "facilityActualStatus": {
+      "open": true,
+      "full": false,
+      "parkingCapacity": 209,
+      "vacantSpaces": 167,
+      "lastUpdated": 1798063269
+    },
+    "description": "",
+    "identifier": "02b97e2b-bea0-42ce-801c-5462221b28f7",
+    "name": "ALM-P15 - Cubagarage"
+  }
+}

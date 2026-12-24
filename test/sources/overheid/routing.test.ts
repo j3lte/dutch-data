@@ -79,6 +79,9 @@ describe("routing", () => {
     ["parkeervergunning voor vergunninghouders in Apeldoorn", "rdw"],
     ["parkeergebied voor bewoners", "rdw"],
     ["is er een blauwe zone in Ede", "rdw"],
+    ["waar is in Delft nog een parkeerplek vrij", "rdw"],
+    ["vrije parkeerplaatsen in Zwolle", "rdw"],
+    ["bezetting parkeergarage Vrijthof", "rdw"],
     ["Wat publiceerde de gemeente Haarlem het afgelopen jaar in het Gemeenteblad over de uitbreiding van betaald parkeren?", "officiele-publicaties"],
     ["verkeersbesluit parkeervergunningen", "officiele-publicaties"],
     ["besluit invoering betaald parkeren", "officiele-publicaties"],
@@ -145,6 +148,9 @@ describe("routing", () => {
   });
   test.each(["welke auto's vallen onder het verkeersbesluit zero-emissiezone", "kenteken verkeersbesluit", "staatscourant apk regeling"])("%s: RDW is still named", (q) => {
     expect(route(q).map((m) => m.bron.id)).toContain("rdw");
+  });
+  test.each(["bezetting van ziekenhuisbedden in Utrecht", "vrije plaatsen op de basisschool", "bezetting van laadpalen in Ede"])("%s: occupancy alone does not name RDW", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("rdw");
   });
   test("vergunninghouders are also refugees with a permit to stay: the word alone is not about parking", () => {
     expect(route("hoeveel vergunninghouders zijn gehuisvest in Breda").map((m) => m.bron.id)).not.toContain("rdw");
@@ -384,7 +390,7 @@ describe("classify", () => {
     expect(pinned).toEqual({ type: "socrata", endpoint: "https://opendata.rdw.nl/resource/m9d7-ebf2.json", tabel: "m9d7-ebf2", skill: "rdw: rdw_vehicle, rdw_fleet_count" });
     // one source of truth: each pinned id names the tools of its own family
     expect(classify({ name: "k", identifier: "https://opendata.rdw.nl/api/views/vkij-7mwc" }).skill).toBe("rdw: rdw_apk");
-    expect(classify({ name: "p", identifier: "https://opendata.rdw.nl/api/views/mz4f-59fw" }).skill).toBe("rdw: rdw_parking");
+    expect(classify({ name: "p", identifier: "https://opendata.rdw.nl/api/views/mz4f-59fw" }).skill).toBe("rdw: rdw_parking, rdw_parking_now");
     expect(classify({ name: "u", identifier: "https://OpenData.RDW.nl/api/views/M9D7-EBF2" })).toMatchObject({ tabel: "m9d7-ebf2", skill: "rdw: rdw_vehicle, rdw_fleet_count" });
     const other = classify({ name: "rdw-y", title: "y", identifier: "https://opendata.rdw.nl/api/views/aaaa-bbbb" });
     expect(other).toMatchObject({ type: "socrata", tabel: "aaaa-bbbb", skill: null });
