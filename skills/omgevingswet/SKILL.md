@@ -88,11 +88,15 @@ the chat.
   refused or the API failed). Silence, or an empty list next to it, is never "nothing applies".
 - An empty result is not permission. At sea or outside the Netherlands there is often nothing; a plan can also be
   missing from the data.
-- **Pons:** the area where the omgevingsplan has replaced the old plans. Replaced plans are in `vervangen_plannen` and
-  no longer count there.
+- **Pons:** the area where the omgevingsplan has replaced old plans. Replaced plans are in `vervangen_plannen` and no
+  longer count there. Some plans, such as TAM plans, still count: check `dso_documents` and `dso_zoning`.
 - **Plans in development** (`plannen_in_ontwikkeling`, `regel_status` `in ontwikkeling`) are not in force. Read one
-  with `plan` only to say what is coming. `nog_niet_in_werking` holds documents that are decided but not in force yet;
-  `tot` on a document is the day a newer version takes over.
+  with `plan` only to say what is coming.
+- **Decided, not in force yet:** `nog_niet_in_werking` (only with `soort` `ontwerp` or `alles`) looks two years ahead.
+  `nieuwe_versie` marks a new version of a document that is in force now. `dso_text` reads such a document and says
+  from when it applies; `dso_rules` does not answer for it.
+- `tot` on a document is the day until which that version is valid. It is a newer version only where
+  `nog_niet_in_werking` shows one.
 - **Drafts** (`soort` `ontwerp`): `ter inzage`, `gesloten`, `nog niet begonnen` or `termijn onbekend`. The text of a
   draft is not read here: give its `publicatie` link.
 - **Heights:** no bouwhoogte in the data does not mean there is no limit; the rules can set one. Plans can differ:
@@ -100,7 +104,8 @@ the chat.
 - `dso_rules`: `hier_specifiek` (a location smaller than the gemeente), `hele_gebied` (rules for the whole area),
   `alleen_activiteit` (by its own location the rule does not apply here). `leden_niet_hier` names the leden that do not
   apply at this point.
-- An old plan that is only a PDF (`alleen_pdf`) says nothing about bestemming or height here: give the link.
+- An old plan that is only a PDF (`alleen_pdf`) says nothing about bestemming or height here: give the link. Its row
+  in `dso_zoning` has no `bestemming` or `bouwvlak`: that is unknown, not "none".
 
 ## A whole document
 
@@ -135,12 +140,15 @@ Bases: `https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api
 
 | Need | Request |
 |---|---|
-| Documents at a point | `POST https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8/regelingen/_zoek` with `{"geometrie":{"type":"Point","coordinates":[121000,487000]}}` |
+| Documents at a point | `POST https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8/regelingen/_zoek?size=200` with `{"geometrie":{"type":"Point","coordinates":[121000,487000]}}` |
 | Text of one document | `GET https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8/regelingen/_akn_nl_act_gm0344_2020_omgevingsplan/documentstructuur` |
-| Old plans at a point | `POST https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4/plannen/_zoek?regelStatus=geldend` with `{"_geo":{"contains":{"type":"Point","coordinates":[121000,487000]}}}` |
+| Old plans at a point | `POST https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4/plannen/_zoek?regelStatus=geldend&pageSize=100` with `{"_geo":{"contains":{"type":"Point","coordinates":[121000,487000]}}}` |
 | Bestemming of one plan | `POST https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4/plannen/<plan id>/planobjecten/_zoek` with `{"_geo":{"intersects":{"type":"Point","coordinates":[121000,487000]}}}` |
 
-- An id goes into a path with `_` for each `/`. An RD y that is an exact multiple of 10 000 gets an empty answer: add
-  0.001.
+- An id goes into a path with `_` for each `/` and each `-`. An RD y that is an exact multiple of 10 000 gets an empty
+  answer: add 0.001.
+- Lists are paged (by default 20 a page in Presenteren, 10 or 50 in Ruimtelijke plannen): ask `size=200` or
+  `pageSize=100` as above and follow the next page.
+- No bestemming at all for a plan can mean that the plan is only a PDF: that is not "no bestemming".
 - Developer documentation: https://developer.omgevingswet.overheid.nl/
 - Cite the document or plan id and the viewer link.
