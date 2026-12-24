@@ -12,12 +12,17 @@ export interface RuleRow {
   artikel: string;
   titel: string;
   wId: string;
-  /** Own locations that contain the point. */
+  /**
+   * Own locations that contain the point. When a lid has a smaller one than the whole area, only the smaller ones: the
+   * leden in `ledenHeleGebied` apply everywhere.
+   */
   geldtOp: string[];
   /** The length of the whole article, the leden that do not apply included. */
   tekens: number;
   /** The leden this row is about; absent for an article without leden. */
   leden?: string[];
+  /** Of `leden`, on a row with a smaller location: those that apply in the whole area. */
+  ledenHeleGebied?: string[];
   /** Leden the API did not return for this point. */
   ledenNietHier?: string[];
   /** Leden that only an activity ties to the point: they are listed in `alleenActiviteit`. */
@@ -156,15 +161,16 @@ interface Split {
 
 function splitOf({ part, members }: Unit, leden: readonly Part[]): Split {
   const split: Split = { part, own: [], activity: [], placeless: [], absent: [], specific: false };
-  // in document order; a rule on the article as a whole covers every lid
   const whole = members.get(part.wId);
-  for (const m of whole ? [whole] : []) place(split, m);
+  if (whole) place(split, whole);
+  const perLid = leden.some((lid) => members.has(lid.wId));
   for (const lid of leden) {
-    const m = members.get(lid.wId);
+    const own = members.get(lid.wId);
+    // a rule on the article as a whole covers the other leden, in the class of that rule and no other
+    const m = own ?? (whole && perLid ? { part: lid, rules: whole.rules } : undefined);
     if (m) place(split, m);
     else if (!whole) split.absent.push(lid);
   }
-  for (const m of members.values()) if (m.part.wId !== part.wId && m.part.soort !== "lid") place(split, m);
   return split;
 }
 
@@ -212,8 +218,10 @@ function rowOf({ part, absent }: Split, group: readonly Member[], texts: Readonl
 }
 
 function ownRowOf(split: Split, texts: ReadonlyMap<string, string>): RuleRow {
+  const general = split.specific ? split.own.filter((m) => kindOf(m) === "heleGebied") : [];
   return {
     ...rowOf(split, split.own, texts),
+    ...listed("ledenHeleGebied", lidNumbers(general.map((m) => m.part))),
     ...listed("ledenAlleenActiviteit", lidNumbers(split.activity.map((m) => m.part))),
     ...listed("ledenZonderPlaats", lidNumbers(split.placeless.map((m) => m.part))),
   };
@@ -223,6 +231,7 @@ function activityRowOf(split: Split, texts: ReadonlyMap<string, string>): Activi
   const rules = split.activity.flatMap((m) => m.rules);
   return {
     ...rowOf(split, split.activity, texts),
+    ...listed("ledenZonderPlaats", lidNumbers(split.placeless.map((m) => m.part))),
     eigenLocaties: [...new Set(rules.flatMap((r) => r.buiten ?? []))],
     activiteitOp: names(rules.flatMap((r) => r.activiteit)),
   };

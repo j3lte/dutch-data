@@ -119,7 +119,7 @@ describe("selectRules", () => {
     if (own.heleGebied) expect(got.heleGebied).toEqual([{ hoofdstuk: "buiten de hoofdstukken", artikelen: 1, deels: 1 }]);
     else expect(main).toMatchObject({ leden: ["1", "2"], ledenAlleenActiviteit: ["3"], ledenZonderPlaats: ["4"], ledenNietHier: ["5"] });
     expect(got.alleenActiviteit).toEqual([
-      { artikel: "5.15", titel: "", wId: "a", geldtOp: [], tekens: expect.any(Number), leden: ["3"], ledenNietHier: ["5"], eigenLocaties: ["elders"], activiteitOp: ["gemeente"] },
+      { artikel: "5.15", titel: "", wId: "a", geldtOp: [], tekens: expect.any(Number), leden: ["3"], ledenNietHier: ["5"], ledenZonderPlaats: ["4"], eigenLocaties: ["elders"], activiteitOp: ["gemeente"] },
     ]);
   });
 
@@ -177,5 +177,55 @@ describe("selectRules", () => {
     const annotations = { ...at(rule("l1", [HERE])), normen: [{ naam: "hoogte", waarde: "3", locaties: ["hier"], regels: ["l1", "weg"] }] };
     const delen = [part("a", "artikel", "2.4"), part("l1", "lid", "1.", { ouder: "a" })];
     expect(selectRules(annotations, { delen }).normen).toEqual([{ naam: "hoogte", waarde: "3", locaties: ["hier"], artikelen: ["2.4"] }]);
+  });
+});
+
+describe("selectRules: rules on the article as a whole next to rules on leden", () => {
+  const delen = [part("a", "artikel", "1"), part("l1", "lid", "1.", { ouder: "a" }), part("l2", "lid", "2.", { ouder: "a" }), part("l3", "lid", "3.", { ouder: "a" })];
+
+  // Amsterdam 4.16: leden 1, 2, 4 and 5 apply everywhere, only lid 3 in a smaller location
+  test("names the leden that apply everywhere, which the smaller location is not about", () => {
+    const row = selectRules(at(rule("l1", [HERE]), rule("l2", [ALL]), rule("l3", [ALL])), { delen }).hierSpecifiek[0];
+    expect(row).toMatchObject({ geldtOp: ["hier"], leden: ["1", "2", "3"], ledenHeleGebied: ["2", "3"] });
+  });
+
+  test("does not report leden as absent that a rule on the whole article covers", () => {
+    const row = selectRules(at(rule("a", [ALL]), rule("l1", [HERE])), { delen }).hierSpecifiek[0];
+    expect(row).toMatchObject({ leden: ["1", "2", "3"], ledenHeleGebied: ["2", "3"] });
+    expect(row?.ledenNietHier).toBeUndefined();
+  });
+
+  test("a whole-article rule of another class covers the leden only in its own", () => {
+    const got = selectRules(at(rule("a", [], [ALL], ["elders"]), rule("l1", [HERE])), { delen });
+    expect(got.hierSpecifiek[0]).toMatchObject({ leden: ["1"], ledenAlleenActiviteit: ["2", "3"] });
+    expect(got.alleenActiviteit[0]).toMatchObject({ leden: ["2", "3"] });
+  });
+
+  test("shows the leden without a location on an activity row too", () => {
+    const got = selectRules(at(rule("l1", [], [ALL], ["elders"]), rule("l2")), { delen });
+    expect(got.alleenActiviteit[0]).toMatchObject({ leden: ["1"], ledenZonderPlaats: ["2"], ledenNietHier: ["3"] });
+  });
+
+  test.each([
+    ["an activity", rule("l2", [], [ALL], ["elders"])],
+    ["no location", rule("l2")],
+  ])("counts an article as partial when a lid applies only by %s", (_name, second) => {
+    const two = delen.slice(0, 3);
+    expect(selectRules(at(rule("l1", [ALL]), second), { delen: two }).heleGebied[0]).toMatchObject({ artikelen: 1, deels: 1 });
+  });
+
+  test("a rule on another part inside an article is a rule of the article", () => {
+    const inside = [part("a", "artikel", "1"), part("s", "begrippenlijst", "", { ouder: "a" })];
+    expect(selectRules(at(rule("s", [HERE])), { delen: inside }).hierSpecifiek.map((r) => r.wId)).toEqual(["a"]);
+  });
+
+  test("marks a reserved article on its row", () => {
+    const got = selectRules(at(rule("a", [HERE])), { delen: [part("a", "artikel", "1", { gereserveerd: true })] });
+    expect(got.hierSpecifiek[0]?.gereserveerd).toBe(true);
+  });
+
+  test("a number with a lid searches the article", () => {
+    const got = selectRules(at(rule("l1", [HERE])), { delen }, { zoek: "artikel 1 lid 2" });
+    expect(got.hierSpecifiek.map((r) => r.wId)).toEqual(["a"]);
   });
 });

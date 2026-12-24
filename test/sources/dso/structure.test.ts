@@ -141,6 +141,30 @@ describe("searchParts", () => {
   });
 });
 
+describe("searchParts with a reference to a part", () => {
+  const s = made(
+    ["HOOFDSTUK", "h", "5", "", [["PARAGRAAF", "p", "5.1", "", [["ARTIKEL", "a", "5.15", "", [["LID", "l", "3."]]], ["ARTIKEL", "b", "5.16"]]]]],
+    ["ARTIKEL", "c", "9", "zie artikel 5.15 lid 3 en § 5.1"],
+  );
+
+  test.each(["artikel 5.15 lid 3", "5.15 lid 3", "art. 5.15, lid 9"])("%s finds the article", (q) => {
+    expect(searchParts(s, q)).toMatchObject({ op: "nummer", delen: [{ wId: "a" }] });
+  });
+
+  test.each(["§ 5.1", "paragraaf 5.1"])("%s finds the paragraph and what is under it", (q) => {
+    expect(search(s, q).map((d) => d.wId)).toEqual(["p", "a", "b"]);
+  });
+
+  test("a chapter is found with its articles", () => {
+    expect(search(s, "hoofdstuk 5").map((d) => d.wId)).toEqual(["h", "p", "a", "b"]);
+  });
+
+  test("a lid is only looked for in an article", () => {
+    const text = made(["DIVISIETEKST", "d", "1", "", [["LID", "l", "1."]]]);
+    expect(findPart(text, "1 lid 1")).toEqual({ reden: "niet gevonden" });
+  });
+});
+
 describe("contents and partText", () => {
   test("lists chapters and appendices with their article counts", () => {
     const { delen: rows, buitenHoofdstukken } = contents(utrecht);

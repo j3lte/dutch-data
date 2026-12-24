@@ -129,4 +129,14 @@ describe("reduceAnnotations", () => {
     });
     expect(got.regels[0]?.kwalificaties).toEqual(["vergunningplicht"]);
   });
+
+  test("names every rule of a norm", () => {
+    const got = reduceAnnotations({
+      geselecteerdeLocatieRefs: ["l"],
+      regelteksten: ["a", "b"].map((wId) => ({ identificatie: wId, wId })),
+      regelsVoorIedereen: ["a", "b"].map((id) => ({ regeltekstRef: id, locatieRefs: ["l"], omgevingsnormRefs: ["n"] })),
+      omgevingsnormen: [{ identificatie: "n", naam: "hoogte", normwaarden: [{ locatieRefs: ["l"], kwantitatieveWaarde: 3 }] }],
+    });
+    expect(got.normen[0]?.regels).toEqual(["a", "b"]);
+  });
 });

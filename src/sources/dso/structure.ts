@@ -50,7 +50,7 @@ export interface Contents {
 
 export interface SearchResult {
   delen: Part[];
-  /** "nummer": the words were a number that an article has, so no text was searched. */
+  /** "nummer": the words referred to a part that the document has, so no text was searched. */
   op: "nummer" | "tekst";
 }
 
@@ -170,8 +170,6 @@ export function partText(s: Structure, wId: string): string {
 const REFERENCE = /^(?:(hoofdstuk|afdeling|paragraaf|subparagraaf|subsubparagraaf|artikel|art\.|art|bijlage|§)\s*)?(\S+?)(?:,?\s+lid\s+(\S+))?$/;
 /** "4", "22.158", "3:4", a roman number or one letter; a trailing dot is allowed. */
 const PART_NUMBER = /^(?:\d[\w.:-]*|[ivxlcdm]+|[a-z])\.*$/;
-/** A search that is a number: "artikel 4" or "22.1". A bare "4" can be anything and is searched as text. */
-const NUMBER_SEARCH = /^(?:art(?:ikel|\.)?\s+(\d+[a-z]?(?:[.:]\d+[a-z]?)*)|(\d+[a-z]?(?:[.:]\d+[a-z]?)+))\.?$/;
 const END_DOTS = /\.+$/;
 const PARAGRAPHS = ["paragraaf", "subparagraaf", "subsubparagraaf"];
 /** Which kinds of part a word before the number can mean. */
@@ -181,43 +179,74 @@ function numberKey(s: string): string {
   return norm(s).replace(END_DOTS, "");
 }
 
+interface Reference {
+  kinds?: readonly string[];
+  nummer: string;
+  lid?: string;
+}
+
+/** "22.158", "artikel 22.158 lid 2", "hoofdstuk 4", "§ 5.1", "bijlage I"; undefined when the words are no such thing. */
+function referenceOf(text: string): Reference | undefined {
+  const [, word, number = "", lid] = REFERENCE.exec(norm(text)) ?? [];
+  if (!PART_NUMBER.test(number)) return undefined;
+  if (lid !== undefined && word !== undefined && !word.startsWith("art")) return undefined;
+  const kinds = word === undefined ? undefined : (KINDS[word] ?? [word]);
+  return { ...(kinds ? { kinds } : {}), nummer: numberKey(number), ...(lid === undefined ? {} : { lid: numberKey(lid) }) };
+}
+
 function lidOf(s: Structure, articles: readonly Part[], lid: string): Part[] {
   const ids = new Set(articles.filter((a) => a.soort === "artikel").map((a) => a.wId));
   return s.delen.filter((d) => d.soort === "lid" && ids.has(d.ouder ?? "") && numberKey(d.nummer) === lid);
 }
 
 /**
- * "22.158", "artikel 22.158 lid 2", "hoofdstuk 4", "§ 5.1", "bijlage I". A bare number matches any kind of part ("22.1"
- * can be an afdeling and an artikel), so several matches are all returned. Leden repeat their numbers per article: only
- * found through "lid".
+ * A bare number matches any kind of part ("22.1" can be an afdeling and an artikel), so several matches are all
+ * returned. Leden repeat their numbers per article: only found through "lid".
  */
 export function findPart(s: Structure, onderdeel: string): Found {
-  const match = REFERENCE.exec(norm(onderdeel));
-  const [, word, number = "", lid] = match ?? [];
-  if (!PART_NUMBER.test(number)) return { reden: "niet begrepen" };
-  if (lid !== undefined && word !== undefined && !word.startsWith("art")) return { reden: "niet begrepen" };
-  const kinds = word === undefined ? undefined : (KINDS[word] ?? [word]);
-  const nummer = numberKey(number);
+  const ref = referenceOf(onderdeel);
+  if (!ref) return { reden: "niet begrepen" };
+  const { kinds, nummer, lid } = ref;
   const named = s.delen.filter((d) => d.soort !== "lid" && (!kinds || kinds.includes(d.soort)) && numberKey(d.nummer) === nummer);
-  const hits = lid === undefined ? named : lidOf(s, named, numberKey(lid));
+  const hits = lid === undefined ? named : lidOf(s, named, lid);
   const [first, second] = hits;
   if (!first) return { reden: "niet gevonden" };
   return second ? { meerdere: hits } : { deel: first };
 }
 
 interface Query {
-  number?: string;
+  ref?: Reference;
   words: string[];
 }
 
+/** A bare "4" can be anything and is searched as text: a reference needs a kind, a lid or a dotted number. */
 function queryOf(zoek: string): Query {
-  const number = NUMBER_SEARCH.exec(norm(zoek));
-  return { ...(number ? { number: number[1] ?? number[2] } : {}), words: queryWords(zoek) };
+  const ref = referenceOf(zoek);
+  const meant = ref && (ref.kinds || ref.lid !== undefined || /[.:]/.test(ref.nummer));
+  return { ...(meant ? { ref } : {}), words: queryWords(zoek) };
 }
 
 function hasNumber(part: Part, number: string): boolean {
   const own = numberKey(part.nummer);
   return own === number || own.startsWith(`${number}.`);
+}
+
+/**
+ * For an article or a bare number: the articles with that number and those below it, or with a lid the article alone.
+ * For a chapter, paragraph or appendix: that part and everything under it.
+ */
+function referred(s: Structure, { kinds, nummer, lid }: Reference): Part[] {
+  if (!kinds || kinds.includes("artikel")) {
+    return s.delen.filter((d) => d.soort === "artikel" && (lid === undefined ? hasNumber(d, nummer) : numberKey(d.nummer) === nummer));
+  }
+  const inside = new Set<string>();
+  // document order: a part comes before what is under it
+  return s.delen.filter((d) => {
+    const named = kinds.includes(d.soort) && numberKey(d.nummer) === nummer;
+    if (!named && !inside.has(d.ouder ?? "")) return false;
+    inside.add(d.wId);
+    return d.soort !== "lid";
+  });
 }
 
 function hasWords(text: string, words: readonly string[]): boolean {
@@ -228,18 +257,20 @@ function hasWords(text: string, words: readonly string[]): boolean {
 
 /** Whether a part's own number, or its own heading and text, match the search. */
 export function partMatches(part: Part, zoek: string): boolean {
-  const q = queryOf(zoek);
-  return (q.number !== undefined && hasNumber(part, q.number)) || hasWords(lines(part).join(" "), q.words);
+  const { ref, words } = queryOf(zoek);
+  const numbered = ref !== undefined && (!ref.kinds || ref.kinds.includes(part.soort)) && hasNumber(part, ref.nummer);
+  return numbered || hasWords(lines(part).join(" "), words);
 }
 
 /**
- * A number finds the article with that number and those below it. Otherwise the parts that contain all words in their
- * number, heading or text: articles with their leden, and divisieteksten (a visie or a programma has no articles, and
- * finding nothing there would read as "not mentioned"), and text that stands outside those, in a chapter or bijlage.
+ * A reference to a part ("artikel 4", "6.76 lid 2", "§ 5.1") finds it when the document has it. Otherwise the parts that
+ * contain all words in their number, heading or text: articles with their leden, and divisieteksten (a visie or a
+ * programma has no articles, and finding nothing there would read as "not mentioned"), and text that stands outside
+ * those, in a chapter or bijlage.
  */
 export function searchParts(s: Structure, zoek: string): SearchResult {
-  const { number, words } = queryOf(zoek);
-  const numbered = number === undefined ? [] : s.delen.filter((d) => d.soort === "artikel" && hasNumber(d, number));
+  const { ref, words } = queryOf(zoek);
+  const numbered = ref ? referred(s, ref) : [];
   if (numbered.length > 0) return { delen: numbered, op: "nummer" };
   const index = indexParts(s);
   const texts = unitTexts(s);
