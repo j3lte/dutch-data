@@ -127,16 +127,19 @@ describe("Upstream.open", () => {
     expect(error.message).toContain("connection failed while reading the response body");
   });
 
-  test("a content-encoded response has no length", async () => {
-    const { route } = source(["0123456789"], { "content-length": "4", "content-encoding": "gzip" });
-    const out = await runTest(collect(), { route });
-    expect(out.length).toBeUndefined();
-    expect(out.text).toBe("0123456789");
+  // a decoder can take a cut body for a whole one, so an encoded answer is not opened at all
+  test.each(["gzip", "br", "GZip", "identity, gzip"])("refuses a %s answer before reading", async (coding) => {
+    const { route, state } = source(["0123456789"], { "content-length": "4", "content-encoding": coding });
+    const error = failure(await runTestExit(open(), { route }));
+    expect([error.reason, error.message]).toEqual(["refused", "response is content-encoded although identity was asked for"]);
+    expect(state.pulls).toBe(0);
+    expect(state.cancelled).toBe(true);
   });
 
-  test("a content-encoded response declared over maxBytes is still refused", async () => {
-    const { route } = source(["0123"], { "content-length": "10", "content-encoding": "gzip" });
-    expect(isTooLarge(failure(await runTestExit(open({ maxBytes: 9 }), { route })))).toBe(true);
+  test.each(["", "identity", "Identity"])("streams an answer with content-encoding %j", async (coding) => {
+    const { route } = source(["abc"], { "content-length": "3", "content-encoding": coding });
+    const out = await runTest(collect(), { route });
+    expect([out.text, out.length]).toEqual(["abc", 3]);
   });
 
   test("a stall fails with timeout", async () => {

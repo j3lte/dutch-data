@@ -22,14 +22,14 @@
  *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
  * - `open` is `request` plus the body as a stream, read only as fast as the consumer pulls: one reader, one chunk in
  *   hand, nothing buffered. It asks for an unencoded body (`accept-encoding: identity`) and refuses, before any chunk,
- *   all but a whole document: a status other than 200, a declared `content-length` over `maxBytes`, or an HTTP/1
+ *   all but a whole document: a status other than 200, a `content-encoding` other than `identity` (the decoder hides a
+ *   cut), a declared `content-length` over `maxBytes`, or an HTTP/1
  *   answer without `content-length` or chunked framing, whose end looks like a cut connection. The stream
- *   fails past `maxBytes` decoded bytes (`refused`), when no chunk arrives within the route timeout while the consumer
+ *   fails past `maxBytes` bytes (`refused`), when no chunk arrives within the route timeout while the consumer
  *   is pulling (`timeout`), on a reset (`network`), when it ends with other than the declared bytes (`network`) and
  *   once the caller's `Scope` closed (`network`). It is read once: a failure stays, and a second run fails. No retry
  *   once it is handed out. Two limits remain: an HTTP/1 answer over https without those headers and without
- *   `connection` cannot be told from HTTP/2 (whose end is framed), and a body the source itself cut before framing or
- *   compressing it looks whole.
+ *   `connection` cannot be told from HTTP/2 (whose end is framed), and a body the source itself cut before framing it looks whole.
  * - With `cache`, `json` and `text` go through `Cache.cached`, the whole exchange being the fetch.
  *
  * Refusals (invalid URL, SSRF, bad or too many redirects, oversized body, invalid JSON) fail `reason: "refused"` at
@@ -110,7 +110,7 @@ export interface Scanned {
 export interface Opened {
   /** The upstream Content-Type, "" when absent. */
   contentType: string;
-  /** Body size in bytes, only when the source declared it and the body is not content-encoded. */
+  /** Body size in bytes, only when the source declared it. */
   length: number | undefined;
   body: Stream.Stream<Uint8Array, UpstreamError>;
 }
@@ -146,14 +146,15 @@ export class Upstream extends Context.Service<
     /**
      * `request()` with its body as a single-use stream, for a document passed on as it arrives. Sends
      * `accept-encoding: identity` unless the spec sets that header. Fails `refused` before any chunk on a status other
-     * than 200 (`allowStatus` ones included), on a `content-length` over `maxBytes` (spec, else settings; a
-     * `isTooLarge` one, also when content-encoded, although that gives no `length`) and on an answer with no declared
+     * than 200 (`allowStatus` ones included), on a `content-encoding` other than empty or `identity` (a decoder hides
+     * a cut), on a `content-length` over `maxBytes` (spec, else settings; a `isTooLarge` one) and on an answer with no
+     * declared
      * end (no `content-length`, and a `transfer-encoding` not ending in `chunked`, or none with `http:` or a `connection` header). The stream fails
-     * `refused` past `maxBytes` decoded bytes, `timeout` when no chunk arrives within the route timeout
+     * `refused` past `maxBytes` bytes, `timeout` when no chunk arrives within the route timeout
      * (`spec.timeoutMs`, else settings) while the consumer is pulling, and `network` on a reset, on a body that ends
      * with other than `length` bytes, when the scope closed (which cancels the fetch body) or on a second run. A
      * failed or interrupted body stays failed. Not detectable: an HTTP/1 cut over https that shows none of those
-     * headers, and a body the source cut before framing or compressing it.
+     * headers, and a body the source cut before framing it.
      *
      * The spec's `secret` is overwritten in the chunks with as many `*` as it has bytes, also where a chunk edge cuts
      * it, so `length` stays true. To that end the end of a chunk that could be its start is held until the next one (at
@@ -816,9 +817,9 @@ function bodyStream(b: Pulled): Stream.Stream<Uint8Array, UpstreamError> {
   });
 }
 
-/** A content-encoded body is decoded on the way in, so the declared size is not the size of what is streamed. */
+/** Node's decoder can end a cut body as if it were whole, so only an unencoded one is opened. */
 function isEncoded(res: HttpClientResponse.HttpClientResponse): boolean {
-  return (res.headers["content-encoding"] ?? "identity").toLowerCase() !== "identity";
+  return !["", "identity"].includes((res.headers["content-encoding"] ?? "").trim().toLowerCase());
 }
 
 /** A reader on the body, an ended one when there is none. Its type is inferred: Node's and the DOM's readers differ. */
@@ -845,11 +846,12 @@ function hasDeclaredEnd(res: HttpClientResponse.HttpClientResponse): boolean {
 /** Only a whole document within the cap, with an end that can be trusted, is opened. */
 const checkDocument = Effect.fn("core.checkDocument")(function* (spec: RequestSpec, res: HttpClientResponse.HttpClientResponse, max: number): Effect.fn.Return<void, UpstreamError> {
   if (res.status !== 200) return yield* refuseUnread(spec, res, `HTTP ${res.status} is not a whole document`);
+  if (isEncoded(res)) return yield* refuseUnread(spec, res, "response is content-encoded although identity was asked for");
   yield* refuseOversized(spec, res, max);
   if (!hasDeclaredEnd(res)) return yield* refuseUnread(spec, res, "response has no declared end (no content-length, not chunked)");
 });
 
-/** `accept-encoding: identity` unless the caller chose: a decoded body has no declared size to check its end by. */
+/** `accept-encoding: identity` unless the caller chose; an encoded answer is refused either way. */
 function unencoded(spec: RequestSpec): RequestSpec {
   const chosen = Object.keys(spec.headers ?? {}).some((name) => name.toLowerCase() === "accept-encoding");
   return chosen ? spec : { ...spec, headers: { ...spec.headers, "accept-encoding": "identity" } };
@@ -860,7 +862,7 @@ const openBody = Effect.fn("core.openBody")(function* (ctx: Ctx, res: HttpClient
   const settings = yield* UpstreamSettings;
   const max = spec.maxBytes ?? settings.maxBytes;
   yield* checkDocument(spec, res, max);
-  const length = isEncoded(res) ? undefined : declaredLength(res);
+  const length = declaredLength(res);
   const b = yield* Effect.acquireRelease(
     Effect.sync((): Pulled => {
       const reader = readerOf(res);
