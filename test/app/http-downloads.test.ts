@@ -8,7 +8,7 @@ import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { DOWNLOAD, downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "../../src/app/http/downloads.ts";
 import { ToolTimeout } from "../../src/core/errors.ts";
-import type { Opened, Upstream } from "../../src/core/http/upstream.ts";
+import { Upstream, type Opened } from "../../src/core/http/upstream.ts";
 import { Downloads, wholeDocument, type Downloadable, type DownloadRequest } from "../../src/core/downloads.ts";
 import { withKey, type KeyInfo } from "../../src/core/keys.ts";
 import { boolDefault, intDefault, optStr, str } from "../../src/core/schema.ts";
@@ -35,6 +35,7 @@ const doc = defineTool({
     timeoutMs: intDefault("Timeout.", 15_000),
     crash: boolDefault("Make the redirect check throw.", false),
     keyed: boolDefault("Put the key on with `withKey`.", false),
+    silentOnRetries: boolDefault("Leave `retries` to the default.", false),
   }),
   readOnly: true,
   handler: (input) =>
@@ -45,7 +46,7 @@ const doc = defineTool({
         url: `https://api.example.org/${input.path}`,
         headers: { "x-api-key": KEY },
         maxBytes: 10_240,
-        retries: 0,
+        ...(input.silentOnRetries ? {} : { retries: 0 }),
         timeoutMs: input.timeoutMs,
         throttle: { key: "fake", perSecond: input.crawl ? 0.001 : input.perSecond },
         ...(input.crash
@@ -115,6 +116,7 @@ function source(bodies: SourceBody[] = []): Route {
     "/hang": () => hanging(bodies),
     "/silent": () => new Promise<Response>(() => {}),
     "/500": () => echo(500),
+    "/503": () => echo(503),
     "/429": () => echo(429, { "retry-after": "1" }),
     "/html": () => text(`<p>${KEY}</p>`, 200, "Text/HTML; charset=utf-8"),
     "/xhtml": () => text(`<p>${KEY}</p>`, 200, "application/xhtml+xml"),
@@ -132,6 +134,7 @@ interface Args {
   crash?: boolean;
   crawl?: boolean;
   keyed?: boolean;
+  silentOnRetries?: boolean;
 }
 
 /** The app with a session on it: `link` calls the tool and gives the path this server sees (the proxy strips `/dutch-data`). */
@@ -563,7 +566,34 @@ describe("a source that fails", () => {
     );
   });
 
-  test("five failures open the source's breaker: 503 until it closes again, and the slots are all free", () =>
+  test("one download is one request: a 503 is not retried", () =>
+    run(
+      Effect.gen(function* () {
+        const app = yield* setup();
+        const path = yield* drive(app.link({ path: "503", silentOnRetries: true }));
+        expect((yield* drive(app.get(path))).status).toBe(502);
+        expect(world().calls.length).toBe(1);
+      }),
+      { clock: "test" },
+    ));
+
+  test("failed downloads do not open the breaker of the source's tools", () =>
+    run(
+      Effect.gen(function* () {
+        const app = yield* setup();
+        const path = yield* drive(app.link({ path: "500" }));
+        const other = yield* app.link({ path: "500" });
+        for (let i = 0; i < 5; i++) expect((yield* app.get(path)).status).toBe(502);
+        // as a tool asks: the source's own breaker key
+        const tool = yield* Upstream.use((u) => u.text({ source: "fake", url: "https://api.example.org/doc" }));
+        expect(tool).toBe(DOC);
+        expect((yield* app.get(other)).status).toBe(503);
+        expect(world().calls.length).toBe(6);
+      }),
+      { clock: "test" },
+    ));
+
+  test("five failures open the breaker of the source's downloads: 503 until it closes again, and the slots are all free", () =>
     run(
       Effect.gen(function* () {
         const state = world();

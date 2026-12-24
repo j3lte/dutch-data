@@ -4,7 +4,7 @@
  *
  * The route answers without a bearer token, so the code is the only thing it takes from the caller: 32 random bytes,
  * kept here only as their SHA-256, for 15 minutes and 5 downloads. A link stands for a GET without a body and nothing
- * else. Nothing of the source (URL, headers, error text, the code itself) reaches a response, a header or a log line.
+ * else. It goes through the source's throttle, and through a breaker of its own. Nothing of the source (URL, headers, error text, the code itself) reaches a response, a header or a log line.
  *
  * A transfer takes one of 8 slots and lives in a child scope of the request's scope: the fetch and the slot are
  * released together, whether the body ended, the client left, the source failed or the time limit passed.
@@ -213,6 +213,10 @@ function specFor(r: DownloadRequest): RequestSpec {
   return {
     ...own,
     method: "GET",
+    // one download is one request to the source: whoever holds a link must not multiply it
+    retries: own.retries ?? 0,
+    // its own breaker: anyone with a link can make downloads fail, which must not take the source's tools down
+    breakerKey: `${own.breakerKey ?? own.source}:download`,
     maxBytes: Math.min(own.maxBytes ?? DOWNLOAD.maxBytes, DOWNLOAD.maxBytes),
     // the key is only for the server that was asked (lazily: an invalid URL is `Upstream`'s to refuse)
     allowRedirect: own.allowRedirect ?? ((to) => to.origin === new URL(own.url).origin),
