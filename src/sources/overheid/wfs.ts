@@ -75,7 +75,7 @@ const featureTypes = Effect.fn("overheid.featureTypes")(function* (base: string)
   // an empty list is not stored: the next call asks the server again
   const types = yield* cachedFor("wfs-types", url, DAY, Effect.map(getText(url, { timeoutMs: TIMEOUT_MS }), typeNames), undefined, (t) => t.length > 0);
   if (!types.length) return yield* inputError(`no FeatureTypes in ${url}`, "Is this a WFS endpoint? Check the dataset's resources with overheid_dataset.");
-  return types;
+  return [...new Set(types)];
 });
 
 /** The part of a feature type name after its prefix. */
@@ -104,42 +104,57 @@ function typesNamed(name: string, types: ReadonlySet<string>, locals: ReadonlyMa
 
 /**
  * Names from a catalog record against the service's feature types, case-sensitive. `onbekend`: the names that matched
- * nothing, except those with a space (titles such as "BAG Geo webservices").
+ * nothing, except resource names with a space (titles such as "BAG Geo webservices"); one of `uitUrl` is no title.
  */
-export function matchLayers(namen: readonly string[], types: readonly string[]): { lagen: string[]; onbekend: string[] } {
+export function matchLayers(namen: readonly string[], types: readonly string[], uitUrl: readonly string[] = []): { lagen: string[]; onbekend: string[] } {
   const all = new Set(types);
   const locals = byLocalName(types);
+  const sure = new Set(uitUrl);
   const lagen = new Set<string>();
   const onbekend: string[] = [];
   for (const name of namen) {
     const found = typesNamed(name, all, locals);
     for (const t of found) lagen.add(t);
-    if (!found.length && !SPACE.test(name)) onbekend.push(name);
+    if (!found.length && (sure.has(name) || !SPACE.test(name))) onbekend.push(name);
   }
   return { lagen: [...lagen], onbekend };
 }
 
+function upTo100(names: readonly string[]): string {
+  return `${names.slice(0, 100).join(", ")}${names.length > 100 ? ", …" : ""}`;
+}
+
+/** The record's WFS resources on other services, for the hint of a layer error; "" without any. */
+function otherServices(elders: readonly string[]): string {
+  return elders.length ? `. Other services: pass the number as \`resource\`: ${few(elders)}` : "";
+}
+
 /** No feature type settled: list them, the ones nearest to the wanted names first. */
-function chooseType(types: readonly string[], wanted: readonly string[]): ToolInputError {
+function chooseType(types: readonly string[], wanted: readonly string[], elders: readonly string[] = []): ToolInputError {
   const locals = byLocalName(types);
   const keys = [...locals.keys()];
   const near = new Set(wanted.slice(0, FEW).flatMap((w) => closest(localName(w), keys).flatMap((k) => locals.get(k) ?? [])));
   const first = near.size ? `Closest: ${[...near].slice(0, FEW).join(", ")}. ` : "";
-  return inputError("choose a feature type with `layer`", `${first}Feature types: ${types.slice(0, 100).join(", ")}${types.length > 100 ? ", …" : ""}`);
+  return inputError("choose a feature type with `layer`", `${first}Feature types: ${upTo100(types)}${otherServices(elders)}`);
 }
 
-/** `laag` by its exact name, else by its local name in any case; without one, the only type there is. */
-function pickType(types: readonly string[], laag: string | undefined): string | undefined {
-  if (!laag) return types.length === 1 ? types[0] : undefined;
-  if (types.includes(laag)) return laag;
+/** The types `laag` can mean: its exact name, else its local name, else that in any case. Without one: every type. */
+function pickTypes(types: readonly string[], laag: string | undefined): readonly string[] {
+  if (!laag) return types;
+  if (types.includes(laag)) return [laag];
+  const same = types.filter((x) => localName(x) === laag);
+  if (same.length) return same;
   const want = laag.toLowerCase();
-  return types.find((x) => localName(x).toLowerCase() === want);
+  return types.filter((x) => localName(x).toLowerCase() === want);
 }
 
 const wfsType = Effect.fn("overheid.wfsType")(function* (base: string, laag?: string): Effect.fn.Return<string, ToolFailure, Upstream | Cache> {
   const types = yield* featureTypes(base);
-  const t = pickType(types, laag);
-  if (!t) return yield* chooseType(types, laag ? [laag] : []);
+  const found = pickTypes(types, laag);
+  // one name in two workspaces: taking the first would be a guess
+  if (laag && found.length > 1) return yield* inputError(`\`layer\` '${laag}' matches several feature types: pass the full name`, `Layers: ${upTo100(found)}`);
+  const t = found[0];
+  if (!t || found.length > 1) return yield* chooseType(types, laag ? [laag] : []);
   return t;
 });
 
@@ -162,12 +177,12 @@ function layerNotes(onbekend: readonly string[], elders: readonly string[]): str
  */
 export const recordLayer = Effect.fn("overheid.recordLayer")(function* (endpoint: string, names: WfsNames): Effect.fn.Return<{ laag?: string; let: string[] }, ToolFailure, Upstream | Cache> {
   const types = yield* featureTypes(endpoint.split("?")[0] as string);
-  const { lagen, onbekend } = matchLayers(names.namen, types);
+  const { lagen, onbekend } = matchLayers(names.namen, types, names.uitUrl);
   if (lagen.length > 1)
-    return yield* inputError("the dataset record names several layers: choose one with `layer`", `Layers: ${lagen.slice(0, 100).join(", ")}${lagen.length > 100 ? ", …" : ""}`);
+    return yield* inputError("the dataset record names several layers: choose one with `layer`", `Layers: ${upTo100(lagen)}${otherServices(names.elders)}`);
   const laag = lagen[0];
   if (laag) return { laag, let: layerNotes(onbekend, names.elders) };
-  if (types.length > 1) return yield* chooseType(types, names.namen);
+  if (types.length > 1) return yield* chooseType(types, names.namen, names.elders);
   return { let: layerNotes(onbekend, []) };
 });
 

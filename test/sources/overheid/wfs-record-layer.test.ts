@@ -80,7 +80,11 @@ describe("wfsNames", () => {
     ["an empty typeName falls back to the name", [res("a", `${WFS}?typeName=`)], ["a"]],
     ["a non-WFS resource does not name a layer", [res("x", `${PUBLIC}/geo/wms`, "WMS")], []],
   ])("%s", (_name, rs, expected) => {
-    expect(names(rs)).toEqual({ namen: expected, elders: [] });
+    expect(names(rs)).toMatchObject({ namen: expected, elders: [] });
+  });
+
+  test("which names come from a typeName", () => {
+    expect(names([res("Mooie titel"), res("t", `${WFS}?typeName=ns:Oude%20laag`)])).toEqual({ namen: ["Mooie titel", "ns:Oude laag"], uitUrl: ["ns:Oude laag"], elders: [] });
   });
 
   test.each([
@@ -88,7 +92,7 @@ describe("wfsNames", () => {
     ["ows and wfs of one GeoServer", "https://h.nl/geoserver/ws/ows", "https://h.nl/geoserver/ws/wfs"],
     ["wms of one GeoServer", "https://h.nl/geoserver/wms", "https://h.nl/geoserver/wfs"],
   ])("same service: %s", (_name, a, b) => {
-    expect(names([res("l", a)], b)).toEqual({ namen: ["l"], elders: [] });
+    expect(names([res("l", a)], b)).toMatchObject({ namen: ["l"], elders: [] });
   });
 
   test.each([
@@ -96,7 +100,7 @@ describe("wfsNames", () => {
     ["ows and wfs outside GeoServer", "https://h.nl/a/ows", "https://h.nl/a/wfs"],
     ["path case", "https://h.nl/A/wfs", "https://h.nl/a/wfs"],
   ])("other service: %s", (_name, a, b) => {
-    expect(names([res("l", a)], b)).toEqual({ namen: [], elders: ["1=l"] });
+    expect(names([res("l", a)], b)).toMatchObject({ namen: [], elders: ["1=l"] });
   });
 });
 
@@ -113,6 +117,10 @@ describe("matchLayers", () => {
     ["several, one missing, once each", ["a", "ns:a", "c"], ["ns:a"], ["ns:a"], ["c"]],
   ])("%s", (_name, namen, types, lagen, onbekend) => {
     expect(matchLayers(namen, types)).toEqual({ lagen, onbekend });
+  });
+
+  test("a name with a space from a typeName is a layer name, so it is reported", () => {
+    expect(matchLayers(["Een titel", "ns:Oude laag"], ["ns:a"], ["ns:Oude laag"])).toEqual({ lagen: [], onbekend: ["ns:Oude laag"] });
   });
 });
 
@@ -211,6 +219,51 @@ describe("overheid_query: the record's layer", () => {
     const r = await call({ ...rows, layer: "twee" }, route(rs, { "/geo/wfs": ["ns:twee", "twee", "ns:een"] }));
     expect(r.laag).toBe("twee");
     expect(r.let).toBeUndefined();
+  });
+
+  test("a typeName with a space that the service does not have: a note", async () => {
+    const r = await call(rows, route([res("t", `${WFS}?typeName=ns:Oude+laag`)], { "/geo/wfs": ["ns:een"] }));
+    expect(r.laag).toBe("ns:een");
+    expect(r.let).toEqual(["de dataset noemt laag ns:Oude laag, die niet in deze service staat"]);
+  });
+
+  test("the errors name the resources on other services by number", async () => {
+    const others = [res("vier", OTHER), res("vijf", OTHER)];
+    const several = await fails(rows, route([res("een"), res("twee"), ...others], TWO));
+    expect(several.hint).toBe("Layers: ns:een, ns:twee. Other services: pass the number as `resource`: 3=vier, 4=vijf");
+    const none = await fails(rows, route([res("Mooie titel"), ...others], TWO));
+    expect(none.hint).toBe("Feature types: ns:een, ns:twee. Other services: pass the number as `resource`: 2=vier, 3=vijf");
+  });
+
+  describe("an explicit layer", () => {
+    const direct = { dataset: WFS, type: "wfs" };
+    test.each<[string, string, string[], string]>([
+      ["the full name", "b:x", ["a:x", "b:x"], "b:x"],
+      ["an exact bare name before prefixed ones", "x", ["a:x", "b:x", "x"], "x"],
+      ["a bare name in one workspace", "x", ["a:x", "b:y"], "a:x"],
+      ["the same case before another case", "Weg", ["a:weg", "b:Weg", "c:WEG"], "b:Weg"],
+      ["another case, once", "WEG", ["a:weg", "b:pad"], "a:weg"],
+      ["a type listed twice is one", "x", ["a:x", "a:x"], "a:x"],
+    ])("%s", async (_name, layer, types, laag) => {
+      const r = await call({ ...direct, layer }, route([], { "/geo/wfs": types }));
+      expect(r.laag).toBe(laag);
+    });
+
+    test.each<[string, string, string[], string]>([
+      ["in two workspaces", "x", ["a:x", "b:x", "a:y"], "Layers: a:x, b:x"],
+      ["in another case, twice", "WEG", ["a:weg", "b:Weg", "a:y"], "Layers: a:weg, b:Weg"],
+    ])("a bare name %s is a choice", async (_name, layer, types, hint) => {
+      const e = await fails({ ...direct, layer }, route([], { "/geo/wfs": types }));
+      expect(e.message).toBe(`\`layer\` '${layer}' matches several feature types: pass the full name`);
+      expect(e.hint).toBe(hint);
+      expect(sent()).toEqual([]);
+    });
+
+    test.each(["b:x", "A:x"])("the prefix of %s is not ignored", async (layer) => {
+      const e = await fails({ ...direct, layer }, route([], { "/geo/wfs": ["a:x"] }));
+      expect(e.message).toBe("choose a feature type with `layer`");
+      expect(e.hint).toBe("Closest: a:x. Feature types: a:x");
+    });
   });
 
   test("a direct URL is unchanged: no record, so the choice is the caller's", async () => {

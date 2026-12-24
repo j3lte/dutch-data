@@ -112,7 +112,8 @@ inside the boundary by fetching the features (max 10 000): past that the answer 
 
 For a WFS dataset the layer the record names is used, from the resource name or the `typeName` in its URL: `laag` in
 the answer (`featuretype` with `schema`) says which. When the record names several, the error lists them. Read `let`: it
-says when the record names a layer the service does not have, or has layers on another service. An explicit `layer` wins.
+says when the record names a layer the service does not have, or has layers on another service. An explicit `layer` wins;
+a bare name that fits several layers is an error that lists their full names.
 
 | Type | Server-side | Client-side |
 |---|---|---|
