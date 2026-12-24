@@ -17,7 +17,7 @@ describe("dso_documents", () => {
     expect(out.datum).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(out.kaart).toBe("https://omgevingswet.overheid.nl/regels-op-de-kaart/documenten?locatie-stelsel=RD&locatie-x=149000&locatie-y=411000");
     expect(out.regels).toHaveLength(6);
-    expect(out.regels).toContainEqual({ id: UTRECHT_PLAN, soort: "Omgevingsplan", titel: "Omgevingsplan gemeente Utrecht", van: "gemeente Utrecht", versie: 5, sinds: "2026-09-18" });
+    expect(out.regels).toContainEqual({ id: UTRECHT_PLAN, soort: "Omgevingsplan", titel: "Omgevingsplan gemeente Utrecht", van: "gemeente Utrecht", versie: 5, sinds: "2026-09-18", tot: null });
     expect(out.beleid).toBeUndefined();
     expect(out.niet_getoond).toBe("AMvB 6, Omgevingsvisie 2, Programma 11, Ministeriële Regeling 1");
     expect(ids(out.oude_plannen)).toEqual(ALL_PLANS);
@@ -269,5 +269,29 @@ describe("dso_documents soort=ontwerp", () => {
     expect(out.oude_plannen).toHaveLength(5);
     expect(out.ontwerp.length).toBeGreaterThan(0);
     expect(out.niet_getoond).toBeUndefined();
+  });
+});
+
+describe("dso, a document that a decided version will take over", () => {
+  const rotterdam = "/akn/nl/act/gm0599/2020/omgevingsplan";
+  const saved = () => fixture("documents-rotterdam") as Obj;
+  const p = (r: Request) => {
+    if (r.path === "/regelingen/_zoek") return saved();
+    return r.path.split("/").length === 3 ? regelingen(saved())[0] : undefined;
+  };
+
+  test("documents says until when the version counts", async () => {
+    const out = await call("dso_documents", { locatie: OUTSIDE }, { p });
+    expect(out.regels[0]).toMatchObject({ id: rotterdam, versie: 3, sinds: "2025-12-25", tot: "2027-01-14" });
+  });
+
+  test.each([
+    ["dso_rules", { locatie: OUTSIDE }],
+    ["dso_text", { document: rotterdam }],
+    ["dso_text", { document: rotterdam, zoek: "bouwen" }],
+  ])("%s %j says that a newer version applies from that day", async (name, input) => {
+    const out = await call(name, input, { p });
+    expect(out.document.tot).toBe("2027-01-14");
+    expect(notes(out)).toContain("A newer version of this document applies from 2027-01-14");
   });
 });

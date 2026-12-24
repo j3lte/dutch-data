@@ -8,7 +8,7 @@ import { uniformRows } from "../../lib/output.ts";
 import { findPassages, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { NO_ADVICE } from "./answer.ts";
-import { documentById, planById, planText, structureOf, type DsoFn } from "./data.ts";
+import { docFields, documentById, newerVersion, planById, planText, structureOf, type DsoFn } from "./data.ts";
 import type { DsoError } from "./client.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 import { planRow } from "./old-plans.ts";
@@ -139,9 +139,9 @@ const ofDocument = Effect.fn("dso.documentText")(function* ({ document, onderdee
   yield* needKey(PRESENTEREN_KEY, "Reading this document");
   const doc = yield* known(document, documentById(document));
   const structure = yield* structureOf(doc);
-  const head = { document: { id: doc.id, soort: doc.soort, titel: doc.titel, ...(doc.versie === undefined ? {} : { versie: doc.versie }), ...(doc.sinds ? { sinds: doc.sinds } : {}) }, ...(doc.link ? { link: doc.link } : {}) };
-  if (onderdeel) return { head, body: yield* onePart(structure, onderdeel, vanaf) };
-  return { head, body: zoek ? yield* searchDocument(structure, zoek) : documentContents(structure) };
+  const head = { document: docFields(doc), ...(doc.link ? { link: doc.link } : {}) };
+  const body = onderdeel ? yield* onePart(structure, onderdeel, vanaf) : zoek ? yield* searchDocument(structure, zoek) : documentContents(structure);
+  return { head, body: { fields: body.fields, notes: [...newerVersion(doc), ...body.notes] } };
 });
 
 function planLabel(d: TextPart): string {

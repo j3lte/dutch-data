@@ -53,8 +53,8 @@ const NOTES = {
   wroGemeente: "Old-style (Wro) draft plans are searched per address only.",
 } as const;
 
-function docRow({ id, soort, titel, van, versie, sinds }: Doc) {
-  return { id, soort, titel, van, ...(versie === undefined ? {} : { versie }), ...(sinds ? { sinds } : {}) };
+function docRow({ id, soort, titel, van, versie, sinds, tot }: Doc) {
+  return { id, soort, titel, van, ...(versie === undefined ? {} : { versie }), ...(sinds ? { sinds } : {}), ...(tot ? { tot } : {}) };
 }
 
 function counted(docs: readonly Doc[]): string {

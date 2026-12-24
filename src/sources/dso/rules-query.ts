@@ -5,7 +5,7 @@ import { dayAt } from "../../lib/dates.ts";
 import { uniformRows } from "../../lib/output.ts";
 import { approximate, header, LOCATION_HINT, NO_ADVICE } from "./answer.ts";
 import { documentsAt, geometryOf } from "./client.ts";
-import { annotationsAt, documentList, structureOf, type Doc, type DocList, type DsoFn } from "./data.ts";
+import { annotationsAt, docFields, documentList, newerVersion, structureOf, type Doc, type DocList, type DsoFn } from "./data.ts";
 import { OFF_PARCEL, resolvePlace, SWAPPED_NOTE, type Place } from "./place.ts";
 import { selectRules, type ActivityRuleRow, type RuleRow, type Selection } from "./rules.ts";
 
@@ -148,12 +148,13 @@ export const dsoRules = Effect.fn("dso.rules")(function* (input: RulesInput): Ds
   const isPlan = doc.soort === "Omgevingsplan";
   return {
     ...header(place, datum),
-    document: { id: doc.id, soort: doc.soort, titel: doc.titel, ...(doc.versie === undefined ? {} : { versie: doc.versie }), ...(doc.sinds ? { sinds: doc.sinds } : {}) },
+    document: docFields(doc),
     ...(isPlan ? { pons: annotations.inPons } : {}),
     ...selectionFields(selected),
     ...rows("aanwijzingen", annotations.aanwijzingen),
     let_op: [
       ...findings(selected, selected.gezochtOp !== undefined),
+      ...newerVersion(doc),
       ...protecting(list, doc),
       annotations.inPons === "ja" && isPlan ? NOTES.pons : NOTES.oldPlans,
       ...pointNotes(place),

@@ -77,8 +77,20 @@ export interface Doc {
   van: string;
   versie?: number;
   sinds?: string;
+  /** The day on which a newer version, already decided, takes over. */
+  tot?: string;
   expressionId: string;
   link?: string;
+}
+
+/** The fields of a document that every answer about it shows. */
+export function docFields({ id, soort, titel, versie, sinds, tot }: Doc) {
+  return { id, soort, titel, ...(versie === undefined ? {} : { versie }), ...(sinds ? { sinds } : {}), ...(tot ? { tot } : {}) };
+}
+
+/** For the tools that show the content of one version. */
+export function newerVersion({ tot }: Doc): string[] {
+  return tot ? [`A newer version of this document applies from ${tot}: what is shown here is the version until that day.`] : [];
 }
 
 export interface DocList {
@@ -95,12 +107,12 @@ interface Regeling {
   opschrift?: string;
   officieleTitel?: string;
   aangeleverdDoorEen?: { naam?: string };
-  geregistreerdMet?: { versie?: number; beginGeldigheid?: string };
+  geregistreerdMet?: { versie?: number; beginGeldigheid?: string; eindGeldigheid?: string };
   publicatieID?: string;
 }
 
 function toDoc(r: Regeling): Doc {
-  const { versie, beginGeldigheid } = r.geregistreerdMet ?? {};
+  const { versie, beginGeldigheid, eindGeldigheid } = r.geregistreerdMet ?? {};
   const link = str(r.publicatieID);
   return {
     id: str(r.identificatie),
@@ -109,6 +121,7 @@ function toDoc(r: Regeling): Doc {
     van: str(r.aangeleverdDoorEen?.naam),
     ...(versie === undefined ? {} : { versie }),
     ...(beginGeldigheid ? { sinds: beginGeldigheid } : {}),
+    ...(eindGeldigheid ? { tot: eindGeldigheid } : {}),
     expressionId: str(r.expressionId),
     ...(link.startsWith("https://") ? { link } : {}),
   };
