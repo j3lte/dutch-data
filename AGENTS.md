@@ -389,5 +389,6 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   old, so the same command refreshes and resumes. Tests use their own small seed (`test/fixtures/roo/seed.ts`).
 - **Exception: the NPR index.** RDW's NPR API (`npropendata.rdw.nl`) has no filter on its list of parking facilities
   (4.7 MB, 1 MB gzip). `rdw_parking_now` downloads it at most once a day and keeps only the few hundred entries with
-  live data; readings are fetched one facility at a time, at most 60 per call.
+  live data; after a timeout or a wrong answer it waits 10 minutes before it asks again. Readings are fetched one
+  facility at a time, at most 60 per call.
 - No other source may bulk download without the same written exception here.

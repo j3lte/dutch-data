@@ -64,6 +64,8 @@ Each source's file has a budget. The budgets add up to 1305 MB of stored bodies.
 | `rdw_vehicle`, `rdw_apk` lookups | 1 day | A stale copy may be at most 1 hour old: plate data can be tied to a person |
 | `pdok_features` | 1 day | Per collection, area and filters. A BAG circle stores every object within the radius, so another `limit` is served from the same entry |
 | `rdw_fleet_count`, `rdw_parking` | 1 day | A grouped fleet count always stores the 201 largest groups, so another `top` is served from the same entry |
+| `rdw_parking_now` list of facilities with live data | 1 day | The 4.7 MB NPR index, reduced to the ids with live data. After a timeout or a wrong answer it is not asked again for 10 minutes; the stored list, up to 30 days old, stands in |
+| `rdw_parking_now` readings | 1 minute | Per facility; stale up to 10 minutes. `gemeten` in the answer is the time of the measurement, not of the request |
 | `overheid_query` results | Rows 15 minutes, counts and groups 1 hour | Per query; stale up to 1 hour past expiry. A CSV, WFS or OGC API `group` stores its 1 000 largest rows, shared by every `limit` and `offset` within them |
 | RDW reference lists (APK defect names, parking area managers) | 7 days | |
 | `lucht_stations` station list | 7 days | One request per list page; each new station's details 30 days (stale up to 30 days). A cached detail does not count against the 5 detail calls per call; a list that failed (seed only) is not kept in memory |

@@ -105,15 +105,17 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
   `locatie` can be null for an area that does have a place.
 - `vorm` is WKT in lon lat (WGS84), about 1 m precise; null when the area has no shape or the answer is full.
   `vormenUrl` links the registry's own rows with every shape of the gemeente (history included, operators' not).
-
-- `rdw_parking_now`: `totalen` adds up the current readings per `soort` (garage, parkride, terrein, overig); closed
-  facilities are not in it and a full one counts as 0 free. `plaatsen` has `vrij`, `capaciteit` and `bezettingPct` as
-  the operator reports them, `open`, `vol` and `gemeten` (Amsterdam time). `vrij` is meant for short-stay parking and is
-  no guarantee. `nietActueel`: the last reading is over an hour old, so no figure. `onbetrouwbaar`: more free than
-  capacity, negative or no capacity; do not quote these as free spaces. `mislukt`: the request failed, try again.
-- `zonderLive`: current garages and P+R without a public reading (`aantal`, at most 25 `namen`; `besloten` counts those
-  whose data the operator only gives to parties with access). It says nothing about how full they are: never call them
-  full or closed, and say that the live list is not every garage of the gemeente.
+- `rdw_parking_now`: `totalen` adds up the usable readings per `soort` (garage, parkride, terrein, overig), so it is
+  never "all garages of the gemeente"; closed facilities are not in it. Do not add up garage and parkride: one building
+  can be registered as both, with the same spaces (P1 Arena in Amsterdam). `plaatsen` has `vrij`, `capaciteit` and
+  `bezettingPct` as the operator reports them, `open`, `vol` and `gemeten` (Amsterdam time). `vrij` is meant for
+  short-stay parking and is no guarantee. `nietActueel`: the last reading is over an hour old, so no figure (an ended
+  area is left out once it has been silent for 30 days). `onbetrouwbaar`: more free than capacity, negative, no
+  capacity, or full (`vol`) with more than a tenth free; do not quote these as free spaces. `mislukt`: the request
+  failed, try again.
+- `zonderLive`: current garages and P+R without a public reading (`aantal`, at most 25 `namen`: `zoek` finds the others;
+  `besloten` counts those whose data the operator only gives to parties with access). It says nothing about how full
+  they are: never call them full or closed, and say that the live list is not every garage of the gemeente.
 
 ## Gotchas
 
@@ -176,9 +178,9 @@ optional). Plates are stored uppercase without dashes; every value comes back as
 | Parking: capacity and max height | `https://opendata.rdw.nl/resource/b3us-f26s.json?areamanagerid=344` |
 | Parking: shapes of zones (WKT, lon lat; a current row has no `enddatearea` or a later one) | `https://opendata.rdw.nl/resource/nsk3-v9n7.json?areamanagerid=344&$limit=5000` |
 | Parking: entrances of garages and P+R | `https://opendata.rdw.nl/resource/c653-u9z2.json?areamanagerid=344&$limit=5000` |
+| Parking: position of entrances (by `entranceexitid`) | `https://opendata.rdw.nl/resource/k3dr-ge3w.json?$where=locationreferencetype='I-O' AND locationreference in ('1','2')` |
 | Parking: NPR ids of a gemeente's areas (`uuid`) | `https://opendata.rdw.nl/resource/mz4f-59fw.json?$select=areaid,areaname,uuid&areamanagerid=344` |
 | Parking: free spaces of one facility now (401 or 404: no public data) | `https://npropendata.rdw.nl/parkingdata/v2/dynamic/<uuid>` |
-| Parking: position of entrances (by `entranceexitid`) | `https://opendata.rdw.nl/resource/k3dr-ge3w.json?$where=locationreferencetype='I-O' AND locationreference in ('1','2')` |
 
 - Encode the query (`curl -G --data-urlencode`). Never use a leading wildcard (`like '%x%'`) or an ungrouped count
   on `m9d7-ebf2`: both scan 17 million rows and take a minute or more.
