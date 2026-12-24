@@ -6,7 +6,9 @@
  *
  * Optional cap (`maxInFlight`): at most that many requests of a key open at once. The place is taken before the slot:
  * a slot reserved first would be stale after a wait for a place, and the callers behind it would then start back to
- * back. Both waits together stay within `maxQueueWaitMs` and the deadline.
+ * back. Both waits together stay within `maxQueueWaitMs` and the deadline. A `request` response holds its place until
+ * its scope closes, so a caller that keeps one open and calls the same key again can wait for itself (with a cap of 1
+ * it always does, and fails `overloaded`): read it and close the scope first.
  *
  * Optional sliding window (`window: { max, ms }`): at most `max` starts per `ms` per key, on top of the spacing. Two
  * limits to know:
@@ -26,7 +28,10 @@ export interface ThrottleSpec {
   perSecond: number;
   /** At most `max` request starts per `ms`, per key. Without it only the spacing applies. */
   window?: { max: number; ms: number };
-  /** At most this many requests of the key open at once. Specs that share a key must agree: the first one sizes it. */
+  /**
+   * At most this many requests of the key open at once. Specs that share a key must agree: the first one sizes it.
+   * A caller that keeps a `request` response open and calls the same key again waits for itself.
+   */
   maxInFlight?: number;
 }
 

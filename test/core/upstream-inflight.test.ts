@@ -147,6 +147,20 @@ describe("Upstream maxInFlight", () => {
       { ...T, route: (u) => (u.pathname === "/free" ? json({}) : bad()) },
     ));
 
+  test("a failed request gives its place back while the caller's scope is still open", () =>
+    runTest(
+      drive(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const failed = yield* Effect.exit(Upstream.use((u) => u.request(spec(cap(1), { retries: 0 }))));
+            expect(failure(failed)).toBeInstanceOf(UpstreamError);
+            expect(yield* get(spec(cap(1), { url: "https://example.org/free" }))).toEqual({});
+          }),
+        ),
+      ),
+      { ...T, route: (u) => (u.pathname === "/free" ? json({}) : text("nope", 404)) },
+    ));
+
   test("the place is released on interruption", () => {
     const l = gate();
     return runTest(
