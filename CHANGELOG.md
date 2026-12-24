@@ -1,5 +1,11 @@
 # @j3lte/dutch-data
 
+## 0.11.1
+
+### Patch Changes
+
+- [#160](https://github.com/j3lte/dutch-data/pull/160) [`c283721`](https://github.com/j3lte/dutch-data/commit/c2837211199ab8b84ffca43981819d1b49ceb5d4) - `wetten_search`: the link of an `in_tekst` hit now opens the version named in `versie`, not a later correction of the same date. For a corrected version (`_1` and up) stored by an earlier release, the link still opens the newest correction, and the result says so.
+
 ## 0.11.0
 
 ### Minor Changes
