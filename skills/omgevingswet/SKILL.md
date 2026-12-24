@@ -92,11 +92,13 @@ the chat.
   longer count there. Some plans, such as TAM plans, still count: check `dso_documents` and `dso_zoning`.
 - **Plans in development** (`plannen_in_ontwikkeling`, `regel_status` `in ontwikkeling`) are not in force. Read one
   with `plan` only to say what is coming.
-- **Decided, not in force yet:** `nog_niet_in_werking` (only with `soort` `ontwerp` or `alles`) looks two years ahead.
-  `nieuwe_versie` marks a new version of a document that is in force now. `dso_text` reads such a document and says
-  from when it applies; `dso_rules` does not answer for it.
-- `tot` on a document is the day until which that version is valid. It is a newer version only where
-  `nog_niet_in_werking` shows one.
+- **Decided, not in force yet:** `nog_niet_in_werking` (only with `soort` `ontwerp` or `alles`) holds what is there on
+  one day, two years ahead; what applies only before that day is not seen. A document that is not in force today:
+  `dso_text` reads it and says from when it applies; `dso_rules` does not answer for it.
+- `nieuwe_versie` marks a new version of a document that is in force now. `dso_text` and `dso_rules` answer with
+  **today's** version for that id: never present it as the coming one. The coming text is at the row's `link`.
+- `tot` on a document is the day until which that version is valid. It is the change in `nog_niet_in_werking` only when
+  it equals that row's `vanaf`.
 - **Drafts** (`soort` `ontwerp`): `ter inzage`, `gesloten`, `nog niet begonnen` or `termijn onbekend`. The text of a
   draft is not read here: give its `publicatie` link.
 - **Heights:** no bouwhoogte in the data does not mean there is no limit; the rules can set one. Plans can differ:
@@ -105,7 +107,7 @@ the chat.
   `alleen_activiteit` (by its own location the rule does not apply here). `leden_niet_hier` names the leden that do not
   apply at this point.
 - An old plan that is only a PDF (`alleen_pdf`) says nothing about bestemming or height here: give the link. Its row
-  in `dso_zoning` has no `bestemming` or `bouwvlak`: that is unknown, not "none".
+  in `dso_zoning` has no `bestemming`, `bouwvlak`, `maten` or `aanduidingen`: that is unknown, not "none".
 
 ## A whole document
 
