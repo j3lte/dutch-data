@@ -79,6 +79,18 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // the Awb of 2026-08-15 has a later correction: an unconfirmed hit must link the version that was read
+    name: "in_tekst url is the one wetten_text gave",
+    async run() {
+      const o = await obj("wetten_text", { wet: "Awb", artikel: "3:4", peildatum: "2026-08-20" });
+      const s = await obj("wetten_search", { query: "rechtstreeks betrokken belangen", peildatum: "2026-08-20" });
+      const hit = rows(s.in_tekst).find((h) => h.bwb_id === "BWBR0005537" && h.artikel === "3:4");
+      const url = rows(o.artikelen)[0]?.url;
+      assert(typeof url === "string" && hit?.url === url, `in_tekst ${hit?.url}, wetten_text ${url}`);
+      assert(hit?.versie === o.versie, `in_tekst versie ${hit?.versie}, wetten_text ${o.versie}`);
+    },
+  },
+  {
     name: "text BW 6:162",
     async run() {
       const o = await obj("wetten_text", { wet: "BW", artikel: "6:162" });

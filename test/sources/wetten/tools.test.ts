@@ -381,12 +381,22 @@ describe("wetten_search", () => {
   });
 
   const STORED = `https://wetten.overheid.nl/jci1.3:c:${AWB}&artikel=3:4`;
-  const unconfirmed = [{ versie: "2026-12-11_0", url: `${STORED}&g=2026-12-11` }];
+  const unconfirmed = [{ versie: "2026-12-11_0", url: `${STORED}${dated("2026-12-11")}` }];
+  const NOT_CONFIRMED = "niet bevestigd";
+  const NO_Z = "zonder &z=";
+
+  function linksOf(out: { in_tekst?: { url: string; versie?: string }[] }): { url: string; versie?: string }[] {
+    return (out.in_tekst ?? []).map((h) => ({ url: h.url, ...(h.versie ? { versie: h.versie } : {}) }));
+  }
+
+  function notesOf(out: { let?: string[] }): string {
+    return (out.let ?? []).join(" ");
+  }
 
   test.each([
     ["the index confirms the stored version: its link, no versie", { geldigVanaf: "2026-12-11", zichtVanaf: "2026-12-11", xmlUrl: AWB_NOW.xml }, [{ url: `${STORED}${dated("2026-12-11")}` }]],
-    ["the index is older than the stored version: its id, and its date in the link", { geldigVanaf: "2020-01-01" }, unconfirmed],
-    ["the index has the same start under another file: not confirmed", { geldigVanaf: "2026-12-11" }, unconfirmed],
+    ["the index is older than the stored version: its id, and a link to it", { geldigVanaf: "2020-01-01" }, unconfirmed],
+    ["the index has the same start under another file: not confirmed, and not that file's date", { geldigVanaf: "2026-12-11", zichtVanaf: "2026-12-20" }, unconfirmed],
     ["the index knows a newer version: no hit from the old one", { geldigVanaf: "2026-12-15" }, []],
     ["the index knows a later correction of it: no hit from the old one", { geldigVanaf: "2026-12-11", xmlUrl: AWB_CORRECTED.xml }, []],
   ])("in_tekst, %s", async (_name, indexed, rows) => {
@@ -399,9 +409,87 @@ describe("wetten_search", () => {
       }),
       { route: routes() },
     );
-    expect((out.in_tekst ?? []).map((h: { url: string; versie?: string }) => ({ url: h.url, ...(h.versie ? { versie: h.versie } : {}) }))).toEqual(rows);
-    // a link by start date alone opens the newest correction: said when there is one
-    expect((out.let ?? []).join(" ").includes("nieuwste correctie")).toBe(rows === unconfirmed);
+    expect(linksOf(out)).toEqual(rows);
+    expect(notesOf(out).includes(NOT_CONFIRMED)).toBe(rows === unconfirmed);
+    expect(notesOf(out)).not.toContain(NO_Z);
+  });
+
+  /** The SRU knows the Awb only as `rec`. */
+  function awbAs(rec: Rec): Route {
+    const up = routes();
+    return (u, c) => ((u.searchParams.get("query") ?? "").startsWith("dcterms.identifier=") ? text(sru([rec])) : up(u, c));
+  }
+
+  interface Situation {
+    name: string;
+    env?: Record<string, string>;
+    /** Runs before the law is read. */
+    before?: "lease";
+    /** What the index holds by the time of the search. */
+    indexed?: "older" | "same";
+    children: number;
+    building?: boolean;
+  }
+
+  const SITUATIONS: Situation[] = [
+    { name: "the index is off", env: { WETTEN_INDEX: "off" }, children: 0 },
+    { name: "the index is being built by the child just started", children: 1, building: true },
+    { name: "another process is building the index", before: "lease", children: 0, building: true },
+    { name: "the index lacks that version", indexed: "older", children: 1 },
+    { name: "the index confirms it", indexed: "same", children: 1 },
+  ];
+
+  const VERSIONS = [
+    { versie: "2026-12-11_0", rec: AWB_NOW, zicht: "2026-12-11" },
+    { versie: "2026-12-11_1", rec: AWB_CORRECTED, zicht: "2026-12-20" },
+  ];
+
+  test.each(VERSIONS.flatMap((v) => SITUATIONS.map((s) => [v.versie, s.name, v, s] as const)))(
+    "in_tekst of %s, %s: the hit's url is the one wetten_text gave",
+    async (versie, _name, { rec, zicht }, s) => {
+      spawned = [];
+      const out = await runDriven(
+        Effect.gen(function* () {
+          if (s.before) yield* (yield* indexDb()).takeLease("other", 600_000);
+          const read = yield* callE("wetten_text", { wet: AWB, artikel: "3:4" });
+          const indexed = s.indexed === "same" ? { geldigVanaf: "2026-12-11", zichtVanaf: zicht, xmlUrl: rec.xml } : { geldigVanaf: "2020-01-01" };
+          if (s.indexed) yield* seed([version(AWB, "Algemene wet bestuursrecht", indexed)]);
+          return { read, found: yield* callE("wetten_search", { query: "belangen" }) };
+        }),
+        { route: awbAs(rec), ...(s.env ? { env: s.env } : {}) },
+      );
+      const url = `${STORED}&z=${zicht}&g=2026-12-11`;
+      const confirmed = s.indexed === "same";
+      expect(out.read.versie).toBe(versie);
+      expect(out.read.artikelen[0].url).toBe(url);
+      expect(linksOf(out.found)).toEqual([confirmed ? { url } : { url, versie }]);
+      expect(spawned).toHaveLength(s.children);
+      expect(notesOf(out.found).includes("opgebouwd")).toBe(s.building === true);
+      expect(notesOf(out.found).includes(NOT_CONFIRMED)).toBe(!confirmed);
+      expect(notesOf(out.found)).not.toContain(NO_Z);
+    },
+  );
+
+  // older versions stored no seen date: only the first version of a start date is seen from that start for certain
+  test.each([
+    ["2026-12-11_0", AWB_NOW.xml, `${STORED}${dated("2026-12-11")}`, false],
+    ["2026-12-11_1", AWB_CORRECTED.xml, `${STORED}&g=2026-12-11`, true],
+  ])("in_tekst of %s stored without a seen date", async (versie, xmlUrl, url, noted) => {
+    spawned = [];
+    const out = await runDriven(
+      Effect.gen(function* () {
+        const law = version(AWB, "Algemene wet bestuursrecht", { geldigVanaf: "2026-12-11", zichtVanaf: "", xmlUrl });
+        yield* (yield* indexDb()).putLaw(law, {
+          artikelen: [{ nr: "3:4", label: "Artikel 3:4", pad: "", inBijlage: false, status: "geldend", leden: [], tekst: "belangen" }],
+        });
+        return yield* callE("wetten_search", { query: "belangen" });
+      }),
+      { route: routes(), env: { WETTEN_INDEX: "off" } },
+    );
+    expect(linksOf(out)).toEqual([{ url, versie }]);
+    expect(notesOf(out)).toContain(NOT_CONFIRMED);
+    expect(notesOf(out).includes(NO_Z)).toBe(noted);
+    expect(notesOf(out).includes("nieuwste correctie")).toBe(noted);
   });
 
   test("CACHE_DISABLED: live only, said in the result, no child", async () => {
