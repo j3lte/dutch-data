@@ -7,7 +7,7 @@ import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { DEFAULT_TIMEOUT_MS, soql } from "../../../src/sources/rdw/client.ts";
 import { source } from "../../../src/sources/rdw/index.ts";
-import { drive, json, runTest, type Route } from "../../support/effect.ts";
+import { drive, json, runDriven, runTest, type Route } from "../../support/effect.ts";
 import { rdwRoute, VEHICLE_SETS } from "./support.ts";
 
 describe("rdw source", () => {
@@ -56,7 +56,7 @@ describe("deadlines and timeouts", () => {
 
 describe("MCP round trip", () => {
   function viaMcp(route: Route, input: Record<string, unknown>) {
-    return runTest(
+    return runDriven(
       Effect.gen(function* () {
         const config = yield* AppConfig;
         const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });

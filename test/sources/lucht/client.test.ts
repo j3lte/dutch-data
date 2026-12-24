@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { apiUrl, get, LUCHT_THROTTLE, pages, utcParam, type Measurement, type Page } from "../../../src/sources/lucht/client.ts";
-import { json, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
+import { json, runDriven, runDrivenExit, world, type Route } from "../../support/effect.ts";
 import { fixture } from "./helpers.ts";
 
 const route: Route = (u) => {
@@ -33,7 +33,7 @@ test("the throttle is 2 per second with a 90 per 5 minutes window", () => {
 
 describe("pages", () => {
   test("fetches page 1, then the others, and concatenates the data in order", async () => {
-    const rows = await runTest(pages<Measurement>("/measurements", { station_number: "NL01491" }), { route });
+    const rows = await runDriven(pages<Measurement>("/measurements", { station_number: "NL01491" }), { route });
     expect(rows.map((r) => r.formula)).toEqual(["NO2", "PM10", "O3"]);
     expect(rows[1]?.value).toBe(-0.4);
     const urls = world().calls.map((c) => new URL(c.url));
@@ -43,13 +43,13 @@ describe("pages", () => {
 
   test("a single page is one request; last_page 0 is an empty list", async () => {
     const empty: Route = () => json({ pagination: { first_page: 1, prev_page: 1, current_page: 1, last_page: 0, next_page: 1, page_list: [] }, data: [] });
-    expect(await runTest(pages("/measurements", {}), { route: empty })).toEqual([]);
+    expect(await runDriven(pages("/measurements", {}), { route: empty })).toEqual([]);
     expect(world().calls).toHaveLength(1);
   });
 
   test("a failing later page fails the whole call", async () => {
     const half: Route = (u) => (u.searchParams.get("page") === "2" ? new Response("no", { status: 404 }) : route(u, undefined as never));
-    const exit = await runTestExit(pages<Measurement>("/measurements", {}, { }), { route: half });
+    const exit = await runDrivenExit(pages<Measurement>("/measurements", {}, { }), { route: half });
     expect(exit._tag).toBe("Failure");
   });
 
@@ -61,7 +61,7 @@ describe("pages", () => {
       const b = yield* pages<Measurement>("/measurements", {}, opts);
       return { a, b, callsAfterFirst };
     });
-    const out = await runTest(eff, { route });
+    const out = await runDriven(eff, { route });
     expect(out.b).toEqual(out.a);
     expect(out.callsAfterFirst).toBe(2);
     expect(world().calls).toHaveLength(2);
@@ -70,7 +70,7 @@ describe("pages", () => {
 
 describe("get", () => {
   test("returns the parsed body", async () => {
-    const page = await runTest(get<Page<Measurement>>("/measurements", { page: 2 }), { route });
+    const page = await runDriven(get<Page<Measurement>>("/measurements", { page: 2 }), { route });
     expect(page.data[0]?.station_number).toBe("NL01493");
   });
 
@@ -84,6 +84,6 @@ describe("get", () => {
       const second = yield* get<{ data: number[] }>("/x", {}, opts);
       return [first.data.length, second.data.length];
     });
-    expect(await runTest(eff, { route: r })).toEqual([0, 1]);
+    expect(await runDriven(eff, { route: r })).toEqual([0, 1]);
   });
 });

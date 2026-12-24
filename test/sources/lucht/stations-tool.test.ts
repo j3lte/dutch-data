@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { stationsLookup } from "../../../src/sources/lucht/stations-tool.ts";
-import { runTest, runTestExit, world, type Route } from "../../support/effect.ts";
+import { runDriven, runDrivenExit, world, type Route } from "../../support/effect.ts";
 import { pdokRoute, SEED, stationsRoute } from "./helpers.ts";
 
 const route: Route = (u, c) => pdokRoute(51.9392, 4.4357)(u, c) ?? stationsRoute()(u, c);
-const run = (input: Partial<Parameters<typeof stationsLookup>[0]>, r: Route = route) => runTest(stationsLookup({ limit: 10, ...input }, SEED), { route: r });
+const run = (input: Partial<Parameters<typeof stationsLookup>[0]>, r: Route = route) => runDriven(stationsLookup({ limit: 10, ...input }, SEED), { route: r });
 
 describe("lucht_stations", () => {
   test("no filter: every station of the index by number, uniform rows, stoffen as one string, no measurement calls", async () => {
@@ -38,10 +38,10 @@ describe("lucht_stations", () => {
     expect((await run({ stof: "ozon" })).stations.map((s) => s.nummer)).toEqual(["NL01493", "NL10404", "NL10636"]);
     expect((await run({ stof: "pm2.5" })).stations.map((s) => s.nummer)).toEqual(["NL01493", "NL10636"]);
     expect((await run({ stof: "NO2", type: "verkeer" })).stations.map((s) => s.nummer)).toEqual(["NL01491"]);
-    const bad = JSON.stringify(await runTestExit(stationsLookup({ limit: 10, stof: "xyz" }, SEED), { route }));
+    const bad = JSON.stringify(await runDrivenExit(stationsLookup({ limit: 10, stof: "xyz" }, SEED), { route }));
     expect(bad).toContain("unknown stof");
     expect(bad).toContain("NO2, NO, O3, PM10, PM25");
-    expect(JSON.stringify(await runTestExit(stationsLookup({ limit: 10, stof: "LKI" }, SEED), { route }))).toContain("unknown stof");
+    expect(JSON.stringify(await runDrivenExit(stationsLookup({ limit: 10, stof: "LKI" }, SEED), { route }))).toContain("unknown stof");
   });
 
   test("bij: nearest first with afstandKm; limit cuts but totaal counts all matches", async () => {

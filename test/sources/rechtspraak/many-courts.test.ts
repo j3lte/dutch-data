@@ -2,7 +2,7 @@
 // requests, and the answers added up.
 import { describe, expect, test } from "bun:test";
 import { count, search, searchMany, type Zoek } from "../../../src/sources/rechtspraak/search.ts";
-import { runTest, text, world, type Route } from "../../support/effect.ts";
+import { runDriven, text, world, type Route } from "../../support/effect.ts";
 
 const COURTS = Array.from({ length: 30 }, (_, i) => `http://standaarden.overheid.nl/owms/terms/Rechtbank_nummer_${String(i).padStart(2, "0")}`);
 
@@ -24,18 +24,18 @@ const zoek: Zoek = { instanties: COURTS, datum: ["2010-01-01", "2010-12-31"], al
 
 describe("more courts than one request holds", () => {
   test("count adds the parts up", async () => {
-    expect(await runTest(count(zoek), { route: server })).toBe(30);
+    expect(await runDriven(count(zoek), { route: server })).toBe(30);
     expect(world().calls.length).toBeGreaterThan(1);
   });
 
   test.each(["DESC", "ASC"] as const)("search merges the parts by modification date, %s, at an offset too", async (sort) => {
-    const page = await runTest(search({ ...zoek, sort }, 3, 2), { route: server });
+    const page = await runDriven(search({ ...zoek, sort }, 3, 2), { route: server });
     expect(page.totaal).toBe(30);
     expect(page.hits.map((h) => h.ecli.split(":").at(-1))).toEqual(sort === "DESC" ? ["27", "26", "25"] : ["2", "3", "4"]);
   });
 
   test("a few courts stay one request", async () => {
-    await runTest(count({ ...zoek, instanties: COURTS.slice(0, 11) }), { route: server });
+    await runDriven(count({ ...zoek, instanties: COURTS.slice(0, 11) }), { route: server });
     expect(world().calls).toHaveLength(1);
   });
 });
@@ -51,7 +51,7 @@ const deep: Route = (u) => {
 };
 
 describe("the deepest offset of a split search", () => {
-  const scan = (from: number, limit = 10_000, re: RegExp | undefined = /naald/) => runTest(searchMany(zoek, limit, { from, pages: 3, ...(re ? { re } : {}) }), { route: deep });
+  const scan = (from: number, limit = 10_000, re: RegExp | undefined = /naald/) => runDriven(searchMany(zoek, limit, { from, pages: 3, ...(re ? { re } : {}) }), { route: deep });
 
   test("a scan stops there with what it found, and offers no offset that cannot be followed", async () => {
     const r = await scan(3000);
