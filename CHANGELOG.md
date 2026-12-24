@@ -1,5 +1,18 @@
 # @j3lte/dutch-data
 
+## 0.12.0
+
+### Minor Changes
+
+- [#171](https://github.com/j3lte/dutch-data/pull/171) [`e687cff`](https://github.com/j3lte/dutch-data/commit/e687cffb84cd31026a751036366aa4b79f935cba) - New source Omgevingswet: omgevingsplan, verordeningen, drafts and old bestemmingsplannen at an address, with
+  `dso_documents`, `dso_rules`, `dso_zoning`, `dso_text` and an `omgevingswet` skill. It needs a free key per API.
+
+- [#172](https://github.com/j3lte/dutch-data/pull/172) [`6ae703a`](https://github.com/j3lte/dutch-data/commit/6ae703a467d82e3c7bb660cd4e5676396ff76a89) - Documentation: every source has its own page in `docs/sources/`, with example questions, sample answers, known limits, and each tool's parameters and CLI flags. The README now has one table of sources. The npm package includes `docs/`. `--help` shows an optional argument as `[<name>]`.
+
+- [#167](https://github.com/j3lte/dutch-data/pull/167) [`c234171`](https://github.com/j3lte/dutch-data/commit/c234171c8cf9b2a52356e2a7a08597922b0f0ddd) - API keys: a tool that needs a key stays hidden without it, and `dutch_data_sources` says what it unlocks and where to request it. Set keys in the environment, the plugin's settings, an `--env-file`, or name keys a proxy adds in `KEYS_FROM_PROXY`. The README has a new section, "API keys". For a too large reply, `overheid_get` on a server now gives the URL to open, not only a CLI command.
+
+- [#169](https://github.com/j3lte/dutch-data/pull/169) [`913c3e2`](https://github.com/j3lte/dutch-data/commit/913c3e2fd327a476a6994be8cd8763d132f22cec) - Self-hosted server: with the new `PUBLIC_URL`, a tool can answer with a temporary download link for a document that is too large for an answer. The server fetches it with its own API key. A link works for 15 minutes and 5 downloads, without your bearer token. Off by default; no tool makes links yet. Also new: on `SIGTERM` the server ends within 5 seconds, even when a client stopped reading.
+
 ## 0.11.2
 
 ### Patch Changes
