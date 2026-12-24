@@ -20,7 +20,10 @@ const NOTES = {
   noneInForce: "No old plan in force was found here. That does not mean that anything may be built: the omgevingsplan and verordeningen apply (dso_rules, dso_documents).",
   morePlans: "More old plans than were read: the list is not complete.",
   moreDocuments: "Not every document was read, so a pons can be missed.",
-  pdf: "This plan is only a PDF: it says nothing here about bestemming or height. Read it at link.",
+  pdf: "This plan is only a PDF: it says nothing here about bestemming or height.",
+  readPdf: "This plan is only a PDF: it says nothing here about bestemming or height. Read it at link.",
+  noLink: "This plan gives no usable link.",
+  heights: "The plans give different heights here: report the value per plan.",
   noObjects: "The plan returned no objects here: that is not the same as no bestemming.",
   noBestemming: "This plan has no bestemming at this place.",
 } as const;
@@ -36,8 +39,12 @@ function noHeight(zoning: Zoning, place: Place): string {
 }
 
 function remarks(plan: Plan, zoning: Zoning, place: Place): string[] {
-  if (zoning.geenObjecten) return [plan.alleenPdf ? NOTES.pdf : NOTES.noObjects];
-  return [...(zoning.geenBestemming ? [NOTES.noBestemming] : []), ...(zoning.geenBouwhoogteOpPunt ? [noHeight(zoning, place)] : [])];
+  const unlinked = plan.link ? [] : [NOTES.noLink];
+  if (zoning.geenObjecten) {
+    const pdf = plan.link ? NOTES.readPdf : NOTES.pdf;
+    return [plan.alleenPdf ? pdf : NOTES.noObjects, ...unlinked];
+  }
+  return [...(zoning.geenBestemming ? [NOTES.noBestemming] : []), ...(zoning.geenBouwhoogteOpPunt ? [noHeight(zoning, place)] : []), ...unlinked];
 }
 
 /** One row per value; `vlak` tells the values of one maatvoering from those of the next. */
@@ -48,6 +55,8 @@ function measures(maten: readonly Maat[]) {
 /** The objects of one plan. The two `contains` searches of a parcel count together or not at all. */
 const zoningOf = Effect.fn("dso.zoningOf")(function* (plan: Plan, place: Place, now: number): DsoFn<{ zoning: Zoning; notes: string[] }> {
   const geometry = geometryOf(place.vlak ?? [place.punt]);
+  // a PDF has no objects: not asked
+  if (plan.alleenPdf) return { zoning: mergeObjects({ any: undefined }), notes: [] };
   const any = yield* planObjects(plan.id, "intersects", geometry);
   const zoning = mergeObjects({ any });
   if (!place.vlak || zoning.geenObjecten) return { zoning, notes: [] };
@@ -57,20 +66,53 @@ const zoningOf = Effect.fn("dso.zoningOf")(function* (plan: Plan, place: Place, 
   return { zoning: mergeObjects({ any, perceel: { all, atPoint } }), notes: [] };
 });
 
-const readPlan = Effect.fn("dso.readPlan")(function* (plan: Plan, place: Place, now: number): DsoFn<object> {
+/** One plan as the answer shows it, and the zoning behind it. */
+interface ReadPlan {
+  row: object;
+  zoning: Zoning;
+}
+
+/** Without objects nothing is known about bestemming or bouwvlak: they are left out, never "none". */
+function shownZoning({ geenObjecten, bestemmingen, bouwvlak }: Zoning): object {
+  return geenObjecten ? {} : { bestemming: uniformRows(bestemmingen), bouwvlak: bouwvlak ? (bouwvlak.op ?? true) : false };
+}
+
+const readPlan = Effect.fn("dso.readPlan")(function* (plan: Plan, place: Place, now: number): DsoFn<ReadPlan> {
   const { zoning, notes } = yield* zoningOf(plan, place, now);
-  const { bestemmingen, bouwvlak, maten, aanduidingen, besluitvlakken } = zoning;
-  return {
+  const { maten, aanduidingen, besluitvlakken } = zoning;
+  const row = {
     ...planRow(plan),
     ...(plan.link ? { link: plan.link } : {}),
-    bestemming: uniformRows(bestemmingen),
-    bouwvlak: bouwvlak ? (bouwvlak.op ?? true) : false,
+    ...shownZoning(zoning),
     maten: uniformRows(measures(maten)),
     aanduidingen: uniformRows(aanduidingen),
     besluitvlakken: uniformRows(besluitvlakken),
     opmerking: sentences([...remarks(plan, zoning, place), ...notes]),
   };
+  return { row, zoning };
 });
+
+const HEIGHT = /hoogte/i;
+
+/** Per kind of height that a plan gives, its values. */
+function heightsOf({ maten }: Zoning): Map<string, string> {
+  const values = new Map<string, Set<string>>();
+  for (const { naam, waarde } of maten.flatMap((m) => m.waarden)) {
+    if (HEIGHT.test(naam)) values.set(naam, (values.get(naam) ?? new Set()).add(waarde));
+  }
+  return new Map([...values].map(([naam, set]) => [naam, [...set].sort().join(", ")]));
+}
+
+function differentHeights(read: readonly ReadPlan[]): string[] {
+  const seen = new Map<string, string>();
+  for (const { zoning } of read) {
+    for (const [naam, values] of heightsOf(zoning)) {
+      if (seen.has(naam) && seen.get(naam) !== values) return [NOTES.heights];
+      seen.set(naam, values);
+    }
+  }
+  return [];
+}
 
 interface Chosen {
   plans: Plan[];
@@ -124,16 +166,18 @@ function capped({ gelden }: OldPlans): Chosen {
 /** Every plan read, the failed ones named; fails when none could be read. */
 const readAll = Effect.fn("dso.readPlans")(function* (plans: readonly Plan[], place: Place, now: number): DsoFn<{ rows: object[]; notes: string[] }> {
   const results = yield* Effect.forEach(plans, (plan) => Effect.result(readPlan(plan, place, now)), { concurrency: 3 });
-  const rows: object[] = [];
+  const read: ReadPlan[] = [];
   const notes: string[] = [];
   const errors: DsoError[] = [];
   results.forEach((result, i) => {
-    if (Result.isSuccess(result)) return rows.push(result.success);
+    if (Result.isSuccess(result)) return read.push(result.success);
     errors.push(result.failure);
     return notes.push(`Not checked: plan ${plans[i]?.id} (${plans[i]?.naam}). ${why(result.failure, now)}`);
   });
-  if (errors[0] && !rows.length) return yield* Effect.fail(errors[0]);
-  return { rows, notes };
+  // a PDF plan is answered without a request: alone it does not make up for the plans that failed
+  const asked = results.some((r, i) => Result.isSuccess(r) && !plans[i]?.alleenPdf);
+  if (errors[0] && !asked) return yield* Effect.fail(errors[0]);
+  return { rows: read.map((r) => r.row), notes: [...notes, ...differentHeights(read)] };
 });
 
 function completeness(plans: Listed<Plan>, documentsComplete: boolean): string[] {

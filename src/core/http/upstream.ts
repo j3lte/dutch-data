@@ -106,6 +106,9 @@ export interface Scanned {
   over: boolean;
 }
 
+/** How the message of an unreadable reply starts: a source that reads such a page as an outage matches on it. */
+export const INVALID_JSON = "invalid JSON from";
+
 /** An accepted response whose body is read only as fast as the consumer pulls. */
 export interface Opened {
   /** The upstream Content-Type, "" when absent. */
@@ -711,7 +714,7 @@ function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
       // a route's JSON is the caller's A; validation is the route's job (CacheRoute.valid, Schema in the tool)
       return Effect.succeed<Read<A>>({ _tag: "value", value: JSON.parse(r.value) as A });
     } catch {
-      return fail(x.spec, "refused", `invalid JSON from ${new URL(x.spec.url).host}`, res.status);
+      return fail(x.spec, "refused", `${INVALID_JSON} ${new URL(x.spec.url).host}`, res.status);
     }
   });
 }

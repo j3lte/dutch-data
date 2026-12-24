@@ -2,6 +2,7 @@
 import { isDay } from "../../lib/dates.ts";
 import { items } from "../../lib/items.ts";
 import { str } from "./json.ts";
+import { usableLink } from "./links.ts";
 
 export type DraftState = "ter inzage" | "gesloten" | "nog niet begonnen" | "termijn onbekend";
 
@@ -79,7 +80,7 @@ export function toDraft(json: unknown, today: string): Draft {
   const d = (json ?? {}) as RawDraft;
   const { begin, einde } = termOf(items<Stap>(d.procedureverloop?.procedurestappen), today);
   const besluitTitel = str(d.besluitMetadata?.citeerTitel);
-  const publicatie = str(d.publicatieID);
+  const publicatie = usableLink(d.publicatieID);
   return {
     id: str(d.identificatie),
     technischId: str(d.technischId),
@@ -92,6 +93,6 @@ export function toDraft(json: unknown, today: string): Draft {
     ...(begin ? { begin } : {}),
     ...(einde ? { einde } : {}),
     staat: stateOf(begin, einde, today),
-    ...(publicatie.startsWith("https://") ? { publicatie } : {}),
+    ...(publicatie ? { publicatie } : {}),
   };
 }

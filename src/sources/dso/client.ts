@@ -9,13 +9,15 @@ import type { DownloadRequest, Downloads } from "../../core/downloads.ts";
 import type { SourceUnavailable } from "../../core/errors.ts";
 import { ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { requestParsed } from "../../core/http/request-parsed.ts";
-import type { Upstream } from "../../core/http/upstream.ts";
+import { INVALID_JSON, type Upstream } from "../../core/http/upstream.ts";
 import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { AppConfig, type Config } from "../../core/config.ts";
 import { keyRefused, withKey, type KeyInfo } from "../../core/keys.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 
 export const SOURCE = "dso";
+/** Said by Presenteren when a document has no articles. */
+export const NO_ARTICLES = "ondersteunt geen Regeltekst";
 
 /** [x, y] in RD, already through `safePoint`. */
 export type Xy = readonly [number, number];
@@ -121,7 +123,7 @@ const send = Effect.fn("dso.send")(function* (api: Api, segments: readonly strin
   return yield* requestParsed<unknown>(spec, refusal(config, api, url)).pipe(
     // a page instead of data: `requestParsed` calls that a refusal, which no stored answer may replace
     Effect.catchIf(
-      (e) => e instanceof UpstreamError && e.message.startsWith("invalid JSON"),
+      (e) => e instanceof UpstreamError && e.message.startsWith(INVALID_JSON),
       () => Effect.fail(outage(url, "the API answered with something else than data")),
     ),
   );
@@ -149,6 +151,7 @@ const DOWNLOAD: ThrottleSpec = { key: "dso-presenteren-download", perSecond: 1, 
 /** The GET that a download link stands for, key included. `uri`: a document's id as the path takes it. */
 export function structureDownload(uri: string, day: string) {
   const url = urlOf(PRESENTEREN, ["regelingen", uri, "documentstructuur"], false, { geldigOp: day, inWerkingOp: day });
-  const spec: DownloadRequest = { source: SOURCE, url, headers: PRESENTEREN.headers, throttle: DOWNLOAD, breakerKey: DOWNLOAD.key };
+  // the download route adds `-download` to the breaker key itself
+  const spec: DownloadRequest = { source: SOURCE, url, headers: PRESENTEREN.headers, throttle: DOWNLOAD, breakerKey: PRESENTEREN.throttle.key };
   return withKey(spec, PRESENTEREN.key);
 }

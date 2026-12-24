@@ -45,7 +45,7 @@ describe("dso_text, the whole document", () => {
     const request = offered[0]?.request;
     expect(request?.url).toBe(`https://${P_HOST}/publiek/omgevingsdocumenten/api/presenteren/v8/regelingen/_akn_nl_act_gm0344_2020_omgevingsplan/documentstructuur?${TODAY}`);
     expect(request?.throttle).toEqual({ key: "dso-presenteren-download", perSecond: 1, maxInFlight: 2 });
-    expect(request?.breakerKey).toBe("dso-presenteren-download");
+    expect(request?.breakerKey).toBe("dso-presenteren");
     expect(request?.headers?.["x-api-key"]).toBe(KEY_P);
     expect(request?.secret).toBe(KEY_P);
     expect(request?.url).not.toContain(KEY_P);
@@ -112,10 +112,11 @@ describe("dso_text, the whole document", () => {
       yield* upstream.request(request);
       yield* upstream.request(request);
       slow = false;
-      // another tool, with requests of its own to the same API
-      return yield* callE("dso_documents", { locatie: OUTSIDE, soort: "regels" });
+      // a tool request with one place only: it never gets it when the downloads share the key of the tools
+      const tool = { source: "dso", url: request.url, throttle: { key: "dso-presenteren", perSecond: 10, maxInFlight: 1 }, breakerKey: "dso-presenteren" };
+      return (yield* upstream.request(tool)).status;
     });
     const out = await run(Effect.scoped(Effect.provideService(program, Downloads, service)), { p });
-    expect(out.regels.length).toBeGreaterThan(0);
+    expect(out).toBe(200);
   });
 });

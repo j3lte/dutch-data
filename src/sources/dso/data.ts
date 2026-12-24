@@ -12,6 +12,7 @@ import { reduceAnnotations, type Annotations } from "./annotations.ts";
 import { getPlannen, getPresenteren, objectsWith, outage, plansAt, searchPlannen, searchPresenteren, SOURCE, type DsoError, type DsoServices, type Geometry, type PresenterenBody } from "./client.ts";
 import { toDraft, type Draft } from "./drafts.ts";
 import { str } from "./json.ts";
+import { usableLink } from "./links.ts";
 import { reduceTexts, type PlanText } from "./plan-text.ts";
 import { ponsBoxes, toPlan, type Plan, type PonsBoxes } from "./plans.ts";
 import { reduceStructure, type Structure } from "./structure.ts";
@@ -24,7 +25,7 @@ type Fetched<A> = Effect.fn.Return<A, DsoError, DsoServices>;
 
 const HOUR = 3_600;
 const DAY = 24 * HOUR;
-export const TTL = { atPoint: 6 * HOUR, drafts: HOUR, annotations: DAY, regeling: DAY, structure: 30 * DAY, objects: 7 * DAY, texts: 30 * DAY } as const;
+export const TTL = { atPoint: 6 * HOUR, drafts: HOUR, annotations: DAY, regeling: DAY, structure: 30 * DAY, objects: 7 * DAY, texts: 30 * DAY, cutTexts: 600 } as const;
 
 const PATH_SIGNS = /[/-]/g;
 const MAX_PAGES = 5;
@@ -33,8 +34,8 @@ const MAX_TEXT_PAGES = 30;
 const P_URL = "https://service.omgevingswet.overheid.nl";
 const R_URL = "https://ruimte.omgevingswet.overheid.nl";
 
-function cached<A>(kind: string, of: unknown, ttlSeconds: number, fetch: Effect.Effect<A, DsoError, DsoServices>) {
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: cacheKey(kind, JSON.stringify(of)), ttlSeconds }, fetch));
+function cached<A, R>(kind: string, of: unknown, ttlSeconds: number, fetch: Effect.Effect<A, DsoError, R>, valid?: (value: A) => boolean) {
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: cacheKey(kind, JSON.stringify(of)), ttlSeconds, valid }, fetch));
 }
 
 export interface Listed<A> {
@@ -122,7 +123,7 @@ interface Regeling {
 function toDoc(r: Regeling): Doc {
   const { versie, beginGeldigheid, eindGeldigheid, beginInwerking } = r.geregistreerdMet ?? {};
   const inwerking = beginInwerking || beginGeldigheid;
-  const link = str(r.publicatieID);
+  const link = usableLink(r.publicatieID);
   return {
     id: str(r.identificatie),
     soort: str(r.type?.waarde),
@@ -133,7 +134,7 @@ function toDoc(r: Regeling): Doc {
     ...(inwerking ? { inwerking } : {}),
     ...(eindGeldigheid ? { tot: eindGeldigheid } : {}),
     expressionId: str(r.expressionId),
-    ...(link.startsWith("https://") ? { link } : {}),
+    ...(link ? { link } : {}),
   };
 }
 
@@ -278,6 +279,8 @@ const textPages = Effect.fn("dso.textPages")(function* (id: string): Fetched<Pla
   return reduceTexts(pages);
 });
 
+/** A whole text is kept long; one with a page missing only for a while, so that it is soon asked again. */
 export function planText(id: string) {
-  return cached("texts", id, TTL.texts, textPages(id));
+  const fetch = cached("texts-cut", id, TTL.cutTexts, textPages(id));
+  return cached("texts", id, TTL.texts, fetch, (text) => text.compleet);
 }

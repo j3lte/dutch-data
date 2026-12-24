@@ -94,7 +94,7 @@ describe("dso_rules", () => {
   test("in a pons: said, and the old plan no longer counts", async () => {
     const out = await call("dso_rules", { locatie: INSIDE }, { p: ON("utrecht-pons", "utrecht") });
     expect(out.pons).toBe("ja");
-    expect(notes(out)).toContain("replaced the old plans here");
+    expect(notes(out)).toContain("replaced old plans here");
   });
 
   test("no rules tied to the point is not nothing applies", async () => {

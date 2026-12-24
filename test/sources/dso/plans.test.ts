@@ -63,10 +63,11 @@ describe("toPlan", () => {
 
   // the parts of NL.IMRO.0995.BHV01-VG01, a plan whose decision is listed before its rules
   test("links the rules before the besluitdocument", () => {
-    const part = (type: string, ref: string) => ({ type, externeReferenties: [ref] });
-    const json = { verwijzingNaarVaststellingsbesluit: "vb.pdf", heeftOnderdelen: [part("besluitdocument", "d.html"), part("voorschriften/regels", "r.html")] };
-    expect(toPlan(json).link).toBe("r.html");
-    expect(toPlan({ ...json, heeftOnderdelen: [part("besluitdocument", "d.html")] }).link).toBe("d.html");
+    const at = (file: string) => `https://www.ruimtelijkeplannen.nl/documents/${file}`;
+    const part = (type: string, file: string) => ({ type, externeReferenties: [at(file)] });
+    const json = { verwijzingNaarVaststellingsbesluit: at("vb.pdf"), heeftOnderdelen: [part("besluitdocument", "d.html"), part("voorschriften/regels", "r.html")] };
+    expect(toPlan(json).link).toBe(at("r.html"));
+    expect(toPlan({ ...json, heeftOnderdelen: [part("besluitdocument", "d.html")] }).link).toBe(at("d.html"));
   });
 
   test("does not claim PDF only when the reply says nothing about the parts", () => {
@@ -135,7 +136,7 @@ describe("the link of a plan whose parts are all typed regels", () => {
 
 describe("the link of a structuurvisie", () => {
   test("is the document itself, not the decision", () => {
-    const plan = toPlan({ id: "x", verwijzingNaarVaststellingsbesluit: "https://example.org/vb.pdf", heeftOnderdelen: [{ type: "document", externeReferenties: ["https://example.org/d.pdf"] }] });
-    expect(plan.link).toBe("https://example.org/d.pdf");
+    const plan = toPlan({ id: "x", verwijzingNaarVaststellingsbesluit: "https://www.ruimtelijkeplannen.nl/vb.pdf", heeftOnderdelen: [{ type: "document", externeReferenties: ["https://www.ruimtelijkeplannen.nl/d.pdf"] }] });
+    expect(plan.link).toBe("https://www.ruimtelijkeplannen.nl/d.pdf");
   });
 });

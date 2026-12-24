@@ -4,7 +4,7 @@ import { inputError } from "../../core/errors.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { uniformRows } from "../../lib/output.ts";
 import { approximate, header, LOCATION_HINT, NO_ADVICE, sentences } from "./answer.ts";
-import { documentsAt, geometryOf } from "./client.ts";
+import { documentsAt, geometryOf, NO_ARTICLES } from "./client.ts";
 import { annotationsAt, docFields, documentList, structureOf, validUntil, type Doc, type DocList, type DsoFn } from "./data.ts";
 import { OFF_PARCEL, resolvePlace, SWAPPED_NOTE, type Place } from "./place.ts";
 import { selectRules, type ActivityRuleRow, type RuleRow, type Selection } from "./rules.ts";
@@ -31,7 +31,8 @@ const NOTES = {
   noTie: "The API ties no article of this document to this point. That is not proof that nothing applies: read the document with dso_text.",
   noHit: "No rule at this point matched zoek. That does not mean no rule covers it: try another word, or leave zoek out.",
   oldPlans: "Old plans (bestemmingsplannen) can apply here as well, and are not in this answer: see dso_documents and dso_zoning.",
-  pons: "This point is in a pons: the omgevingsplan has replaced the old plans here.",
+  pons: "This point is in a pons: the omgevingsplan has replaced old plans here, but some, such as TAM plans, still count: see dso_documents and dso_zoning.",
+  ponsUnknown: "It could not be told whether this point is in a pons: old plans (bestemmingsplannen) can apply here as well, see dso_documents and dso_zoning.",
 } as const;
 
 const NOT_YET = "A document in nog_niet_in_werking is not in force yet: dso_rules does not answer for it, read it with dso_text.";
@@ -62,7 +63,7 @@ const read = Effect.fn("dso.readRules")(function* (place: Place, document: strin
   const list = yield* documentList(documentsAt(point), today);
   const doc = yield* choose(list, document);
   const noArticles = inputError(`${doc.id} (${doc.soort}) has no articles.`, "Read its text with dso_text.");
-  const annotations = yield* annotationsAt(doc, point, today).pipe(Effect.catch((e) => Effect.fail(e.message.includes("ondersteunt geen Regeltekst") ? noArticles : e)));
+  const annotations = yield* annotationsAt(doc, point, today).pipe(Effect.catch((e) => Effect.fail(e.message.includes(NO_ARTICLES) ? noArticles : e)));
   const structure = yield* structureOf(doc, today);
   return { list, doc, annotations, selection: (options) => selectRules(annotations, structure, options) };
 });
@@ -128,6 +129,20 @@ function findings(s: Selection, searched: boolean): string[] {
   ];
 }
 
+/** A kind can have more than one document at a point, of which one was read. */
+function sameKind(list: DocList, doc: Doc, asked: string): string[] {
+  if (!KINDS[asked.toLowerCase()]) return [];
+  const others = list.docs.filter((d) => d.soort === doc.soort && d.id !== doc.id);
+  if (!others.length) return [];
+  return [`There is more than one ${doc.soort} at this point; also here: ${others.map((d) => `${d.id} (${d.titel})`).join(", ")}. Give document an id to read another.`];
+}
+
+/** What the old plans are to this document. */
+function oldPlanNote(doc: Doc, inPons: string): string {
+  if (doc.soort !== "Omgevingsplan" || inPons === "nee") return NOTES.oldPlans;
+  return inPons === "ja" ? NOTES.pons : NOTES.ponsUnknown;
+}
+
 /** Voorbeschermingsregels change the answer, so they are named even when another document was asked. */
 function protecting(list: DocList, doc: Doc): string[] {
   const others = list.docs.filter((d) => PROTECTING.test(d.soort) && d.id !== doc.id);
@@ -158,8 +173,9 @@ export const dsoRules = Effect.fn("dso.rules")(function* (input: RulesInput): Ds
     let_op: sentences([
       ...findings(selected, selected.gezochtOp !== undefined),
       ...validUntil(doc),
+      ...sameKind(list, doc, document),
       ...protecting(list, doc),
-      annotations.inPons === "ja" && isPlan ? NOTES.pons : NOTES.oldPlans,
+      oldPlanNote(doc, annotations.inPons),
       ...pointNotes(place),
       NO_ADVICE,
     ]),

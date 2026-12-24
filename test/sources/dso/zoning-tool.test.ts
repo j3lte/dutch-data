@@ -34,13 +34,13 @@ describe("dso_zoning", () => {
   test("only a PDF says nothing about bestemming or height", async () => {
     const out = await call("dso_zoning", { locatie: ADDRESS }, { r: pdf });
     const plan = byId(out, PDF);
-    expect(plan.bestemming).toEqual([]);
-    expect(plan.bouwvlak).toBe(false);
+    expect(plan).not.toHaveProperty("bestemming");
+    expect(plan).not.toHaveProperty("bouwvlak");
     expect(plan.opmerking.join(" ")).toContain("only a PDF");
     expect(plan.opmerking.join(" ")).not.toContain("bouwhoogte in this plan");
     expect(plan.link).toStartWith("http");
     // nothing to place on the parcel
-    expect(requests(R_HOST).filter((r) => r.includes(encodeURIComponent(PDF)))).toHaveLength(1);
+    expect(requests(R_HOST).filter((r) => r.includes(encodeURIComponent(PDF)))).toEqual([]);
   });
 
   test("no objects from a plan that is not a PDF is not no bestemming", async () => {
@@ -51,7 +51,7 @@ describe("dso_zoning", () => {
 
   test("a coordinate is asked once per plan and has no op", async () => {
     const out = await call("dso_zoning", { locatie: OUTSIDE });
-    expect(requests(R_HOST)).toHaveLength(6);
+    expect(requests(R_HOST)).toHaveLength(5);
     expect(byId(out, STAD).bouwvlak).toBe(true);
     expect(byId(out, STAD).bestemming[0].op).toBeUndefined();
   });
@@ -62,7 +62,7 @@ describe("dso_zoning", () => {
     const plan = byId(out, STAD);
     expect(plan.bestemming.map((b: Obj) => b.op)).toEqual([undefined, undefined, undefined, undefined]);
     expect(plan.opmerking.join(" ")).toContain("Where on the parcel these lie was not checked");
-    expect(byId(out, PDF).bestemming[0].op).toBeDefined();
+    expect(byId(out, PARAPLU[0] as string).bestemming[0].op).toBeDefined();
   });
 
   test("one plan fails: the others answer and it is named", async () => {

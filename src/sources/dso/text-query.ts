@@ -11,8 +11,10 @@ import { norm } from "../../lib/text.ts";
 import { NO_ADVICE, sentences } from "./answer.ts";
 import { docFields, documentById, planById, planText, structureOf, uriOf, validUntil, type Doc, type DsoFn, type ReadDoc } from "./data.ts";
 import { structureDownload, type DsoError } from "./client.ts";
+import { AKN, IMRO } from "./ids.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 import { planRow } from "./old-plans.ts";
+import type { Plan } from "./plans.ts";
 import { articleText, findPlanPart, headingOf, planAddresses, type PlanText } from "./plan-text.ts";
 import { addresses, contents, findPart, partText, searchParts, unitTexts, type Part, type Structure } from "./structure.ts";
 
@@ -27,8 +29,6 @@ const MAX_CHARS = 8_000;
 const MAX_HITS = 20;
 const LICENCE = "Bron: DSO-LV (Kadaster), CC-BY 4.0";
 const OFFER_HINTS = { parts: "Read one part with onderdeel or search with zoek.", cli: "The CLI and stdio server give no download link." };
-const AKN = /^\/akn\/nl\/act\/(?!.*\.\.)[\w./@-]+$/;
-const IMRO = /^NL\.IMRO\.(?!.*\.\.)[\w.-]+$/;
 const DRAFT = /^(\/akn\/nl\/bill|_akn)/;
 const LID = /\s+lid\s+\S+$/i;
 const SUB_NUMBER = /\.[^.\s]+$/;
@@ -38,7 +38,12 @@ const CONTENTS_HINT = "Give an article or chapter ('artikel 4.9', 'hoofdstuk 2')
 const NOTES = {
   leden: "Which leden apply at a place is not told here: see dso_rules.",
   noHit: "No part of this document matched zoek. That does not mean it does not cover it: try another word.",
-  pdf: "This plan is only a PDF: its text can not be read here. Read it at link.",
+  pdf: "This plan is only a PDF: its text can not be read here.",
+  readPdf: "This plan is only a PDF: its text can not be read here. Read it at link.",
+  noDocumentLink: "This document gives no usable link.",
+  noPlanLink: "This plan gives no usable link.",
+  development: "This plan is not in force: it is a plan in development, and what it says does not apply yet.",
+  pons: "A pons can have replaced this plan at a place: dso_zoning says whether it still counts there.",
   incomplete: "Not every page of the text was read: a part that is missing here may still be in the plan.",
   noRules: "No part of this plan could be recognised as its rules: a missing article says nothing.",
   noText: "This part has no text in the API: read the official publication.",
@@ -190,7 +195,8 @@ const ofDocument = Effect.fn("dso.documentText")(function* ({ document, onderdee
   const head = { document: named.fields, ...(doc.link ? { link: doc.link } : {}) };
   const body = onderdeel ? yield* onePart(structure, onderdeel, vanaf) : zoek ? yield* searchDocument(structure, zoek) : documentContents(structure);
   const whole = onderdeel || zoek ? {} : yield* offerWhole(read, structure);
-  return { head, body: { fields: { ...body.fields, ...whole }, notes: [...named.notes, ...body.notes] } };
+  const unlinked = doc.link ? [] : [NOTES.noDocumentLink];
+  return { head, body: { fields: { ...body.fields, ...whole }, notes: [...named.notes, ...body.notes, ...unlinked] } };
 });
 
 function planPart(text: PlanText, onderdeel: string, vanaf: number): Effect.Effect<Body, ToolInputError> {
@@ -231,15 +237,31 @@ function skipped({ overgeslagen }: PlanText): { overgeslagen?: string } {
   return counts.length ? { overgeslagen: counts.join(", ") } : {};
 }
 
+/** Whether and for whom the plan counts, which its text does not say. */
+function standing(plan: Plan): string[] {
+  const binding = plan.regelBinding ?? "burgerbindend";
+  const policy = binding === "burgerbindend" ? [] : [`This plan is policy (${binding}): it binds no citizen.`];
+  if (plan.regelStatus === "in ontwikkeling") return [NOTES.development, ...policy];
+  if (policy.length) return policy;
+  return plan.tam ? [] : [NOTES.pons];
+}
+
+function linkNotes(plan: Plan): string[] {
+  if (plan.alleenPdf) return plan.link ? [NOTES.readPdf] : [NOTES.pdf, NOTES.noPlanLink];
+  return plan.link ? [] : [NOTES.noPlanLink];
+}
+
 const ofPlan = Effect.fn("dso.planText")(function* ({ document, onderdeel, zoek, vanaf }: TextInput): DsoFn<{ head: object; body: Body }> {
   yield* needKey(PLANNEN_KEY, "Reading this plan");
   const plan = yield* known(`No document or plan ${document} exists.`, planById(document));
   const { alleen_pdf, ...row } = { alleen_pdf: undefined, ...planRow(plan) };
-  const head = { document: row, ...(plan.link ? { link: plan.link } : {}) };
-  if (alleen_pdf) return { head, body: { fields: {}, notes: [NOTES.pdf] } };
+  const binding = plan.regelBinding && plan.regelBinding !== "burgerbindend" ? { regel_binding: plan.regelBinding } : {};
+  const head = { document: { ...row, ...binding }, ...(plan.link ? { link: plan.link } : {}) };
+  const about = [...standing(plan), ...linkNotes(plan)];
+  if (alleen_pdf) return { head, body: { fields: {}, notes: about } };
   const text = yield* planText(document);
   const got = onderdeel ? yield* planPart(text, onderdeel, vanaf) : zoek ? yield* searchPlan(text, zoek) : planContents(text);
-  return { head, body: { fields: { ...got.fields, ...skipped(text) }, notes: [...textNotes(text), ...got.notes] } };
+  return { head, body: { fields: { ...got.fields, ...skipped(text) }, notes: [...about, ...textNotes(text), ...got.notes] } };
 });
 
 function check({ document, onderdeel, zoek }: TextInput): Effect.Effect<void, ToolInputError> {

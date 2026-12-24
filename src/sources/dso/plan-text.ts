@@ -8,6 +8,7 @@ import { items } from "../../lib/items.ts";
 import { norm } from "../../lib/text.ts";
 import { addressesOf, addressKey } from "./addresses.ts";
 import { str } from "./json.ts";
+import { usableLink } from "./links.ts";
 
 export interface TextPart {
   id: string;
@@ -89,7 +90,7 @@ function numberOf(kop: string): { nummer: string; titel: string } {
 
 function partOf(t: Tekst, pad: readonly { id?: string }[], appendix: boolean): TextPart {
   const kop = str(t.titel);
-  const link = str(t.externeReferentie?.href);
+  const link = usableLink(t.externeReferentie?.href);
   return {
     id: str(t.id),
     ...(appendix ? { nummer: "", titel: kop } : numberOf(kop)),

@@ -1,6 +1,7 @@
 /** Old (Wro) plans from Ruimtelijke plannen v4, and the pons: the area where the omgevingsplan has replaced them. */
 import { items } from "../../lib/items.ts";
 import { str, strings } from "./json.ts";
+import { usableLink } from "./links.ts";
 
 export interface Plan {
   id: string;
@@ -76,8 +77,8 @@ export function toPlan(json: unknown): Plan {
   const p = (json ?? {}) as RawPlan;
   const parts = items<Onderdeel>(p.heeftOnderdelen);
   const all = parts.flatMap(refs);
-  const of = (types: ReadonlySet<string>): string | undefined => parts.filter((o) => kinds(o).some((k) => types.has(k))).flatMap(refs)[0];
-  const link = of(RULES) ?? of(POLICY_TEXT) ?? of(DECISION) ?? (str(p.verwijzingNaarVaststellingsbesluit) || all[0]);
+  const of = (types: ReadonlySet<string>): string[] => parts.filter((o) => kinds(o).some((k) => types.has(k))).flatMap(refs);
+  const link = [...of(RULES), ...of(POLICY_TEXT), ...of(DECISION), str(p.verwijzingNaarVaststellingsbesluit), ...all].map(usableLink).find(Boolean);
   return {
     id: str(p.id),
     naam: str(p.naam),
