@@ -66,17 +66,84 @@ algorithms, fewest requests) apply to every source.
 9. **Routing**: add a row to the table in `skills/dutch-data/SKILL.md`.
    - Also add it to `overheid_route`'s curated list if the source covers a data need people would ask
      data.overheid.nl about.
-10. **Keys**: a key belongs to the source whose own tools use it, never to a raw passthrough tool for another host.
-    - A new env var (e.g. `EXAMPLE_KEY`) goes in `SOURCE_ENV` (`src/core/config.ts`; `RDW_APP_TOKEN` is the example), `userConfig` in
-      `.claude-plugin/plugin.json`, `.mcp.json` (as `DUTCH_DATA_<NAME>`), `deploy/.env.example` and the README.
-    - Use `requiresEnv` only if the source is useless without it, else `optionalEnv`.
-    - The source covers a keyed API from the overheid registry (KNMI, KVK, DNB, …): drop that host from `KEYED_HOSTS`
-      in `src/sources/overheid/http.ts` and update its `sleutel` text in `bronnen.ts`.
+10. **Keys**: only when the API needs or offers one. See [API keys](#api-keys).
 11. **Build and commit**: `bun run typecheck && bun test && bun run build && bun run docs`.
     - Commit `dist/` (`dutch-data.js`, `pdf.js`, its licences) and the regenerated README with the source change. CI
       fails on a stale `dist/` or README.
     - Add a `minor` changeset (`bun run changeset`) that names the source for users.
     - Run `bun run test:live <id>` and the rest of the acceptance checklist in AGENTS.md.
+
+## API keys
+
+A key belongs to the source whose own tools use it, never to a raw passthrough tool for another host.
+
+**Read-only.** A key that also gives write access is never used to write. Use POST only for a documented search
+endpoint.
+
+1. Describe the key with `KeyInfo` (`src/core/keys.ts`) in the source folder: `name`, `header`, the exact `hosts`,
+   `unlocks` (fits after "It unlocks ") and `request` (the page to get one). `src/sources/rdw/keys.ts` is an example.
+2. Add the name to `SOURCE_ENV` (`src/core/config.ts`).
+3. Put it in `Source.keys`. Then say what needs it:
+
+   | Need | Field |
+   | --- | --- |
+   | Every tool and command of the source | `Source.requiresEnv` |
+   | One tool | `ToolDef.requiresEnv` (all of them) |
+   | One tool that works, partly, with any one of several | `ToolDef.requiresOneOf` (at least two names) |
+   | The key only adds something or raises a limit | none |
+
+4. Attach it in the client with `withKey`, or `withOptionalKey` for a key that nothing needs. Both refuse to send it
+   anywhere but over HTTPS to its own `hosts`. The key must travel in a header: an API that takes it in the URL is not
+   supported by `withKey`, and a URL ends up in errors, cache keys and results.
+5. Recognise a refused key in the source's own status check and answer with `keyRefused`. Status codes differ per API.
+6. Wire it in these five files (a test names the one you forget):
+   - `.claude-plugin/plugin.json`: a `userConfig` entry, the name in lower case, `"sensitive": true`.
+   - `.mcp.json`: `"DUTCH_DATA_<NAME>": "${user_config.<name>}"`.
+   - `deploy/.env.example`: a `#<NAME>=` line.
+   - `README.md`: a row in the configuration table.
+   - `README.md`: the API key table (`bun run docs`).
+7. Mark the live cases that need it with `needsKey: "<NAME>"`. Without the key the runner skips them and says so.
+8. The source covers a keyed API from the overheid registry (KNMI, KVK, DNB, …): drop that host from `KEYED_HOSTS` in
+   `src/sources/overheid/http.ts`, and give its entry in `bronnen.ts` the `sleutels`.
+
+`withKey` puts the key in the header and in `RequestSpec.secret`. `Upstream` replaces the secret by `***` in error
+messages and in bodies read as text, so also in what the cache stores. It does not do that for `bytes` and `scan`, and
+not for a value under 8 characters. Never put request headers in a fixture, and use a fake key in tests.
+
+### A refused key
+
+List every status your check handles in `allowStatus`. The check must return an error for each of them, or
+`requestParsed` reads the body as an answer. Here the API answers 401 without a key and 400 with an XML body for a
+malformed one:
+
+```ts
+const EXAMPLE_KEY: KeyInfo = {
+  name: "EXAMPLE_KEY", // in SOURCE_ENV
+  header: "x-api-key",
+  hosts: ["api.example.org"],
+  unlocks: "the example search",
+  request: "https://example.org/keys",
+};
+
+function refusal(config: Config, spec: RequestSpec, status: number, body: string): UpstreamError | undefined {
+  if (status === 401) return keyRefused(config, EXAMPLE_KEY, spec, status);
+  if (status !== 400) return undefined;
+  if (body.includes("<code>invalid-api-key</code>")) return keyRefused(config, EXAMPLE_KEY, spec, status);
+  return new UpstreamError({ source: spec.source, status, url: spec.url, message: "the API refused the query", reason: "status" });
+}
+
+const get = Effect.fn("example.get")(function* (url: string) {
+  const config = yield* AppConfig;
+  const spec = yield* withKey({ source: "example", url, allowStatus: [400, 401] }, EXAMPLE_KEY);
+  return yield* requestParsed<Answer>(spec, (status, body) => refusal(config, spec, status, body));
+});
+```
+
+### A partial answer
+
+A `requiresOneOf` tool that has only some of its keys says what it did not check. `keyGap(config, key, part)` words
+that note: the part, the variable, what it unlocks, the request page and how to set it. Call it only for a key that is
+not set (`keyState`).
 
 ## ToolDef fields
 
@@ -89,6 +156,8 @@ Fields of `defineTool({ … })` (step 4).
 | `description` | What the LLM reads | See [Writing the description](#writing-the-description) |
 | `parameters` | `Schema.Struct({ … })` | See [Writing the parameters](#writing-the-parameters) |
 | `readOnly` | `true` | Always |
+| `requiresEnv` | Keys this tool needs, all of them | The tool is hidden without them (see [API keys](#api-keys)) |
+| `requiresOneOf` | Keys of which one is enough | The tool works partly with any of them |
 | `raw` | `true` for a raw passthrough | Hidden with `RAW_TOOLS=false` |
 | `outputFormat` | `"json"` | Only for output that is a format of its own (GeoJSON) |
 | `deadlineSeconds` | `180` | When the handler can reach a route whose per-attempt timeout is 60 s or more (bulk observations, CSV, Socrata). Everything else keeps the 60 s default. Test which tools have it |

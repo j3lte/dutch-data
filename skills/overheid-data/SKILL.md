@@ -151,13 +151,15 @@ a bare name that fits several layers is an error that lists their full names.
 
 ## API keys
 
-dutch-data sends no API keys. APIs that need a personal key are not supported (yet): KNMI Data Platform (free
+`overheid_get` never sends an API key. These APIs need a personal key and are not supported (yet): KNMI Data Platform (free
 personal key; station history is served keyless by the `knmi` skill, the platform stays for radar, forecasts and 10-minute data), KVK (paid per request), DNB Statistics (free registration) and the developer.overheid.nl API register
 (free key). `overheid_get` on their hosts returns 401/403 with a hint to look for a keyless route.
+Some dutch-data tools can use a key of the user's own: `dutch_data_sources` lists what is not set (`keysNotSet`) and
+how to set it. Never ask the user to paste a key into the chat.
 `overheid_route`/`overheid_sources` still list them: `sleutel` says a key is needed and, where there is one, names the
 keyless alternative (DNB: dataset pages with CSV export on dnb.nl; KVK: the open dataset on kvk.nl, or CBS for
 company counts). Without an alternative, say the data needs a key instead of guessing figures. Never ask the user to
-paste a key into the chat. RDW needs no key (an app token would only raise the rate limit).
+paste a key into the chat. RDW needs no key (an optional app token only raises the rate limit).
 
 ## Then
 

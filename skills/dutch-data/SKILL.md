@@ -34,7 +34,8 @@ Connect the server:
 ## Start
 
 1. Unsure what is available? Call `dutch_data_sources`: lists every source, whether it is enabled and its tools
-   (`details: true` adds licence, homepage, keys and cache stats).
+   (`details: true` adds licence, homepage, keys and cache stats). A tool that needs an API key is hidden until the key
+   is set: `keysNotSet` says what it unlocks and where to request it. Never ask the user to paste a key into the chat.
 2. Pick the source from the routing table, then load that source's skill for workflow, parameters and gotchas.
 
 ## Routing

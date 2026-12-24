@@ -58,6 +58,7 @@ src/app/http/          server.ts: HTTP MCP server (McpServer.layerHttp, /healthz
                        guards.ts: pure bearer, Origin, proxy, rate-limit and batch checks
 src/core/config.ts     env parsing, `AppConfig` service (single source of truth for env vars; `CACHE_MAX_MB` overrides every
                        source's `cacheMaxMb`, applied in `registerLimits`, src/app/registry.ts)
+src/core/keys.ts       API keys: `KeyInfo`, key state, `withKey`, and every message about a key
 src/core/log.ts        Effect logger: stderr only, today's line format
 src/core/errors.ts     tagged errors (UpstreamError, ToolInputError, SourceUnavailable, ToolTimeout, ConfigError),
                        client messages, which failures count for the cutoff and the stale fallback
@@ -170,6 +171,9 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
 - **TLS verification is never switched off.** A server that omits an intermediate gets it through
   `RequestSpec.intermediates`, for its own host only (`src/sources/kiesraad/ca.ts`).
 - **Secrets**: API keys come from env via `src/core/config.ts` only. Never log tokens, keys or request bodies.
+  Only `src/core/keys.ts` turns a key into a header or a sentence (`withKey`, `keyRefused`). A key goes only to its own
+  hosts, over HTTPS, and never into a URL, a result, a fixture or a commit. A key that can also write is never used to
+  write. Adding one: [docs/adding-a-source.md](docs/adding-a-source.md#api-keys).
 - **Versions**: `package.json`, `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` always match.
   Never bump them by hand: every user-facing change adds a changeset (`bun run changeset`), and the release
   workflow's version PR (`bun run version`) bumps all three, writes `CHANGELOG.md` and rebuilds `dist/`
@@ -295,7 +299,8 @@ This code processes tables with 10⁵–10⁶ observations. Every pass over data
   (`test/support/spawn.ts`: exit codes, signals, stdin closing, stdout/stderr split).
 - Pure parsing/selection logic (periods, region names, OData filter building) gets table-driven unit tests.
 - Live tests (`test/live/*.live.ts`, `bun run test:live`) hit real APIs through `test/support/call-tool.ts`; they
-  are not part of `bun test`. Run them with a temp cache: `CACHE_DIR=$(mktemp -d) bun run test:live <source>`.
+  are not part of `bun test`. Run them with a temp cache: `CACHE_DIR=$(mktemp -d) bun run test:live <source>`. A case
+  with `needsKey` is skipped, and says so, when that key is not set (CI has no keys).
 - `test/smoke.mjs` runs the built `dist/` under both node and bun (stdio MCP, HTTP, CLI, cache).
 
 ## Acceptance checklist

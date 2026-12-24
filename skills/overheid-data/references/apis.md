@@ -150,4 +150,4 @@ Kiesraad's election results sit under organization `data-overheid-nl`, not `kies
 
 ## Not open / key required
 BRP (persons), CBS microdata, KVK API (paid), DNB Statistics API (free registration), developer.overheid.nl API register (free key, `X-Api-Key`), KNMI (free personal key; shared anonymous key often 429).
-dutch-data sends no keys, so the keyed APIs answer 401/403 through `overheid_get`; use their keyless alternative (`let`/`sleutel` in `overheid_sources`) where there is one.
+`overheid_get` sends no key, so the keyed APIs answer 401/403 through it; use their keyless alternative (`let`/`sleutel` in `overheid_sources`) where there is one.

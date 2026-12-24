@@ -115,8 +115,8 @@ mcp.example.org {
 
 | Option | When | How |
 |---|---|---|
-| Bearer token | Clients that can send headers (Claude Code, Cursor, Codex, xAI API, MCP Inspector) | `AUTH_TOKEN=…` (at least 16 characters: `openssl rand -hex 32`); clients send `Authorization: Bearer …` |
-| Secret path | Clients that only take a URL (claude.ai custom connectors, ChatGPT developer mode) | `MCP_PATH=/mcp-<long random string>`; the path never appears in logs (logged as `<mcp>`) |
+| Bearer token | Clients that can send headers (Claude Code, Cursor, Codex, claude.ai custom connectors, xAI API, MCP Inspector) | `AUTH_TOKEN=…` (at least 16 characters: `openssl rand -hex 32`); clients send `Authorization: Bearer …` |
+| Secret path | Clients that only take a URL (ChatGPT developer mode) | `MCP_PATH=/mcp-<long random string>`; the path never appears in logs (logged as `<mcp>`) |
 | OAuth | Real per-user auth | Put an OAuth proxy in front (e.g. oauth2-proxy, Cloudflare Access, Pomerium); the server itself has no OAuth |
 
 Both mechanisms can be combined. The stdio server (`mcp`) and CLI runs never use `AUTH_TOKEN` and ignore it.
@@ -132,6 +132,19 @@ Both mechanisms can be combined. The stdio server (`mcp`) and CLI runs never use
 - **Right token:** it always passes. Clients behind one proxy (without `TRUST_PROXY` they all share the proxy's
   address) can't lock each other out.
 - **Guessing:** the token's length keeps it impractical, not the throttle. Use a long random token.
+
+## Upstream API keys
+
+Keys for the public APIs are optional ([which ones](../README.md#api-keys)). Set them in the server's environment, for
+example in `deploy/.env`.
+
+- **Everybody who can reach the server uses your keys.** Many key terms are personal: a key may only be used by the
+  person or body it was issued to. Read the terms, and set `AUTH_TOKEN` (or OAuth) on a server with a key.
+- Without a key, the tools that need it are hidden. `dutch_data_sources` tells users that only the server's owner can
+  set it.
+- dutch-data keeps key values out of its answers, logs and cache.
+- When a proxy between the server and the API adds the key, set `KEYS_FROM_PROXY=<NAME>`. The server then offers the
+  tools without seeing the key.
 
 ## Origin check (not CORS)
 
@@ -188,8 +201,8 @@ docker exec dutch-data bun dutch-data.js cache clear cbs
 
 - All tools are read-only. Tools that fetch caller-supplied URLs (data.overheid.nl dataset endpoints) refuse
   non-public targets (loopback, private, link-local, metadata IPs) and re-check every redirect.
-- The server holds no upstream API keys and sends no credentials upstream, so a public instance spends no paid or
-  quota-limited key. APIs that need a personal key (KNMI Data Platform, KVK, DNB) answer 401/403 and are not supported yet.
+- Without [upstream API keys](#upstream-api-keys) the server sends no credentials upstream. With one, every user of
+  the instance spends its quota. APIs that need a key (KNMI Data Platform, KVK, DNB) are not supported yet.
 - DNS rebinding: the request connects only to an address that passed the public-host check.
   - On Node the check runs again in the connection's own DNS lookup.
   - On Bun the host is resolved once and the request goes to that checked address (with the original `Host` header,

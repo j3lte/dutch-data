@@ -53,7 +53,7 @@ This is an independent project, not made or endorsed by the bodies that publish 
 ```
 
 The plugin starts the server with `bun`; install [Bun](https://bun.sh) ≥ 1.2. It asks for the output format,
-whether to expose the raw tools and which sources to load.
+whether to expose the raw tools, which sources to load and for optional [API keys](#api-keys).
 
 ### Other MCP clients (stdio)
 
@@ -484,7 +484,8 @@ All settings are environment variables. Invalid values stop the server with a me
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |
 | `CACHE_MAX_MB` | unset | Size budget in MB of every source's cache file, overriding the per-source defaults (cbs, tk, rechtspraak, knmi, kiesraad 100; politie 25; rws, overheid, ndw, rdw, pdok, wetten, bekendmakingen, raad, rijksfin, woo, duo, rivm, roo 50; lucht, algoritmes 20; tenderned, rce, cbg 30). A positive whole number |
-| `RDW_APP_TOKEN` (or `DUTCH_DATA_RDW_APP_TOKEN`) | unset | Optional Socrata app token, higher rate limit for the `rdw_*` tools only |
+| `RDW_APP_TOKEN` (or `DUTCH_DATA_RDW_APP_TOKEN`) | unset | Optional Socrata app token, higher rate limit for the `rdw_*` tools only (see [API keys](#api-keys)) |
+| `KEYS_FROM_PROXY` | unset | Comma-separated key variables that a proxy adds to the requests; their tools work without the variable (see [API keys](#api-keys)) |
 | `WETTEN_INDEX` | `on` | Build the local legislation search index (`wetten-index.db` in `CACHE_DIR`) in the background; `off`, `false` or `0`: wetten tools answer live only |
 | `LOG_LEVEL` | `info` (`warn` for CLI runs) | `error`, `warn`, `info`, `debug`; logs go to stderr |
 | `HOST` | `127.0.0.1` | HTTP mode. The Docker image sets `0.0.0.0` |
@@ -524,13 +525,9 @@ A parameter that fails the input schema (wrong type, out of range) is reported b
 - Protocol 2025-11-25 and later: an `isError` result naming the field.
 - Older protocols: a JSON-RPC `-32602` error naming the field.
 
-No API keys are needed. APIs that require a personal key are not supported yet:
-
-- KNMI Data Platform, KVK, DNB and the developer.overheid.nl API register.
-- `overheid_route` and `overheid_sources` name them, say a key is needed and point to keyless alternatives where
-  there is one.
-
 ## API keys
+
+No source needs a key to work. The table lists the keys that the tools can use.
 
 <!-- keys:start -->
 
@@ -539,6 +536,56 @@ No API keys are needed. APIs that require a personal key are not supported yet:
 | `RDW_APP_TOKEN` | a higher request limit for the rdw tools | optional | <https://dev.socrata.com/docs/app-tokens.html> |
 
 <!-- keys:end -->
+
+The KNMI Data Platform, KVK, DNB and developer.overheid.nl APIs need a key and are not supported yet.
+`overheid_route` and `overheid_sources` name them and point to keyless alternatives where there is one.
+
+A tool that needs a key is hidden until the key is set. `dutch_data_sources` (or `dutch-data sources`) lists such a
+key under `keysNotSet`, with what it unlocks and where to request it. It never shows a key.
+
+- A key goes in the variable from the table. `DUTCH_DATA_<NAME>` works too and wins when both are set.
+- A key is only sent to the hosts of its own source, over HTTPS.
+- Don't paste a key into a chat.
+
+### Where to set a key
+
+**CLI**: set the variable in the environment, or put `NAME=value` lines in a file and pass it with `--env-file`:
+
+```sh
+bunx --bun @j3lte/dutch-data --env-file ~/dutch-data.env rdw <command>
+```
+
+- `--env-file` can be repeated, and a later file wins. A variable already set in the environment wins over the file.
+- A line may start with `export `. Lines that start with `#` are comments. Quotes around a value are removed.
+- There is no flag that takes a key itself: it would end up in your shell history and in the process list.
+
+**Claude Code plugin**: the plugin's options have a field per key. To change one later, run `/plugin`, select the
+plugin on the Installed tab and choose *Configure options*. Claude Code
+[stores it apart from `settings.json`](https://code.claude.com/docs/en/settings-reference#pluginconfigs): in the macOS
+Keychain, or in `~/.claude/.credentials.json`.
+
+**Other MCP clients**: add it to the `env` block of the server in the client's configuration, then restart the client.
+
+```json
+{
+  "mcpServers": {
+    "dutch-data": {
+      "command": "bunx",
+      "args": ["--bun", "@j3lte/dutch-data", "mcp"],
+      "env": { "RDW_APP_TOKEN": "<your app token>" }
+    }
+  }
+}
+```
+
+**Docker**: use `environment` or `env_file` in Compose (`deploy/docker-compose.yml` reads `deploy/.env`), or
+`docker run -e RDW_APP_TOKEN …`, which passes the value from your shell.
+
+**claude.ai and ChatGPT connectors**: a connector only connects to a URL. The owner of the self-hosted server sets the
+key in the server's environment, and everybody who can reach the server uses it (see
+[self-hosting](docs/self-hosting.md#upstream-api-keys)).
+
+**Claude Code cloud sessions**: see [docs/clients.md](docs/clients.md#claude-code-cloud-sessions).
 
 ## Cache
 
