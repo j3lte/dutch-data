@@ -5,14 +5,14 @@
 //   bun run scripts/tool-size.ts --check    fail when a source exceeds its budget (BUDGETS below)
 //
 // The payload is the real one: a tools/list request through the HTTP MCP app (`httpApp` as a web handler, the real
-// registry and McpServer), every source and raw tool enabled.
+// registry and McpServer), every source, raw tool and keyed tool enabled.
 // Bytes are UTF-8 bytes of JSON.stringify(tool); the total is JSON.stringify(tools), so it includes the separators.
 import { Layer } from "effect";
 import { HttpRouter } from "effect/http";
 import { servicesLayer } from "../src/app/cli.ts";
 import { httpApp } from "../src/app/http/server.ts";
 import { sources } from "../src/app/registry.ts";
-import { loadConfig } from "../src/core/config.ts";
+import { loadConfig, SOURCE_ENV } from "../src/core/config.ts";
 import { loggerLayer } from "../src/core/log.ts";
 
 /** Bytes of tool JSON per source. Raise a budget only with a reason: every byte is paid on every prompt. */
@@ -176,9 +176,12 @@ const INITIALIZE = {
   params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "tool-size", version: "1" } },
 };
 
-/** tools/list through the HTTP MCP app with every source and raw tool enabled (initialize, then the session's list). */
+/** Every key "set", so that no tool is left out of the measure for want of one. */
+const DUMMY_KEYS = Object.fromEntries(SOURCE_ENV.map((name) => [name, "dummy-value-for-tool-size"]));
+
+/** tools/list through the HTTP MCP app with every source, raw tool and keyed tool enabled (initialize, then the session's list). */
 export async function listTools(): Promise<{ name: string }[]> {
-  const config = loadConfig({ RAW_TOOLS: "true", CACHE_DISABLED: "true" });
+  const config = loadConfig({ ...DUMMY_KEYS, RAW_TOOLS: "true", CACHE_DISABLED: "true" });
   // the app logs each request to stderr
   const layer = Layer.merge(httpApp(config).pipe(Layer.provide(servicesLayer(config))), loggerLayer("error"));
   const web = HttpRouter.toWebHandler(layer, { disableLogger: true });

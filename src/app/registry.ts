@@ -8,6 +8,7 @@ import type { SourceEnvName } from "../core/config.ts";
 import { CacheStore } from "../core/cache/store.ts";
 import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";
+import { everyRequired, howToSetKey, keyInfos, keyState, keyUsable, oneOfMet, requiredKeys, shownTools, sourceUsable, toolUsable, usableTools } from "../core/keys.ts";
 import { optBool } from "../core/schema.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
 import { DISCLAIMER } from "./disclaimer.ts";
@@ -50,25 +51,63 @@ function selected(config: Config, s: Source): boolean {
   return ids === undefined || s.id === META_ID || ids.includes(s.id);
 }
 
-function missingEnv(config: Config, s: Source): SourceEnvName[] {
-  return (s.requiresEnv ?? []).filter((name) => !config.sourceEnv[name]);
+/** The shown tools that a missing key `name` hides (`tools`) and those that work but do less without it (`partly`). */
+function toolsWithout(config: Config, s: Source, name: SourceEnvName): { tools: string[]; partly: string[] } {
+  const tools: string[] = [];
+  const partly: string[] = [];
+  for (const t of shownTools(config, s)) {
+    const oneOf = t.requiresOneOf?.includes(name) ?? false;
+    if (requiredKeys(s, t).includes(name) || (oneOf && !oneOfMet(config, t))) tools.push(t.name);
+    else if (oneOf && toolUsable(config, s, t)) partly.push(t.name);
+  }
+  return { tools, partly };
+}
+
+export interface KeyNotSet {
+  name: SourceEnvName;
+  unlocks: string;
+  request: string;
+  /** Hidden tools that this key would unlock, or help to. */
+  tools?: string[];
+  /** Tools that work but do less without this key. */
+  partly?: string[];
+}
+
+/**
+ * The required keys that are not there, with what each one means for the tools. A key that only hidden raw tools need
+ * is left out; a source with commands only has no tools to name.
+ */
+export function keysNotSet(config: Config, s: Source): KeyNotSet[] {
+  const missing = everyRequired(s).filter((name) => !keyUsable(config, name));
+  return keyInfos(s, missing).flatMap(({ name, unlocks, request }) => {
+    const { tools, partly } = toolsWithout(config, s, name);
+    if (s.tools.length && !tools.length && !partly.length) return [];
+    return [{ name, unlocks, request, ...(tools.length ? { tools } : {}), ...(partly.length ? { partly } : {}) }];
+  });
+}
+
+/** `details`: every key of the source with its state, never its value. */
+function keyList(config: Config, s: Source) {
+  const required = everyRequired(s);
+  return (s.keys ?? []).map(({ name, unlocks, request }) => ({ name, state: keyState(config, name), required: required.includes(name), unlocks, request }));
 }
 
 /** By default only what picking a source needs: this answer is read before a question, so every field costs tokens. */
 function sourceInfo(config: Config, s: Source, details: boolean) {
-  const missing = missingEnv(config, s);
   const on = selected(config, s);
+  // of a source that SOURCES leaves out, no key is missing: setting one would not help
+  const notSet = on ? keysNotSet(config, s) : [];
   return {
     id: s.id,
     ...(details ? { name: s.name, homepage: s.homepage } : {}),
     ...(details && s.licence ? { licence: s.licence } : {}),
     ...(details && s.licenceUrl ? { licenceUrl: s.licenceUrl } : {}),
     description: s.description,
-    enabled: on && missing.length === 0,
+    enabled: on && sourceUsable(config, s),
     ...(on ? {} : { disabledBy: "SOURCES" }),
-    ...(missing.length ? { missingEnv: missing } : {}),
-    ...(details && s.optionalEnv?.length ? { optionalEnv: s.optionalEnv.map((name) => ({ name, set: Boolean(config.sourceEnv[name]) })) } : {}),
-    tools: s.tools.filter((t) => config.rawTools || !t.raw).map((t) => t.name),
+    ...(notSet.length ? { keysNotSet: notSet } : {}),
+    ...(details && s.keys?.length ? { keys: keyList(config, s) } : {}),
+    tools: usableTools(config, s).map((t) => t.name),
   };
 }
 
@@ -91,9 +130,12 @@ export function makeMetaSource(data: readonly Source[]): Source {
     alwaysLoad: true,
     handler: Effect.fn("app.dutch_data_sources")(function* ({ details = false }) {
       const config = yield* AppConfig;
+      const listed = data.map((s) => sourceInfo(config, s, details));
       return {
         server: { name: "dutch-data", version: VERSION, runtime: `${runtimeName()} ${runtimeVersion()}` },
-        sources: data.map((s) => sourceInfo(config, s, details)),
+        sources: listed,
+        // once for the whole answer, and only when a key is missing
+        ...(listed.some((s) => "keysNotSet" in s) ? { howToSetKey: howToSetKey(config) } : {}),
         ...(details ? { cache: yield* cacheBlock() } : {}),
         disclaimer: DISCLAIMER,
       };
@@ -123,14 +165,17 @@ export function checkSourceSelection(config: Config, list: readonly Source[] = s
   return Effect.fail(new ConfigError({ message: `SOURCES: unknown source ${unknown.join(", ")} (known: ${known.join(", ")})` }));
 }
 
-/** Sources selected by SOURCES whose required env vars are set. */
+/** Sources selected by SOURCES that have something to use with the keys there are. */
 export function enabledSources(config: Config, list: readonly Source[] = sources): Source[] {
-  return list.filter((s) => selected(config, s) && missingEnv(config, s).length === 0);
+  return list.filter((s) => selected(config, s) && sourceUsable(config, s));
 }
 
-/** Every tool of the enabled sources (raw passthroughs only with RAW_TOOLS). Names are unique (tests check). */
+/**
+ * Every usable tool of the enabled sources (raw passthroughs only with RAW_TOOLS; none whose key is missing). Names are
+ * unique (tests check).
+ */
 export function enabledTools(config: Config, list: readonly Source[] = sources): ToolDef[] {
-  return enabledSources(config, list).flatMap((s) => s.tools.filter((t) => config.rawTools || !t.raw));
+  return enabledSources(config, list).flatMap((s) => usableTools(config, s));
 }
 
 /**

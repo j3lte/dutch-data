@@ -12,6 +12,7 @@ import type { AppConfig, SourceEnvName } from "./config.ts";
 import type { SqliteFiles } from "./db.ts";
 import type { SourceUnavailable, ToolInputError, UpstreamError } from "./errors.ts";
 import type { Upstream } from "./http/upstream.ts";
+import type { KeyInfo } from "./keys.ts";
 import type { Memo } from "./memo.ts";
 import type { PdfText } from "./pdf-text.ts";
 import type { Format } from "../format.ts";
@@ -57,6 +58,13 @@ export interface ToolDef<S extends Parameters = Parameters> {
   argLimits?: { readonly [K in keyof S["fields"]]?: number };
   /** MCP deadline per call. 180 for tools that reach CBS observations, overheid CSV or Socrata; default 60. */
   deadlineSeconds?: 60 | 180;
+  /** Env vars without which this tool alone cannot work; `Source.requiresEnv` covers every tool and command. */
+  requiresEnv?: readonly SourceEnvName[];
+  /**
+   * Env vars of which any one lets this tool work, if only partly: it is hidden only when none is usable, and says
+   * with `keyGap` what it could not check. At least two names, none also in `requiresEnv`.
+   */
+  requiresOneOf?: readonly SourceEnvName[];
   /** Deadline per decoded input, for a tool whose heavy mode alone needs 180 s; `deadlineSeconds` stays the maximum. */
   deadlineFor?(input: S["Type"]): 60 | 180;
   // method syntax on purpose: bivariant parameter, so ToolDef<Specific> fits in ToolDef[]
@@ -80,8 +88,8 @@ export interface Source {
   description: string;
   /** Env vars without which the source is disabled (its tools are not registered). */
   requiresEnv?: readonly SourceEnvName[];
-  /** Env vars that unlock extra endpoints or higher limits. */
-  optionalEnv?: readonly SourceEnvName[];
+  /** Every key the source uses. One that no `requiresEnv` or `requiresOneOf` names is optional. */
+  keys?: readonly KeyInfo[];
   /** Default cache TTL for this source's responses, seconds. Tools pick shorter/longer TTLs per call. */
   defaultTtlSeconds: number;
   /** Upper bound of the source's cache file (stored JSON), MB. Default 50. */

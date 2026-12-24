@@ -2,9 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { DISCLAIMER } from "../../src/app/disclaimer.ts";
 import { Effect, Schema } from "effect";
 import { CacheStore } from "../../src/core/cache/store.ts";
-import { AppConfig, configFromEnv, type Config } from "../../src/core/config.ts";
+import { AppConfig, configFromEnv, SOURCE_ENV, type Config, type SourceEnvName } from "../../src/core/config.ts";
+import { howToSetKey, requiredKeys, toolUsable } from "../../src/core/keys.ts";
 import { defineTool, type Source } from "../../src/core/tool.ts";
-import { checkSourceSelection, enabledSources, enabledTools, makeMetaSource, metaSource, registerLimits, sources } from "../../src/app/registry.ts";
+import { checkSourceSelection, enabledSources, enabledTools, keysNotSet, makeMetaSource, metaSource, registerLimits, sources } from "../../src/app/registry.ts";
 import { runTest } from "../support/effect.ts";
 
 function cfg(env: Record<string, string> = {}): Config {
@@ -72,7 +73,7 @@ describe("registry", () => {
   });
 
   test("dutch_data_sources by default: per source only id, description, enabled and tools, and no cache stats", async () => {
-    const list = [fake("cbs", { licence: "CC BY 4.0", optionalEnv: ["CACHE_DIR" as never] }), fake("tk")];
+    const list = [fake("cbs", { licence: "CC BY 4.0", keys: [{ name: "CACHE_DIR" as never, header: "x-api-key", hosts: ["cbs.example"], unlocks: "nothing", request: "https://cbs.example" }] }), fake("tk")];
     const t = enabledTools(cfg({ SOURCES: "cbs", RAW_TOOLS: "false" }), [makeMetaSource(list), ...list]).find((x) => x.name === "dutch_data_sources");
     if (!t) throw new Error("missing meta tool");
     const out = (await runTest(t.handler({}) as Effect.Effect<any, never, any>, { env: { SOURCES: "cbs", RAW_TOOLS: "false" } })) as any;
@@ -192,5 +193,222 @@ describe("the real registry (every data source since Task 23)", () => {
       }),
     );
     expect(stats.map((s) => [s.source, s.maxMb])).toEqual([["tk", 100]]);
+  });
+});
+
+/** Breaks of the `requiresOneOf` rules: a list of fewer than two names, an overlap with `requiresEnv`, a name without a `keys` entry. */
+function oneOfProblems(list: readonly Source[]): string[] {
+  return list.flatMap((s) =>
+    s.tools.flatMap((t) => {
+      const names = t.requiresOneOf;
+      if (!names) return [];
+      const listed = (s.keys ?? []).map((k) => k.name);
+      return [
+        ...(new Set(names).size < 2 ? [`${t.name}: fewer than two names`] : []),
+        ...names.filter((n) => requiredKeys(s, t).includes(n)).map((n) => `${t.name}: ${n} is in requiresEnv too`),
+        ...names.filter((n) => !listed.includes(n)).map((n) => `${t.name}: ${n} has no keys entry`),
+      ];
+    }),
+  );
+}
+
+describe("tools that work with one of several keys", () => {
+  const A = "FAKE_API_KEY" as SourceEnvName;
+  const B = "OTHER_API_KEY" as SourceEnvName;
+  const C = "THIRD_API_KEY" as SourceEnvName;
+  const VALUE = "fake-key-0123456789";
+
+  function key(name: SourceEnvName) {
+    return { name, header: "x-api-key", hosts: ["keyed.example"], unlocks: `the ${name} tools`, request: `https://keyed.example/${name}` };
+  }
+  function entry(name: SourceEnvName) {
+    return { name, unlocks: `the ${name} tools`, request: `https://keyed.example/${name}` };
+  }
+
+  const either = { ...tool("two_either"), requiresOneOf: [A, B] };
+  const both = { ...tool("two_both"), requiresEnv: [C], requiresOneOf: [A, B] };
+  const two = fake("two", { keys: [key(A), key(B), key(C)], tools: [either, both] });
+  const list = [makeMetaSource([two]), two];
+
+  function config(...set: SourceEnvName[]): Config {
+    return { ...cfg(), sourceEnv: Object.fromEntries(set.map((name) => [name, VALUE])) };
+  }
+  function names(c: Config): string[] {
+    return enabledTools(c, list).map((t) => t.name).filter((n) => n.startsWith("two"));
+  }
+
+  test("hidden only when no one of them is usable; requiresEnv still needs all", () => {
+    expect(names(config())).toEqual([]);
+    expect(names(config(B))).toEqual(["two_either"]);
+    expect(names(config(C))).toEqual([]);
+    expect(names(config(A, C))).toEqual(["two_either", "two_both"]);
+    expect(names({ ...config(), keysFromProxy: [B] })).toEqual(["two_either"]);
+  });
+
+  test("keysNotSet: hidden tools under tools, weaker ones under partly, empty lists left out", () => {
+    expect(keysNotSet(config(), two)).toEqual([
+      { ...entry(A), tools: ["two_either", "two_both"] },
+      { ...entry(B), tools: ["two_either", "two_both"] },
+      { ...entry(C), tools: ["two_both"] },
+    ]);
+    expect(keysNotSet(config(A), two)).toEqual([
+      { ...entry(B), partly: ["two_either"] },
+      { ...entry(C), tools: ["two_both"] },
+    ]);
+    expect(keysNotSet(config(A, C), two)).toEqual([{ ...entry(B), partly: ["two_either", "two_both"] }]);
+    expect(keysNotSet(config(A, B, C), two)).toEqual([]);
+  });
+
+  test("dutch_data_sources: partly and howToSetKey; details count a one-of name as required", async () => {
+    const c = config(A, C);
+    const t = enabledTools(c, list).find((x) => x.name === "dutch_data_sources");
+    if (!t) throw new Error("missing meta tool");
+    const out = (await runTest((t.handler({ details: true }) as Effect.Effect<any, never, any>).pipe(Effect.provideService(AppConfig, c)))) as any;
+    expect(out.sources[0].keysNotSet).toEqual([{ ...entry(B), partly: ["two_either", "two_both"] }]);
+    expect(out.sources[0].keys.map((k: any) => k.required)).toEqual([true, true, true]);
+    expect(out.howToSetKey).toBe(howToSetKey(c));
+  });
+
+  test("the wiring rules hold on the real list, and the check sees a break", () => {
+    expect(oneOfProblems(sources)).toEqual([]);
+    const bad = fake("bad", { keys: [key(A)], tools: [{ ...tool("bad_one"), requiresOneOf: [A] }, { ...tool("bad_overlap"), requiresEnv: [A], requiresOneOf: [A, B] }] });
+    expect(oneOfProblems([bad])).toEqual(["bad_one: fewer than two names", "bad_overlap: FAKE_API_KEY is in requiresEnv too", "bad_overlap: OTHER_API_KEY has no keys entry"]);
+  });
+});
+
+describe("tools that need a key", () => {
+  const NAME = "FAKE_API_KEY" as SourceEnvName;
+  const OTHER = "OTHER_API_KEY" as SourceEnvName;
+  const VALUE = "fake-key-0123456789";
+  const BOTH = Object.fromEntries([NAME, OTHER].map((name) => [name, VALUE]));
+
+  function key(name: SourceEnvName) {
+    return { name, header: "x-api-key", hosts: ["keyed.example"], unlocks: `the ${name} tools`, request: `https://keyed.example/${name}` };
+  }
+
+  function needs(name: string, keys: SourceEnvName[], raw = false) {
+    return { ...tool(name, raw), requiresEnv: keys };
+  }
+
+  const open = tool("keyed_open");
+  const keyed = fake("keyed", { keys: [key(NAME), key(OTHER)], tools: [open, needs("keyed_locked", [NAME]), needs("keyed_raw", [NAME], true)] });
+  const whole = fake("whole", { keys: [key(OTHER)], requiresEnv: [OTHER], tools: [tool("whole_get")] });
+  const commandsOnly = fake("only", { keys: [key(NAME)], requiresEnv: [NAME], tools: [] });
+  const list = [makeMetaSource([keyed, whole, commandsOnly]), keyed, whole, commandsOnly];
+
+  function config(sourceEnv: Record<string, string> = {}, env: Record<string, string> = {}, over: Partial<Config> = {}): Config {
+    return { ...cfg(env), sourceEnv, ...over };
+  }
+
+  function answer(c: Config, details = false): Promise<any> {
+    const t = enabledTools(c, list).find((x) => x.name === "dutch_data_sources");
+    if (!t) throw new Error("missing meta tool");
+    return runTest((t.handler({ details }) as Effect.Effect<any, never, any>).pipe(Effect.provideService(AppConfig, c)));
+  }
+
+  function names(c: Config): string[] {
+    return enabledTools(c, list).map((t) => t.name).filter((n) => !n.startsWith("dutch_data"));
+  }
+
+  test("requiredKeys: the source's and the tool's, without duplicates", () => {
+    expect(requiredKeys(keyed)).toEqual([]);
+    expect(requiredKeys(keyed, keyed.tools[1])).toEqual([NAME]);
+    expect(requiredKeys(whole, needs("x", [OTHER, NAME]))).toEqual([OTHER, NAME]);
+    expect(toolUsable(config(), keyed, open)).toBe(true);
+    expect(toolUsable(config(), keyed, keyed.tools[1]!)).toBe(false);
+  });
+
+  test("without a key: only the tools that work, and only sources that have one", () => {
+    expect(names(config())).toEqual(["keyed_open"]);
+    expect(enabledSources(config(), list).map((s) => s.id)).toEqual(["dutch-data", "keyed"]);
+  });
+
+  test("a set key or one a proxy adds makes the tools usable", () => {
+    const all = ["keyed_open", "keyed_locked", "keyed_raw", "whole_get"];
+    expect(names(config(BOTH))).toEqual(all);
+    expect(names(config({}, {}, { keysFromProxy: [NAME, OTHER] }))).toEqual(all);
+    expect(enabledSources(config({ [NAME]: VALUE }), list).map((s) => s.id)).toEqual(["dutch-data", "keyed", "only"]);
+  });
+
+  test("a source with only raw tools left visible by none stays governed by its own keys", () => {
+    const rawOnly = fake("rawonly", { keys: [key(NAME)], tools: [needs("rawonly_raw", [NAME], true)] });
+    expect(enabledSources(config({}, { RAW_TOOLS: "false" }), [rawOnly]).map((s) => s.id)).toEqual(["rawonly"]);
+    expect(enabledSources(config(), [rawOnly])).toEqual([]);
+  });
+
+  test("keysNotSet names the tools a key blocks, raw ones only with RAW_TOOLS", () => {
+    expect(keysNotSet(config(), keyed)).toEqual([{ name: NAME, unlocks: `the ${NAME} tools`, request: `https://keyed.example/${NAME}`, tools: ["keyed_locked", "keyed_raw"] }]);
+    expect(keysNotSet(config({}, { RAW_TOOLS: "false" }), keyed)[0]?.tools).toEqual(["keyed_locked"]);
+    expect(keysNotSet(config(), whole)[0]?.tools).toEqual(["whole_get"]);
+    expect(keysNotSet(config(), commandsOnly)).toEqual([{ name: NAME, unlocks: `the ${NAME} tools`, request: `https://keyed.example/${NAME}` }]);
+    expect(keysNotSet(config({ [NAME]: VALUE }), keyed)).toEqual([]);
+    // a key only hidden raw tools need is not worth a mention
+    const hidden = fake("hidden", { keys: [key(NAME)], tools: [tool("hidden_get"), needs("hidden_raw", [NAME], true)] });
+    expect(keysNotSet(config({}, { RAW_TOOLS: "false" }), hidden)).toEqual([]);
+  });
+
+  test("dutch_data_sources by default: usable tools, keysNotSet and one howToSetKey", async () => {
+    const out = await answer(config());
+    expect(Object.keys(out)).toEqual(["server", "sources", "howToSetKey", "disclaimer"]);
+    expect(out.sources[0]).toEqual({ id: "keyed", description: "keyed data", enabled: true, keysNotSet: keysNotSet(config(), keyed), tools: ["keyed_open"] });
+    expect(out.sources[1]).toEqual({ id: "whole", description: "whole data", enabled: false, keysNotSet: keysNotSet(config(), whole), tools: [] });
+    expect(out.sources[2]).toMatchObject({ id: "only", enabled: false });
+    expect(out.howToSetKey).toBe(howToSetKey(config()));
+  });
+
+  test("dutch_data_sources with every key: no keysNotSet, no howToSetKey", async () => {
+    const out = await answer(config(BOTH));
+    expect(Object.keys(out)).toEqual(["server", "sources", "disclaimer"]);
+    expect(out.sources.some((s: any) => "keysNotSet" in s)).toBe(false);
+  });
+
+  test("dutch_data_sources: a source that SOURCES leaves out says nothing about setting its keys", async () => {
+    const out = await answer(config({}, { SOURCES: "only" }));
+    expect(out.sources[0]).toEqual({ id: "keyed", description: "keyed data", enabled: false, disabledBy: "SOURCES", tools: ["keyed_open"] });
+    expect(out.sources[2].keysNotSet).toEqual(keysNotSet(config(), commandsOnly));
+    const none = await answer(config({}, { SOURCES: "nothing" }));
+    expect(none.sources.some((s: any) => "keysNotSet" in s)).toBe(false);
+    expect("howToSetKey" in none).toBe(false);
+    expect((await answer(config({}, { SOURCES: "nothing" }), true)).sources[0].keys).toHaveLength(2);
+  });
+
+  test("dutch_data_sources with details: every key of a source with its state", async () => {
+    const out = await answer(config({ [NAME]: VALUE }, {}, { keysFromProxy: [OTHER] }), true);
+    expect(out.sources[0].keys).toEqual([
+      { name: NAME, state: "set", required: true, unlocks: `the ${NAME} tools`, request: `https://keyed.example/${NAME}` },
+      { name: OTHER, state: "proxy", required: false, unlocks: `the ${OTHER} tools`, request: `https://keyed.example/${OTHER}` },
+    ]);
+    expect(out.sources[1].keys[0]).toMatchObject({ name: OTHER, state: "proxy", required: true });
+    expect("keys" in (await answer(config(), true)).sources[1]).toBe(true);
+    expect("optionalEnv" in out.sources[0]).toBe(false);
+  });
+
+  test("neither answer carries a key value", async () => {
+    const c = config({ [NAME]: VALUE });
+    for (const details of [false, true]) expect(JSON.stringify(await answer(c, details))).not.toContain("0123456789");
+  });
+
+  describe("the real list", () => {
+    const data = sources.filter((s) => s.id !== "dutch-data");
+
+    test("every required name has a keys entry", () => {
+      for (const s of data) {
+        const listed = (s.keys ?? []).map((k) => k.name);
+        for (const t of [undefined, ...s.tools]) for (const name of requiredKeys(s, t)) expect([s.id, listed]).toEqual([s.id, expect.arrayContaining([name])]);
+      }
+    });
+
+    test("keys: a name from SOURCE_ENV, bare host names, an https request page", () => {
+      for (const k of data.flatMap((s) => s.keys ?? [])) {
+        expect(SOURCE_ENV as readonly string[]).toContain(k.name);
+        expect(k.hosts.length).toBeGreaterThan(0);
+        for (const host of k.hosts) expect(host).toMatch(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+        expect(k.request).toStartWith("https://");
+      }
+    });
+
+    test("every SOURCE_ENV name belongs to exactly one source", () => {
+      for (const name of SOURCE_ENV) expect([name, data.filter((s) => s.keys?.some((k) => k.name === name)).length]).toEqual([name, 1]);
+    });
   });
 });

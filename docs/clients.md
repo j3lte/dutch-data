@@ -11,10 +11,11 @@ Two ways to connect:
 - **Remote (HTTP)**: point the client at a [self-hosted](self-hosting.md) server, e.g.
   `https://mcp.example.org/mcp`.
 
-Settings (see the README; no API keys are needed):
+Settings (see the README):
 
 - Local: put them in the `env` block of the config.
 - Remote: put them in the server's environment.
+- [API keys](../README.md#api-keys) are settings too. No source needs one to work.
 - `OUTPUT_FORMAT=json` switches tool output from TOON to JSON.
 
 Entries marked *(unverified)* follow the client's documentation but were not tested end to end.
@@ -28,12 +29,35 @@ Install the plugin (MCP server and skills):
 /plugin install dutch-data@dutch-data
 ```
 
-The plugin asks for the output format, the raw tools and which sources to load. Without the plugin:
+The plugin asks for the output format, the raw tools, which sources to load and for optional API keys. Without the
+plugin:
 
 ```sh
 claude mcp add dutch-data -- bunx --bun @j3lte/dutch-data mcp
 claude mcp add --transport http dutch-data https://mcp.example.org/mcp --header "Authorization: Bearer <token>"
 ```
+
+## Claude Code cloud sessions
+
+We have not tested dutch-data in a cloud session. This section follows Anthropic's documentation of
+[cloud environments](https://code.claude.com/docs/en/cloud-environments).
+
+- Plugins you installed on your computer are not available there. To use the plugin, add it to your claude.ai
+  account ([how](https://code.claude.com/docs/en/plugins/install)).
+- **Environment variable**: everyone who uses the environment can read it. Don't put a key there if others use it.
+- **Network secret**: Anthropic's agent proxy adds a header to requests for the hosts you list, after each request
+  leaves the VM. Give it the hosts and the header of the API, for RDW `opendata.rdw.nl` and `X-App-Token` without a
+  prefix.
+- The program cannot see such a key. For a key that a tool needs, also set the environment variable `KEYS_FROM_PROXY`
+  to the names of those keys, comma-separated. Without it, those tools stay hidden. No tool needs a key today: for RDW
+  the network secret alone is enough.
+
+The documentation does not state these points:
+
+- Whether the requests of an MCP server process get the header, as the requests of a shell command do. For setup
+  scripts it says that a command must honor `HTTPS_PROXY`. Node's `fetch` does that only with `NODE_USE_ENV_PROXY=1`.
+- Whether an MCP server process gets the environment's variables, such as `KEYS_FROM_PROXY`.
+- How the options of a synced plugin, such as a key field, are filled in.
 
 ## Claude Desktop
 
@@ -95,9 +119,11 @@ grok mcp add dutch-data --transport stdio --command bunx --args --bun @j3lte/dut
 
 ## claude.ai
 
-Settings → Connectors → *Add custom connector* → the server URL. Custom connectors take OAuth or no auth, not a
-bearer header, so use a **secret path** (`MCP_PATH=/mcp-<random>`) and add `https://claude.ai` to
-`ALLOWED_ORIGINS`. For real per-user auth put an OAuth proxy in front (see [self-hosting](self-hosting.md)).
+Settings → Connectors → *Add custom connector* → the server URL. Custom connectors can
+[send a request header or an API key](https://claude.com/docs/connectors/custom/remote-mcp), so `AUTH_TOKEN` works:
+send `Authorization: Bearer <token>` *(unverified)*. A **secret path** (`MCP_PATH=/mcp-<random>`) works too. Add
+`https://claude.ai` to `ALLOWED_ORIGINS`. For real per-user auth put an OAuth proxy in front (see
+[self-hosting](self-hosting.md)).
 
 ## ChatGPT (developer mode) *(unverified)*
 

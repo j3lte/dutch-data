@@ -77,6 +77,24 @@ describe("PdfText", () => {
     expect(existsSync(dirname(fake.run()?.pdf ?? "/nonexistent/x"))).toBe(false);
   });
 
+  test("the child and the probe get no API key and no AUTH_TOKEN; PATH stays, so the command is found by name", async () => {
+    const dump = fakePdftotext("env");
+    writeFileSync(join(dump.dir, "pdftotext"), `#!/bin/sh\nif [ "$1" = "-v" ]; then env > "${dump.dir}/probe.env"; exit 0; fi\nenv\n`);
+    process.env.PATH = `${dump.dir}:${PATH}`;
+    const names = ["KEPT", "RDW_APP_TOKEN", "DUTCH_DATA_RDW_APP_TOKEN", "AUTH_TOKEN"];
+    const before = names.map((n) => [n, process.env[n]] as const);
+    for (const n of names) process.env[n] = n === "KEPT" ? "yes" : "fake-secret";
+    try {
+      const r = await runTest(Effect.flatMap(Effect.service(PdfText), (p) => p.text(PDF, PDF_URL)).pipe(Effect.provide(makePdfTextLayer())));
+      for (const seen of [r.text, readFileSync(join(dump.dir, "probe.env"), "utf8")]) {
+        expect(seen).toContain("KEPT=yes");
+        expect(seen).not.toContain("fake-secret");
+      }
+    } finally {
+      for (const [n, v] of before) v === undefined ? delete process.env[n] : (process.env[n] = v);
+    }
+  });
+
   test("the probe runs once per layer, lazily", async () => {
     const fake = fakePdftotext("echo tekst");
     process.env.PATH = `${fake.dir}:${PATH}`;

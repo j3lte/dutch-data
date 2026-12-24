@@ -12,6 +12,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Context, Effect, Layer, Result, type Scope } from "effect";
+import { withoutSecrets } from "../../core/config.ts";
 import { inputError, isTooLarge, ToolInputError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { NoPdfTextError, PdfText, type PdfResult } from "../../core/pdf-text.ts";
@@ -71,7 +72,7 @@ export function loadPdfJs(): Promise<PdfJsModule | undefined> {
 export function probePdftotext(command = "pdftotext"): Promise<boolean> {
   return new Promise((resolve) => {
     // -v exits 0 (99 on old poppler); only "not found" means unavailable
-    execFile(command, ["-v"], { timeout: 10_000 }, (err) => resolve(!(err && (err as NodeJS.ErrnoException).code === "ENOENT")));
+    execFile(command, ["-v"], { timeout: 10_000, env: withoutSecrets(process.env) }, (err) => resolve(!(err && (err as NodeJS.ErrnoException).code === "ENOENT")));
   });
 }
 
@@ -98,7 +99,7 @@ function runPdftotext(command: string, path: string): Effect.Effect<string, Erro
     const child = execFile(
       command,
       ["-enc", "UTF-8", "-nopgbrk", path, "-"],
-      { encoding: "utf8", maxBuffer: MAX_FILE_BYTES, timeout: 60_000 },
+      { encoding: "utf8", maxBuffer: MAX_FILE_BYTES, timeout: 60_000, env: withoutSecrets(process.env) },
       (err, stdout, stderr) => {
         resume(err ? Effect.fail(new Error(`pdftotext failed: ${(stderr || err.message).slice(0, 200)}`)) : Effect.succeed(stdout));
       },

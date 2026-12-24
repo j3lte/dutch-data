@@ -10,13 +10,16 @@ import type { Scope } from "effect";
 import type { HttpClientResponse } from "effect/http";
 import { Cache } from "../../core/cache/cache.ts";
 import { StaleNotes, type StaleNote } from "../../core/cache/stale.ts";
+import { AppConfig, type Config } from "../../core/config.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { everyRequired, howToSetKey, keyInfos, keyState, keyUsable, shownTools, usableTools, type KeyInfo, type KeyState } from "../../core/keys.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
 import { LUCHT_THROTTLE } from "../lucht/client.ts";
 import { RAAD_THROTTLE } from "../raad/client.ts";
 import { KOOP_SRU_THROTTLE } from "../shared/koop-sru.ts";
+import { BRONNEN, type Bron } from "./bronnen.ts";
 
 export const SOURCE = "overheid";
 /** TTLs in seconds. */
@@ -68,9 +71,39 @@ function keyedSource(url: string): string | undefined {
   }
 }
 
+const NEVER_SENT = " — this API needs a key, which overheid_get never sends";
+
+const STATE_EN: Readonly<Record<KeyState, (key: KeyInfo) => string>> = {
+  set: (k) => `${k.name} is set`,
+  proxy: (k) => `${k.name} is set through a proxy`,
+  "not set": (k) => `${k.name} is not set here (request it at ${k.request})`,
+};
+
+/** For a host that a registry source's own keys are for: its tools send them, when one is usable here. */
+function sourceKeyHint(url: string, config: Config, bronnen: readonly Bron[]): string | undefined {
+  const target = URL.canParse(url) ? new URL(url) : undefined;
+  if (target?.protocol !== "https:") return undefined;
+  for (const b of bronnen) {
+    const { keyed } = b;
+    if (!keyed) continue;
+    const keys = keyInfos(keyed, everyRequired(keyed)).filter((k) => k.hosts.includes(target.host));
+    if (!keys.length) continue;
+    const states = keys.map((k) => STATE_EN[keyState(config, k.name)](k)).join(", ");
+    const usable = usableTools(config, keyed);
+    // without a key for this host or a tool to call, don't send the agent to the tools
+    if (!usable.length || !keys.some((k) => keyUsable(config, k.name))) return `${NEVER_SENT}, and ${states}. ${howToSetKey(config)}`;
+    const all = usable.length === shownTools(config, keyed).length;
+    const tools = all ? (b.skill?.tools ?? b.id) : usable.map((t) => t.name).join(", ");
+    return `${NEVER_SENT}: use the ${b.naam} tools (${tools}). ${states}.`;
+  }
+  return undefined;
+}
+
 /** Hint appended to a 401/403 from a keyed API's host; "" for other hosts and statuses. */
-export function keyHint(url: string, status: number): string {
+export function keyHint(url: string, status: number, config: Config, bronnen: readonly Bron[] = BRONNEN): string {
   if (status !== 401 && status !== 403) return "";
+  const own = sourceKeyHint(url, config, bronnen);
+  if (own !== undefined) return own;
   const id = keyedSource(url);
   if (id === undefined) return "";
   return (
@@ -132,12 +165,17 @@ export function requestSpec(url: string, o: GetOptions = {}): RequestSpec {
 }
 
 /** A 401/403 from a keyed API's host, with the hint appended to its message. */
-function withHint(url: string, e: OverheidHttpError): OverheidHttpError {
-  if (!(e instanceof UpstreamError)) return e;
-  const hint = keyHint(url, e.status);
+function appendHint(url: string, e: UpstreamError, config: Config): UpstreamError {
+  const hint = keyHint(url, e.status, config);
   if (!hint) return e;
   return new UpstreamError({ source: e.source, status: e.status, message: e.message + hint, reason: e.reason, ...(e.url === undefined ? {} : { url: e.url }) });
 }
+
+/** Fail with `e`, hinted. Every tool call has AppConfig; naming it in the types would spread it through the source. */
+const failHinted = Effect.fn("overheid.failHinted")(function* (url: string, e: OverheidHttpError): Effect.fn.Return<never, OverheidHttpError> {
+  const config = yield* Effect.serviceOption(AppConfig);
+  return yield* Effect.fail(e instanceof UpstreamError && Option.isSome(config) ? appendHint(url, e, config.value) : e);
+});
 
 /** GET JSON (uncached). The transform lists every parameter: with fewer, Effect.fn takes its arity from the transform. */
 export const getJson = Effect.fn("overheid.getJson")(
@@ -145,7 +183,7 @@ export const getJson = Effect.fn("overheid.getJson")(
     const upstream = yield* Upstream;
     return yield* upstream.json<T>(requestSpec(url, o));
   },
-  (effect, url: string, _o?: GetOptions) => Effect.mapError(effect, (e) => withHint(url, e)),
+  (effect, url: string, _o?: GetOptions) => Effect.catch(effect, (e) => failHinted(url, e)),
 );
 
 /** GET text (uncached). */
@@ -154,7 +192,7 @@ export const getText = Effect.fn("overheid.getText")(
     const upstream = yield* Upstream;
     return yield* upstream.text(requestSpec(url, o));
   },
-  (effect, url: string, _o?: GetOptions) => Effect.mapError(effect, (e) => withHint(url, e)),
+  (effect, url: string, _o?: GetOptions) => Effect.catch(effect, (e) => failHinted(url, e)),
 );
 
 /** GET with the body left unread (streamed CSV, size-capped reads); it is released when the caller's scope closes. */
@@ -163,7 +201,7 @@ export const open = Effect.fn("overheid.open")(
     const upstream = yield* Upstream;
     return yield* upstream.request(spec);
   },
-  (effect, spec) => Effect.mapError(effect, (e) => withHint(spec.url, e)),
+  (effect, spec) => Effect.catch(effect, (e) => failHinted(spec.url, e)),
 );
 
 /** `fetch` cached under (kind, url) for `ttl` seconds. Store trimmed values, not whole upstream documents. */

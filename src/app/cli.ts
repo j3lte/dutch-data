@@ -12,6 +12,7 @@
  *
  * Exit codes: 0 done, 1 tool or command error, 2 configuration or usage error (mcp/serve), 130 SIGINT, 143 SIGTERM.
  */
+import { readFileSync } from "node:fs";
 import { Cause, Clock, Data, Effect, Layer, Ref, Runtime } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { backgroundLayer } from "../core/background.ts";
@@ -20,9 +21,10 @@ import { cacheLayer } from "../core/cache/cache.ts";
 import { memoLayer } from "../core/memo.ts";
 import { pdfTextLayer } from "../sources/tk/files.ts";
 import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
-import { AppConfig, configFromEnv, configLayer, parseFormatFlags, type Config, type OutputFormat, type ProcessMode } from "../core/config.ts";
+import { AppConfig, configFromEnv, configLayer, isUnset, keyForms, parseFormatFlags, SOURCE_ENV, type Config, type OutputFormat, type ProcessMode } from "../core/config.ts";
 import { sqliteFilesLayer } from "../core/db.ts";
-import { ConfigError, type ToolInputError } from "../core/errors.ts";
+import { clientMessage, ConfigError, ToolInputError } from "../core/errors.ts";
+import { keyInfos, keyNeeded, missingKeys, missingOneOf, oneOfMet, toolUsable } from "../core/keys.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";
 import { loggerLayer, type LogLevel } from "../core/log.ts";
 import { ALIAS_NAMES, aliasTarget } from "../core/param-alias.ts";
@@ -31,6 +33,8 @@ import { runTool, staleLines } from "../core/runner.ts";
 import { inputJsonSchema } from "../core/schema.ts";
 import type { Source, SourceCommand, ToolDef, ToolServices } from "../core/tool.ts";
 import { nearest } from "../lib/closest.ts";
+import { parseEnvFile } from "../lib/env-file.ts";
+import { type Spawner, SpawnChild } from "../sources/wetten/spawn.ts";
 import { formatResult, type Format } from "../format.ts";
 import { loadPlatform } from "../runtime/index.ts";
 import { VERSION } from "../version.ts";
@@ -39,7 +43,7 @@ import { stdioProgram } from "./mcp/stdio.ts";
 import { downloadTo } from "./map/download.ts";
 import { mapGet, mapList, mapTool, type MapInput } from "./map/tool.ts";
 import { DISCLAIMER } from "./disclaimer.ts";
-import { checkSourceSelection, enabledSources, registerLimits, sources } from "./registry.ts";
+import { checkSourceSelection, registerLimits, sources } from "./registry.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // tool commands
@@ -153,10 +157,20 @@ export function usage(source: Source | undefined, tool: ToolDef): string {
   return lines.join("\n");
 }
 
-function sourceHelp(source: Source): string {
+/** The mark behind a tool (without one: a command of the source) in the help: the keys it lacks, or would do more with. */
+function needsMark(config: Config, source: Source, tool?: ToolDef): string {
+  const all = missingKeys(config, source, tool).join(", ");
+  const rest = missingOneOf(config, tool);
+  const unmet = tool !== undefined && !oneOfMet(config, tool);
+  if (unmet) return ` (needs ${all ? `${all}, and ` : ""}${rest.join(" or ")})`;
+  if (all) return ` (needs ${all})`;
+  return rest.length ? ` (does more with ${rest.join(", ")})` : "";
+}
+
+function sourceHelp(config: Config, source: Source): string {
   const lines = [`${source.name} — ${source.description}`, source.homepage, "", "Commands:"];
-  for (const t of source.tools) lines.push(`  ${commandName(source, t).padEnd(22)} ${t.title ?? t.description.split(". ")[0]}`);
-  for (const [name, c] of source.commands ?? []) lines.push(`  ${name.padEnd(22)} ${c.summary} (CLI only)`);
+  for (const t of source.tools) lines.push(`  ${commandName(source, t).padEnd(22)} ${t.title ?? t.description.split(". ")[0]}${needsMark(config, source, t)}`);
+  for (const [name, c] of source.commands ?? []) lines.push(`  ${name.padEnd(22)} ${c.summary} (CLI only)${needsMark(config, source)}`);
   lines.push("", `Help per command: dutch-data ${source.id} <command> --help`);
   return lines.join("\n");
 }
@@ -303,13 +317,32 @@ function cliOptions(argv: readonly string[]): { format: Format; help: boolean; f
   return { format, help, full, rest };
 }
 
-/** Why a raw tool under RAW_TOOLS=false, or a source that SOURCES leaves out or that misses its env, can't run. */
-function refusal(config: Config, list: readonly Source[], source: Source, tool?: ToolDef): string | undefined {
+/** A tool error as the command line shows it: the message and, on the next line, the hint, as MCP clients get them. */
+function toolErrorText(e: ToolInputError): string {
+  return clientMessage(Cause.fail(e), 0).message;
+}
+
+/**
+ * Why `what` (a tool, or without `tool` a command of the source) can't run: a raw tool under RAW_TOOLS=false, a source
+ * that SOURCES leaves out, or a key that is not there.
+ */
+function refusal(config: Config, source: Source, what: string, tool?: ToolDef): string | undefined {
   if (tool?.raw && !config.rawTools) return `${tool.name} is a raw tool and RAW_TOOLS=false`;
-  if (enabledSources(config, list).includes(source)) return undefined;
   const ids = config.sources;
-  if (ids && !ids.includes(source.id)) return `${source.name} is not in SOURCES (${ids.join(",")})`;
-  return `${source.name} is disabled: set ${(source.requiresEnv ?? []).join(", ")}`;
+  if (ids && source.id !== META_ID && !ids.includes(source.id)) return `${source.name} is not in SOURCES (${ids.join(",")})`;
+  return keyRefusal(config, source, what, tool);
+}
+
+/** The refusal for the keys that are not there: one line per kind of need, the way to set them once. */
+function keyRefusal(config: Config, source: Source, what: string, tool?: ToolDef): string | undefined {
+  const all = missingKeys(config, source, tool);
+  const oneOf = tool && !oneOfMet(config, tool) ? missingOneOf(config, tool) : [];
+  const errors = [
+    ...(all.length ? [keyNeeded(config, keyInfos(source, all), what)] : []),
+    ...(oneOf.length ? [keyNeeded(config, keyInfos(source, oneOf), what, "one")] : []),
+  ];
+  const [first] = errors;
+  return first && toolErrorText(new ToolInputError({ message: errors.map((e) => e.message).join(" "), hint: first.hint }));
 }
 
 const ISSUE_LINE = /^ {2}(\S+): /;
@@ -332,22 +365,25 @@ function parsedInput(tool: ToolDef, argv: readonly string[], source: Source | un
   });
 }
 
-/** A source command (`Source.commands`): its own argv parsing, its text as the result, stale lines like a tool's. */
+/**
+ * A source command (`Source.commands`): its own argv parsing, its text as the result, stale lines like a tool's. With
+ * `help` it gets --help and prints its usage, also where it cannot run: then the refusal follows, as for a tool.
+ */
 const runSourceCommand = Effect.fn("app.runSourceCommand")(function* (
   source: Source,
-  list: readonly Source[],
+  name: string,
   run: SourceCommand,
   args: readonly string[],
-  format: Format,
+  opts: { format: Format; help: boolean },
 ): Effect.fn.Return<CliResult, CliError, ToolServices> {
-  const refused = refusal(yield* AppConfig, list, source);
-  if (refused) return yield* new CliError({ message: refused });
+  const refused = refusal(yield* AppConfig, source, `dutch-data ${source.id} ${name}`);
+  if (refused && !opts.help) return yield* new CliError({ message: refused });
   const notes = yield* Ref.make<StaleNote[]>([]);
-  const text = yield* run(args, format).pipe(
+  const text = yield* run(opts.help ? [...args, "--help"] : args, opts.format).pipe(
     Effect.provideService(StaleNotes, notes),
-    Effect.mapError((e) => new CliError({ message: e.message })),
+    Effect.mapError((e) => new CliError({ message: e instanceof ToolInputError ? toolErrorText(e) : e.message })),
   );
-  return { text, stale: staleLines(yield* Ref.get(notes), yield* Clock.currentTimeMillis) };
+  return { text: [text, refused].filter(Boolean).join("\n\n"), stale: staleLines(yield* Ref.get(notes), yield* Clock.currentTimeMillis) };
 });
 
 /** Run `dutch-data <sourceId> <command> …`: the text for stdout and the stale lines for stderr. */
@@ -356,15 +392,16 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
   if (!source) return yield* new CliError({ message: `unknown source or command "${sourceId}"\n\n${cliHelp(list)}` });
   const { format, help, full, rest } = cliOptions(argv);
   const [command, ...args] = rest;
-  if (!command) return { text: sourceHelp(source), stale: [] };
+  const config = yield* AppConfig;
+  if (!command) return { text: sourceHelp(config, source), stale: [] };
   // the output flag goes to the command as `format` (one that prints data uses it); --help is passed on
   const sourceCommand = source.commands?.get(command);
-  if (sourceCommand) return yield* runSourceCommand(source, list, sourceCommand.run, help ? [...args, "--help"] : args, format);
+  if (sourceCommand) return yield* runSourceCommand(source, command, sourceCommand.run, args, { format, help });
   const tool = findTool(source, command);
-  if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(source)}` });
-  if (help) return { text: usage(source, tool), stale: [] };
-  const config = yield* AppConfig;
-  const refused = refusal(config, list, source, tool);
+  if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(config, source)}` });
+  // the help of a tool that cannot be called here ends with what a call would answer
+  if (help) return { text: [usage(source, tool), refusal(config, source, tool.name, tool)].filter(Boolean).join("\n\n"), stale: [] };
+  const refused = refusal(config, source, tool.name, tool);
   if (refused) return yield* new CliError({ message: refused });
   const input = yield* parsedInput(tool, args, source);
   // --full: this call only, so a raw tool returns its whole reply (to be written to a file)
@@ -501,6 +538,10 @@ Usage:
   dutch-data cache query <source> <sql>   ad-hoc SQL on one source's cache (bodies from 4 KB are compressed and print as
                                           <blob N bytes>; plain JSON: WHERE codec = 'none' AND kind = 'json', json_extract)
   dutch-data --version | --help
+
+Options for every command:
+  --env-file <file>                       read NAME=value lines (API keys, settings) from a file; repeatable, a later
+                                          file wins; a variable already set in the environment wins
 
 Output: pretty JSON (default), --json (NDJSON), --toon (TOON). --full: a raw tool's whole reply, no size cap
 (overheid get); write it to a file (> /tmp/reply.json) and read parts of it.
@@ -639,7 +680,7 @@ export function processModeOf(cmd: string): ProcessMode {
  */
 const startupConfig = Effect.fn("app.startupConfig")(
   function* (env: Record<string, string | undefined>, cmd: string, outputFormat: OutputFormat | undefined, ctx: Pick<Ctx, "io" | "list">) {
-    const overrides = { processMode: processModeOf(cmd), ...(outputFormat ? { outputFormat } : {}) };
+    const overrides = { processMode: processModeOf(cmd), hosted: cmd === "serve", ...(outputFormat ? { outputFormat } : {}) };
     const config = yield* Effect.service(AppConfig).pipe(Effect.provide(configFromEnv(env, overrides)));
     yield* checkSourceSelection(config, ctx.list);
     return config;
@@ -670,15 +711,91 @@ const command = Effect.fn("app.command")(function* (cmd: string, args: readonly 
   return yield* program.pipe(Effect.provide(servicesLayer(config)), Effect.provide(loggerLayer(level)));
 });
 
+/** The files of every `--env-file` before `--`, and the arguments without them. */
+function takeEnvFiles(argv: readonly string[]): { rest: string[]; files: string[] } | { error: string } {
+  const rest: string[] = [];
+  const files: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] as string;
+    if (arg === "--") return { rest: [...rest, ...argv.slice(i)], files };
+    // Node also looks for this flag, even after the script name: with a missing file it exits 9 with its own
+    // `node: <file>: not found` before any of this runs (Bun leaves it to us)
+    if (arg !== "--env-file" && !arg.startsWith("--env-file=")) {
+      rest.push(arg);
+      continue;
+    }
+    const file = arg === "--env-file" ? argv[++i] : arg.slice("--env-file=".length);
+    if (!file || file.startsWith("--")) return { error: "--env-file needs a file name" };
+    files.push(file);
+  }
+  return { rest, files };
+}
+
+function readEnvFile(path: string): Effect.Effect<Record<string, string>, ConfigError> {
+  return Effect.suspend(() => {
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch (e) {
+      // the code only: an error's own text is not ours to vouch for
+      const code = (e as NodeJS.ErrnoException).code ?? "unknown error";
+      return Effect.fail(new ConfigError({ message: `--env-file: cannot read ${path} (${code})` }));
+    }
+    const parsed = parseEnvFile(text);
+    if ("line" in parsed) return Effect.fail(new ConfigError({ message: `--env-file: ${path}, line ${parsed.line}: expected NAME=value` }));
+    return Effect.succeed(parsed.values);
+  });
+}
+
+/**
+ * `env` with the files' variables. A variable the environment has set wins, then the last file that names it; a key and
+ * its DUTCH_DATA_ form are one variable in both. An empty value in a file fills nothing and clears nothing, so that it
+ * cannot hide what `serve` must refuse (an unexpanded AUTH_TOKEN). For a key an unexpanded placeholder is empty too.
+ */
+const withEnvFiles = Effect.fn("app.withEnvFiles")(function* (env: Record<string, string | undefined>, files: readonly string[]) {
+  const fromFiles: Record<string, string> = {};
+  const keys: readonly (readonly string[])[] = SOURCE_ENV.map(keyForms);
+  const keyNames = new Set(keys.flat());
+  for (const path of files) {
+    const values = Object.entries(yield* readEnvFile(path)).filter(([name, value]) => value.trim() !== "" && !(keyNames.has(name) && isUnset(value)));
+    for (const forms of keys) if (values.some(([name]) => forms.includes(name))) for (const name of forms) delete fromFiles[name];
+    Object.assign(fromFiles, Object.fromEntries(values));
+  }
+  for (const forms of keys) {
+    if (forms.some((name) => !isUnset(env[name]))) for (const name of forms) delete fromFiles[name];
+  }
+  const out = { ...env };
+  for (const [name, value] of Object.entries(fromFiles)) if (isUnset(env[name])) out[name] = value;
+  return out;
+});
+
 /** A defect outside any tool: `fatal:` with its cause on stderr, exit 1. */
 function fatal(io: CliIO, defect: unknown): Effect.Effect<never, CliExit> {
   return exitWith(io, 1, `fatal: ${Cause.pretty(Cause.die(defect))}`);
 }
 
-/** The whole program for `argv` (without node and the script). Fails only with CliExit; interrupts stay interrupts. */
-export function cliMain(argv: readonly string[], env: Record<string, string | undefined>, io: CliIO = processIO, list: readonly Source[] = sources): Effect.Effect<void, CliExit> {
-  const [cmd, ...args] = argv;
+/**
+ * The whole program for `argv` (without node and the script). Fails only with CliExit; interrupts stay interrupts.
+ * `spawner` (main.ts only) starts the wetten index child; it gets the environment with the `--env-file` variables.
+ */
+export function cliMain(
+  argv: readonly string[],
+  env: Record<string, string | undefined>,
+  io: CliIO = processIO,
+  list: readonly Source[] = sources,
+  spawner?: (env: Record<string, string | undefined>) => Spawner,
+): Effect.Effect<void, CliExit> {
+  const taken = takeEnvFiles(argv);
+  if ("error" in taken) return configError(io, new ConfigError({ message: taken.error }));
+  const [cmd, ...args] = taken.rest;
   if (cmd !== undefined && VERSION_FLAGS.has(cmd)) return Effect.sync(() => io.out(`${VERSION}\n`));
   if (cmd === undefined || HELP_FLAGS.has(cmd)) return Effect.sync(() => io.out(line(helpText(list))));
-  return command(cmd, args, env, io, list).pipe(Effect.catchDefect((d) => fatal(io, d)));
+  return withEnvFiles(env, taken.files).pipe(
+    Effect.catchTag("ConfigError", (e) => configError(io, e)),
+    Effect.flatMap((merged) => {
+      const run = command(cmd, args, merged, io, list);
+      return spawner ? Effect.provideService(run, SpawnChild, spawner(merged)) : run;
+    }),
+    Effect.catchDefect((d) => fatal(io, d)),
+  );
 }
