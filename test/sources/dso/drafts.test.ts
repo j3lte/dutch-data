@@ -26,6 +26,7 @@ describe("toDraft", () => {
       begin: "2023-08-31",
       einde: "2023-10-10",
       staat: "gesloten",
+      publicatie: "https://identifier.overheid.nl/akn/nl/bill/ws0636/2023/000005",
     });
   });
 
@@ -79,5 +80,13 @@ describe("toDraft", () => {
   ])("takes %s", (_name, terms, [begin, einde, staat]) => {
     const got = toDraft(withTerms(...terms), "2026-12-24");
     expect([got.begin, got.einde, got.staat]).toEqual([begin, einde, staat]);
+  });
+});
+
+describe("publication link", () => {
+  test("publicatieID is the link to the publication of the draft", () => {
+    const [first] = (fixture("drafts-utrecht") as { _embedded: { ontwerpregelingen: unknown[] } })._embedded.ontwerpregelingen;
+    expect(toDraft(first, "2026-12-24").publicatie).toBe("https://identifier.overheid.nl/akn/nl/bill/ws0636/2023/000005");
+    expect(toDraft({ publicatieID: "not a link" }, "2026-12-24").publicatie).toBeUndefined();
   });
 });

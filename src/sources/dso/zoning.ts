@@ -81,6 +81,21 @@ interface Found {
   op?: Op;
 }
 
+function slimObject({ id, type, naam, artikelnummer, omvang, _embedded }: RawObject): RawObject {
+  const artikelen = items<{ titel?: string }>(_embedded?.artikelen).map(({ titel }) => ({ titel }));
+  return { id, type, naam, artikelnummer, omvang, ...(artikelen.length ? { _embedded: { artikelen } } : {}) };
+}
+
+/**
+ * A planobjecten reply cut to what `mergeObjects` reads, for the cache. The API sends every list, also when empty: a
+ * reply without them is none.
+ */
+export function slimObjects(reply: unknown): object | undefined {
+  const lists = (reply as Reply)?._embedded;
+  if (!Array.isArray(lists?.bestemmingsvlakken)) return undefined;
+  return { _embedded: Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, items<RawObject>(list).map(slimObject)])) };
+}
+
 function listOf(reply: unknown, key: string): RawObject[] {
   return items<RawObject>((reply as Reply)?._embedded?.[key]);
 }

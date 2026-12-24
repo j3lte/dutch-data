@@ -1,6 +1,6 @@
 /** dso's bestemming at an address: what covers the whole parcel, the address point, or only part of it. */
 import { describe, expect, test } from "bun:test";
-import { mergeObjects, type Zoning } from "../../../src/sources/dso/zoning.ts";
+import { mergeObjects, slimObjects, type Zoning } from "../../../src/sources/dso/zoning.ts";
 import { fixture } from "./fixtures.ts";
 
 function address(name: string): Zoning {
@@ -120,5 +120,21 @@ describe("mergeObjects", () => {
     const z = mergeObjects({ any: fixture("objects-utrecht-pdf") });
     expect(z).toEqual({ bestemmingen: [], maten: [], aanduidingen: [], besluitvlakken: [], geenObjecten: true, geenBestemming: true, geenBouwhoogteOpPunt: true });
     expect(mergeObjects({ any: undefined }).geenObjecten).toBe(true);
+  });
+});
+
+describe("slimObjects", () => {
+  test("keeps what the merge reads and drops the rest, with the same outcome", () => {
+    for (const name of ["objects-denbosch-any", "objects-eindhoven-tam", "objects-groningen-address"]) {
+      const full = fixture(name);
+      const slim = slimObjects(full);
+      expect(slim).toBeDefined();
+      expect(mergeObjects({ any: slim })).toEqual(mergeObjects({ any: full }));
+      expect(JSON.stringify(slim)).not.toContain("verwijzingNaarTekst");
+    }
+  });
+
+  test("a reply without the lists is no reply", () => {
+    for (const reply of [undefined, {}, { _embedded: {} }, { _embedded: { bestemmingsvlakken: "x" } }]) expect(slimObjects(reply)).toBeUndefined();
   });
 });

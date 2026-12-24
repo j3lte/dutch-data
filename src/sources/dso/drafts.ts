@@ -19,6 +19,8 @@ export interface Draft {
   begin?: string;
   einde?: string;
   staat: DraftState;
+  /** The publication of the draft, where its text and the way to respond are. */
+  publicatie?: string;
 }
 
 interface Stap {
@@ -34,6 +36,7 @@ interface RawDraft {
   besluitMetadata?: { citeerTitel?: string };
   citeerTitel?: string;
   opschrift?: string;
+  publicatieID?: string;
   type?: { waarde?: string };
   aangeleverdDoorEen?: { naam?: string };
   procedureverloop?: { procedurestappen?: unknown };
@@ -76,6 +79,7 @@ export function toDraft(json: unknown, today: string): Draft {
   const d = (json ?? {}) as RawDraft;
   const { begin, einde } = termOf(items<Stap>(d.procedureverloop?.procedurestappen), today);
   const besluitTitel = str(d.besluitMetadata?.citeerTitel);
+  const publicatie = str(d.publicatieID);
   return {
     id: str(d.identificatie),
     technischId: str(d.technischId),
@@ -88,5 +92,6 @@ export function toDraft(json: unknown, today: string): Draft {
     ...(begin ? { begin } : {}),
     ...(einde ? { einde } : {}),
     staat: stateOf(begin, einde, today),
+    ...(publicatie.startsWith("https://") ? { publicatie } : {}),
   };
 }
