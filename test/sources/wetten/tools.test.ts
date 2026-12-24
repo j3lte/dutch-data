@@ -396,7 +396,7 @@ describe("wetten_search", () => {
   test.each([
     ["the index confirms the stored version: its link, no versie", { geldigVanaf: "2026-12-11", zichtVanaf: "2026-12-11", xmlUrl: AWB_NOW.xml }, [{ url: `${STORED}${dated("2026-12-11")}` }]],
     ["the index is older than the stored version: its id, and a link to it", { geldigVanaf: "2020-01-01" }, unconfirmed],
-    ["the index has the same start under another file: not confirmed", { geldigVanaf: "2026-12-11" }, unconfirmed],
+    ["the index has the same start under another file: not confirmed, and not that file's date", { geldigVanaf: "2026-12-11", zichtVanaf: "2026-12-20" }, unconfirmed],
     ["the index knows a newer version: no hit from the old one", { geldigVanaf: "2026-12-15" }, []],
     ["the index knows a later correction of it: no hit from the old one", { geldigVanaf: "2026-12-11", xmlUrl: AWB_CORRECTED.xml }, []],
   ])("in_tekst, %s", async (_name, indexed, rows) => {

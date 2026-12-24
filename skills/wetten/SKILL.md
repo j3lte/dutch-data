@@ -77,7 +77,8 @@ Connect the server:
 
 - `in_tekst` (`wetten_search`) are artikelen of laws that were read before; `versie` marks a hit whose stored version
   could not be confirmed as the one in force on the peildatum, so read the artikel with `wetten_text` before you cite
-  it. Its link opens the version in `versie`; a link without `&z=` opens the newest correction of that date.
+  it. Its link opens the version in `versie`; a link without `&z=` opens the newest correction of the version
+  that started on its `&g=` date.
 - `wetten_text`: `versie` is the version that was read (`2026-12-17_0`; `_1` and higher are later corrections of the same
   date) and `opgehaald_op` is the last moment that version was checked at the source (Europe/Amsterdam; from the cache it
   is the moment of that earlier answer, not of your call). `status` says whether the artikel is in force on the peildatum;

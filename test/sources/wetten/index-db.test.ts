@@ -1046,6 +1046,27 @@ describe("old and new processes share one file", () => {
     });
   });
 
+  test.each([true, false])("0.11.0 has the file open while the column is added: its cached statements go on, fts %p", async (fts) => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* write011(fts);
+        const old = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+        // the adapter caches statements by SQL: these are prepared on the table without the column
+        putAs011(old, OLD_LAW, "besluit eerst");
+        const db = yield* openIndexDb({ fts });
+        yield* db.putLaw({ ...AWB, zichtVanaf: "2026-02-01" }, { artikelen: [artikel("1", "besluit nieuw")] });
+        putAs011(old, OLD_LAW, "besluit daarna");
+        const columns = old.prepare("PRAGMA table_info(stored_laws)").all<{ name: string }>().map((c) => c.name);
+        old.close();
+        const seen = yield* seenFrom(db);
+        const [hit] = yield* db.searchAllArtikelen("daarna", 1, "2026-12-18");
+        yield* db.close();
+        return { seen, tekst: hit?.artikel.tekst, added: columns.includes("zicht_vanaf") };
+      }),
+    );
+    expect(out).toEqual({ seen: [["BWBR0000011", "-"], [AWB.bwbId, "2026-02-01"]], tekst: "besluit daarna", added: true });
+  });
+
   test.each([
     ["an old", writeV1],
     ["a 0.11.0", write011],

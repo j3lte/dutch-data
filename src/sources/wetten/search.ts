@@ -33,7 +33,7 @@ export const SRU_INDEXES =
 const NOTE_LIVE = "live gezocht in de SRU: alleen op titelwoorden (of afkorting), niet gerangschikt";
 export const NOTE_LATER = "peildatum na vandaag: dit is wat vandaag geldt; later ingaande wijzigingen zijn hier niet zichtbaar";
 const NOTE_VERSIE = "in_tekst met versie: niet bevestigd als de geldende versie. Lees het artikel met wetten_text voor je het citeert";
-const NOTE_ZONDER_Z = "in_tekst: een url zonder &z= opent de nieuwste correctie van die datum, niet per se de genoemde versie";
+const NOTE_ZONDER_Z = "in_tekst: een url zonder &z= opent de nieuwste correctie van de versie die inging op de datum na &g=, niet per se de genoemde versie";
 const NOTE_IN_TEKST = "in_tekst: alleen artikelen van eerder gelezen wetten (wetten_text); geen zoekfunctie over alle wetstekst";
 
 export interface SearchInput {
@@ -145,7 +145,7 @@ function superseded(h: ArtikelHit, known: BwbVersion): boolean {
 }
 
 /**
- * The day a stored version is seen from. Releases before 0.11.1 did not store it: a first version (`_0`) is never seen
+ * The day a stored version is seen from. Releases up to 0.11.0 did not store it: a first version (`_0`) is never seen
  * later than its start date (checked live 2026-12-24), a later correction nearly always is, so for that it is unknown.
  */
 function seenFrom(h: ArtikelHit): string | undefined {

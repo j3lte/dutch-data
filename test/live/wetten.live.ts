@@ -86,7 +86,8 @@ export const cases: LiveCase[] = [
       const s = await obj("wetten_search", { query: "rechtstreeks betrokken belangen", peildatum: "2026-08-20" });
       const hit = rows(s.in_tekst).find((h) => h.bwb_id === "BWBR0005537" && h.artikel === "3:4");
       const url = rows(o.artikelen)[0]?.url;
-      assert(hit?.url === url, `in_tekst ${hit?.url}, wetten_text ${url}`);
+      assert(typeof url === "string" && hit?.url === url, `in_tekst ${hit?.url}, wetten_text ${url}`);
+      assert(hit?.versie === o.versie, `in_tekst versie ${hit?.versie}, wetten_text ${o.versie}`);
     },
   },
   {
