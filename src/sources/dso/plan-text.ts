@@ -5,6 +5,8 @@
  */
 import { htmlToText } from "../../lib/html-text.ts";
 import { items } from "../../lib/items.ts";
+import { norm } from "../../lib/text.ts";
+import { addressesOf, addressKey } from "./addresses.ts";
 import { str } from "./json.ts";
 
 export interface TextPart {
@@ -56,6 +58,8 @@ const SEPARATORS = /^[\s:.\-–]+/;
 const PREFIX = /^\s*artikel\s+/i;
 const END_DOTS = /\.+$/;
 const LAST_NUMBER = /[.:-][^.:-]*$/;
+/** `dso_zoning` gives the number as the plan's objects have it: "09" for artikel 9. */
+const LEADING_ZEROS = /(^|[.:-])0+(?=\d)/g;
 /** Plans write their own list numbers in a span; an <ol> would number the items a second time. */
 const OWN_NUMBERS = /class="lijstnummer"/;
 const ORDERED_LIST = /<(\/?)ol\b/g;
@@ -140,8 +144,9 @@ export function reduceTexts(pages: readonly unknown[]): PlanText {
  * that there is, whose text then has what is asked for, if the plan has it at all.
  */
 export function findArticle({ delen }: PlanText, nummer: string): { gevonden: TextPart[]; bovenliggend?: TextPart[] } {
-  let wanted = nummer.replace(PREFIX, "").trim().replace(END_DOTS, "").toLowerCase();
-  const numbered = (): TextPart[] => delen.filter((d) => d.nummer !== "" && d.nummer.toLowerCase() === wanted);
+  const key = (n: string): string => n.toLowerCase().replace(LEADING_ZEROS, "$1");
+  let wanted = key(nummer.replace(PREFIX, "").trim().replace(END_DOTS, ""));
+  const numbered = (): TextPart[] => delen.filter((d) => d.nummer !== "" && key(d.nummer) === wanted);
   const gevonden = numbered();
   if (gevonden.length > 0) return { gevonden };
   while (LAST_NUMBER.test(wanted)) {
@@ -157,4 +162,38 @@ export function articleText({ delen }: PlanText, id: string): string | undefined
   const parts = delen.filter((d) => d.id === id || d.pad.includes(id));
   if (!parts.some((p) => p.tekst !== "" || p.link)) return undefined;
   return parts.map((p) => [p.kop, p.tekst, p.link ?? ""].filter((x) => x !== "").join("\n")).join("\n\n");
+}
+
+/** What each part is called in an answer. */
+export function planAddresses({ delen }: PlanText): Map<TextPart, string> {
+  return addressesOf(delen, (d) => (d.nummer ? `artikel ${d.nummer}` : d.kop || "deel"));
+}
+
+/** A chapter or bijlage, which has no number: by the start of its heading. */
+function byHeading({ delen }: PlanText, onderdeel: string): TextPart[] {
+  const wanted = norm(onderdeel);
+  return delen.filter((d) => `${norm(d.kop)} `.startsWith(`${wanted} `));
+}
+
+/** The part an answer named: by its name, or an article by its number alone. */
+function addressed(text: PlanText, onderdeel: string): TextPart[] {
+  const wanted = addressKey(onderdeel);
+  for (const [part, address] of planAddresses(text)) if (addressKey(address) === wanted || addressKey(address.replace(PREFIX, "")) === wanted) return [part];
+  return [];
+}
+
+/** `above`: none of the hits is `onderdeel` itself, they are the part above it. */
+export function findPlanPart(text: PlanText, onderdeel: string): { hits: TextPart[]; above: boolean } {
+  const exact = addressed(text, onderdeel);
+  if (exact.length) return { hits: exact, above: false };
+  const headings = text.delen.filter((d) => addressKey(d.kop) === addressKey(onderdeel));
+  const { gevonden, bovenliggend } = findArticle(text, onderdeel);
+  const found = [headings, gevonden, byHeading(text, onderdeel)].find((list) => list.length);
+  return found ? { hits: found, above: false } : { hits: bovenliggend ?? [], above: bovenliggend !== undefined };
+}
+
+/** The heading of a part, or its name where another part has the same heading: what an answer says it shows. */
+export function headingOf(text: PlanText, part: TextPart): string {
+  const { hits } = findPlanPart(text, part.kop);
+  return hits.length === 1 && hits[0] === part ? part.kop : (planAddresses(text).get(part) ?? part.kop);
 }

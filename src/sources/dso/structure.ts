@@ -8,6 +8,7 @@ import { norm } from "../../lib/text.ts";
 import { firstElement, text as inlineText } from "../../lib/xml-scan.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
 import { items } from "../../lib/items.ts";
+import { addressesOf, addressKey } from "./addresses.ts";
 import { str } from "./json.ts";
 
 export interface Part {
@@ -167,7 +168,7 @@ export function partText(s: Structure, wId: string): string {
   return out.join("\n");
 }
 
-const REFERENCE = /^(?:(hoofdstuk|afdeling|paragraaf|subparagraaf|subsubparagraaf|artikel|art\.|art|bijlage|§)\s*)?(\S+?)(?:,?\s+lid\s+(\S+))?$/;
+const REFERENCE = /^(?:(hoofdstuk|afdeling|paragraaf|subparagraaf|subsubparagraaf|divisietekst|divisie|artikel|art\.|art|bijlage|§)\s*)?(\S+?)(?:,?\s+lid\s+(\S+))?$/;
 /** "4", "22.158", "3:4", a roman number or one letter; a trailing dot is allowed. */
 const PART_NUMBER = /^(?:\d[\w.:-]*|[ivxlcdm]+|[a-z])\.*$/;
 const END_DOTS = /\.+$/;
@@ -199,18 +200,55 @@ function lidOf(s: Structure, articles: readonly Part[], lid: string): Part[] {
   return s.delen.filter((d) => d.soort === "lid" && ids.has(d.ouder ?? "") && numberKey(d.nummer) === lid);
 }
 
+/** What a part is called when no other has the same: by kind and number, else by its title. */
+function baseName(p: Part): string {
+  return p.nummer ? `${p.soort} ${p.nummer}` : p.titel || p.soort;
+}
+
+/** What each part that is not a lid is called in an answer. */
+export function addresses(s: Structure): Map<Part, string> {
+  return addressesOf(
+    s.delen.filter((d) => d.soort !== "lid"),
+    baseName,
+  );
+}
+
+const ARTICLE_WORD = /^artikel /;
+
+/** The part an answer named: by its name, by that with its heading, or an article by its number alone. */
+function addressed(s: Structure, onderdeel: string): Part | undefined {
+  const wanted = addressKey(onderdeel);
+  for (const [part, address] of addresses(s)) {
+    const names = [address, `${address} ${part.titel}`, ...(part.soort === "artikel" ? [address.replace(ARTICLE_WORD, "")] : [])];
+    if (names.some((n) => addressKey(n) === wanted)) return part;
+  }
+  return undefined;
+}
+
+/** All parts that would have this name if they were the only one. */
+function namesakes(s: Structure, onderdeel: string): Part[] {
+  const wanted = addressKey(onderdeel);
+  return s.delen.filter((d) => d.soort !== "lid" && addressKey(baseName(d)) === wanted);
+}
+
 /**
  * A bare number matches any kind of part ("22.1" can be an afdeling and an artikel), so several matches are all
- * returned. Leden repeat their numbers per article: only found through "lid".
+ * returned, unless one of them is the only article with it. Leden repeat their numbers per article: only found through
+ * "lid".
  */
-export function findPart(s: Structure, onderdeel: string): Found {
-  const ref = referenceOf(onderdeel);
-  if (!ref) return { reden: "niet begrepen" };
-  const { kinds, nummer, lid } = ref;
+function numbered(s: Structure, { kinds, nummer, lid }: Reference): Part[] {
   const named = s.delen.filter((d) => d.soort !== "lid" && (!kinds || kinds.includes(d.soort)) && numberKey(d.nummer) === nummer);
-  const hits = lid === undefined ? named : lidOf(s, named, lid);
+  return lid === undefined ? named : lidOf(s, named, lid);
+}
+
+export function findPart(s: Structure, onderdeel: string): Found {
+  const exact = addressed(s, onderdeel);
+  if (exact) return { deel: exact };
+  const ref = referenceOf(onderdeel);
+  const byNumber = ref ? numbered(s, ref) : [];
+  const hits = byNumber.length ? byNumber : namesakes(s, onderdeel);
   const [first, second] = hits;
-  if (!first) return { reden: "niet gevonden" };
+  if (!first) return { reden: ref ? "niet gevonden" : "niet begrepen" };
   return second ? { meerdere: hits } : { deel: first };
 }
 

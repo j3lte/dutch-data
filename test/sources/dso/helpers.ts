@@ -6,6 +6,7 @@ import { expect } from "bun:test";
 import { Effect, Schema } from "effect";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { tools } from "../../../src/sources/dso/tools.ts";
+import { mergeObjects } from "../../../src/sources/dso/zoning.ts";
 import { drive, json, runTest, testSession, world, type FetchCall, type Route } from "../../support/effect.ts";
 import { fixture } from "./fixtures.ts";
 
@@ -181,3 +182,11 @@ export function requests(host: string): string[] {
 }
 
 export const notes = (out: Obj): string => (out.let_op as string[]).join("\n");
+
+/** Every artikel number that the saved planobjecten give. */
+export function objectsArtikelen(): string[] {
+  const places = ["denbosch", "groningen", "hellevoetsluis", "lelystad"];
+  const replies = places.flatMap((p) => ["any", "all", "address"].map((n) => fixture(`objects-${p}-${n}`)));
+  const zonings = [...replies, fixture("objects-eindhoven-tam")].map((any) => mergeObjects({ any }));
+  return [...new Set(zonings.flatMap((z) => [...z.bestemmingen, ...z.aanduidingen].flatMap((o) => o.artikel ?? [])))];
+}

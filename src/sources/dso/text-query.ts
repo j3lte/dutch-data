@@ -12,8 +12,8 @@ import { docFields, documentById, newerVersion, planById, planText, structureOf,
 import type { DsoError } from "./client.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 import { planRow } from "./old-plans.ts";
-import { articleText, findArticle, type PlanText, type TextPart } from "./plan-text.ts";
-import { contents, findPart, partText, searchParts, unitTexts, type Part, type Structure } from "./structure.ts";
+import { articleText, findPlanPart, headingOf, planAddresses, type PlanText } from "./plan-text.ts";
+import { addresses, contents, findPart, partText, searchParts, unitTexts, type Part, type Structure } from "./structure.ts";
 
 export interface TextInput {
   document: string;
@@ -77,18 +77,21 @@ function wordsOf(zoek: string) {
   return words.length ? Effect.succeed(words) : Effect.fail(inputError("zoek holds no words.", "Give one or more words."));
 }
 
-function label({ soort, nummer }: Pick<Part, "soort" | "nummer">): string {
-  return `${soort} ${nummer}`.trim();
+/** What the rows of one document call its parts. */
+function namesOf(structure: Structure): (wId: string) => string {
+  const byId = new Map([...addresses(structure)].map(([part, address]) => [part.wId, address]));
+  return (wId) => byId.get(wId) ?? "";
 }
 
-function heading(part: Part): string {
-  return `${label(part)} ${part.titel}`.trim();
+function heading(structure: Structure, part: Part): string {
+  const name = namesOf(structure)(part.wId);
+  return part.nummer ? `${name} ${part.titel}`.trim() : name;
 }
 
 function partBody(structure: Structure, part: Part, vanaf: number, notes: string[]): Effect.Effect<Body, ToolInputError> {
   const leden = structure.delen.some((d) => d.soort === "lid" && d.ouder === part.wId);
   const own = [...notes, ...(part.vervallen ? ["This part has lapsed (vervallen)."] : []), ...(part.gereserveerd ? ["This part is reserved (gereserveerd): it holds no rule."] : []), ...(leden ? [NOTES.leden] : [])];
-  return Effect.map(cut(heading(part), partText(structure, part.wId), vanaf), (body) => ({ fields: body.fields, notes: [...own, ...body.notes] }));
+  return Effect.map(cut(heading(structure, part), partText(structure, part.wId), vanaf), (body) => ({ fields: body.fields, notes: [...own, ...body.notes] }));
 }
 
 /** The nearest part above a reference that was not found. */
@@ -103,11 +106,25 @@ function parentOf(structure: Structure, onderdeel: string): Part | undefined {
   }
 }
 
+const BARE_NUMBER = /^\d[\w.:-]*$/;
+
+/** A number alone means the article: say which other part has that number too. */
+function sharedNumber(structure: Structure, part: Part, onderdeel: string): string[] {
+  if (part.soort !== "artikel" || !BARE_NUMBER.test(onderdeel.trim())) return [];
+  const name = namesOf(structure);
+  const others = structure.delen.filter((d) => d.soort !== "lid" && d.soort !== "artikel" && d.nummer === part.nummer);
+  return others.length ? [`${onderdeel} is read as the article. There is also ${others.map((d) => name(d.wId)).join(", ")}.`] : [];
+}
+
+const SEVERAL = (onderdeel: string) => `Several parts match ${onderdeel}: give one of the onderdeel values.`;
+
 function onePart(structure: Structure, onderdeel: string, vanaf: number): Effect.Effect<Body, ToolInputError> {
   const found = findPart(structure, onderdeel);
-  if ("deel" in found) return partBody(structure, found.deel, vanaf, []);
-  if ("meerdere" in found)
-    return Effect.succeed({ fields: { meerdere: uniformRows(found.meerdere.map((p) => ({ onderdeel: label(p), titel: p.titel }))) }, notes: [`${onderdeel} is the number of several parts: name the kind ('artikel ...', 'afdeling ...').`] });
+  if ("deel" in found) return partBody(structure, found.deel, vanaf, sharedNumber(structure, found.deel, onderdeel));
+  if ("meerdere" in found) {
+    const name = namesOf(structure);
+    return Effect.succeed({ fields: { meerdere: uniformRows(found.meerdere.map((p) => ({ onderdeel: name(p.wId), titel: p.titel }))) }, notes: [SEVERAL(onderdeel)] });
+  }
   const parent = found.reden === "niet gevonden" ? parentOf(structure, onderdeel) : undefined;
   if (parent) return partBody(structure, parent, vanaf, [above(onderdeel)]);
   return Effect.fail(inputError(`${onderdeel} was not found in this document.`, CONTENTS_HINT));
@@ -116,12 +133,14 @@ function onePart(structure: Structure, onderdeel: string, vanaf: number): Effect
 const searchDocument = Effect.fn("dso.searchDocument")(function* (structure: Structure, zoek: string) {
   const words = yield* wordsOf(zoek);
   const texts = unitTexts(structure);
-  return hitFields(searchParts(structure, zoek).delen.map((p) => ({ onderdeel: label(p), titel: p.titel, fragment: fragment(texts.get(p.wId) ?? p.tekst, words) })));
+  const name = namesOf(structure);
+  return hitFields(searchParts(structure, zoek).delen.map((p) => ({ onderdeel: name(p.wId), titel: p.titel, fragment: fragment(texts.get(p.wId) ?? p.tekst, words) })));
 });
 
 function documentContents(structure: Structure): Body {
   const { delen, buitenHoofdstukken } = contents(structure);
-  const inhoud = delen.map((d) => ({ onderdeel: label(d), titel: d.titel, artikelen: d.artikelen, ...(d.gereserveerd ? { gereserveerd: true } : {}), ...(d.vervallen ? { vervallen: true } : {}) }));
+  const name = namesOf(structure);
+  const inhoud = delen.map((d) => ({ onderdeel: name(d.wId), titel: d.titel, artikelen: d.artikelen, ...(d.gereserveerd ? { gereserveerd: true } : {}), ...(d.vervallen ? { vervallen: true } : {}) }));
   return { fields: { inhoud: uniformRows(inhoud), ...(buitenHoofdstukken ? { artikelen_buiten_hoofdstukken: buitenHoofdstukken } : {}) }, notes: [] };
 }
 
@@ -144,42 +163,32 @@ const ofDocument = Effect.fn("dso.documentText")(function* ({ document, onderdee
   return { head, body: { fields: body.fields, notes: [...newerVersion(doc), ...body.notes] } };
 });
 
-function planLabel(d: TextPart): string {
-  return d.nummer ? `artikel ${d.nummer}` : d.kop;
-}
-
-/** A chapter or bijlage, which has no number: by the start of its heading. */
-function byHeading({ delen }: PlanText, onderdeel: string): TextPart[] {
-  const wanted = norm(onderdeel);
-  return delen.filter((d) => `${norm(d.kop)} `.startsWith(`${wanted} `));
-}
-
-function planParts(text: PlanText, onderdeel: string): { hits: TextPart[]; notes: string[] } {
-  const { gevonden, bovenliggend } = findArticle(text, onderdeel);
-  if (gevonden.length) return { hits: gevonden, notes: [] };
-  const headed = byHeading(text, onderdeel);
-  if (headed.length) return { hits: headed, notes: [] };
-  return { hits: bovenliggend ?? [], notes: bovenliggend ? [above(onderdeel)] : [] };
-}
-
 function planPart(text: PlanText, onderdeel: string, vanaf: number): Effect.Effect<Body, ToolInputError> {
-  const { hits, notes } = planParts(text, onderdeel);
+  const { hits, above: parent } = findPlanPart(text, onderdeel);
+  const notes = parent ? [above(onderdeel)] : [];
   const [first, second] = hits;
   if (!first) return Effect.fail(inputError(`${onderdeel} was not found in this plan.`, CONTENTS_HINT));
-  if (second) return Effect.succeed({ fields: { meerdere: uniformRows(hits.map((d) => ({ onderdeel: planLabel(d), kop: d.kop }))) }, notes: [`The plan has ${onderdeel} more than once: use zoek to pick one.`] });
+  if (second) {
+    const names = planAddresses(text);
+    return Effect.succeed({ fields: { meerdere: uniformRows(hits.map((d) => ({ onderdeel: names.get(d), kop: d.kop }))) }, notes: [SEVERAL(onderdeel)] });
+  }
+  const shown = headingOf(text, first);
   const body = articleText(text, first.id);
-  if (body === undefined) return Effect.succeed({ fields: { onderdeel: first.kop }, notes: [...notes, NOTES.noText] });
-  return Effect.map(cut(first.kop, body, vanaf), (got) => ({ fields: got.fields, notes: [...notes, ...got.notes] }));
+  if (body === undefined) return Effect.succeed({ fields: { onderdeel: shown }, notes: [...notes, NOTES.noText] });
+  return Effect.map(cut(shown, body, vanaf), (got) => ({ fields: got.fields, notes: [...notes, ...got.notes] }));
 }
 
-const searchPlan = Effect.fn("dso.searchPlan")(function* ({ delen }: PlanText, zoek: string) {
+const searchPlan = Effect.fn("dso.searchPlan")(function* (text: PlanText, zoek: string) {
+  const { delen } = text;
+  const names = planAddresses(text);
   const words = yield* wordsOf(zoek);
   const hits = delen.filter((d) => words.every((w) => norm(`${d.kop} ${d.tekst}`).includes(w)));
-  return hitFields(hits.map((d) => ({ onderdeel: planLabel(d), kop: d.kop, fragment: fragment(d.tekst || d.kop, words) })));
+  return hitFields(hits.map((d) => ({ onderdeel: names.get(d), kop: d.kop, fragment: fragment(d.tekst || d.kop, words) })));
 });
 
-function planContents({ delen }: PlanText): Body {
-  const rows = delen.filter((d) => d.pad.length <= 1 || /^\d+$/.test(d.nummer)).map((d) => ({ onderdeel: planLabel(d), titel: d.nummer ? d.titel : "", ...(d.link ? { link: d.link } : {}) }));
+function planContents(text: PlanText): Body {
+  const names = planAddresses(text);
+  const rows = text.delen.filter((d) => d.pad.length <= 1 || /^\d+$/.test(d.nummer)).map((d) => ({ onderdeel: names.get(d), titel: d.nummer ? d.titel : "", ...(d.link ? { link: d.link } : {}) }));
   return { fields: rows.length ? { inhoud: uniformRows(rows) } : {}, notes: [] };
 }
 

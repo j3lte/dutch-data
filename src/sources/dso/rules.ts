@@ -6,7 +6,7 @@
  * listed apart, never as applicable and never dropped.
  */
 import type { Annotations, Location, Norm, RuleAnnotation } from "./annotations.ts";
-import { chapterOf, indexParts, partMatches, searchParts, unitOf, unitTexts, type Part, type SearchResult, type Structure } from "./structure.ts";
+import { addresses, chapterOf, indexParts, partMatches, searchParts, unitOf, unitTexts, type Part, type SearchResult, type Structure } from "./structure.ts";
 
 export interface RuleRow {
   artikel: string;
@@ -194,17 +194,23 @@ function names(locations: readonly Location[]): string[] {
   return [...new Set(locations.map((l) => l.naam))];
 }
 
-function label(part: Part): string {
-  return part.soort === "artikel" ? part.nummer : `${part.soort} ${part.nummer}`.trim();
+/** What a row calls a part: an article by its number alone, which `dso_text` takes. */
+function labelsOf(structure: Structure): Map<string, string> {
+  return new Map([...addresses(structure)].map(([part, address]) => [part.wId, part.soort === "artikel" ? address.slice("artikel ".length) : address]));
+}
+
+interface Named {
+  texts: ReadonlyMap<string, string>;
+  labels: ReadonlyMap<string, string>;
 }
 
 /** The row for some leden of an article. */
-function rowOf({ part, absent }: Split, group: readonly Member[], texts: ReadonlyMap<string, string>): RuleRow {
+function rowOf({ part, absent }: Split, group: readonly Member[], { texts, labels }: Named): RuleRow {
   const rules = group.flatMap((m) => m.rules);
   const own = rules.flatMap((r) => r.eigen);
   const smaller = own.filter((l) => !l.heleGebied);
   return {
-    artikel: label(part),
+    artikel: labels.get(part.wId) ?? part.nummer,
     titel: part.titel,
     wId: part.wId,
     geldtOp: names(smaller.length > 0 ? smaller : own),
@@ -217,20 +223,20 @@ function rowOf({ part, absent }: Split, group: readonly Member[], texts: Readonl
   };
 }
 
-function ownRowOf(split: Split, texts: ReadonlyMap<string, string>): RuleRow {
+function ownRowOf(split: Split, named: Named): RuleRow {
   const general = split.specific ? split.own.filter((m) => kindOf(m) === "heleGebied") : [];
   return {
-    ...rowOf(split, split.own, texts),
+    ...rowOf(split, split.own, named),
     ...listed("ledenHeleGebied", lidNumbers(general.map((m) => m.part))),
     ...listed("ledenAlleenActiviteit", lidNumbers(split.activity.map((m) => m.part))),
     ...listed("ledenZonderPlaats", lidNumbers(split.placeless.map((m) => m.part))),
   };
 }
 
-function activityRowOf(split: Split, texts: ReadonlyMap<string, string>): ActivityRuleRow {
+function activityRowOf(split: Split, named: Named): ActivityRuleRow {
   const rules = split.activity.flatMap((m) => m.rules);
   return {
-    ...rowOf(split, split.activity, texts),
+    ...rowOf(split, split.activity, named),
     ...listed("ledenZonderPlaats", lidNumbers(split.placeless.map((m) => m.part))),
     eigenLocaties: [...new Set(rules.flatMap((r) => r.buiten ?? []))],
     activiteitOp: names(rules.flatMap((r) => r.activiteit)),
@@ -269,11 +275,12 @@ function searched(units: readonly Unit[], structure: Structure, zoek: string): {
   return { op, units: units.filter(({ part }) => hits.has(part.wId) || (!UNITS.has(part.soort) && partMatches(part, zoek))) };
 }
 
-function normRows(normen: readonly Norm[], index: ReadonlyMap<string, Part>): NormRow[] {
+function normRows(normen: readonly Norm[], index: ReadonlyMap<string, Part>, labels: ReadonlyMap<string, string>): NormRow[] {
   return normen.map(({ regels, ...norm }) => {
     const artikelen = regels.flatMap((wId) => {
       const part = unitOf(index, wId) ?? index.get(wId);
-      return part ? [label(part)] : [];
+      const label = part && labels.get(part.wId);
+      return label ? [label] : [];
     });
     return { ...norm, artikelen: [...new Set(artikelen)] };
   });
@@ -302,18 +309,18 @@ export function selectRules(annotations: Annotations, structure: Structure, { zo
   const search = zoek !== undefined && WORD.test(zoek) ? searched(units, structure, zoek) : undefined;
   const leden = ledenByUnit(structure, index);
   const groups = grouped((search?.units ?? units).map((u) => splitOf(u, leden.get(u.part.wId) ?? [])));
-  const texts = unitTexts(structure);
+  const named = { texts: unitTexts(structure), labels: labelsOf(structure) };
 
   const specific = groups.specific.slice(0, max);
   // without a search the general articles are only counted, so they take no room
   const general = search ? groups.general.slice(0, max - specific.length) : [];
   const activity = groups.activity.slice(0, max - specific.length - general.length);
   return {
-    hierSpecifiek: specific.map((s) => ownRowOf(s, texts)),
+    hierSpecifiek: specific.map((s) => ownRowOf(s, named)),
     heleGebied: perChapter(groups.general, index),
-    ...(search ? { heleGebiedTreffers: general.map((s) => ownRowOf(s, texts)), gezochtOp: search.op } : {}),
-    alleenActiviteit: activity.map((s) => activityRowOf(s, texts)),
-    normen: normRows(annotations.normen, index),
+    ...(search ? { heleGebiedTreffers: general.map((s) => ownRowOf(s, named)), gezochtOp: search.op } : {}),
+    alleenActiviteit: activity.map((s) => activityRowOf(s, named)),
+    normen: normRows(annotations.normen, index, named.labels),
     nietGetoond: {
       hierSpecifiek: groups.specific.length - specific.length,
       heleGebied: search ? groups.general.length - general.length : 0,

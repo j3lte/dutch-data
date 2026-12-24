@@ -96,9 +96,18 @@ describe("findPart", () => {
     expect(one(findPart(utrecht, "§ 3.3.20.1")).soort).toBe("subparagraaf");
   });
 
+  test("a number alone is the article that has it", () => {
+    expect(one(findPart(giethoorn, "22.1"))).toMatchObject({ soort: "artikel", nummer: "22.1" });
+  });
+
   test("reports several matches instead of picking the first", () => {
-    const found = findPart(giethoorn, "22.1");
-    expect(found && "meerdere" in found ? found.meerdere.map((d) => `${d.soort} ${d.nummer}`) : found).toEqual(["afdeling 22.1", "artikel 22.1"]);
+    const s = made(["AFDELING", "a", "3"], ["PARAGRAAF", "p", "3"], ["ARTIKEL", "b", "1"], ["ARTIKEL", "c", "1"]);
+    const hits = (q: string) => {
+      const found = findPart(s, q);
+      return "meerdere" in found ? found.meerdere.map((d) => d.wId) : found;
+    };
+    expect(hits("3")).toEqual(["a", "p"]);
+    expect(hits("artikel 1")).toEqual(["b", "c"]);
   });
 });
 
