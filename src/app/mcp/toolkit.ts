@@ -10,7 +10,7 @@ import { commaLists } from "../../core/schema.ts";
 import { inputHints, MAX_ISSUES, moreIssues, runTool } from "../../core/runner.ts";
 import type { Config } from "../../core/config.ts";
 import type { Source, ToolDef, ToolServices } from "../../core/tool.ts";
-import { enabledSources, enabledTools, sources } from "../registry.ts";
+import { enabledSources, enabledTools, keysNotSet, sources } from "../registry.ts";
 
 export const PROTOCOLS = [
   McpProtocol.v2026_07_28,
@@ -78,6 +78,18 @@ const READING =
   "Zero results without isError is a real empty answer, not a failure: this source holds no match, which is no proof that nothing exists. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
 
+/** Sources SOURCES selects that have tools or commands a missing key keeps away: else a model cannot know they exist. */
+function keyLine(config: Config, list: readonly Source[]): string {
+  const missing = list
+    .filter((s) => !config.sources || config.sources.includes(s.id))
+    .flatMap((s) => {
+      const names = keysNotSet(config, s).map((k) => k.name);
+      return names.length ? [`${s.name} (${names.join(", ")})`] : [];
+    });
+  if (!missing.length) return "";
+  return `\nNot available here without an API key: ${missing.join(", ")}. dutch_data_sources says what each unlocks and where to request it.`;
+}
+
 /**
  * Server instructions naming only what this config enables: a model told about a source or raw tool it can't call
  * wastes turns looking for it.
@@ -94,7 +106,7 @@ export function instructions(config: Config, list: readonly Source[] = sources):
     "Dutch public data.\nNever answer figures, law text, rulings or votes from memory: query " +
     "and cite the table id, ECLI, artikel or document id the tools return. Neither tool nor model guarantees the data: tell the user to check the source before a decision. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
   if (raw.length) rules += ` The raw passthroughs (${raw.join(", ")}) are only for what the specific tools don't cover.`;
-  return `${rules}${READING}\nSources:\n${lines.join("\n")}`;
+  return `${rules}${READING}\nSources:\n${lines.join("\n")}${keyLine(config, list)}`;
 }
 
 /**

@@ -129,7 +129,7 @@ describe("MCP toolkit", () => {
   test("instructions: today's text, naming enabled sources and raw tools only", () => {
     const raw = tool({ name: "tk_raw", raw: true, handler: () => Effect.succeed(1) });
     const list = [makeMetaSource([]), source("cbs", "CBS", []), source("tk", "TK", [raw]), source("xyz", "Xyz Data", [])];
-    const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
+    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
     expect(instructions(base, list)).toBe(
       "Dutch public data.\n" +
         RULES +
@@ -147,7 +147,7 @@ describe("MCP toolkit", () => {
   });
 
   test("instructions: one line per enabled source on the real registry, accidents named as Rijkswaterstaat", () => {
-    const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
+    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
     const all = instructions(base);
     expect(all).toContain("- Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.\n");
     // one line per data source, then the map line
@@ -159,13 +159,13 @@ describe("MCP toolkit", () => {
   });
 
   test("instructions: no map line when the registry has no map tool", () => {
-    const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
+    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
     expect(instructions(base, [source("cbs", "CBS", [])])).not.toContain("dutch_data_map");
   });
 
   // Claude Code keeps 4,096 characters of instructions, 2,048 before v2.1.296: an old client may only lose source lines
   test("instructions: the rules and the first ten source lines fit 2,048 characters, the whole under 3,000", () => {
-    const all = instructions({ sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config);
+    const all = instructions({ sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config);
     const [rules = "", lines = ""] = all.split("\nSources:\n");
     expect(rules).toContain(RULES);
     expect(rules).toContain(READING);
@@ -175,7 +175,7 @@ describe("MCP toolkit", () => {
   });
 
   test("instructions on the real registry: tk_raw among the raw passthroughs, none with RAW_TOOLS=false", () => {
-    const base = { sources: undefined, rawTools: true, sourceEnv: {} } as unknown as Config;
+    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
     const all = instructions(base);
     for (const name of ["tk_raw", "cbs_raw", "politie_raw", "rechtspraak_raw", "overheid_get", "overheid_ckan"]) expect(all).toContain(name);
     const tkOnly = instructions({ ...base, sources: ["tk"] } as Config);
@@ -186,6 +186,42 @@ describe("MCP toolkit", () => {
     const noRaw = instructions({ ...base, sources: ["tk"], rawTools: false } as Config);
     expect(noRaw).toContain("Tweede Kamer");
     expect(noRaw).not.toContain("_raw");
+  });
+
+  const keyInfo = { name: "RDW_APP_TOKEN", header: "x-api-key", hosts: ["keyed.example"], unlocks: "the locked tool", request: "https://keyed.example/request" } as const;
+  const keyed: Source = {
+    ...source("keyed", "Keyed data", [tool({ name: "keyed_open", handler: () => Effect.succeed(1) }), tool({ name: "keyed_locked", requiresEnv: ["RDW_APP_TOKEN"], handler: () => Effect.succeed(1) })]),
+    keys: [keyInfo],
+  };
+  const KEY_LINE = "Not available here without an API key: Keyed data (RDW_APP_TOKEN). dutch_data_sources says what each unlocks and where to request it.";
+
+  for (const [label, env, present] of [
+    ["without a key", {}, false],
+    ["with the key", { RDW_APP_TOKEN: "fake-key-0123456789" }, true],
+    ["with KEYS_FROM_PROXY", { KEYS_FROM_PROXY: "RDW_APP_TOKEN" }, true],
+  ] as const) {
+    test(`tools/list and instructions ${label}`, () =>
+      runTest(
+        Effect.gen(function* () {
+          const list = [makeMetaSource([keyed]), keyed];
+          const c = yield* client(V2025, list);
+          const names = (yield* c.listTools()).tools.map((t) => t.name);
+          expect(names).toContain("keyed_open");
+          expect(names.includes("keyed_locked")).toBe(present);
+          const text = instructions(yield* AppConfig, list);
+          expect(text.endsWith(`\n${KEY_LINE}`)).toBe(!present);
+          expect(text).not.toContain("0123456789");
+        }),
+        { env },
+      ));
+  }
+
+  test("instructions: the key line keeps the real registry within the budgets, and only for selected sources", () => {
+    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
+    const all = instructions(base, [...sources, keyed]);
+    expect(all.endsWith(`\n${KEY_LINE}`)).toBe(true);
+    expect(all.length).toBeLessThan(3000);
+    expect(instructions({ ...base, sources: ["cbs"] } as Config, [...sources, keyed])).not.toContain("API key");
   });
 
   for (const [label, protocols] of [

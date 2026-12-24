@@ -8,7 +8,9 @@ import { DISCLAIMER } from "../../src/app/disclaimer.ts";
 import { CliError, cliMain, helpText, parseToolArgs, processModeOf, runCli, splitFlag, takePositional, type CliIO, stdoutFailed } from "../../src/app/cli.ts";
 import { makeMetaSource, sources } from "../../src/app/registry.ts";
 import { Cache } from "../../src/core/cache/cache.ts";
-import { AppConfig } from "../../src/core/config.ts";
+import { AppConfig, loadConfig } from "../../src/core/config.ts";
+import { howToSetKey, keyNeeded } from "../../src/core/keys.ts";
+import { SpawnChild, type Spawner } from "../../src/sources/wetten/spawn.ts";
 import { openDb } from "../../src/db/index.ts";
 import { ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
@@ -730,5 +732,180 @@ describe("source commands", () => {
     const help = await run(["wetten", "index", "--help"]);
     expect(help.code).toBe(0);
     expect(help.out).toStartWith("dutch-data wetten index [--quiet] [--catch-up]");
+  });
+});
+
+describe("a source with a key", () => {
+  const VALUE = "fake-key-0123456789";
+  const key = { name: "RDW_APP_TOKEN", header: "x-api-key", hosts: ["keyed.example"], unlocks: "the keyed tools", request: "https://keyed.example/request" } as const;
+  const open = defineTool({ name: "keyed_open", title: "Open", description: "Open.", parameters: Schema.Struct({}), readOnly: true, handler: () => Effect.map(Effect.service(AppConfig), (c) => ({ hosted: c.hosted })) });
+  const locked = defineTool({
+    name: "keyed_locked",
+    title: "Locked",
+    description: "Locked.",
+    parameters: Schema.Struct({}),
+    readOnly: true,
+    requiresEnv: ["RDW_APP_TOKEN"],
+    handler: () => Effect.map(Effect.service(AppConfig), (c) => ({ length: c.sourceEnv.RDW_APP_TOKEN?.length ?? 0, cacheDir: c.cacheDir })),
+  });
+  const spawning = defineTool({
+    name: "keyed_spawn",
+    title: "Spawn",
+    description: "Spawn.",
+    parameters: Schema.Struct({}),
+    readOnly: true,
+    handler: () => Effect.flatMap(SpawnChild, (spawn) => Effect.map(spawn("node", []), (started) => ({ started }))),
+  });
+  const commands: Source["commands"] = new Map<string, SourceCommandEntry>([
+    ["free", { summary: "Free", run: () => Effect.succeed("free") }],
+    ["own", { summary: "Own key check", run: () => Effect.fail(keyNeeded(loadConfig({}), [key], "This command")) }],
+    ["upstream", { summary: "Upstream failure", run: () => Effect.fail(new UpstreamError({ source: "keyed", status: 503, message: "503: down", reason: "status" })) }],
+  ]);
+  const KEYED: Source = { ...FAKE, id: "keyed", name: "Keyed", keys: [key], tools: [open, locked, spawning], commands };
+  const WHOLE: Source = { ...KEYED, id: "whole", name: "Whole", requiresEnv: ["RDW_APP_TOKEN"], tools: [{ ...open, name: "whole_open" }] };
+  const KEY_LIST: readonly Source[] = [makeMetaSource([KEYED, WHOLE]), KEYED, WHOLE];
+
+  async function run(argv: readonly string[], env: Record<string, string> = {}, spawner?: (env: Record<string, string | undefined>) => Spawner) {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
+    let out = "";
+    let err = "";
+    const io: CliIO = { out: (s) => void (out += s), err: (s) => void (err += s) };
+    try {
+      const exit = await Effect.runPromiseExit(cliMain(argv, { CACHE_DIR: dir, ...env }, io, KEY_LIST, spawner));
+      return { code: Exit.isSuccess(exit) ? 0 : Runtime.getErrorExitCode(Cause.squash(exit.cause)), out, err };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  async function withFiles(contents: readonly string[], body: (paths: string[]) => Promise<void>): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-envfile-"));
+    try {
+      const paths = contents.map((text, i) => {
+        const path = join(dir, `keys${i}.env`);
+        writeFileSync(path, text);
+        return path;
+      });
+      await body(paths);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  const HINT = howToSetKey(loadConfig({}));
+  const NEEDS = "needs an API key: RDW_APP_TOKEN is not set here. It unlocks the keyed tools. Request it at https://keyed.example/request.";
+
+  test("a tool without its key is refused with what is needed and how to set it; its --help works", async () => {
+    const r = await run(["keyed", "locked"]);
+    expect(r).toEqual({ code: 1, out: "", err: `keyed_locked ${NEEDS}\n${howToSetKey({ ...loadConfig({}), processMode: "cli" })}\n` });
+    expect(await run(["keyed", "locked", "--help"])).toMatchObject({ code: 0, err: "" });
+    expect((await run(["keyed", "open"])).code).toBe(0);
+    expect((await run(["keyed", "locked", "--json"], { KEYS_FROM_PROXY: "RDW_APP_TOKEN" })).out).toContain('"length":0');
+  });
+
+  test("a command is refused only for the source's own key", async () => {
+    expect(await run(["keyed", "free"])).toEqual({ code: 0, out: "free\n", err: "" });
+    const r = await run(["whole", "free"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toStartWith(`dutch-data whole free ${NEEDS}\n`);
+    expect((await run(["whole", "open"])).err).toStartWith(`whole_open ${NEEDS}\n`);
+  });
+
+  test("a command's own failure prints the hint too; an upstream one only its message", async () => {
+    expect(await run(["keyed", "own"])).toEqual({ code: 1, out: "", err: `This command ${NEEDS}\n${HINT}\n` });
+    expect(await run(["keyed", "upstream"])).toEqual({ code: 1, out: "", err: "503: down\n" });
+  });
+
+  test("source help marks what needs a key that is not there", async () => {
+    const help = (await run(["keyed"])).out;
+    expect(help).toMatch(/ {2}locked +Locked \(needs RDW_APP_TOKEN\)\n/);
+    expect(help).toMatch(/ {2}open +Open\n/);
+    expect(help).toMatch(/ {2}free +Free \(CLI only\)\n/);
+    const whole = (await run(["whole"])).out;
+    expect(whole).toMatch(/ {2}open +Open \(needs RDW_APP_TOKEN\)\n/);
+    expect(whole).toMatch(/ {2}free +Free \(CLI only\) \(needs RDW_APP_TOKEN\)\n/);
+    expect((await run(["keyed"], { RDW_APP_TOKEN: VALUE })).out).not.toContain("needs ");
+  });
+
+  test("--env-file: both forms, anywhere before --, later file wins, settings too", () =>
+    withFiles([`RDW_APP_TOKEN=abc\nCACHE_DIR=/nonexistent\n`, `export RDW_APP_TOKEN="${VALUE}"\n`], async ([a, b]) => {
+      for (const argv of [
+        ["--env-file", a!, "--env-file", b!, "keyed", "locked", "--json"],
+        ["keyed", `--env-file=${a}`, "locked", "--json", `--env-file=${b}`],
+      ]) {
+        const r = await run(argv);
+        expect(r).toMatchObject({ code: 0, err: "" });
+        expect(r.out).toContain(`"length":${VALUE.length}`);
+        expect(r.out).not.toContain("0123456789");
+        // the environment's CACHE_DIR wins over the file's
+        expect(r.out).not.toContain("/nonexistent");
+      }
+      expect((await run(["sources", "--env-file", b!, "--details", "--json"])).out).toContain('"state":"set"');
+      expect((await run(["keyed", "locked", "--env-file", b!, "--json"], { RDW_APP_TOKEN: "abc" })).out).toContain('"length":3');
+      expect((await run(["keyed", "locked", "--env-file", b!, "--json"], { RDW_APP_TOKEN: "${user_config.x}" })).out).toContain(`"length":${VALUE.length}`);
+      // after -- it is an ordinary word
+      expect((await run(["keyed", "locked", "--", "--env-file", b!])).code).toBe(1);
+    }));
+
+  test("--env-file errors: exit 2, the path and the line number, never what is in the file", () =>
+    withFiles([`RDW_APP_TOKEN=${VALUE}\n${VALUE}\n`, `RDW_APP_TOKEN=${VALUE} x\n`], async ([bad, spaced]) => {
+      expect(await run(["keyed", "locked", "--env-file", bad!])).toEqual({ code: 2, out: "", err: `configuration error: --env-file: ${bad}, line 2: expected NAME=value\n` });
+      expect(await run(["keyed", "locked", "--env-file", spaced!])).toEqual({ code: 2, out: "", err: "configuration error: RDW_APP_TOKEN: the value has a space, line break or other character that an API key cannot have\n" });
+      expect(await run(["sources", "--env-file", "/nonexistent/keys.env"])).toEqual({ code: 2, out: "", err: "configuration error: --env-file: cannot read /nonexistent/keys.env (ENOENT)\n" });
+      for (const argv of [["sources", "--env-file"], ["sources", "--env-file="], ["--env-file", "--json", "sources"], ["sources", "--env-file", "--"]]) {
+        expect(await run(argv)).toEqual({ code: 2, out: "", err: "configuration error: --env-file needs a file name\n" });
+      }
+    }));
+
+  test("--env-file cannot switch off the AUTH_TOKEN check", () =>
+    withFiles(["AUTH_TOKEN=\n", "AUTH_TOKEN=${AUTH_TOKEN}\n"], async ([empty, placeholder]) => {
+      for (const [file, env] of [[empty!, { AUTH_TOKEN: "${AUTH_TOKEN}" }], [placeholder!, {}]] as const) {
+        const r = await run(["serve", "--env-file", file], env);
+        expect(r.code).toBe(2);
+        expect(r.err).toContain("AUTH_TOKEN");
+      }
+    }));
+
+  test("the spawner gets the merged environment; without one nothing is started", () =>
+    withFiles(["WETTEN_INDEX=off\n"], async ([file]) => {
+      const seen: Array<string | undefined> = [];
+      const spawner = (env: Record<string, string | undefined>): Spawner => () => Effect.sync(() => (seen.push(env.WETTEN_INDEX), true));
+      expect((await run(["keyed", "spawn", "--env-file", file!, "--json"], {}, spawner)).out).toContain('"started":true');
+      expect(seen).toEqual(["off"]);
+      expect((await run(["keyed", "spawn", "--json"])).out).toContain('"started":false');
+    }));
+
+  test("the help names --env-file", () => {
+    expect(helpText(KEY_LIST)).toContain("--env-file <file>");
+  });
+
+  test("serve is hosted", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dutch-data-cli-"));
+    const probe: Server = createServer();
+    await new Promise<void>((r) => probe.listen(0, "127.0.0.1", () => r()));
+    const port = (probe.address() as { port: number }).port;
+    await new Promise<void>((r) => probe.close(() => r()));
+    const fiber = Effect.runFork(cliMain(["serve"], { CACHE_DIR: dir, PORT: String(port), HOST: "127.0.0.1", LOG_LEVEL: "error" }, { out: () => {}, err: () => {} }, KEY_LIST));
+    try {
+      const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
+      const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "keyed_open", arguments: {}, _meta: meta } });
+      const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "keyed_open" };
+      let text = "";
+      for (let i = 0; i < 100 && !text; i++) {
+        try {
+          text = await (await fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers, body })).text();
+        } catch {
+          await new Promise((r) => setTimeout(r, 20));
+        }
+      }
+      expect(text).toContain("hosted: true");
+    } finally {
+      await Effect.runPromise(Fiber.interrupt(fiber));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a tool command is not hosted", async () => {
+    expect((await run(["keyed", "open", "--json"])).out).toContain('"hosted":false');
   });
 });

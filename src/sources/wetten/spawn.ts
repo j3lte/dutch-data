@@ -4,7 +4,7 @@
  * to the CLI's result (and to the stdio transport in general). node:child_process works unchanged on Node and Bun.
  *
  * Starting a process is opt-in: `SpawnChild` (a `Context.Reference`) starts nothing by default, and only src/main.ts
- * provides `processSpawner`. The child is `process.argv[1]` again, which is the CLI only when main.ts is the entry
+ * passes `processSpawner` (to `cliMain`, which provides it). The child is `process.argv[1]` again, which is the CLI only when main.ts is the entry
  * point: a script or test that imports the source would otherwise start itself, and each copy the next ones.
  */
 import { spawn } from "node:child_process";
