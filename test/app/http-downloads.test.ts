@@ -791,7 +791,7 @@ describe("the route on a stub upstream", () => {
   const link = (server: DownloadServer, offered = d) =>
     Effect.map(server.downloads.offer(offered), (o) => (o._tag === "link" ? o.url.slice(BASE.length) : ""));
   const serve = (server: DownloadServer, path: string, client = "client") =>
-    Effect.map(server.serve(HttpServerRequest.fromWeb(new Request(`http://localhost${path}`)), client), (r) => HttpServerResponse.toWeb(r));
+    Effect.map(server.serve(HttpServerRequest.fromWeb(new Request(`http://localhost${path}`)), path, client), (r) => HttpServerResponse.toWeb(r));
 
   /** Run with the log lines caught; the TestClock drives expiry. */
   function stubRun(effect: (lines: string[]) => Effect.Effect<void, unknown, Scope.Scope>): Promise<void> {

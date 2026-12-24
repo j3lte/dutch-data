@@ -18,6 +18,7 @@ interface Answer {
 }
 
 interface Result {
+  unparsed: Answer[];
   old: Answer;
   oldDeclared: Answer;
   shutdown: { waiting: Answer; streaming: Answer; sources: string[]; lines: string[] };
@@ -144,6 +145,15 @@ function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
     expect(serving).toBe("");
     expect(stopping).not.toContain("test-key-1234567890");
     expect(stopping).not.toMatch(/https?:\/\/|download\/[A-Za-z0-9_-]{43}/);
+  });
+
+  test("a request target that does not parse is a plain 400, logged without a stack", () => {
+    const [relative, absolute] = result.unparsed as [Answer, Answer];
+    expect([relative.status, relative.body]).toEqual([400, "bad request"]);
+    // Bun rewrites an absolute target that does not parse before we see it
+    expect(absolute.status).toBeLessThan(500);
+    expect(result.lines.filter((l) => l.includes("path=<invalid> status=400")).length).toBeGreaterThanOrEqual(1);
+    expect(result.lines.filter((l) => l.includes(" ERROR "))).toEqual([]);
   });
 
   test("one download line per transfer; no key, code or source URL in any line", () => {

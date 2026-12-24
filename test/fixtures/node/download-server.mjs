@@ -244,7 +244,10 @@ async function clients(port, base, state) {
   const old = await cutOff(port, await link("cut"), state, "1.0");
   const oldDeclared = await cutOff(port, await link("cut?declared"), state, "1.0");
 
-  return { old, oldDeclared, big, bigDeclared, head: { status: head.status, headers: Object.fromEntries(head.headers) }, cut, cutDeclared, disconnect, leftEarly, stalled, sent };
+  // `fetch` cannot send these
+  const unparsed = [await rawGet(port, "//[").done, await rawGet(port, "http://[").done];
+
+  return { unparsed, old, oldDeclared, big, bigDeclared, head: { status: head.status, headers: Object.fromEntries(head.headers) }, cut, cutDeclared, disconnect, leftEarly, stalled, sent };
 }
 
 /** A source and a `runHttp` in front of it, for the length of `run`. */

@@ -74,8 +74,13 @@ function jsonRpcError(status: number, code: number, message: string): Response {
   return HttpServerResponse.jsonUnsafe({ jsonrpc: "2.0", id: null, error: { code, message } }, { status });
 }
 
-function pathOf(req: Request): string {
-  return new URL(req.url, "http://localhost").pathname;
+/** The path, or undefined for a request target that does not parse (`//[`). */
+function pathOf(req: Request): string | undefined {
+  try {
+    return new URL(req.url, "http://localhost").pathname;
+  } catch {
+    return undefined;
+  }
 }
 
 function healthz(req: Request): Effect.Effect<Response> {
@@ -145,8 +150,9 @@ function keyOf(gate: Gate, req: Request): string {
 const route = Effect.fn("app.route")(function* <E>(gate: Gate, next: Effect.Effect<Response, E>, info: RequestInfo): Effect.fn.Return<Response, E, Request | Scope.Scope> {
   const req = yield* HttpServerRequest.HttpServerRequest;
   const path = pathOf(req);
+  if (path === undefined) return text(400, "bad request");
   if (path === "/healthz") return yield* next;
-  if (gate.downloads && isDownloadPath(path)) return yield* gate.downloads.serve(req, keyOf(gate, req));
+  if (gate.downloads && isDownloadPath(path)) return yield* gate.downloads.serve(req, path, keyOf(gate, req));
   if (path !== gate.config.mcpPath) return text(404, "not found");
   const origin = req.headers["origin"];
   if (origin !== undefined && !originAllowed(origin, gate.config.allowedOrigins)) return text(403, "origin not allowed");
@@ -207,13 +213,18 @@ export const failureResponse = Effect.fn("app.failureResponse")(function* <E>(re
   return text(500, "internal error");
 });
 
+function logPath(path: string | undefined, mcpPath: string): string {
+  if (path === undefined) return "<invalid>";
+  return path === mcpPath ? "<mcp>" : redactCodes(path);
+}
+
 const logRequest = Effect.fn("app.logRequest")(function* (gate: Gate, req: Request, exit: Exit.Exit<Response, unknown>, started: number, info: RequestInfo): Effect.fn.Return<void> {
   const path = pathOf(req);
   const ms = (yield* Clock.currentTimeMillis) - started;
   yield* Effect.logInfo("http").pipe(
     Effect.annotateLogs({
       method: req.method,
-      path: path === gate.config.mcpPath ? "<mcp>" : redactCodes(path),
+      path: logPath(path, gate.config.mcpPath),
       // 499: the client went away before an answer
       status: Exit.isSuccess(exit) ? exit.value.status : 499,
       ms: Math.round(ms),

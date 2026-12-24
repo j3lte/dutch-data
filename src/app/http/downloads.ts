@@ -54,7 +54,7 @@ export function redactCodes(text: string): string {
 export interface DownloadServer {
   /** Given to the tools: they can offer a link, never redeem a code. */
   downloads: Context.Service.Shape<typeof Downloads>;
-  serve(req: Request, client: string): Effect.Effect<Response, never, Scope.Scope>;
+  serve(req: Request, path: string, client: string): Effect.Effect<Response, never, Scope.Scope>;
 }
 
 interface Entry {
@@ -344,8 +344,7 @@ const transfer = Effect.fn("app.downloads.transfer")(function* (store: Store, re
   return HttpServerResponse.stream(relay(t, body), { status: 200, headers, contentType, ...(length === undefined ? {} : { contentLength: length }) });
 });
 
-const respond = Effect.fn("app.downloads.respond")(function* (store: Store, req: Request, client: string) {
-  const path = new URL(req.url, "http://localhost").pathname;
+const respond = Effect.fn("app.downloads.respond")(function* (store: Store, req: Request, path: string, client: string) {
   const now = yield* Clock.currentTimeMillis;
   // the transfer's own scope, so it can be closed before the request's: at the time limit, or on a failure
   const scope = yield* Scope.fork(yield* Effect.scope);
@@ -381,6 +380,6 @@ export function downloadServer(base: string, upstream: Context.Service.Shape<typ
   return {
     downloads: { offer: (d) => offer(store, d) },
     // interruptible inside the catch: a client that leaves before the source answered stops the exchange
-    serve: (req, client) => respond(store, req, client).pipe(Effect.interruptible, Effect.catchCause(fallback)),
+    serve: (req, path, client) => respond(store, req, path, client).pipe(Effect.interruptible, Effect.catchCause(fallback)),
   };
 }
