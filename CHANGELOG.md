@@ -1,5 +1,27 @@
 # @j3lte/dutch-data
 
+## 0.11.0
+
+### Minor Changes
+
+- [#153](https://github.com/j3lte/dutch-data/pull/153) [`706999e`](https://github.com/j3lte/dutch-data/commit/706999ef6fca1d021bed8588c229565fcc99dfae) - A citation keeps pointing to the version that was read. `wetten_text` returns `versie` and `opgehaald_op` (when that version was last checked at the source), and links from `wetten_text` and `wetten_search` now name that version, so a later amendment or correction does not change what they open. A pasted link with `&z=` reads back that same version.
+
+- [#156](https://github.com/j3lte/dutch-data/pull/156) [`2a95299`](https://github.com/j3lte/dutch-data/commit/2a952996365aa0d70cc64c8fbd366d50681499d1) - `rdw_parking` says where areas are: lat/lon for paid and permit zones, garages and P+R (`locatie`).
+  `vorm: true` adds zone shapes (WKT), `zoek` narrows to an id or name. For a gemeente without paid zones it says so, and
+  which other usage codes the gemeente registers.
+
+- [#157](https://github.com/j3lte/dutch-data/pull/157) [`a07f3d3`](https://github.com/j3lte/dutch-data/commit/a07f3d3bde3818ab41f44d90e977c28c970f45b3) - New tool `rdw_parking_now`: free spaces and occupancy right now in the parking garages, P+R and lots of a gemeente, from RDW (experimental).
+  
+  - Totals per kind and per facility, each with the time it was measured
+  - Says which garages and P+R publish no live data
+
+### Patch Changes
+
+- [#155](https://github.com/j3lte/dutch-data/pull/155) [`5aa7b1b`](https://github.com/j3lte/dutch-data/commit/5aa7b1bdde16752ae75f584216176eab5b6f1238) - `rdw_parking` now lists garages that gemeenten register as general parking or under a municipal company, and P+R areas
+  registered that way, merges double registrations (`ookAls`) and lists unclear areas apart. Gemeenten with a short id
+  (Almere, 34) no longer get operators' garages of others (344, Utrecht). In `rdw_fleet_count`, `_` and `%` in a model
+  name are plain characters.
+
 ## 0.10.1
 
 ### Patch Changes
