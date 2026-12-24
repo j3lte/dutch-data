@@ -1,6 +1,6 @@
 /**
  * Geometry on GeoJSON-shaped values in WGS84 ([lon, lat]): point in polygon, great-circle distance, ring
- * simplification, WKT parsing, bounding boxes and a representative point. Pure; knows no upstream.
+ * simplification, WKT parsing and writing, bounding boxes and a representative point. Pure; knows no upstream.
  */
 import { round } from "./numbers.ts";
 
@@ -221,6 +221,96 @@ export function parseWkt(wkt: string): Geometry | null {
   if (!nested) return null;
   const coordinates = atDepth(nested, WKT_DEPTH[type] as number);
   return coordinates === null ? null : { type, coordinates };
+}
+
+const WKT_COLLECTION = /^\s*GEOMETRYCOLLECTION\s*\((.*)\)\s*$/is;
+
+/** The members of a collection body: split on the commas outside every parenthesis, in one linear scan. */
+function members(body: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      out.push(body.slice(from, i));
+      from = i + 1;
+    }
+  }
+  out.push(body.slice(from));
+  return out;
+}
+
+/** WKT → its geometries, a GEOMETRYCOLLECTION split into its parts. Unknown, empty or broken: none. */
+export function parseWktParts(wkt: string): Geometry[] {
+  const collection = WKT_COLLECTION.exec(wkt);
+  const parts = (collection ? members(collection[1] as string) : [wkt]).map(parseWkt);
+  return parts.every((g): g is Geometry => g !== null) ? parts : [];
+}
+
+/** Twice the area of a ring (shoelace), in square coordinate units; good enough to compare neighbouring polygons. */
+function ringArea(ring: readonly Position[]): number {
+  let sum = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi = 0, yi = 0] = ring[i] as Position;
+    const [xj = 0, yj = 0] = ring[j] as Position;
+    sum += xj * yi - xi * yj;
+  }
+  return Math.abs(sum);
+}
+
+/** The polygon with the largest outer ring over all parts. */
+function largestPolygon(parts: readonly Geometry[]): Position[][] | null {
+  let best: Position[][] | null = null;
+  let size = -1;
+  for (const part of parts)
+    for (const rings of polygonsOf(part)) {
+      const area = ringArea(rings[0] ?? []);
+      if (area > size) {
+        size = area;
+        best = rings;
+      }
+    }
+  return best;
+}
+
+/**
+ * One point for a shape of several parts: inside its largest polygon; without polygons the representative point of the
+ * first part.
+ */
+export function insidePoint(parts: readonly Geometry[]): [number, number] | null {
+  const polygon = largestPolygon(parts);
+  if (polygon) return representativePoint({ type: "Polygon", coordinates: polygon });
+  const [first] = parts;
+  return first ? representativePoint(first) : null;
+}
+
+/** The text of nested coordinates: positions as "x y", every list level in parentheses. */
+function wktBody(v: unknown): string {
+  const list = v as unknown[];
+  return typeof list[0] === "number" ? list.join(" ") : `(${list.map(wktBody).join(", ")})`;
+}
+
+function rounded(p: Position, decimals: number): string {
+  return `${round(p[0] ?? 0, decimals)} ${round(p[1] ?? 0, decimals)}`;
+}
+
+/**
+ * The parts as one WKT text, rounded to `decimals`: a POLYGON or MULTIPOLYGON of every polygon (lines are left out), a
+ * POINT when there is only a point, else null.
+ */
+export function toWkt(parts: readonly Geometry[], decimals: number): string | null {
+  const polygons: Position[][][] = [];
+  for (const part of parts) {
+    const simple = simplifyGeometry(part, decimals);
+    if (simple) polygons.push(...polygonsOf(simple));
+  }
+  if (polygons.length === 1) return `POLYGON ${wktBody(polygons[0])}`;
+  if (polygons.length > 1) return `MULTIPOLYGON ${wktBody(polygons)}`;
+  const point = parts.find((g) => g.type === "Point");
+  return point ? `POINT (${rounded(point.coordinates as Position, decimals)})` : null;
 }
 
 /** Every position of a geometry, whatever its nesting. */

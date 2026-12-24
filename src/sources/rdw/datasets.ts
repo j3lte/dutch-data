@@ -1,7 +1,7 @@
 /**
  * The RDW open data sets the rdw tools read, pinned by their Socrata id (https://opendata.rdw.nl/d/<id> is the dataset
  * page). `kolommen` are the column names the tools select or filter on, checked against the live views API
- * (`/api/views/<id>.json`) on 2026-12-21: a wrong name is a 400 `query.soql.no-such-column`. Numeric and date columns
+ * (`/api/views/<id>.json`) on 2026-12-24: a wrong name is a 400 `query.soql.no-such-column`. Numeric and date columns
  * are declared `number` but arrive as strings ("20241203"); null fields are left out of a row.
  */
 
@@ -84,10 +84,17 @@ export const DATASETS = {
     id: "b3us-f26s",
     kolommen: ["areamanagerid", "areaid", "startdatespecifications", "capacity", "chargingpointcapacity", "maximumvehicleheight"],
   },
-  // `startdataarea` / `enddataarea` are RDW's own spelling; `location` is a point with latitude and longitude
-  garagesGeo: {
-    id: "t5pc-eb34",
-    kolommen: ["areamanagerid", "areaid", "areadesc", "usageid", "location", "startdataarea", "enddataarea"],
+  geometrie: {
+    id: "nsk3-v9n7",
+    kolommen: ["areamanagerid", "areaid", "startdatearea", "enddatearea", "areageometryastext"],
+  },
+  ingangen: {
+    id: "c653-u9z2",
+    kolommen: ["areamanagerid", "areaid", "entranceexitid", "vehicleentrance", "startdateentranceorexit", "enddateentranceorexit"],
+  },
+  gps: {
+    id: "k3dr-ge3w",
+    kolommen: ["locationreferencetype", "locationreference", "latitude", "longitude", "startdatelocation", "enddatelocation"],
   },
 } as const satisfies Record<string, Dataset>;
 
@@ -105,7 +112,8 @@ const PARKING = "rdw_parking";
 const TOOLS: Record<keyof typeof DATASETS, string> = {
   voertuigen: FLEET, brandstof: FLEET, carrosserie: VEHICLE, assen: VEHICLE,
   keuringen: APK, meldingen: APK, gebrekenGeconstateerd: APK, gebrekenRef: APK, terugroepStatus: APK, terugroepActie: APK,
-  gebiedsbeheerder: PARKING, parkeergebied: PARKING, gebied: PARKING, specificaties: PARKING, garagesGeo: PARKING,
+  gebiedsbeheerder: PARKING, parkeergebied: PARKING, gebied: PARKING, specificaties: PARKING,
+  geometrie: PARKING, ingangen: PARKING, gps: PARKING,
 };
 
 /** The rdw_* tools that read a pinned dataset id (undefined for any other id). */

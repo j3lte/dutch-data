@@ -14,30 +14,48 @@ export interface AreaRow {
   maxHoogteCm: number | null;
   lat: number | null;
   lon: number | null;
+  /** Where lat/lon come from; null: nowhere. */
+  locatie: string | null;
   actief: boolean;
   einde: string | null;
   exploitant: string | null;
   ookAls: string | null;
 }
 
+/** An area of the registry: an areaid alone is not unique. */
+export interface AreaRef {
+  manager: string;
+  areaId: string;
+}
+
+/** The ids a sub-area may hang under: `A_B_C` → `A_B`, `A`. */
+export function ancestors(areaId: string): string[] {
+  const out: string[] = [];
+  for (let at = areaId.lastIndexOf("_"); at > 0; at = areaId.lastIndexOf("_", at - 1)) out.push(areaId.slice(0, at));
+  return out;
+}
+
+/** A row of the answer with the registrations behind it, the kept one first. */
+export interface Site {
+  row: AreaRow;
+  refs: readonly AreaRef[];
+}
+
 /** An answer row with what only the selection and merging need. */
 export interface Area {
   row: AreaRow;
+  ref: AreaRef;
   /** Start of the newest period, `YYYYMMDD`; "" when unknown. */
   start: string;
   /** What a PARKEREN area is; null when the usage id already says it, or nothing is classified. */
   klasse: ParkeerKlasse | null;
 }
 
-/** One area of the registry's list, with the garage list's coordinates when it has them. */
-export interface Entry {
-  manager: string;
-  areaId: string;
+/** One area of the registry's list. */
+export interface Entry extends AreaRef {
   /** The usage id; several are joined ("BETAALDP, GPK"). */
   usage: string | null;
   name: string | null;
-  lat: number | null;
-  lon: number | null;
 }
 
 export interface Joined {
@@ -49,13 +67,14 @@ export interface Joined {
 
 const SEPARATORS = /^[\s_-]+/;
 
+/** The key of an area, as `rowPair` makes it of a row. */
+export function areaKey(ref: AreaRef): string {
+  return `${ref.manager}|${ref.areaId}`;
+}
+
 /** The key of a row: an areaid alone is not unique. */
 export function rowPair(r: Row): string {
   return `${String(r.areamanagerid ?? "")}|${String(r.areaid ?? "")}`;
-}
-
-function coord(location: unknown, axis: "latitude" | "longitude"): number | null {
-  return location && typeof location === "object" ? toNum((location as Record<string, unknown>)[axis]) : null;
 }
 
 function addUsage(e: Entry, usage: string | null, name: string | null): void {
@@ -63,11 +82,8 @@ function addUsage(e: Entry, usage: string | null, name: string | null): void {
   if (usage !== null && usage !== e.usage) e.usage = e.usage === null ? usage : `${e.usage}, ${usage}`;
 }
 
-/**
- * The areas of the registry, keyed on (manager, area): it has one row per usage of an area. The garage list only gives
- * coordinates: what is only there is not listed (mostly the same garages under an id that is gone from the registry).
- */
-export function entriesOf(areas: readonly Row[], garages: readonly Row[]): Map<string, Entry> {
+/** The areas of the registry, keyed on (manager, area): it has one row per usage of an area. */
+export function entriesOf(areas: readonly Row[]): Map<string, Entry> {
   const m = new Map<string, Entry>();
   for (const r of areas) {
     const key = rowPair(r);
@@ -75,13 +91,7 @@ export function entriesOf(areas: readonly Row[], garages: readonly Row[]): Map<s
     const name = textOrNull(r.areaname);
     const known = m.get(key);
     if (known) addUsage(known, usage, name);
-    else m.set(key, { manager: String(r.areamanagerid), areaId: String(r.areaid), usage, name, lat: null, lon: null });
-  }
-  for (const r of garages) {
-    const e = m.get(rowPair(r));
-    if (!e) continue;
-    e.lat = coord(r.location, "latitude");
-    e.lon = coord(r.location, "longitude");
+    else m.set(key, { manager: String(r.areamanagerid), areaId: String(r.areaid), usage, name });
   }
   return m;
 }
@@ -107,7 +117,7 @@ function nameOf(e: Entry, desc: string | null): string | null {
 }
 
 function areaOf(e: Entry, j: Joined, classify: boolean): Area {
-  const key = `${e.manager}|${e.areaId}`;
+  const key = areaKey(e);
   const spec = j.specs.get(key) ?? {};
   const area = j.gebied.get(key) ?? {};
   const einde = rdwDate(area.enddatearea);
@@ -122,13 +132,15 @@ function areaOf(e: Entry, j: Joined, classify: boolean): Area {
       laadpunten: toNum(spec.chargingpointcapacity),
       // RDW writes 0 for "unknown"
       maxHoogteCm: hoogte === 0 ? null : hoogte,
-      lat: e.lat,
-      lon: e.lon,
+      lat: null,
+      lon: null,
+      locatie: null,
       actief: einde === null || einde >= j.today,
       einde,
       exploitant: j.beheerders.get(e.manager)?.naam ?? null,
       ookAls: null,
     },
+    ref: { manager: e.manager, areaId: e.areaId },
     start: textOrNull(area.startdatearea) ?? "",
     klasse: classify && e.usage === "PARKEREN" ? classifyParkeren([e.name, desc]) : null,
   };

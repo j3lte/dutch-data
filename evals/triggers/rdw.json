@@ -58,5 +58,17 @@
     "vraag": "Welke datasets over laadpalen publiceert de overheid en via welke API haal ik ze op?",
     "verwacht": "overheid-data",
     "soort": "bijna"
+  },
+  {
+    "id": "rdw-raak-07",
+    "vraag": "Is het centrum van Haarlem een parkeerzone waar je moet betalen, en waar liggen die zones precies?",
+    "verwacht": "rdw",
+    "soort": "raak"
+  },
+  {
+    "id": "rdw-raak-08",
+    "vraag": "Hoe druk is het op dit moment in de parkeergarages in Den Haag?",
+    "verwacht": "rdw",
+    "soort": "raak"
   }
 ]

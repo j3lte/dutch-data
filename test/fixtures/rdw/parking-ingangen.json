@@ -1,0 +1,52 @@
+[
+ {
+  "entranceexitid": "10",
+  "areamanagerid": "2448",
+  "areaid": "344_GALG",
+  "vehicleentrance": "0",
+  "startdateentranceorexit": "20150101000000"
+ },
+ {
+  "entranceexitid": "12",
+  "areamanagerid": "2448",
+  "areaid": "344_GALG",
+  "vehicleentrance": "1",
+  "startdateentranceorexit": "20150101000000"
+ },
+ {
+  "entranceexitid": "11",
+  "areamanagerid": "2448",
+  "areaid": "344_GALG",
+  "vehicleentrance": "1",
+  "startdateentranceorexit": "20150101000000",
+  "enddateentranceorexit": "20200101000000"
+ },
+ {
+  "entranceexitid": "20",
+  "areamanagerid": "2449",
+  "areaid": "344_P2",
+  "vehicleentrance": "1",
+  "startdateentranceorexit": "20150101000000"
+ },
+ {
+  "entranceexitid": "31",
+  "areamanagerid": "344",
+  "areaid": "JBPARK",
+  "vehicleentrance": "1",
+  "startdateentranceorexit": "20150101000000"
+ },
+ {
+  "entranceexitid": "40",
+  "areamanagerid": "344",
+  "areaid": "KVL",
+  "vehicleentrance": "0",
+  "startdateentranceorexit": "20150101000000"
+ },
+ {
+  "entranceexitid": "50",
+  "areamanagerid": "344",
+  "areaid": "BERLIJN",
+  "vehicleentrance": "1",
+  "startdateentranceorexit": "20150101000000"
+ }
+]

@@ -18,6 +18,14 @@ const RULES: readonly (readonly [ParkeerKlasse, RegExp])[] = [
 const GARAGE = /garage|parkeerdak|parkeerdek|parkeerkelder/i;
 const LOT = /terrein|parkeerplaats/i;
 
+/** The usage ids of places with an entrance; every other usage is a zone. */
+const SITE_USAGE: ReadonlySet<string> = new Set(["GARAGEP", "PARKRIDE", "CARPOOL", "TERREINP", "PARKEREN"]);
+
+/** Whether an area (its usage ids, joined) is a place with an entrance. */
+export function isSite(gebruik: string | null): boolean {
+  return gebruik !== null && gebruik.split(", ").some((u) => SITE_USAGE.has(u));
+}
+
 /** The class of a PARKEREN area from its names (`areaname`, `areadesc`). Garage and lot words together: unclear. */
 export function classifyParkeren(names: readonly (string | null)[]): ParkeerKlasse {
   const given = names.filter((n): n is string => n !== null);

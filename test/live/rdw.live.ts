@@ -3,6 +3,7 @@
  * `CACHE_DIR=$(mktemp -d) bun run test:live rdw [case]`. The plate is discovered at run time (one Tesla row from the
  * dataset itself), never hard-coded: plates belong to people.
  */
+import { inPoly, parseWkt } from "../../src/lib/geo.ts";
 import { callTool } from "../support/call-tool.ts";
 import { assert, type LiveCase } from "./index.ts";
 
@@ -33,6 +34,10 @@ async function discoverPlate(): Promise<string> {
   const plate = body[0]?.kenteken;
   assert(typeof plate === "string" && plate.length > 0, "no plate discovered");
   return plate;
+}
+
+async function zonesOf(gemeente: string, extra: Row = {}): Promise<Row> {
+  return obj("rdw_parking", { gemeente, soort: "betaald", limit: 200, ...extra });
 }
 
 export const cases: LiveCase[] = [
@@ -112,6 +117,43 @@ export const cases: LiveCase[] = [
     async run() {
       const g = await garages("Rotterdam", "parkride");
       assert(g.filter((x) => /kralingse zoom/i.test(String(x.naam))).length === 1, "Kralingse Zoom not listed once");
+    },
+  },
+  {
+    name: "parking paid zones Breda with a point in Breda",
+    async run() {
+      const z = rows((await zonesOf("Breda")).gebieden);
+      const at = z.filter((x) => x.lat !== null);
+      assert(at.length > z.length / 2, `only ${at.length} of ${z.length} Breda zones have a point`);
+      assert(at.every((x) => Number(x.lat) > 51.4 && Number(x.lat) < 51.7 && Number(x.lon) > 4.6 && Number(x.lon) < 4.95), "a point outside Breda");
+    },
+  },
+  {
+    name: "parking paid zone ZN2 of Zwolle: its shape parses and holds its point",
+    async run() {
+      const r = await zonesOf("Zwolle", { zoek: "ZN2", vorm: true });
+      const zone = rows(r.gebieden).find((x) => x.areaId === "ZN2");
+      assert(zone?.locatie === "vlak", `ZN2 not located in its shape: ${String(zone?.locatie)}`);
+      const shape = parseWkt(String(zone.vorm));
+      assert(shape !== null && inPoly(Number(zone.lon), Number(zone.lat), shape), "the point is not in the shape");
+    },
+  },
+  {
+    name: "parking garages Rotterdam have entrance points",
+    async run() {
+      const g = await garages("Rotterdam");
+      const at = g.filter((x) => x.locatie === "ingang");
+      assert(at.length >= g.length * 0.8, `only ${at.length} of ${g.length} Rotterdam garages have an entrance`);
+    },
+  },
+  {
+    name: "parking a gemeente without paid zones says so",
+    async run() {
+      // Ameland registers no BETAALDP area, but others such as ONTHEF (2026-12-24)
+      const r = await zonesOf("Ameland");
+      const noot = String(r.noot);
+      assert(r.totaal === 0 && noot.includes("Ameland has no paid zones registered"), `unexpected: ${noot}`);
+      assert(/other usage codes: [A-Z]/.test(noot), `no other usage codes: ${noot}`);
     },
   },
 ];

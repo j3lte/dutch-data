@@ -1,0 +1,58 @@
+[
+ {
+  "locationreferencetype": "I-O",
+  "locationreference": "10",
+  "startdatelocation": "20150101000000",
+  "latitude": "52.1",
+  "longitude": "5.1"
+ },
+ {
+  "locationreferencetype": "I-O",
+  "locationreference": "11",
+  "startdatelocation": "20150101000000",
+  "latitude": "52.2",
+  "longitude": "5.2"
+ },
+ {
+  "locationreferencetype": "I-O",
+  "locationreference": "12",
+  "startdatelocation": "20150101000000",
+  "latitude": "52.078",
+  "longitude": "5.147"
+ },
+ {
+  "locationreferencetype": "I-O",
+  "locationreference": "20",
+  "startdatelocation": "20100101000000",
+  "latitude": "52.0",
+  "longitude": "5.0"
+ },
+ {
+  "locationreferencetype": "I-O",
+  "locationreference": "20",
+  "startdatelocation": "20200101000000",
+  "latitude": "52.0896",
+  "longitude": "5.1134"
+ },
+ {
+  "locationreferencetype": "I-O",
+  "locationreference": "31",
+  "startdatelocation": "20150101000000",
+  "latitude": "52.085",
+  "longitude": "5.105"
+ },
+ {
+  "locationreferencetype": "I-O",
+  "locationreference": "40",
+  "startdatelocation": "20150101000000",
+  "latitude": "52.092",
+  "longitude": "5.09"
+ },
+ {
+  "locationreferencetype": "I-O",
+  "locationreference": "50",
+  "startdatelocation": "20150101000000",
+  "latitude": "0",
+  "longitude": "5.1"
+ }
+]

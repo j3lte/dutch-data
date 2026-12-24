@@ -83,18 +83,20 @@ const fleetTool = defineTool({
 
 const parkingTool = defineTool({
   name: "rdw_parking",
-  title: "Parking areas and garages of a gemeente (RDW)",
+  title: "Paid and permit parking zones, garages, P+R (RDW)",
   description:
-    "Parking garages (default), park-and-ride, paid or permit areas of one gemeente from RDW's parking registry: " +
-    "capacity, charging points, max height, coordinates (garages), operator. Gemeente by name as RDW lists it (Utrecht) " +
-    "or areamanagerid; a wrong name returns close matches. Garages include those under general parking and operators' " +
-    "(Q-Park, Interparking); double registrations are merged, unclear names listed apart. Ended areas are left out. " +
-    "Garage coordinates last updated 2025-03.",
+    "Where paid parking (betaald parkeren) and permit zones (vergunninghouders) are, and the parking garages (default) and " +
+    "P+R of one gemeente, from RDW's parking registry: capacity, charging points, max height, operator and lat/lon (garage " +
+    "entrance or a point inside a zone; see `locatie`). Gemeente by name as RDW lists it (Utrecht) or areamanagerid; a " +
+    "wrong name returns close matches. Double registrations are merged, unclear names listed apart, ended areas left out. " +
+    "No tariffs, hours or free spaces.",
   parameters: Schema.Struct({
     gemeente: str("Gemeente name, e.g. Utrecht, or the numeric areamanagerid.", { min: 1, trim: true }),
     soort: oneOfDefault("garage (incl. general parking and operators'), parkride, betaald (paid street parking), vergunning (permit), alle (nothing merged).", SOORTEN, "garage"),
     limit: intDefault("Most areas returned, sorted by name.", 50, { min: 1, max: 200 }),
     ookBeeindigd: boolDefault("Also list areas that have ended.", false),
+    vorm: boolDefault("Add each area's shape as `vorm` (WKT, lon lat), up to 60 000 characters in all; `vormenUrl` links every shape of the gemeente.", false),
+    zoek: optStr("Only areas with this area id or usage code, or with this in their name.", { trim: true }),
   }),
   positional: ["gemeente"],
   readOnly: true,

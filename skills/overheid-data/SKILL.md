@@ -9,7 +9,7 @@ Discovery layer: the **data.overheid.nl** catalog (CKAN 2.8 Action API, DCAT-AP-
 registry of the sources that matter — several of which aren't in the catalog (Tweede Kamer) or are listed there with
 stale URLs (old `*.basisregistraties.overheid.nl`). Plus one query tool that speaks five dataset protocols.
 
-Vehicle questions (what a kenteken is, APK, recalls, counts of registered vehicles, parking garages) go to the `rdw`
+Vehicle questions (what a kenteken is, APK, recalls, counts of registered vehicles, parking garages, paid and permit parking zones) go to the `rdw`
 skill (`rdw_vehicle`, `rdw_apk`, `rdw_fleet_count`, `rdw_parking`). Other RDW datasets stay here, through
 `overheid_query`.
 
