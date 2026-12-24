@@ -1,6 +1,6 @@
 /** What the docs say about API keys, all of it from the declarations: `keys`, `requiresEnv`, `requiresOneOf`. */
 import type { SourceEnvName } from "../../src/core/config.ts";
-import { everyRequired, keyInfos, optionalKeyNames } from "../../src/core/keys.ts";
+import { everyRequired, keyInfos } from "../../src/core/keys.ts";
 import type { Source, ToolDef } from "../../src/core/tool.ts";
 import { codes, escapeCell, escapeText, fullStop, table } from "./markdown.ts";
 
@@ -68,8 +68,7 @@ const WITHOUT: Readonly<Record<Exclude<KeyStatus, "no">, (s: Source) => string>>
 export function keySection(s: Source): string {
   const status = keyStatus(s);
   if (status === "no") return "";
-  const optional = new Set(optionalKeyNames(s));
-  const rows = (s.keys ?? []).map((k) => [`\`${k.name}\``, optional.has(k.name) ? "optional" : requiredBy(s, k.name), escapeCell(k.unlocks), `<${k.request}>`]);
+  const rows = (s.keys ?? []).map((k) => [`\`${k.name}\``, requiredBy(s, k.name), escapeCell(k.unlocks), `<${k.request}>`]);
   return [
     "## API keys",
     WITHOUT[status](s),

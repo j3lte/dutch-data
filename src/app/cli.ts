@@ -56,7 +56,6 @@ interface PropSchema {
   items?: PropSchema;
   default?: unknown;
   anyOf?: PropSchema[];
-  allOf?: PropSchema[];
   minimum?: number;
   maximum?: number;
   exclusiveMinimum?: number;

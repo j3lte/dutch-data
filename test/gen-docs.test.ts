@@ -342,7 +342,10 @@ describe("docProblems", () => {
     expect(docProblems(make()).join("\n")).toContain(expected);
   });
 
-  test("broken markers are reported, so nothing is written", () => {
-    expect(buildDocs(withPage("fake.md", (t) => t.replace("<!-- about:end -->", ""))).broken.join()).toContain("fake.md");
+  test("a page with broken markers is reported and keeps its text", () => {
+    const broken = withPage("fake.md", (t) => t.replace("<!-- about:end -->", ""));
+    const docs = buildDocs(broken);
+    expect(docs.broken.join()).toContain("fake.md");
+    expect(docs.pages.get("fake.md")).toBe(broken.pages.get("fake.md") as string);
   });
 });

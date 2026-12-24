@@ -32,11 +32,25 @@ function shellWords(line: string): { word: string; bare: boolean }[] {
   return out;
 }
 
-/** The dutch-data command lines of every `sh` block, continuation lines joined. */
-export function examples(markdown: string): string[] {
+/** The lines of every `sh` block, continuation lines joined, without blank lines and comments. */
+function shBlocks(markdown: string): string[][] {
   const blocks = [...markdown.matchAll(/^[ \t]*```sh\n([\s\S]*?)^[ \t]*```/gm)].map((m) => m[1] as string);
-  const lines = blocks.flatMap((b) => b.replace(/[ \t]*\\\n\s*/g, " ").split("\n")).map((l) => l.trim());
-  return lines.filter((l) => PREFIXES.some((p) => l.startsWith(`${p.join(" ")} `)));
+  return blocks.map((b) => b.replace(/[ \t]*\\\n\s*/g, " ").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
+}
+
+/** The dutch-data command lines of every `sh` block. */
+export function examples(markdown: string): string[] {
+  return shBlocks(markdown).flat().filter((l) => PREFIXES.some((p) => l.startsWith(`${p.join(" ")} `)));
+}
+
+/** What a source page may not have in an `sh` block: anything but one plain `dutch-data …` command. */
+export function blockProblems(markdown: string): string[] {
+  return shBlocks(markdown).flatMap((lines) => {
+    if (lines.length !== 1) return [`an sh block has ${lines.length} commands, not 1: ${lines.join("; ")}`];
+    const line = lines[0] as string;
+    if (!line.startsWith("dutch-data ")) return [`${line}: does not start with "dutch-data "`];
+    return line.replace(QUOTED, "").includes("|") ? [`${line}: has a pipe`] : [];
+  });
 }
 
 const OUTPUT = new Set(["--json", "--toon", "--pretty", "--full"]);
@@ -82,11 +96,23 @@ async function mapProblem(args: readonly string[]): Promise<string | undefined> 
   return toolProblem(undefined, mapTool, rest);
 }
 
-/** A command that only the command line has: it exists, and every flag is in its help. */
+/** The flags of a CLI-only command by its help, and whether each takes a value: `  --km 10  radius` does. */
+function helpFlags(help: string): Map<string, boolean> {
+  return new Map([...help.matchAll(/^\s*--([a-z][a-z-]*)( \S)?/gm)].map((m) => [m[1] as string, m[2] !== undefined]));
+}
+
+/** A command that only the command line has takes flags alone: each is in its help, with a value where it needs one. */
 function commandProblem(help: string, args: readonly string[]): string | undefined {
-  const known = new Set([...help.matchAll(/--[a-z][a-z-]*/g)].map((m) => m[0]));
-  const unknown = args.filter((a) => a.startsWith("--")).map((a) => `--${splitFlag(a).flag}`).find((f) => !known.has(f));
-  return unknown && `unknown flag ${unknown}`;
+  const known = helpFlags(help);
+  const rest = [...args];
+  for (let arg = rest.shift(); arg !== undefined; arg = rest.shift()) {
+    if (!arg.startsWith("--")) return `unexpected argument "${arg}"`;
+    const { flag, value } = splitFlag(arg);
+    const takesValue = known.get(flag);
+    if (takesValue === undefined) return `unknown flag --${flag}`;
+    if (takesValue && !(value ?? rest.shift())) return `--${flag} needs a value`;
+  }
+  return undefined;
 }
 
 /** `dutch-data <source> <command> …` */
@@ -103,6 +129,13 @@ async function sourceProblem(id: string, args: readonly string[], help: Readonly
 }
 
 const CACHE = new Set(["stats", "clear", "query"]);
+
+function cacheProblem([sub, id]: readonly string[]): string | undefined {
+  if (sub === undefined) return undefined;
+  if (!CACHE.has(sub)) return `unknown cache command "${sub}"`;
+  return sub === "stats" || id === undefined || sources.some((s) => s.id === id) ? undefined : `unknown source "${id}"`;
+}
+
 const SERVER_FLAGS = new Set(["--toon", "--json"]);
 
 function serverProblem(args: readonly string[]): string | undefined {
@@ -115,7 +148,7 @@ type Builtin = (args: readonly string[]) => string | undefined | Promise<string 
 const BUILTINS = new Map<string, Builtin>([
   ["mcp", serverProblem],
   ["serve", serverProblem],
-  ["cache", ([sub]) => (sub === undefined || CACHE.has(sub) ? undefined : `unknown cache command "${sub}"`)],
+  ["cache", cacheProblem],
   ["map", (args) => mapProblem(args.filter((a) => !OUTPUT.has(a) && !HELP.has(a)))],
   ["--version", () => undefined],
   ["--help", () => undefined],

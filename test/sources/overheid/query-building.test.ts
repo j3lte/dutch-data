@@ -118,8 +118,8 @@ describe("catalog fq", () => {
 describe("Socrata (SoQL)", () => {
   const ep = "https://opendata.rdw.nl/resource/m9d7-ebf2.json";
   test("filters, contains, count, group", () => {
-    expect(dec(socrataUrl(ep, spec({ filters: [parseCond("kenteken=ZF129Z")], select: ["merk"] })))).toBe(
-      "https://opendata.rdw.nl/resource/m9d7-ebf2.json?$select=merk&$limit=25&$where=(kenteken = 'ZF129Z')",
+    expect(dec(socrataUrl(ep, spec({ filters: [parseCond("kenteken=AB12CD")], select: ["merk"] })))).toBe(
+      "https://opendata.rdw.nl/resource/m9d7-ebf2.json?$select=merk&$limit=25&$where=(kenteken = 'AB12CD')",
     );
     expect(dec(socrataUrl(ep, spec({ filters: [parseCond("handelsbenaming~model y")], count: true })))).toBe(
       "https://opendata.rdw.nl/resource/m9d7-ebf2.json?$select=count(*) as aantal&$where=(upper(handelsbenaming) like upper('%model y%'))",

@@ -8,13 +8,15 @@ import { sources } from "../src/app/registry.ts";
 const data = sources.filter((s) => s.id !== "dutch-data");
 const skills = join(import.meta.dirname, "..", "skills");
 
-test("names every data source, and nothing else", () => {
+test("SOURCE_SKILLS in scripts/source-skills.ts names every data source, and nothing else", () => {
   expect(Object.keys(SOURCE_SKILLS).sort()).toEqual(data.map((s) => s.id).sort());
 });
 
 describe.each(data)("$id", (source) => {
   test("its skill exists and names one of its tools", () => {
-    const text = readFileSync(join(skills, SOURCE_SKILLS[source.id] as string, "SKILL.md"), "utf8");
+    const skill = SOURCE_SKILLS[source.id];
+    if (!skill) throw new Error(`add "${source.id}" to SOURCE_SKILLS in scripts/source-skills.ts`);
+    const text = readFileSync(join(skills, skill, "SKILL.md"), "utf8");
     expect(source.tools.filter((t) => text.includes(`\`${t.name}`))).not.toBeEmpty();
   });
 });

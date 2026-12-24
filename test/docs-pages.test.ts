@@ -2,7 +2,7 @@
 // somewhere. Offline.
 import { describe, expect, test } from "bun:test";
 import { docProblems, readDocs } from "../scripts/gen-docs.ts";
-import { exampleProblem, examples, linkProblem, links } from "./support/doc-checks.ts";
+import { blockProblems, exampleProblem, examples, linkProblem, links } from "./support/doc-checks.ts";
 
 const docs = await readDocs();
 const pages = [...docs.pages].map(([name, text]) => ({ file: `docs/sources/${name}`, text }));
@@ -22,6 +22,10 @@ describe.each(files)("$file", ({ file, text }) => {
   test("every link leads somewhere", () => {
     expect(links(text).flatMap((link) => (linkProblem(file, link) ? [`${link}: ${linkProblem(file, link)}`] : []))).toEqual([]);
   });
+});
+
+test.each(pages)("$file: one plain command per sh block", ({ text }) => {
+  expect(blockProblems(text)).toEqual([]);
 });
 
 test("the README has no relative file link: npmjs.com shows it too", () => {
@@ -55,12 +59,28 @@ describe("the checker", () => {
     ["a bad enum value", "dutch-data cbs query 03759ned --level planet", "level"],
     ["a boolean with a value", "dutch-data cbs query 03759ned --count-only true", "unexpected argument"],
     ["an unknown flag of a CLI-only command", "dutch-data ndw travel-times --nope", "unknown flag"],
+    ["a stray word after a CLI-only command", "dutch-data ndw travel-times nonsense", "unexpected argument"],
+    ["a CLI-only flag without its value", "dutch-data ndw travel-times --bij", "--bij needs a value"],
     ["a bad map projection", "dutch-data map get gemeente --projection x", "projectie"],
     ["map get without a type", "dutch-data map get", "region type"],
     ["an unknown cache command", "dutch-data cache drop", "cache command"],
+    ["the cache of an unknown source", "dutch-data cache clear nope", "unknown source"],
     ["a placeholder", "dutch-data <source> <command> --help", "placeholder"],
   ])("refuses %s", async (_name, line, problem) => {
     expect(await exampleProblem(line, help)).toContain(problem);
+  });
+
+  test.each([
+    ["a misspelled command", "dutchdata cbs population", "does not start with"],
+    ["no command", "# nothing here", "0 commands"],
+    ["two commands", "dutch-data sources\ndutch-data map list", "2 commands"],
+    ["a pipe", "dutch-data sources | head", "has a pipe"],
+  ])("refuses an sh block with %s", (_name, body, problem) => {
+    expect(blockProblems(`\`\`\`sh\n${body}\n\`\`\`\n`).join()).toContain(problem);
+  });
+
+  test("a comment, a continuation line and a quoted | are fine in an sh block", () => {
+    expect(blockProblems('```sh\n# why\ndutch-data overheid query x \\\n  --where "a | b"\n```\n')).toEqual([]);
   });
 
   test("a README may name a placeholder", async () => {

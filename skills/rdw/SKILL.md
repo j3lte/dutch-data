@@ -163,8 +163,8 @@ There is no raw tool: for any other RDW dataset use `overheid_query` (skill `ove
 ## Direct API fallback
 
 Only when the tools are unavailable (see "Data access" above). Socrata SODA, keyless (an `X-App-Token` header is
-optional). Put the user's plate in place of the
-example `AB12CD`. Plates are stored uppercase without dashes; every value comes back as a string.
+optional). Put the user's plate in place of the example `AB12CD`. Plates are stored uppercase without dashes; every
+value comes back as a string.
 
 | Need | Request |
 |---|---|

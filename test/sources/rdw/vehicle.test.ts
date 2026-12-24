@@ -51,8 +51,8 @@ describe("rdw_vehicle output", () => {
       kleur: "GROEN",
       tweedeKleur: null,
       inrichting: "MPV",
-      datumEersteToelating: "2024-12-03",
-      vervaldatumApk: "2028-12-03",
+      datumEersteToelating: "2024-06-03",
+      vervaldatumApk: "2028-06-03",
       wamVerzekerd: "Ja",
       catalogusprijsEur: 43575,
       massaRijklaarKg: 1649,
@@ -111,7 +111,7 @@ describe("rdw_vehicle output", () => {
   test("alles: true adds every non-null field as velden, dates ISO, no _dt twins, no api_ urls", async () => {
     const r = (await call({ kentekens: ["AB12CD"], alles: true })) as { voertuigen: Obj[] };
     const velden = (r.voertuigen[0] as Obj).velden as Obj;
-    expect(velden).toMatchObject({ type: "NQ5E", uitvoering: "A61B11", vervaldatum_apk: "2028-12-03", datum_eerste_toelating: "2024-12-03", lengte: "452" });
+    expect(velden).toMatchObject({ type: "NQ5E", uitvoering: "A61B11", vervaldatum_apk: "2028-06-03", datum_eerste_toelating: "2024-06-03", lengte: "452" });
     expect(Object.keys(velden).filter((k) => k.startsWith("api_") || k.endsWith("_dt") || k === "kenteken")).toEqual([]);
     // the whole row is asked for, not a column list
     expect(new URL(world().calls[0]?.url ?? "").searchParams.has("$select")).toBe(false);

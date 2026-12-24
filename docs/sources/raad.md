@@ -53,8 +53,8 @@ openbesluitvorming.nl.
 - Only about the first 40 pages of a long document are searchable and returned as text. The PDF link has all pages.
 - The date of an item is that of the meeting where it was (last) discussed. Search totals are estimates.
 - Transcripts of recordings are made by speech recognition and have no speaker names. They are not quotes.
-- The source allows 60 units a minute per client. A small search is 1 unit, a quoted phrase up to 6. The tool stays
-  under 50 requests a minute, but heavy searches can still reach the limit.
+- The source allows 60 units a minute per client. A small search is 1 unit, a quoted phrase up to 6. The tool sends
+  at most 50 requests a minute, but heavy searches can still reach the limit.
 
 <!-- reference:start -->
 

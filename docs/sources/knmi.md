@@ -41,8 +41,8 @@ https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:TN:TX:
 - Past weather only: no forecasts, radar or 10-minute data.
 - Daily data runs about two days behind. Rain gauge data comes after validation, 3 to 5 weeks late.
 - The series are not homogenised (stations moved, methods changed). Do not read a trend from them.
-- One call returns at most 366 days of daily weather values, 31 days of hourly values, or 1,000 rows of daily rain
-  gauge values.
+- One call covers at most 366 days of daily weather values or 31 days of hourly values. It returns at most 1,000 daily
+  rows, 1,500 hourly rows or 1,000 daily rain gauge rows. A row is one station on one day or hour.
 
 <!-- reference:start -->
 

@@ -35,7 +35,7 @@ bun run check:versions       # package.json, plugin.json, marketplace.json in sy
 bun run check:complexity     # every function at most CCN 15 (--top 20 lists the worst)
 bun run check:pack           # npm package: exact file allowlist, tarball size budget
 bun run check:tool-size      # tools/list bytes per source within budget (no --check: per-tool sizes)
-bun run docs                 # regenerate the README tool tables (--check in CI)
+bun run docs                 # regenerate docs/sources/ and the README tables (--check in CI)
 bun run docs:diagrams        # regenerate docs/assets/*-light.svg and *-dark.svg from scripts/gen-diagrams.ts (--check in CI)
 bun run changeset            # describe a user-facing change (patch/minor/major) for the next release
 bun run check:changesets     # each pending changeset at most 500 characters and 6 lines (CI)
@@ -102,6 +102,8 @@ scripts/eval-baseline-tasks.ts, scripts/eval-tasks-verify.ts  CLIs: task baselin
 scripts/evals/         the eval runner's parts: claude process, isolation check, scoring, set loading, baseline;
                        task mode: tasks.ts (set), grade.ts, task-transcript.ts, task-run.ts, task-score.ts,
                        task-baseline.ts, task-verify.ts, task-regrade.ts
+docs/sources/          a page per source for people: generated blocks and a handwritten part (bun run docs)
+scripts/gen-docs.ts    CLI: bun run docs; its parts are in scripts/docs/. scripts/source-skills.ts: the skill of each source
 scripts/build.ts       builds dist/; scripts/bundle-guards.ts checks the bundle's module graph (platform-bun off the
                        Node path)
 dist/dutch-data.js     COMMITTED bundle (node target); rebuild and commit after any src change
