@@ -286,7 +286,7 @@ export function httpApp(config: Config, list: readonly Source[] = sources): Laye
   );
 }
 
-/** `AUTH_TOKEN` checks for `serve`, as at today's startup. Never puts the token itself in a message. */
+/** `AUTH_TOKEN` and `PUBLIC_URL` checks for `serve`. Never puts the token or a secret path in a message. */
 export function checkServe(config: Config): Effect.Effect<void, ConfigError> {
   return Effect.try({
     try: () => checkServeConfig(config),

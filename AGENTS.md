@@ -75,14 +75,15 @@ src/core/cache/        store.ts: per-source SQLite file <CACHE_DIR>/<source>.db 
                        stamp); cache.ts: `Cache` (TTL, shared in-flight fetch, stale fallback, read-only `peek`); stale.ts: limits, notes;
                        codec.ts: body codec (plain below 4 KB, else zstd or gzip, chosen by runtime feature)
 src/core/http/         upstream.ts: `Upstream` (UA, timeouts, retry/backoff, Retry-After, throttle, redirects, size cap,
-                       breaker, cache routing); public-url.ts: SSRF guard; throttle.ts; settings.ts; odata.ts (paging)
+                       breaker, cache routing); secret.ts: keeps an API key out of errors and bodies;
+                       public-url.ts: SSRF guard; throttle.ts; settings.ts; odata.ts (paging)
 src/core/memo.ts       short-lived in-memory values per process (parsed catalogs)
 src/core/db.ts         `SqliteFiles` service over src/db/
 src/core/pdf-text.ts   `PdfText` service tag (implementation: src/sources/tk/files.ts)
 src/db/                SqliteDb adapter: bun:sqlite (bun.ts) and node:sqlite (node.ts), loaded lazily
 src/runtime/           the ONLY place that checks globalThis.Bun; platform layers (stdio, HTTP server, runMain) for
                        Bun (bun.ts, @effect/platform-bun) and Node (node.ts, @effect/platform-node); teardown.ts:
-                       exit codes on SIGTERM/SIGINT (143/130)
+                       exit codes on SIGTERM/SIGINT (143/130), at the latest 5 s after the signal
 src/format.ts          result encoding: TOON, JSON, pretty, NDJSON
 src/sources/<id>/      one folder per data source; index.ts exports a `Source` (tools = ToolDef[], optional CLI `commands`,
                        `extraCacheFiles`); wetten also holds its local index (index-db.ts, indexer.ts, commands.ts);

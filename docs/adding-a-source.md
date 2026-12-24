@@ -167,8 +167,8 @@ return { ...summary, volledig_document: wholeDocument(offer, document, { parts: 
 - A link is always a `GET` without a body: a source cannot offer any other request.
 - `offer._tag` is `link` (a server with `PUBLIC_URL`), `off` (a server without it) or `local` (stdio and CLI).
   `wholeDocument` words all three.
-- The server sends the request again for each download, with the headers you gave, through the same throttle and
-  breaker. The key stays on the server. Add it with `withKey`, never by hand: a document that repeats the key then
+- The server sends the request again for each download, with the headers you gave, through the same throttle. The
+  key stays on the server. Add it with `withKey`, never by hand: a document that repeats the key then
   gets `*` in its place. A key inside a compressed document (zip, some PDFs) or in another encoding (base64) is not
   found.
 - The link carries the server's key, so nothing the user typed may change where it goes: validate ids, and encode them

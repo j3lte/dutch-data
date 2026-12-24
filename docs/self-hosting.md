@@ -189,7 +189,7 @@ there are no links: a tool then says that the whole document is not available he
 - **A download that breaks off** shows as failed, not as a shorter document. Ask the tool for a new link once the
   five downloads are used.
 - **Who can open it:** a person, in a browser. Don't count on the assistant itself: Claude's API, for one, does not let
-  its web fetch open a URL that only an MCP tool returned.
+  its web fetch open a URL that came only from its MCP connector.
 
 ### Let only this path through without a token
 

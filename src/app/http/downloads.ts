@@ -227,7 +227,8 @@ function specFor(r: DownloadRequest): RequestSpec {
     // one download is one request to the source: whoever holds a link must not multiply it
     retries: own.retries ?? 0,
     // its own breaker: anyone with a link can make downloads fail, which must not take the source's tools down
-    breakerKey: `${own.breakerKey ?? own.source}:download`,
+    // (no colon: that marks a host key, which the breaker drops first)
+    breakerKey: `${own.breakerKey ?? own.source}-download`,
     maxBytes: Math.min(own.maxBytes ?? DOWNLOAD.maxBytes, DOWNLOAD.maxBytes),
     // the key is only for the server that was asked (lazily: an invalid URL is `Upstream`'s to refuse)
     allowRedirect: own.allowRedirect ?? ((to) => to.origin === new URL(own.url).origin),

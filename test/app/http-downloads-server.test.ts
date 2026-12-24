@@ -3,9 +3,9 @@
  * that leaves or stops reading). The scenarios are in test/fixtures/node/download-server.mjs, run under Bun in-process
  * and under node as a child.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
-import { beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 const FIXTURE = join(import.meta.dir, "..", "fixtures", "node", "download-server.mjs");
 
@@ -51,15 +51,23 @@ const NODE_PROBLEM = nodeProblem();
 if (NODE_PROBLEM) console.warn(`http-downloads-server.test.ts: skipping the node server tests: ${NODE_PROBLEM}`);
 
 /** A child per runtime, so that what the server itself prints can be seen; not `spawnSync`: other tests go on. */
+const children = new Set<ChildProcess>();
+// a fixture that hangs would outlive the test run
+afterAll(() => {
+  for (const child of children) child.kill("SIGKILL");
+});
+
 function under(command: string): Promise<Result> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, [FIXTURE], { stdio: ["ignore", "pipe", "pipe"] });
+    children.add(child);
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on("data", (d: Buffer) => out.push(d));
     child.stderr.on("data", (d: Buffer) => err.push(d));
     child.on("error", reject);
     child.on("close", (code) => {
+      children.delete(child);
       const stderr = Buffer.concat(err).toString();
       if (code !== 0) return reject(new Error(`fixture exit ${code}: ${stderr}`));
       resolve({ ...(JSON.parse(Buffer.concat(out).toString()) as Result), stderr });
@@ -165,6 +173,7 @@ function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
     const [relative, absolute] = result.unparsed as [Answer, Answer];
     expect([relative.status, relative.body]).toEqual([400, "bad request"]);
     // Bun rewrites an absolute target that does not parse before we see it
+    expect(absolute.status).toBeGreaterThanOrEqual(400);
     expect(absolute.status).toBeLessThan(500);
     expect(result.lines.filter((l) => l.includes("path=<invalid> status=400")).length).toBeGreaterThanOrEqual(1);
     expect(result.lines.filter((l) => l.includes(" ERROR "))).toEqual([]);
