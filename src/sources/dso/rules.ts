@@ -121,7 +121,7 @@ function perChapter(units: readonly Unit[], structure: Structure): ChapterCount[
 export function selectRules(annotations: Annotations, structure: Structure, { zoek, max = MAX_ROWS }: SelectOptions = {}): Selection {
   const { units, zonderTekst } = unitsOf(annotations, structure);
   // punctuation only is no search: matching nothing would read as "no rule mentions it"
-  const search = zoek !== undefined && WORD.test(zoek) ? new Set(searchParts(structure, zoek).map((p) => p.wId)) : undefined;
+  const search = zoek !== undefined && WORD.test(zoek) ? new Set(searchParts(structure, zoek).delen.map((p) => p.wId)) : undefined;
   const found = search ? units.filter((u) => search.has(u.part.wId)) : units;
   const groups: Record<Kind, Unit[]> = { hierSpecifiek: [], heleGebied: [], alleenActiviteit: [], zonderPlaats: [] };
   for (const unit of found) groups[kindOf(unit.rules)].push(unit);

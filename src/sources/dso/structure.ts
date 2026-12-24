@@ -29,7 +29,8 @@ export interface Structure {
   delen: Part[];
 }
 
-export type Found = { deel: Part } | { meerdere: Part[] };
+/** "niet begrepen": not a reference to a part; "niet gevonden": the document does not have the part referred to. */
+export type Found = { deel: Part } | { meerdere: Part[] } | { reden: "niet begrepen" | "niet gevonden" };
 
 export interface ContentsRow {
   wId: string;
@@ -38,6 +39,19 @@ export interface ContentsRow {
   titel: string;
   artikelen: number;
   gereserveerd?: boolean;
+  vervallen?: boolean;
+}
+
+export interface Contents {
+  delen: ContentsRow[];
+  /** Articles in no chapter and no appendix. */
+  buitenHoofdstukken: number;
+}
+
+export interface SearchResult {
+  delen: Part[];
+  /** "nummer": the words were a number that an article has, so no text was searched. */
+  op: "nummer" | "tekst";
 }
 
 interface Component {
@@ -59,13 +73,15 @@ const TERM = /<\/Term>/g;
 /** A paragraph that ends a table cell must not break the row. */
 const CELL_END = /<\/Al>\s*<\/entry>/g;
 const SPACES = /\s+/g;
+/** A figure holds no text: without a mark the sentence that points at it reads as complete. */
+const FIGURE_END = /<\/Figuur>/g;
 
 function children(c: Component): Component[] {
   return items<Component>(c._embedded?.documentComponenten);
 }
 
 function inhoudText(xml: string): string {
-  return xmlToText(xml.replace(CELL_END, "</entry>").replace(LIST_NUMBER, " ").replace(TERM, ": ").replace(STOP_BLOCK, "</al>"));
+  return xmlToText(xml.replace(FIGURE_END, "<Al>[afbeelding]</Al></Figuur>").replace(CELL_END, "</entry>").replace(LIST_NUMBER, " ").replace(TERM, ": ").replace(STOP_BLOCK, "</al>"));
 }
 
 function headingField(kop: string, tag: string): string {
@@ -151,43 +167,88 @@ export function partText(s: Structure, wId: string): string {
   return out.join("\n");
 }
 
-const REFERENCE = /^(?:(hoofdstuk|afdeling|paragraaf|subparagraaf|subsubparagraaf|artikel|art\.|art|bijlage)\s+)?(\S+)$/;
+const REFERENCE = /^(?:(hoofdstuk|afdeling|paragraaf|subparagraaf|subsubparagraaf|artikel|art\.|art|bijlage|§)\s*)?(\S+?)(?:,?\s+lid\s+(\S+))?$/;
+/** "4", "22.158", "3:4", a roman number or one letter; a trailing dot is allowed. */
+const PART_NUMBER = /^(?:\d[\w.:-]*|[ivxlcdm]+|[a-z])\.*$/;
+/** A search that is a number: "artikel 4" or "22.1". A bare "4" can be anything and is searched as text. */
+const NUMBER_SEARCH = /^(?:art(?:ikel|\.)?\s+(\d+[a-z]?(?:[.:]\d+[a-z]?)*)|(\d+[a-z]?(?:[.:]\d+[a-z]?)+))\.?$/;
 const END_DOTS = /\.+$/;
+const PARAGRAPHS = ["paragraaf", "subparagraaf", "subsubparagraaf"];
+/** Which kinds of part a word before the number can mean. */
+const KINDS: Record<string, readonly string[]> = { art: ["artikel"], "art.": ["artikel"], "§": PARAGRAPHS };
 
 function numberKey(s: string): string {
   return norm(s).replace(END_DOTS, "");
 }
 
-/**
- * "22.158", "artikel 22.158", "hoofdstuk 4", "bijlage I". A bare number matches any kind of part ("22.1" can be an
- * afdeling and an artikel), so several matches are all returned. Leden repeat their numbers per article: never matched.
- */
-export function findPart(s: Structure, onderdeel: string): Found | undefined {
-  const match = REFERENCE.exec(norm(onderdeel));
-  if (!match) return undefined;
-  const soort = match[1]?.startsWith("art") ? "artikel" : match[1];
-  const nummer = numberKey(match[2] ?? "");
-  const hits = s.delen.filter((d) => d.soort !== "lid" && (!soort || d.soort === soort) && numberKey(d.nummer) === nummer);
-  const [first, second] = hits;
-  if (!first) return undefined;
-  return second ? { meerdere: hits } : { deel: first };
+function lidOf(s: Structure, articles: readonly Part[], lid: string): Part[] {
+  const ids = new Set(articles.filter((a) => a.soort === "artikel").map((a) => a.wId));
+  return s.delen.filter((d) => d.soort === "lid" && ids.has(d.ouder ?? "") && numberKey(d.nummer) === lid);
 }
 
 /**
- * The articles that contain all words in their number, heading or text. Divisieteksten count too: a visie or a
- * programma has no articles, and finding nothing there would read as "not mentioned".
+ * "22.158", "artikel 22.158 lid 2", "hoofdstuk 4", "§ 5.1", "bijlage I". A bare number matches any kind of part ("22.1"
+ * can be an afdeling and an artikel), so several matches are all returned. Leden repeat their numbers per article: only
+ * found through "lid".
  */
-export function searchParts(s: Structure, zoek: string): Part[] {
-  const words = queryWords(zoek);
-  if (words.length === 0) return [];
+export function findPart(s: Structure, onderdeel: string): Found {
+  const match = REFERENCE.exec(norm(onderdeel));
+  const [, word, number = "", lid] = match ?? [];
+  if (!PART_NUMBER.test(number)) return { reden: "niet begrepen" };
+  if (lid !== undefined && word !== undefined && !word.startsWith("art")) return { reden: "niet begrepen" };
+  const kinds = word === undefined ? undefined : (KINDS[word] ?? [word]);
+  const nummer = numberKey(number);
+  const named = s.delen.filter((d) => d.soort !== "lid" && (!kinds || kinds.includes(d.soort)) && numberKey(d.nummer) === nummer);
+  const hits = lid === undefined ? named : lidOf(s, named, numberKey(lid));
+  const [first, second] = hits;
+  if (!first) return { reden: "niet gevonden" };
+  return second ? { meerdere: hits } : { deel: first };
+}
+
+interface Query {
+  number?: string;
+  words: string[];
+}
+
+function queryOf(zoek: string): Query {
+  const number = NUMBER_SEARCH.exec(norm(zoek));
+  return { ...(number ? { number: number[1] ?? number[2] } : {}), words: queryWords(zoek) };
+}
+
+function hasNumber(part: Part, number: string): boolean {
+  const own = numberKey(part.nummer);
+  return own === number || own.startsWith(`${number}.`);
+}
+
+function hasWords(text: string, words: readonly string[]): boolean {
+  if (words.length === 0) return false;
+  const folded = norm(text);
+  return words.every((w) => folded.includes(w));
+}
+
+/** Whether a part's own number, or its own heading and text, match the search. */
+export function partMatches(part: Part, zoek: string): boolean {
+  const q = queryOf(zoek);
+  return (q.number !== undefined && hasNumber(part, q.number)) || hasWords(lines(part).join(" "), q.words);
+}
+
+/**
+ * A number finds the article with that number and those below it. Otherwise the parts that contain all words in their
+ * number, heading or text: articles with their leden, and divisieteksten (a visie or a programma has no articles, and
+ * finding nothing there would read as "not mentioned"), and text that stands outside those, in a chapter or bijlage.
+ */
+export function searchParts(s: Structure, zoek: string): SearchResult {
+  const { number, words } = queryOf(zoek);
+  const numbered = number === undefined ? [] : s.delen.filter((d) => d.soort === "artikel" && hasNumber(d, number));
+  if (numbered.length > 0) return { delen: numbered, op: "nummer" };
   const index = indexParts(s);
-  const out: Part[] = [];
-  for (const [wId, text] of unitTexts(s)) {
-    const folded = norm(text);
-    const part = index.get(wId);
-    if (part && words.every((w) => folded.includes(w))) out.push(part);
-  }
-  return out;
+  const texts = unitTexts(s);
+  const delen = s.delen.filter((part) => {
+    const unit = texts.get(part.wId);
+    if (unit !== undefined) return hasWords(unit, words);
+    return part.tekst !== "" && !unitOf(index, part.wId) && hasWords(lines(part).join(" "), words);
+  });
+  return { delen, op: "tekst" };
 }
 
 function topOf(index: ReadonlyMap<string, Part>, part: Part, soort: string): Part | undefined {
@@ -201,15 +262,32 @@ export function chapterOf(index: ReadonlyMap<string, Part>, part: Part): Part | 
   return topOf(index, part, "hoofdstuk");
 }
 
-/** Chapters and appendices with the number of articles in each. */
-export function contents(s: Structure): ContentsRow[] {
+function rowOf(d: Part, artikelen: number): ContentsRow {
+  const { wId, soort, nummer, titel, gereserveerd, vervallen } = d;
+  return { wId, soort, nummer, titel, artikelen, ...(gereserveerd ? { gereserveerd } : {}), ...(vervallen ? { vervallen } : {}) };
+}
+
+const CONTAINERS = new Set(["hoofdstuk", "bijlage"]);
+
+/**
+ * Chapters and appendices, and what stands at the top beside them, with the number of articles in each. Without chapters
+ * that is every top part; with chapters, loose articles are only counted.
+ */
+export function contents(s: Structure): Contents {
   const index = indexParts(s);
-  const counts = new Map<string, number>();
+  const chaptered = s.delen.some((d) => d.soort === "hoofdstuk");
+  const delen = s.delen.filter((d) => CONTAINERS.has(d.soort) || (!d.ouder && (!chaptered || d.soort !== "artikel")));
+  const counts = new Map<string, number>(delen.map((d) => [d.wId, 0]));
+  let buitenHoofdstukken = 0;
   for (const part of s.delen) {
-    const chapter = part.soort === "artikel" ? chapterOf(index, part) : undefined;
-    if (chapter) counts.set(chapter.wId, (counts.get(chapter.wId) ?? 0) + 1);
+    if (part.soort !== "artikel") continue;
+    let inContainer = false;
+    for (let at: Part | undefined = part; at; at = at.ouder ? index.get(at.ouder) : undefined) {
+      const count = counts.get(at.wId);
+      if (count !== undefined) counts.set(at.wId, count + 1);
+      inContainer ||= CONTAINERS.has(at.soort);
+    }
+    if (!inContainer) buitenHoofdstukken++;
   }
-  return s.delen
-    .filter((d) => d.soort === "hoofdstuk" || d.soort === "bijlage")
-    .map((d) => ({ wId: d.wId, soort: d.soort, nummer: d.nummer, titel: d.titel, artikelen: counts.get(d.wId) ?? 0, ...(d.gereserveerd ? { gereserveerd: true } : {}) }));
+  return { delen: delen.map((d) => rowOf(d, counts.get(d.wId) ?? 0)), buitenHoofdstukken };
 }
