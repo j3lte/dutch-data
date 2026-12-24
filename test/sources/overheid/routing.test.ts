@@ -390,7 +390,7 @@ describe("classify", () => {
     expect(pinned).toEqual({ type: "socrata", endpoint: "https://opendata.rdw.nl/resource/m9d7-ebf2.json", tabel: "m9d7-ebf2", skill: "rdw: rdw_vehicle, rdw_fleet_count" });
     // one source of truth: each pinned id names the tools of its own family
     expect(classify({ name: "k", identifier: "https://opendata.rdw.nl/api/views/vkij-7mwc" }).skill).toBe("rdw: rdw_apk");
-    expect(classify({ name: "p", identifier: "https://opendata.rdw.nl/api/views/mz4f-59fw" }).skill).toBe("rdw: rdw_parking");
+    expect(classify({ name: "p", identifier: "https://opendata.rdw.nl/api/views/mz4f-59fw" }).skill).toBe("rdw: rdw_parking, rdw_parking_now");
     expect(classify({ name: "u", identifier: "https://OpenData.RDW.nl/api/views/M9D7-EBF2" })).toMatchObject({ tabel: "m9d7-ebf2", skill: "rdw: rdw_vehicle, rdw_fleet_count" });
     const other = classify({ name: "rdw-y", title: "y", identifier: "https://opendata.rdw.nl/api/views/aaaa-bbbb" });
     expect(other).toMatchObject({ type: "socrata", tabel: "aaaa-bbbb", skill: null });

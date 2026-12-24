@@ -40,7 +40,7 @@ describe("overheid_query RDW precedence", () => {
   });
   test("pinned id of another family names that tool only", async () => {
     expect(notes(await call({ dataset: "vkij-7mwc" }))).toContain("rdw_apk");
-    expect(notes(await call({ dataset: "mz4f-59fw" }))).toContain("rdw_parking");
+    expect(notes(await call({ dataset: "mz4f-59fw" }))).toContain("rdw_parking, rdw_parking_now;");
     const body = notes(await call({ dataset: "vezc-m2t6" }));
     expect(body).toContain("rdw_vehicle");
     expect(body).not.toContain("rdw_fleet_count");
