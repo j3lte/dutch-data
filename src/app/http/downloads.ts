@@ -284,7 +284,10 @@ function relay(t: Transfer, body: Opened["body"]): Stream.Stream<Uint8Array, und
 
 /**
  * A body without a length ends for an HTTP/1.0 client when the connection closes, and Node closes a failed response
- * with a normal FIN: a cut document would look whole. Bun has no version to read and needs none, it resets.
+ * with a normal FIN: a cut document would look whole, so such a request is refused. Bun has the same gap: it answers
+ * an HTTP/1.0 client without a length and ends the answer by closing, and when that client has paused and the process
+ * stops, the close can be a normal FIN. `Bun.serve` does not tell the HTTP version, so the route cannot refuse it
+ * there; docs/self-hosting.md therefore asks for HTTP/1.1 from the proxy.
  */
 function isHttp10(req: Request): boolean {
   return (req.source as { httpVersion?: string }).httpVersion === "1.0";

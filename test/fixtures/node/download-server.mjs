@@ -173,8 +173,8 @@ function rawGet(port, path, version = "1.1") {
 }
 
 /**
- * The source breaks off once the client has all it was sent: Bun.serve leaves a connection open, neither cut nor
- * ended, when a body fails while output is still buffered for the client.
+ * The source breaks off once the client has caught up: Bun.serve does close the connection when a body fails, but a
+ * client with unread data may not notice the reset until it reads on.
  */
 async function cutOff(port, path, state, version) {
   const answer = rawGet(port, path, version);
