@@ -14,12 +14,12 @@ describe("soqlUrl", () => {
   });
 });
 
-const ok: Route = () => json([{ kenteken: "GTZ35H" }]);
+const ok: Route = () => json([{ kenteken: "AB12CD" }]);
 
 describe("soql", () => {
   test("rows, throttled GET with the source's user agent", async () => {
-    const rows = await runDriven(soql("keuringen", { where: "kenteken='GTZ35H'" }), { route: ok });
-    expect(rows).toEqual([{ kenteken: "GTZ35H" }]);
+    const rows = await runDriven(soql("keuringen", { where: "kenteken='AB12CD'" }), { route: ok });
+    expect(rows).toEqual([{ kenteken: "AB12CD" }]);
     const [call] = world().calls;
     expect(call?.method).toBe("GET");
     expect(new URL(call?.url ?? "").pathname).toBe("/resource/vkij-7mwc.json");

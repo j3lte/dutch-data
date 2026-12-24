@@ -1313,7 +1313,7 @@
   },
   {
     "id": "route-127",
-    "vraag": "Welke auto is dit: kenteken GTZ-35-H? Merk, type en brandstof graag.",
+    "vraag": "Welke auto is dit: kenteken AB-12-CD? Merk, type en brandstof graag.",
     "skills": [
       "rdw"
     ],
@@ -1323,7 +1323,7 @@
   },
   {
     "id": "route-128",
-    "vraag": "Wanneer verloopt de APK van kenteken GTZ-35-H, en is er een openstaande terugroepactie?",
+    "vraag": "Wanneer verloopt de APK van kenteken AB-12-CD, en is er een openstaande terugroepactie?",
     "skills": [
       "rdw"
     ],

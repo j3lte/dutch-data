@@ -5,11 +5,22 @@
  */
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { sources } from "../src/app/registry.ts";
+import { dataSources } from "./docs/pages.ts";
 
 const root = join(import.meta.dirname, "..");
 
+const ASSETS = ["banner", "evals", "http-request", "overview", "release", "tool-call"];
+
+// the docs for people ship too: an installed package is often what an agent reads. The pages follow the registry.
+const DOCS: readonly string[] = [
+  ...["adding-a-source", "cache", "clients", "releasing", "self-hosting"].map((name) => `docs/${name}.md`),
+  ...ASSETS.flatMap((name) => [`docs/assets/${name}-dark.svg`, `docs/assets/${name}-light.svg`]),
+  ...["README", "map", ...dataSources(sources).map((s) => s.id)].map((id) => `docs/sources/${id}.md`),
+];
+
 // `files` in package.json decides what ships; this list makes every change to it a deliberate one. The bundle, the
-// lazily loaded PDF reader and its licences, plus what the registry page and npm itself need.
+// lazily loaded PDF reader and its licences, the docs, plus what the registry page and npm itself need.
 export const PACK_FILES: readonly string[] = [
   "CHANGELOG.md",
   "LICENSE",
@@ -17,14 +28,16 @@ export const PACK_FILES: readonly string[] = [
   "dist/dutch-data.js",
   "dist/pdf.js",
   "dist/pdf.js.LICENSES.txt",
+  ...DOCS,
   "package.json",
 ];
 
 // 0.1.0 packs to ~740 kB, most of it dist/pdf.js; 12 sources (2026-12-21, #100) pack to ~1.0 MB as the bundle grows
 // with each source. 2026-12-22 (#134): 1.27 MB with cbg, whose list of assessed medicine ingredient names alone packs to
-// ~40 kB. 2026-12-24 (#146): 1.36 MB with dso, its client, document reader and four tools. Past 1.4 MB something got
-// bundled or shipped by accident.
-export const MAX_TARBALL_BYTES = 1_400_000;
+// ~40 kB. 2026-12-24 (#146): 1.36 MB with dso, its client, document reader and four tools. The same day (#170):
+// 1.46 MB with docs/, so that an installed package has a page per source. Past 1.55 MB something got bundled or shipped
+// by accident.
+export const MAX_TARBALL_BYTES = 1_550_000;
 
 export interface PackFile {
   path: string;

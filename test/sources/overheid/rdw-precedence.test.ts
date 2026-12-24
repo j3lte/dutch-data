@@ -76,8 +76,8 @@ describe("overheid_query RDW precedence", () => {
     expect(r.rijen).toEqual([{ merk: "A" }]);
   });
   test("the query string keeps its case", async () => {
-    const r = await call({ dataset: "https://OpenData.RDW.nl/resource/M9D7-EBF2.json?kenteken=GTZ35H" });
-    expect(String(r.endpoint)).toContain("?kenteken=GTZ35H");
+    const r = await call({ dataset: "https://OpenData.RDW.nl/resource/M9D7-EBF2.json?kenteken=AB12CD" });
+    expect(String(r.endpoint)).toContain("?kenteken=AB12CD");
   });
   test("catalog name that resolves to a pinned set: one note, rows still returned", async () => {
     const r = await call({ dataset: "test-rdw-voertuigen" });

@@ -44,7 +44,7 @@ jobs:
         run: bun run check:complexity
       - name: tools/list stays within its byte budget per source
         run: bun run check:tool-size
-      - name: README tool tables are up to date
+      - name: Source pages and README tables are up to date
         run: bun run docs --check
       - name: Diagrams are up to date
         run: bun run docs:diagrams --check

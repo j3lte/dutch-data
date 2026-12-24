@@ -52,7 +52,7 @@ describe("shape, selectOf, inList", () => {
     expect(inList("kenteken", ["A1", "B'2"])).toBe("kenteken in ('A1','B''2')");
   });
   test("kentekenOf", () => {
-    expect(kentekenOf({ kenteken: "GTZ35H" })).toBe("GTZ35H");
+    expect(kentekenOf({ kenteken: "AB12CD" })).toBe("AB12CD");
     expect(kentekenOf({})).toBe("");
   });
 });

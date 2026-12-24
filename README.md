@@ -12,7 +12,7 @@ tools, a CLI and Claude skills.
 
 [![ci](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml/badge.svg)](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@j3lte/dutch-data)](https://www.npmjs.com/package/@j3lte/dutch-data)
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/j3lte/dutch-data/blob/main/LICENSE)
 
 One codebase, three ways to use it:
 
@@ -53,7 +53,7 @@ This is an independent project, not made or endorsed by the bodies that publish 
 ```
 
 The plugin starts the server with `bun`; install [Bun](https://bun.sh) ≥ 1.2. It asks for the output format,
-whether to expose the raw tools, which sources to load and for optional [API keys](#api-keys).
+whether to expose the raw tools, which sources to load and for [API keys](#api-keys).
 
 ### Other MCP clients (stdio)
 
@@ -62,7 +62,7 @@ bunx --bun @j3lte/dutch-data mcp     # recommended (note: --bun before the packa
 npx -y @j3lte/dutch-data mcp         # Node ≥ 24
 ```
 
-Per-client config snippets: [docs/clients.md](docs/clients.md).
+Per-client config snippets: [docs/clients.md](https://github.com/j3lte/dutch-data/blob/main/docs/clients.md).
 
 ### Self-hosted (HTTP)
 
@@ -72,7 +72,7 @@ docker compose up -d                 # http://localhost:3000/mcp
 ```
 
 - Set `AUTH_TOKEN` on any server that others can reach.
-- [docs/self-hosting.md](docs/self-hosting.md) covers TLS, auth options, origins, rate limits and sessions (older,
+- [docs/self-hosting.md](https://github.com/j3lte/dutch-data/blob/main/docs/self-hosting.md) covers TLS, auth options, origins, rate limits and sessions (older,
   2025-era MCP clients get one in memory).
 
 ### CLI
@@ -92,8 +92,8 @@ Every MCP tool is a CLI command: `dutch-data <source> <tool name without prefix>
 - `--json` prints NDJSON, `--toon` prints TOON.
 - A tool with its own format (`politie_geojson`) prints JSON even with `--toon`.
 
-A few commands exist only in the CLI, for feeds too big for an MCP tool call (listed per source below as "CLI
-only"). They stream the feed, cache the rows, and are meant to be written to a file:
+Some commands exist only in the CLI (the page of the source lists them under "CLI only commands"). Most are for feeds
+too big for an MCP tool call. Those stream the feed, cache the rows, and are meant to be written to a file:
 
 ```sh
 bunx --bun @j3lte/dutch-data ndw roadworks-planned --van 2027-01-09 --tot 2027-01-11 --weg A2 > werk.json
@@ -110,379 +110,43 @@ Bun ≥ 1.2 **or** Node ≥ 24.
 
 ## Sources
 
+Each source has a page with its tools, their parameters, the CLI commands, example questions and known limits.
+
 <!-- sources:start -->
 
-### CBS StatLine (`cbs`)
-
-Statistics Netherlands: any StatLine table, demographics, regions, neighbourhoods. https://opendata.cbs.nl/statline
-
-| Tool | What it does |
-|---|---|
-| `cbs_search_tables` | Search CBS tables |
-| `cbs_table_info` | Describe a CBS table |
-| `cbs_codes` | List codes of a CBS table dimension |
-| `cbs_methodology` | CBS table methodology |
-| `cbs_query` | Query any CBS table |
-| `cbs_raw` | Raw CBS OData request |
-| `cbs_population` | Population by region, age and sex |
-| `cbs_age_pyramid` | Age pyramid |
-| `cbs_origin` | Population by origin (herkomst) |
-| `cbs_migration` | Population change and migration |
-| `cbs_migration_by_country` | Immigration and emigration by country |
-| `cbs_neighbourhood` | Wijk and buurt figures |
-| `cbs_region` | Regional classification of gemeenten |
-
-### Politie open data (`politie`)
-
-Registered crime, overlast, response times per region; wanted/missing persons, police news, wijkagenten. https://data.politie.nl
-
-| Tool | What it does |
-|---|---|
-| `politie_tables` | List Politie open data tables |
-| `politie_table_info` | Politie table dimensions and topics |
-| `politie_methodology` | Politie table methodology text |
-| `politie_find_region` | Find Politie region codes |
-| `politie_crime_types` | Crime and overlast categories |
-| `politie_area` | Region hierarchy and inhabitants |
-| `politie_address` | Address to CBS codes |
-| `politie_crimes` | Registered crime per region |
-| `politie_nuisance` | Registered overlast per region |
-| `politie_clearance` | Clearance rates (ophelderingen) |
-| `politie_response_times` | Prio 1 response times |
-| `politie_trend` | Yearly trend with % change |
-| `politie_year_to_date` | Year to date vs a year earlier |
-| `politie_breakdown` | Which crime types dominate |
-| `politie_ranking` | Rank areas |
-| `politie_geojson` | Choropleth GeoJSON |
-| `politie_neighbourhood_profile` | Safety profile of an address or buurt |
-| `politie_wanted` | Wanted persons and witness appeals |
-| `politie_missing` | Missing persons |
-| `politie_case` | One wanted/missing case |
-| `politie_news` | Police news |
-| `politie_community_officer` | Wijkagent for an address |
-| `politie_stations` | Police stations near a place |
-| `politie_urgent` | Urgent police message |
-| `politie_raw` | Raw OData on a Politie table |
-
-### Tweede Kamer open data (`tk`)
-
-Dutch House of Representatives: members, parties, votes, motions, documents, debates, agenda. https://opendata.tweedekamer.nl
-
-| Tool | What it does |
-|---|---|
-| `tk_members` | Current Kamerleden |
-| `tk_person` | Find a person / profile |
-| `tk_parties` | Fracties and seats |
-| `tk_committees` | Commissies and their members |
-| `tk_composition` | Composition on a date |
-| `tk_register` | Nevenfuncties, reizen, geschenken |
-| `tk_motions` | Moties / amendementen with outcome |
-| `tk_vote` | One vote in detail |
-| `tk_votes` | Everything voted on a day / period |
-| `tk_voting_behaviour` | A fractie's vote counts / agreement with another |
-| `tk_agreement_matrix` | Agreement matrix of all fracties |
-| `tk_dissenters` | Members voting against their fractie |
-| `tk_success_rate` | Adoption rate per fractie / member |
-| `tk_ranking` | Most active members / fracties |
-| `tk_case` | One zaak with everything around it |
-| `tk_search` | Find zaken / documents by title |
-| `tk_document` | Document metadata |
-| `tk_dossier` | Kamerstukdossier overview |
-| `tk_questions` | Schriftelijke vragen and answers |
-| `tk_fulltext_search` | Full-text search in parliamentary publications |
-| `tk_text` | Read a document's text |
-| `tk_attachments` | Bijlagen of a document |
-| `tk_agenda` | Kamer agenda |
-| `tk_debate` | One debate: participants, ministers, zaken |
-| `tk_transcript` | Stenogram (what was said in a debate) |
-| `tk_commitments` | Toezeggingen (ministers' commitments) |
-| `tk_speaking_stats` | Words spoken per fractie or lid |
-| `tk_video` | Debate video (Debat Direct) |
-| `tk_count` | Count rows (OData) |
-| `tk_group_by` | Distribution / ranking (OData $apply) |
-| `tk_changes` | What changed since |
-| `tk_raw` | Raw OData query |
-
-### Open Data van de Rechtspraak (`rechtspraak`)
-
-Published Dutch court rulings: search, counts, full text, appeal chains, judges. https://data.rechtspraak.nl
-
-| Tool | What it does |
-|---|---|
-| `rechtspraak_search` | Search Dutch court rulings |
-| `rechtspraak_count` | Count Dutch court rulings |
-| `rechtspraak_ruling` | Read a Dutch court ruling |
-| `rechtspraak_chain` | Follow a ruling's appeal chain |
-| `rechtspraak_judges` | Find Dutch judges |
-| `rechtspraak_judge_rulings` | Rulings linked to a judge |
-| `rechtspraak_values` | Rechtspraak value lists |
-| `rechtspraak_info` | Rechtspraak open data: totals and limits |
-| `rechtspraak_raw` | Raw XML from data.rechtspraak.nl |
-
-### Basiswettenbestand (wetten.overheid.nl) (`wetten`)
-
-Dutch national laws and regulations (BWB): find a law, read its artikelen as in force on a date. https://wetten.overheid.nl
-
-| Tool | What it does |
-|---|---|
-| `wetten_search` | Find Dutch laws and regulations |
-| `wetten_text` | Read a Dutch law |
-| `wetten_raw` | Raw BWB SRU search |
-
-CLI only (not MCP tools):
-
-- `dutch-data wetten index`: Build or catch up the local wetten metadata index (runs in the background on its own)
-
-### Rijkswaterstaat (`rws`)
-
-Rijkswaterstaat: water levels, discharges and forecasts; road accidents (BRON); roads, assets, waterways and closures. https://rijkswaterstaatdata.nl
-
-| Tool | What it does |
-|---|---|
-| `rws_water_now` | Latest Rijkswaterstaat water measurements |
-| `rws_water_series` | Rijkswaterstaat water series and forecasts |
-| `rws_locations` | Find Rijkswaterstaat measuring locations |
-| `rws_accident_count` | Count road accidents (BRON) |
-| `rws_accidents` | List road accidents (BRON) |
-| `rws_road` | Dutch A or N road: managers, km range, what is at a km |
-| `rws_assets` | Rijkswaterstaat bridges, tunnels, viaducts, locks |
-| `rws_waterway_objects` | Bridges, locks and berths on Dutch waterways |
-| `rws_closures` | Experimental: waterway closures (NtS) |
-| `rws_raw` | Raw Rijkswaterstaat DD-API call |
-
-### NDW (Nationaal Dataportaal Wegverkeer) (`ndw`)
-
-NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings; matrix signs; EV charging points. https://opendata.ndw.nu
-
-| Tool | What it does |
-|---|---|
-| `ndw_traffic_now` | Traffic jams, accidents and roadworks now |
-| `ndw_bridge_openings` | Bridge openings now and planned |
-| `ndw_matrix_signs` | Matrix signs above the lanes now |
-| `ndw_charging` | EV charging points now |
-| `ndw_raw` | Raw NDW DATEX II situations |
-
-CLI only (not MCP tools):
-
-- `dutch-data ndw roadworks-planned`: Planned roadworks and events, from the 157 MB planning feed
-- `dutch-data ndw travel-times`: Travel times and delays per road segment now, from the 56 MB measurement feed
-
-### RDW (`rdw`)
-
-RDW: vehicles by kenteken, fleet counts, APK history and recalls, parking. https://opendata.rdw.nl  
-Optional key: `RDW_APP_TOKEN`
-
-| Tool | What it does |
-|---|---|
-| `rdw_vehicle` | Vehicle by kenteken (RDW) |
-| `rdw_apk` | APK history and recalls by kenteken (RDW) |
-| `rdw_fleet_count` | Vehicle counts (RDW) |
-| `rdw_parking` | Paid and permit parking zones, garages, P+R (RDW) |
-| `rdw_parking_now` | Free parking spaces now (RDW) |
-
-### PDOK (Kadaster: BAG addresses and buildings, kadastrale percelen) (`pdok`)
-
-PDOK: addresses and buildings (BAG: bouwjaar, oppervlakte), kadastrale percelen, which gemeente/wijk/buurt a point lies in. https://www.pdok.nl
-
-| Tool | What it does |
-|---|---|
-| `pdok_address` | Building facts for one address (BAG) |
-| `pdok_locate` | Which gemeente, wijk and buurt a point or address lies in |
-| `pdok_parcel` | Kadastrale percelen at an address, point or aanduiding |
-| `pdok_features` | Buildings, objects and parcels in a small area (BAG, kadaster) |
-
-### Luchtmeetnet (`lucht`)
-
-Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), hourly series and forecast per station or place. https://www.luchtmeetnet.nl
-
-| Tool | What it does |
-|---|---|
-| `lucht_stations` | Air quality measuring stations (Luchtmeetnet) |
-| `lucht_now` | Air quality now (Luchtmeetnet) |
-| `lucht_series` | Air quality series at a station (Luchtmeetnet) |
-| `lucht_forecast` | Modelled air quality at a place (Luchtmeetnet) |
-
-### KNMI (klimatologie: daggegevens, uurgegevens, neerslagstations) (`knmi`)
-
-KNMI weather history: daily and hourly temperature, rain, sun, wind, pressure and more per weather station, daily rain of ~310 rain gauges, nearest station to a place. Uses KNMI's keyless script endpoint, which KNMI has announced it will retire. https://www.knmi.nl/nederland-nu/klimatologie
-
-| Tool | What it does |
-|---|---|
-| `knmi_stations` | KNMI weather stations |
-| `knmi_daily` | KNMI daily weather values |
-| `knmi_hourly` | KNMI hourly weather values |
-| `knmi_summary` | KNMI weather summaries per month, year or season |
-| `knmi_rain` | KNMI rain gauges |
-
-### TenderNed (public tenders) (`tenderned`)
-
-TenderNed public tenders (aanbestedingen): search and count publications by buyer, CPV, type, procedure and period, one publication with documents and winners, buyer ids. Uses TenderNed's undocumented JSON API (experimental). https://www.tenderned.nl
-
-| Tool | What it does |
-|---|---|
-| `tenderned_search` | Search TenderNed tenders |
-| `tenderned_tender` | TenderNed publication in full |
-| `tenderned_count` | Count TenderNed publications |
-| `tenderned_buyers` | Find a TenderNed buyer |
-
-### Officiële bekendmakingen (KOOP) (`bekendmakingen`)
-
-Officiële bekendmakingen: permits, besluiten and regelingen in the seven bladen (Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant, Staatsblad, …), by place, organisatie and rubriek. https://www.officielebekendmakingen.nl
-
-| Tool | What it does |
-|---|---|
-| `bekendmakingen_search` | Search officiële bekendmakingen |
-| `bekendmakingen_text` | Read a publication's text |
-
-### Raadsinformatie (OpenBesluitvorming) (`raad`)
-
-Council documents of gemeenten, provincies and waterschappen: agendas, raadsvoorstellen, moties, minutes and transcripts, and which councils take part and how current they are. https://openbesluitvorming.nl
-
-| Tool | What it does |
-|---|---|
-| `raad_search` | Search council documents |
-| `raad_document` | Read a council document, motion or meeting |
-| `raad_sources` | Councils in OpenBesluitvorming |
-
-### Algoritmeregister (government algorithms) (`algoritmes`)
-
-Algoritmeregister: algorithms and AI systems registered by Dutch government bodies, by organisation, type, ministry, policy area, impact assessment and supplier; one record with purpose, legal basis, risks and oversight. https://algoritmes.overheid.nl
-
-| Tool | What it does |
-|---|---|
-| `algoritmes_search` | Search the Algoritmeregister |
-| `algoritmes_detail` | Algoritmeregister record |
-
-### Rijksfinanciën (rijksbegroting and subsidies) (`rijksfin`)
-
-Rijksbegroting per hoofdstuk and artikel (ontwerpbegroting vs jaarverslag, x € 1 000) and financiële instrumenten: who received how much (subsidies, bijdragen, leningen) per ontvanger, regeling, hoofdstuk, artikel. https://www.rijksfinancien.nl
-
-| Tool | What it does |
-|---|---|
-| `rijksfin_budget` | Rijksbegroting per hoofdstuk and artikel |
-| `rijksfin_instruments` | Rijksfinanciën: who received what |
-
-### Woo documents (open.overheid.nl) (`woo`)
-
-Documents government bodies published under the Wet open overheid: Woo decisions, reports, advice, covenants and letters, with their text. https://open.overheid.nl
-
-| Tool | What it does |
-|---|---|
-| `woo_search` | Search published government documents (Woo) |
-| `woo_document` | Read a published government document |
-
-### DUO Onderwijsdata (education) (`duo`)
-
-Dutch schools with addresses, pupil numbers, school advice and final tests, exam pass rates, mbo/hbo/wo students and graduates, and every DUO open education table. https://onderwijsdata.duo.nl
-
-| Tool | What it does |
-|---|---|
-| `duo_schools` | Find Dutch schools |
-| `duo_school` | Figures of one school |
-| `duo_exams` | School exam pass rates |
-| `duo_students` | mbo, hbo and university students |
-| `duo_query` | Query any DUO education table |
-
-### RIVM StatLine (`rivm`)
-
-RIVM health figures: health and lifestyle per neighbourhood, vaccination uptake, deaths and life expectancy, care costs. https://statline.rivm.nl
-
-| Tool | What it does |
-|---|---|
-| `rivm_health` | RIVM health per neighbourhood |
-| `rivm_vaccination` | Vaccination uptake |
-| `rivm_mortality` | Deaths by cause, life expectancy |
-| `rivm_care_costs` | Care costs per neighbourhood |
-
-### Kiesraad (election results) (`kiesraad`)
-
-Dutch election and referendum results since 1918 per gemeente, provincie and waterschap, candidate votes, and votes per polling station. https://www.verkiezingsuitslagen.nl
-
-| Tool | What it does |
-|---|---|
-| `kiesraad_elections` | List Dutch elections |
-| `kiesraad_results` | Election result |
-| `kiesraad_trend` | Election results over the years |
-| `kiesraad_municipalities` | Election result per gemeente |
-| `kiesraad_polling_stations` | Votes per polling station |
-
-### Rijksdienst voor het Cultureel Erfgoed (monuments) (`rce`)
-
-Rijksmonumenten (Dutch national monuments): what is listed at an address or number, search by place, function or architect, and counts. https://monumentenregister.cultureelerfgoed.nl
-
-| Tool | What it does |
-|---|---|
-| `rce_monument` | One national monument |
-| `rce_search` | Find national monuments |
-| `rce_count` | Count national monuments |
-
-### Register van Overheidsorganisaties (`roo`)
-
-Dutch government organisations: names, codes (KvK, OIN), addresses, contact, Woo index, and mergers or renames. https://organisaties.overheid.nl
-
-| Tool | What it does |
-|---|---|
-| `roo_organisation` | Look up a government organisation |
-| `roo_search` | List government organisations |
-| `roo_changes` | Changes to government organisations |
-
-### CBG (registered medicines) (`cbg`)
-
-Medicines registered in the Netherlands: substances, excipients, holder, prescription status, leaflet and SmPC links. https://www.geneesmiddeleninformatiebank.nl/
-
-| Tool | What it does |
-|---|---|
-| `cbg_search` | Search registered medicines |
-| `cbg_medicine` | One registered medicine |
-
-### Omgevingswet (DSO) and Ruimtelijke plannen (`dso`)
-
-Building and planning rules at an address: omgevingsplan, verordeningen, drafts ter inzage and old bestemmingsplannen. https://omgevingswet.overheid.nl  
-Keys for some tools: one of `DSO_API_KEY`, `DSO_PLANNEN_API_KEY` (`dso_documents`, `dso_text`); `DSO_API_KEY` (`dso_rules`); `DSO_PLANNEN_API_KEY` (`dso_zoning`)
-
-| Tool | What it does |
-|---|---|
-| `dso_documents` | Which building and planning documents cover a place: omgevingsplan, verordeningen, visies, old bestemmingsplannen, and drafts ter inzage. |
-| `dso_rules` | Which articles of the omgevingsplan or a verordening apply at an address point. |
-| `dso_zoning` | What old bestemmingsplannen allow at a place: bestemming, bouwvlak, maximum heights and aanduidingen. |
-| `dso_text` | Read an omgevingsplan, verordening or old plan: contents, one article or chapter, or a word search. |
-
-### data.overheid.nl (`overheid`)
-
-Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl
-
-| Tool | What it does |
-|---|---|
-| `overheid_route` | Which Dutch government source answers this data need |
-| `overheid_search_datasets` | Search the data.overheid.nl catalog |
-| `overheid_dataset` | One data.overheid.nl dataset in full |
-| `overheid_sources` | Curated list of Dutch government data sources |
-| `overheid_query` | Query a dataset through its own API |
-| `overheid_catalog_overview` | data.overheid.nl catalog in numbers |
-| `overheid_get` | GET or POST a government API URL |
-| `overheid_ckan` | Raw data.overheid.nl CKAN action |
+| Source | What it has | Tools | API key |
+|---|---|---|---|
+| <a id="cbs-statline-cbs"></a>[CBS StatLine](https://github.com/j3lte/dutch-data/blob/main/docs/sources/cbs.md) (`cbs`) | Statistics Netherlands: any StatLine table, demographics, regions, neighbourhoods. | 13 | no |
+| <a id="politie-open-data-politie"></a>[Politie open data](https://github.com/j3lte/dutch-data/blob/main/docs/sources/politie.md) (`politie`) | Registered crime, overlast, response times per region; wanted/missing persons, police news, wijkagenten. | 25 | no |
+| <a id="tweede-kamer-open-data-tk"></a>[Tweede Kamer open data](https://github.com/j3lte/dutch-data/blob/main/docs/sources/tk.md) (`tk`) | Dutch House of Representatives: members, parties, votes, motions, documents, debates, agenda. | 32 | no |
+| <a id="open-data-van-de-rechtspraak-rechtspraak"></a>[Open Data van de Rechtspraak](https://github.com/j3lte/dutch-data/blob/main/docs/sources/rechtspraak.md) (`rechtspraak`) | Published Dutch court rulings: search, counts, full text, appeal chains, judges. | 9 | no |
+| <a id="basiswettenbestand-wettenoverheidnl-wetten"></a>[Basiswettenbestand (wetten.overheid.nl)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/wetten.md) (`wetten`) | Dutch national laws and regulations (BWB): find a law, read its artikelen as in force on a date. | 3 | no |
+| <a id="rijkswaterstaat-rws"></a>[Rijkswaterstaat](https://github.com/j3lte/dutch-data/blob/main/docs/sources/rws.md) (`rws`) | Rijkswaterstaat: water levels, discharges and forecasts; road accidents (BRON); roads, assets, waterways and closures. | 10 | no |
+| <a id="ndw-nationaal-dataportaal-wegverkeer-ndw"></a>[NDW (Nationaal Dataportaal Wegverkeer)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/ndw.md) (`ndw`) | NDW: traffic jams, accidents and roadworks on Dutch roads now; bridge openings; matrix signs; EV charging points. | 5 | no |
+| <a id="rdw-rdw"></a>[RDW](https://github.com/j3lte/dutch-data/blob/main/docs/sources/rdw.md) (`rdw`) | RDW: vehicles by kenteken, fleet counts, APK history and recalls, parking. | 5 | optional |
+| <a id="pdok-kadaster-bag-addresses-and-buildings-kadastrale-percelen-pdok"></a>[PDOK (Kadaster: BAG addresses and buildings, kadastrale percelen)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/pdok.md) (`pdok`) | PDOK: addresses and buildings (BAG: bouwjaar, oppervlakte), kadastrale percelen, which gemeente/wijk/buurt a point lies in. | 4 | no |
+| <a id="luchtmeetnet-lucht"></a>[Luchtmeetnet](https://github.com/j3lte/dutch-data/blob/main/docs/sources/lucht.md) (`lucht`) | Luchtmeetnet: air quality now (NO2, PM10, PM2.5, O3, LKI), hourly series and forecast per station or place. | 4 | no |
+| <a id="knmi-klimatologie-daggegevens-uurgegevens-neerslagstations-knmi"></a>[KNMI (klimatologie: daggegevens, uurgegevens, neerslagstations)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/knmi.md) (`knmi`) | KNMI weather history: daily and hourly temperature, rain, sun, wind, pressure and more per weather station, daily rain of ~310 rain gauges, nearest station to a place. | 5 | no |
+| <a id="tenderned-public-tenders-tenderned"></a>[TenderNed (public tenders)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/tenderned.md) (`tenderned`) | TenderNed public tenders (aanbestedingen): search and count publications by buyer, CPV, type, procedure and period, one publication with documents and winners, buyer ids. | 4 | no |
+| <a id="officiële-bekendmakingen-koop-bekendmakingen"></a>[Officiële bekendmakingen (KOOP)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/bekendmakingen.md) (`bekendmakingen`) | Officiële bekendmakingen: permits, besluiten and regelingen in the seven bladen (Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant, Staatsblad, …), by place, organisatie and rubriek. | 2 | no |
+| <a id="raadsinformatie-openbesluitvorming-raad"></a>[Raadsinformatie (OpenBesluitvorming)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/raad.md) (`raad`) | Council documents of gemeenten, provincies and waterschappen: agendas, raadsvoorstellen, moties, minutes and transcripts, and which councils take part and how current they are. | 3 | no |
+| <a id="algoritmeregister-government-algorithms-algoritmes"></a>[Algoritmeregister (government algorithms)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/algoritmes.md) (`algoritmes`) | Algoritmeregister: algorithms and AI systems registered by Dutch government bodies, by organisation, type, ministry, policy area, impact assessment and supplier; one record with purpose, legal basis, risks and oversight. | 2 | no |
+| <a id="rijksfinanciën-rijksbegroting-and-subsidies-rijksfin"></a>[Rijksfinanciën (rijksbegroting and subsidies)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/rijksfin.md) (`rijksfin`) | Rijksbegroting per hoofdstuk and artikel (ontwerpbegroting vs jaarverslag, x € 1 000) and financiële instrumenten: who received how much (subsidies, bijdragen, leningen) per ontvanger, regeling, hoofdstuk, artikel. | 2 | no |
+| <a id="woo-documents-openoverheidnl-woo"></a>[Woo documents (open.overheid.nl)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/woo.md) (`woo`) | Documents government bodies published under the Wet open overheid: Woo decisions, reports, advice, covenants and letters, with their text. | 2 | no |
+| <a id="duo-onderwijsdata-education-duo"></a>[DUO Onderwijsdata (education)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/duo.md) (`duo`) | Dutch schools with addresses, pupil numbers, school advice and final tests, exam pass rates, mbo/hbo/wo students and graduates, and every DUO open education table. | 5 | no |
+| <a id="rivm-statline-rivm"></a>[RIVM StatLine](https://github.com/j3lte/dutch-data/blob/main/docs/sources/rivm.md) (`rivm`) | RIVM health figures: health and lifestyle per neighbourhood, vaccination uptake, deaths and life expectancy, care costs. | 4 | no |
+| <a id="kiesraad-election-results-kiesraad"></a>[Kiesraad (election results)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/kiesraad.md) (`kiesraad`) | Dutch election and referendum results since 1918 per gemeente, provincie and waterschap, candidate votes, and votes per polling station. | 5 | no |
+| <a id="rijksdienst-voor-het-cultureel-erfgoed-monuments-rce"></a>[Rijksdienst voor het Cultureel Erfgoed (monuments)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/rce.md) (`rce`) | Rijksmonumenten (Dutch national monuments): what is listed at an address or number, search by place, function or architect, and counts. | 3 | no |
+| <a id="register-van-overheidsorganisaties-roo"></a>[Register van Overheidsorganisaties](https://github.com/j3lte/dutch-data/blob/main/docs/sources/roo.md) (`roo`) | Dutch government organisations: names, codes (KvK, OIN), addresses, contact, Woo index, and mergers or renames. | 3 | no |
+| <a id="cbg-registered-medicines-cbg"></a>[CBG (registered medicines)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/cbg.md) (`cbg`) | Medicines registered in the Netherlands: substances, excipients, holder, prescription status, leaflet and SmPC links. | 2 | no |
+| <a id="omgevingswet-dso-and-ruimtelijke-plannen-dso"></a>[Omgevingswet (DSO) and Ruimtelijke plannen](https://github.com/j3lte/dutch-data/blob/main/docs/sources/dso.md) (`dso`) | Building and planning rules at an address: omgevingsplan, verordeningen, drafts ter inzage and old bestemmingsplannen. | 4 | required |
+| <a id="dataoverheidnl-overheid"></a>[data.overheid.nl](https://github.com/j3lte/dutch-data/blob/main/docs/sources/overheid.md) (`overheid`) | Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. | 8 | no |
+| <a id="boundary-maps-dutch_data_map"></a>[Boundary maps](https://github.com/j3lte/dutch-data/blob/main/docs/sources/map.md) (`dutch_data_map`) | Boundary map of the Netherlands (kaart, grenzen) as GeoJSON or TopoJSON: returns a direct download URL, never the file. | 1 | no |
 
 <!-- sources:end -->
 
 Start with the `dutch_data_sources` tool (or `dutch-data sources`): it lists what is enabled, every tool, each
 source's licence and the cache state.
-
-### Boundary maps (`dutch_data_map`)
-
-`dutch_data_map` returns the URL of a boundary map for a year. It never returns the file.
-
-- Formats: GeoJSON or TopoJSON, in WGS84 or RD.
-- 36 region types: gemeenten, provincies, wijken, buurten, COROP, veiligheids-, GGD-, arbeidsmarktregio's, …
-- The result names the field (`statcode`) that joins the map to CBS and police figures.
-- Without `regio` it lists the types.
-- The CLI can save a map: `dutch-data map get gemeente --download gemeenten.geojson`. `dutch-data map list [word]`
-  lists the types.
-
-Licensing:
-
-- The boundaries are CBS gebiedsindelingen (postcode4: CBS postcode statistics), published on PDOK under CC BY 4.0.
-- The files are made by [cartomap](https://github.com/cartomap/nl) and served from `cartomap.github.io`.
-- That repository has no licence file, so the tool only links to the files and never re-hosts them.
 
 ## Configuration
 
@@ -510,7 +174,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | `RATE_LIMIT_PER_MIN` | `60` | Per client IP, HTTP mode; `0` disables |
 | `TRUST_PROXY` | `false` | Use `X-Forwarded-For` for the client IP |
 | `TRUSTED_PROXY_HOPS` | `1` | With `TRUST_PROXY`: number of proxies in front of the server; the client IP is the Nth `X-Forwarded-For` entry from the right (1–10) |
-| `PUBLIC_URL` | unset | HTTP mode: the `https` address users reach the server at. Set it to allow [temporary download links](docs/self-hosting.md#download-links) for documents too large for an answer |
+| `PUBLIC_URL` | unset | HTTP mode: the `https` address users reach the server at. Set it to allow [temporary download links](https://github.com/j3lte/dutch-data/blob/main/docs/self-hosting.md#download-links) for documents too large for an answer |
 
 ### Output format
 
@@ -542,7 +206,8 @@ A parameter that fails the input schema (wrong type, out of range) is reported b
 
 ## API keys
 
-No source needs a key to work. The table lists the keys that the tools can use.
+Only the `dso` source needs a key: the Omgevingswet and Ruimtelijke plannen APIs each have their own, and both are free.
+Every other source works without one. The table lists the keys that the tools can use.
 
 <!-- keys:start -->
 
@@ -604,9 +269,9 @@ Keychain, or in `~/.claude/.credentials.json`.
 
 **claude.ai and ChatGPT connectors**: a connector only connects to a URL. The owner of the self-hosted server sets the
 key in the server's environment, and everybody who can reach the server uses it (see
-[self-hosting](docs/self-hosting.md#upstream-api-keys)).
+[self-hosting](https://github.com/j3lte/dutch-data/blob/main/docs/self-hosting.md#upstream-api-keys)).
 
-**Claude Code cloud sessions**: see [docs/clients.md](docs/clients.md#claude-code-cloud-sessions).
+**Claude Code cloud sessions**: see [docs/clients.md](https://github.com/j3lte/dutch-data/blob/main/docs/clients.md#claude-code-cloud-sessions).
 
 ## Cache
 
@@ -628,7 +293,7 @@ When a source is down:
 - A tool call ends after 60 s (180 s for tools that query CBS or Politie observation tables, and the
   data.overheid.nl CSV/Socrata tools).
 
-Sizes, lifetimes, the wetten index, stale limits and the format-version warning: [docs/cache.md](docs/cache.md).
+Sizes, lifetimes, the wetten index, stale limits and the format-version warning: [docs/cache.md](https://github.com/j3lte/dutch-data/blob/main/docs/cache.md).
 
 ## Development
 
@@ -642,7 +307,7 @@ bun run test:live [source]                   # live API smoke tests
 bun run build                                # dist/dutch-data.js (committed) + smoke tests on node and bun
 ```
 
-[AGENTS.md](AGENTS.md) has the architecture and coding standards; [docs/adding-a-source.md](docs/adding-a-source.md)
+[AGENTS.md](https://github.com/j3lte/dutch-data/blob/main/AGENTS.md) has the architecture and coding standards; [docs/adding-a-source.md](https://github.com/j3lte/dutch-data/blob/main/docs/adding-a-source.md)
 the checklist for a new source.
 
 Every change users notice comes with a changeset:
@@ -656,14 +321,14 @@ Releases are automatic:
 - Merging changesets into `main` opens a "version packages" PR.
 - Merging that PR publishes to npm, creates the GitHub release with the skill zips and pushes the GHCR image.
 
-See [CHANGELOG.md](CHANGELOG.md) and [docs/releasing.md](docs/releasing.md).
+See [CHANGELOG.md](https://github.com/j3lte/dutch-data/blob/main/CHANGELOG.md) and [docs/releasing.md](https://github.com/j3lte/dutch-data/blob/main/docs/releasing.md).
 
 ## Contributing
 
-Bugs, changes to existing tools and skills, and new data sources start as an issue: read [SCOPE.md](SCOPE.md) and
-[CONTRIBUTING.md](CONTRIBUTING.md) first. Report security problems privately, see [SECURITY.md](SECURITY.md).
+Bugs, changes to existing tools and skills, and new data sources start as an issue: read [SCOPE.md](https://github.com/j3lte/dutch-data/blob/main/SCOPE.md) and
+[CONTRIBUTING.md](https://github.com/j3lte/dutch-data/blob/main/CONTRIBUTING.md) first. Report security problems privately, see [SECURITY.md](https://github.com/j3lte/dutch-data/blob/main/SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). Data comes from the respective publishers under their own terms (mostly CC0 / CC BY 4.0); cite
+[MIT](https://github.com/j3lte/dutch-data/blob/main/LICENSE). Data comes from the respective publishers under their own terms (mostly CC0 / CC BY 4.0); cite
 them. See the [Disclaimer](#disclaimer).

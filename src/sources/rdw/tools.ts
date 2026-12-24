@@ -9,7 +9,7 @@ import { parkingNow } from "./parking-now.ts";
 import { parkingLookup, SOORTEN } from "./parking.ts";
 import { vehicleLookup } from "./vehicle.ts";
 
-const PLATE = "Kenteken as the user gave it, e.g. GTZ-35-H; dashes optional.";
+const PLATE = "Kenteken as the user gave it, e.g. AB-12-CD; dashes optional.";
 
 const vehicleTool = defineTool({
   name: "rdw_vehicle",

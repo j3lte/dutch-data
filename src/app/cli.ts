@@ -56,6 +56,11 @@ interface PropSchema {
   items?: PropSchema;
   default?: unknown;
   anyOf?: PropSchema[];
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  minItems?: number;
+  maxItems?: number;
 }
 
 interface ObjectSchema {
@@ -141,21 +146,90 @@ function coerce(name: string, p: PropSchema, raw: string): unknown {
   return type === "array" ? coerceArray(c, raw) : raw;
 }
 
-function flagLine(name: string, raw: PropSchema, required: boolean): string {
-  const p = concrete(raw);
-  const values = p.enum ?? (p.items ? concrete(p.items).enum : undefined);
-  const hint = values ? values.join("|") : primaryType(p);
-  return `  --${kebab(name)} <${hint}>${required ? " (required)" : ""}${p.description ? `  ${p.description}` : ""}`;
+/** One parameter of a tool as the command line takes it: what `--help` and the source pages are built from. */
+export interface ToolFlag {
+  /** The parameter, as MCP clients name it. */
+  name: string;
+  /** `--kebab-case`. */
+  flag: string;
+  type: string;
+  /** Every type, when the parameter takes more than one (`type` is the first). */
+  alternatives?: readonly string[];
+  /** The type of one item of an array. */
+  items?: string;
+  /** Allowed values of the parameter, or of one item. */
+  values?: readonly string[];
+  required: boolean;
+  default?: unknown;
+  description?: string;
+  min?: number;
+  max?: number;
+  /** The value must be greater than this. */
+  above?: number;
+  minItems?: number;
+  maxItems?: number;
 }
 
-/** `dutch-data <source> <command> <positionals> [flags]`, the description and one line per flag. */
-export function usage(source: Source | undefined, tool: ToolDef): string {
+/** The schema keywords a page shows, under the name `ToolFlag` gives them. */
+const BOUNDS = [
+  ["minimum", "min"],
+  ["maximum", "max"],
+  ["exclusiveMinimum", "above"],
+  ["minItems", "minItems"],
+  ["maxItems", "maxItems"],
+] as const;
+
+function boundsOf(p: PropSchema): Partial<ToolFlag> {
+  const out: Partial<ToolFlag> = {};
+  for (const [keyword, key] of BOUNDS) if (p[keyword] !== undefined) out[key] = p[keyword];
+  return out;
+}
+
+function alternativesOf(raw: PropSchema): string[] {
+  return [...new Set((raw.anyOf ?? []).map((m) => primaryType(m)).filter((t) => t !== "null"))];
+}
+
+function toolFlag(name: string, raw: PropSchema, required: boolean): ToolFlag {
+  const p = concrete(raw);
+  const item = p.items && concrete(p.items);
+  const values = p.enum ?? item?.enum;
+  const alternatives = alternativesOf(raw);
+  return {
+    name,
+    flag: `--${kebab(name)}`,
+    type: primaryType(p),
+    ...(alternatives.length > 1 ? { alternatives } : {}),
+    ...(item ? { items: primaryType(item) } : {}),
+    ...(values ? { values: values.map(String) } : {}),
+    required,
+    ...(p.default !== undefined ? { default: p.default } : {}),
+    ...(p.description ? { description: p.description } : {}),
+    ...boundsOf(p),
+  };
+}
+
+export function toolFlags(tool: ToolDef): ToolFlag[] {
   const schema = jsonSchema(tool);
   const required = new Set(schema.required ?? []);
+  return Object.entries(schema.properties ?? {}).map(([name, raw]) => toolFlag(name, raw, required.has(name)));
+}
+
+/** `dutch-data <source> <command> <required> [<optional>] [flags]`; without a source, the tool name. */
+export function commandLine(source: Source | undefined, tool: ToolDef): string {
   const command = source ? `${source.id} ${commandName(source, tool)}` : tool.name;
-  const lines = [`dutch-data ${command}${(tool.positional ?? []).map((p) => ` <${p}>`).join("")} [flags]`, "", tool.description, ""];
-  for (const [name, raw] of Object.entries(schema.properties ?? {})) lines.push(flagLine(name, raw, required.has(name)));
-  return lines.join("\n");
+  const required = new Set(jsonSchema(tool).required ?? []);
+  const positionals = (tool.positional ?? []).map((p) => (required.has(p) ? ` <${p}>` : ` [<${p}>]`));
+  return `dutch-data ${command}${positionals.join("")} [flags]`;
+}
+
+function flagLine(f: ToolFlag): string {
+  const hint = f.values ? f.values.join("|") : f.type;
+  return `  ${f.flag} <${hint}>${f.required ? " (required)" : ""}${f.description ? `  ${f.description}` : ""}`;
+}
+
+/** `commandLine`, the description and one line per flag. */
+export function usage(source: Source | undefined, tool: ToolDef): string {
+  return [commandLine(source, tool), "", tool.description, "", ...toolFlags(tool).map(flagLine)].join("\n");
 }
 
 /** The mark behind a tool (without one: a command of the source) in the help: the keys it lacks, or would do more with. */
@@ -415,7 +489,7 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
 // ---------------------------------------------------------------------------------------------------------------
 // map: boundary maps, a top-level command next to `sources`
 
-const MAP_HELP = `dutch-data map: boundary maps of the Netherlands (GeoJSON/TopoJSON URL of a CBS region division)
+export const MAP_HELP = `dutch-data map: boundary maps of the Netherlands (GeoJSON/TopoJSON URL of a CBS region division)
 
 Usage:
   dutch-data map list [word]              the region types and what they are, filtered on a word

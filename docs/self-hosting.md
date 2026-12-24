@@ -138,8 +138,8 @@ Both mechanisms can be combined. The stdio server (`mcp`) and CLI runs never use
 
 ## Upstream API keys
 
-Keys for the public APIs are optional ([which ones](../README.md#api-keys)). Set them in the server's environment, for
-example in `deploy/.env`.
+Only the Omgevingswet source (`dso`) needs API keys; all other sources work without one
+([the keys](../README.md#api-keys)). Set them in the server's environment, for example in `deploy/.env`.
 
 - **Everybody who can reach the server uses your keys.** Many key terms are personal: a key may only be used by the
   person or body it was issued to. Read the terms, and set `AUTH_TOKEN` (or OAuth) on a server with a key.

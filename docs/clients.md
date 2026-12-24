@@ -15,7 +15,8 @@ Settings (see the README):
 
 - Local: put them in the `env` block of the config.
 - Remote: put them in the server's environment.
-- [API keys](../README.md#api-keys) are settings too. No source needs one to work.
+- [API keys](../README.md#api-keys) are settings too. Only the Omgevingswet source (`dso`) needs one; all other
+  sources work without a key.
 - `OUTPUT_FORMAT=json` switches tool output from TOON to JSON.
 
 Entries marked *(unverified)* follow the client's documentation but were not tested end to end.
@@ -29,7 +30,7 @@ Install the plugin (MCP server and skills):
 /plugin install dutch-data@dutch-data
 ```
 
-The plugin asks for the output format, the raw tools, which sources to load and for optional API keys. Without the
+The plugin asks for the output format, the raw tools, which sources to load and for API keys. Without the
 plugin:
 
 ```sh
@@ -49,8 +50,8 @@ We have not tested dutch-data in a cloud session. This section follows Anthropic
   leaves the VM. Give it the hosts and the header of the API, for RDW `opendata.rdw.nl` and `X-App-Token` without a
   prefix.
 - The program cannot see such a key. For a key that a tool needs, also set the environment variable `KEYS_FROM_PROXY`
-  to the names of those keys, comma-separated. Without it, those tools stay hidden. No tool needs a key today: for RDW
-  the network secret alone is enough.
+  to the names of those keys, comma-separated. Without it, those tools stay hidden. The `dso_*` tools need it. For RDW the
+  network secret alone is enough, because its key is optional.
 
 The documentation does not state these points:
 

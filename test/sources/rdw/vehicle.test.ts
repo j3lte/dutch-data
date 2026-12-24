@@ -16,15 +16,15 @@ function call(input: Obj, env: Record<string, string> = {}): Promise<Obj> {
 
 describe("rdw_vehicle input", () => {
   test("documented examples decode with defaults", async () => {
-    const r = await call({ kentekens: ["GTZ-35-H"] });
-    expect((r.voertuigen as Obj[]).map((v) => v.kenteken)).toEqual(["GTZ35H"]);
+    const r = await call({ kentekens: ["AB-12-CD"] });
+    expect((r.voertuigen as Obj[]).map((v) => v.kenteken)).toEqual(["AB12CD"]);
   });
-  test.each([[{ kentekens: [] }], [{ kentekens: ["A", "B", "C", "D", "E", "F"] }], [{}], [{ kentekens: "GTZ35H" }]])("%j is refused by the schema", async (input) => {
+  test.each([[{ kentekens: [] }], [{ kentekens: ["A", "B", "C", "D", "E", "F"] }], [{}], [{ kentekens: "AB12CD" }]])("%j is refused by the schema", async (input) => {
     const exit = await runDrivenExit(callE("rdw_vehicle", input as Obj), { route });
     expect(exit._tag).toBe("Failure");
     expect(world().calls).toHaveLength(0);
   });
-  test.each(["GTZ%", "GT*", "%", "GTZ35H'; drop"])("%j: no wildcards, a hint to give the full plate, no request", async (plate) => {
+  test.each(["AB1%", "AB*", "%", "AB12CD'; drop"])("%j: no wildcards, a hint to give the full plate, no request", async (plate) => {
     const exit = await runDrivenExit(callE("rdw_vehicle", { kentekens: [plate] }), { route });
     const err = exit._tag === "Failure" ? (exit.cause.reasons[0] as { error?: unknown }).error : undefined;
     expect(err).toBeInstanceOf(ToolInputError);
@@ -41,18 +41,18 @@ describe("rdw_vehicle input", () => {
 
 describe("rdw_vehicle output", () => {
   test("one vehicle: values, numbers as numbers, dates ISO, the placeholder is null", async () => {
-    const r = (await call({ kentekens: ["gtz-35-h"] })) as { voertuigen: Obj[]; nietGevonden: string[]; bron: string[] };
+    const r = (await call({ kentekens: ["ab-12-cd"] })) as { voertuigen: Obj[]; nietGevonden: string[]; bron: string[] };
     const v = r.voertuigen[0] as Obj;
     expect(v).toMatchObject({
-      kenteken: "GTZ35H",
+      kenteken: "AB12CD",
       voertuigsoort: "Personenauto",
       merk: "KIA",
       handelsbenaming: "SPORTAGE",
       kleur: "GROEN",
       tweedeKleur: null,
       inrichting: "MPV",
-      datumEersteToelating: "2024-12-03",
-      vervaldatumApk: "2028-12-03",
+      datumEersteToelating: "2024-06-03",
+      vervaldatumApk: "2028-06-03",
       wamVerzekerd: "Ja",
       catalogusprijsEur: 43575,
       massaRijklaarKg: 1649,
@@ -67,7 +67,7 @@ describe("rdw_vehicle output", () => {
   });
 
   test("fuels in sequence order, a plug-in/full hybrid shows both rows with their hybride class", async () => {
-    const r = (await call({ kentekens: ["GTZ35H"] })) as { voertuigen: Obj[] };
+    const r = (await call({ kentekens: ["AB12CD"] })) as { voertuigen: Obj[] };
     const fuels = (r.voertuigen[0] as Obj).brandstoffen as Obj[];
     expect(fuels.map((f) => [f.brandstof, f.hybride])).toEqual([
       ["Elektriciteit", "NOVC-HEV"],
@@ -78,8 +78,8 @@ describe("rdw_vehicle output", () => {
   });
 
   test("uniform keys: every vehicle, fuel and body row has the same keys (TOON prints one table)", async () => {
-    const r = (await call({ kentekens: ["GTZ35H", "00BBL8"] })) as { voertuigen: Obj[] };
-    expect(r.voertuigen.map((v) => v.kenteken)).toEqual(["GTZ35H", "00BBL8"]);
+    const r = (await call({ kentekens: ["AB12CD", "00BBL8"] })) as { voertuigen: Obj[] };
+    expect(r.voertuigen.map((v) => v.kenteken)).toEqual(["AB12CD", "00BBL8"]);
     const [a, b] = r.voertuigen as [Obj, Obj];
     expect(Object.keys(a)).toEqual(Object.keys(b));
     expect(Object.keys(a)).toEqual([...VEHICLE_FIELDS.map((f) => f.key), "brandstoffen", "carrosserie"]);
@@ -90,16 +90,16 @@ describe("rdw_vehicle output", () => {
   });
 
   test("an unknown plate is nietGevonden, the others still answer", async () => {
-    const r = (await call({ kentekens: ["ZZ-99-ZZ", "GTZ35H", "zz99zz"] })) as { voertuigen: Obj[]; nietGevonden: string[] };
-    expect(r.voertuigen.map((v) => v.kenteken)).toEqual(["GTZ35H"]);
+    const r = (await call({ kentekens: ["ZZ-99-ZZ", "AB12CD", "zz99zz"] })) as { voertuigen: Obj[]; nietGevonden: string[] };
+    expect(r.voertuigen.map((v) => v.kenteken)).toEqual(["AB12CD"]);
     expect(r.nietGevonden).toEqual(["ZZ99ZZ"]);
   });
 
   test("assen: true adds axle rows and one more request; default has no assen key", async () => {
-    const plain = (await call({ kentekens: ["GTZ35H"] })) as { voertuigen: Obj[] };
+    const plain = (await call({ kentekens: ["AB12CD"] })) as { voertuigen: Obj[] };
     expect("assen" in (plain.voertuigen[0] as Obj)).toBe(false);
     expect(world().calls).toHaveLength(3);
-    const r = (await call({ kentekens: ["GTZ35H"], assen: true })) as { voertuigen: Obj[]; bron: string[] };
+    const r = (await call({ kentekens: ["AB12CD"], assen: true })) as { voertuigen: Obj[]; bron: string[] };
     expect(world().calls).toHaveLength(4);
     const axles = (r.voertuigen[0] as Obj).assen as Obj[];
     expect(axles).toHaveLength(2);
@@ -109,9 +109,9 @@ describe("rdw_vehicle output", () => {
   });
 
   test("alles: true adds every non-null field as velden, dates ISO, no _dt twins, no api_ urls", async () => {
-    const r = (await call({ kentekens: ["GTZ35H"], alles: true })) as { voertuigen: Obj[] };
+    const r = (await call({ kentekens: ["AB12CD"], alles: true })) as { voertuigen: Obj[] };
     const velden = (r.voertuigen[0] as Obj).velden as Obj;
-    expect(velden).toMatchObject({ type: "NQ5E", uitvoering: "A61B11", vervaldatum_apk: "2028-12-03", datum_eerste_toelating: "2024-12-03", lengte: "452" });
+    expect(velden).toMatchObject({ type: "NQ5E", uitvoering: "A61B11", vervaldatum_apk: "2028-06-03", datum_eerste_toelating: "2024-06-03", lengte: "452" });
     expect(Object.keys(velden).filter((k) => k.startsWith("api_") || k.endsWith("_dt") || k === "kenteken")).toEqual([]);
     // the whole row is asked for, not a column list
     expect(new URL(world().calls[0]?.url ?? "").searchParams.has("$select")).toBe(false);
@@ -120,19 +120,19 @@ describe("rdw_vehicle output", () => {
 
 describe("rdw_vehicle requests", () => {
   test("one `in` query per dataset with the normalised, de-duplicated plates; a column list; no token header", async () => {
-    await call({ kentekens: ["gtz-35-h", "GTZ35H", "00-bbl-8"] });
+    await call({ kentekens: ["ab-12-cd", "AB12CD", "00-bbl-8"] });
     const calls = world().calls;
     expect(calls.map((c) => new URL(c.url).pathname).sort()).toEqual(["/resource/8ys7-d773.json", "/resource/m9d7-ebf2.json", "/resource/vezc-m2t6.json"]);
     for (const c of calls) {
       const q = new URL(c.url).searchParams;
-      expect(quoted(q.get("$where"))).toEqual(["GTZ35H", "00BBL8"]);
+      expect(quoted(q.get("$where"))).toEqual(["AB12CD", "00BBL8"]);
       expect(q.get("$where")).toStartWith("kenteken in (");
       expect(c.headers["x-app-token"]).toBeUndefined();
     }
   });
 
   test("`alles` only changes the vehicle row's cache key: the children are shared with the short answer", async () => {
-    await runDriven(Effect.all([callE("rdw_vehicle", { kentekens: ["GTZ35H"] }), callE("rdw_vehicle", { kentekens: ["GTZ35H"], alles: true })], { concurrency: 1 }), { route });
+    await runDriven(Effect.all([callE("rdw_vehicle", { kentekens: ["AB12CD"] }), callE("rdw_vehicle", { kentekens: ["AB12CD"], alles: true })], { concurrency: 1 }), { route });
     expect(world().calls).toHaveLength(4);
     expect(new URL(world().calls[3]?.url ?? "").pathname).toBe("/resource/m9d7-ebf2.json");
   });
@@ -145,7 +145,7 @@ describe("rdw_vehicle requests", () => {
   });
 
   test("the app token goes in a header when configured", async () => {
-    await call({ kentekens: ["GTZ35H"] }, { RDW_APP_TOKEN: "tok-123" });
+    await call({ kentekens: ["AB12CD"] }, { RDW_APP_TOKEN: "tok-123" });
     for (const c of world().calls) {
       expect(c.headers["x-app-token"]).toBe("tok-123");
       expect(c.url).not.toContain("tok-123");
@@ -155,16 +155,16 @@ describe("rdw_vehicle requests", () => {
 
 describe("rdw_vehicle failures and cache", () => {
   test("an upstream 500 is an UpstreamError and an isError result, not a defect", async () => {
-    const exit = await runDrivenExit(callE("rdw_vehicle", { kentekens: ["GTZ35H"] }), { route: () => json({}, 500) });
+    const exit = await runDrivenExit(callE("rdw_vehicle", { kentekens: ["AB12CD"] }), { route: () => json({}, 500) });
     const err = exit._tag === "Failure" ? (exit.cause.reasons[0] as { error?: unknown }).error : undefined;
     expect(err).toBeInstanceOf(UpstreamError);
-    const out = await runDriven(runTool(tool("rdw_vehicle"), { kentekens: ["GTZ35H"] }, { decode: true, deadline: true, format: "json" }), { route: () => json({}, 500) });
+    const out = await runDriven(runTool(tool("rdw_vehicle"), { kentekens: ["AB12CD"] }, { decode: true, deadline: true, format: "json" }), { route: () => json({}, 500) });
     expect(out.isError).toBe(true);
     expect(out.text).toContain("rdw upstream error (HTTP 500)");
   });
 
   test("a second call is served from the cache", async () => {
-    await runDriven(Effect.all([callE("rdw_vehicle", { kentekens: ["GTZ35H"] }), callE("rdw_vehicle", { kentekens: ["gtz-35-h"] })], { concurrency: 1 }), { route });
+    await runDriven(Effect.all([callE("rdw_vehicle", { kentekens: ["AB12CD"] }), callE("rdw_vehicle", { kentekens: ["ab-12-cd"] })], { concurrency: 1 }), { route });
     expect(world().calls).toHaveLength(3);
   });
 
@@ -172,7 +172,7 @@ describe("rdw_vehicle failures and cache", () => {
   function staleKit(env: Record<string, string> = {}) {
     const state = { down: false, status: 503 };
     const s = testSession({ clock: "test", env, route: (u, c) => (state.down ? new Response("down", { status: state.status }) : route(u, c)) });
-    const outcome = () => s.run(drive(runTool(tool("rdw_vehicle"), { kentekens: ["GTZ35H"] }, { decode: true, deadline: true, format: "json" })));
+    const outcome = () => s.run(drive(runTool(tool("rdw_vehicle"), { kentekens: ["AB12CD"] }, { decode: true, deadline: true, format: "json" })));
     const rows = (): Promise<CacheRow[]> =>
       s.run(
         Effect.gen(function* () {
