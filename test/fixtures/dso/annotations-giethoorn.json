@@ -1,0 +1,479 @@
+{
+ "geselecteerdeLocatieRefs": [
+  "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+ ],
+ "regelteksten": [
+  {
+   "identificatie": "nl.imow-gm1708.regeltekst.004000000000000000000145",
+   "wId": "gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.regeltekst.004000000000000000000034",
+   "wId": "gm1708_35__chp_22__subchp_22.1__art_22.1__para_2"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.regeltekst.004000000000000000000033",
+   "wId": "gm1708_35__chp_22__subchp_22.1__art_22.1__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.regeltekst.004000000000000000001243",
+   "wId": "gm1708_35__chp_1__art_1.1__para_2"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.regeltekst.004000000000000000001242",
+   "wId": "gm1708_35__chp_1__art_1.1__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.regeltekst.004000000000000000000120",
+   "wId": "gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27"
+  }
+ ],
+ "regelsVoorIedereen": [
+  {
+   "identificatie": "nl.imow-gm1708.juridischeregel.004000000000000000000033",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm1708.regeltekst.004000000000000000000033",
+   "locatieRefs": [
+    "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000010533",
+     "activiteitRef": "nl.imow-gm1708.activiteit.ActInOpRegelsRijkswege",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm1708.juridischeregel.004000000000000000000120",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm1708.regeltekst.004000000000000000000120",
+   "locatieRefs": [
+    "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000022120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.BijbehorendBouwwerk",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000027120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.BuisleidingBouwen",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000029120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.BouwwerkAgrarischBouwen",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000023120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.BouwwerkVeranderen",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000007120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000028120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.ZwembadBouwen",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000024120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.RecreatiefNachtverblijfBouw",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000025120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.Erfafscheiding",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000026120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.SportSpeeltBouwen",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000021120",
+     "activiteitRef": "nl.imow-gm1708.activiteit.Dakkapel",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm1708.juridischeregel.004000000000000000001243",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm1708.regeltekst.004000000000000000001243",
+   "locatieRefs": [
+    "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm1708.juridischeregel.004000000000000000000034",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm1708.regeltekst.004000000000000000000034",
+   "locatieRefs": [
+    "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000010534",
+     "activiteitRef": "nl.imow-gm1708.activiteit.ActInOpRegelsRijkswege",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm1708.juridischeregel.004000000000000000001242",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm1708.regeltekst.004000000000000000001242",
+   "locatieRefs": [
+    "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000000001",
+     "activiteitRef": "nl.imow-gm1708.activiteit.ActInOmgevingsplanGem",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm1708.juridischeregel.004000000000000000000145",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm1708.regeltekst.004000000000000000000145",
+   "locatieRefs": [
+    "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm1708.activiteitlocatieaanduiding.004000000000000000007145",
+     "activiteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag116"
+     }
+    }
+   ]
+  }
+ ],
+ "locaties": [
+  {
+   "identificatie": "nl.imow-gm1708.ambtsgebied.004000000000000000001708",
+   "locatieType": "Ambtsgebied",
+   "geometrieIdentificatie": "GM1708_20230101",
+   "noemer": "gemeente Steenwijkerland"
+  }
+ ],
+ "activiteiten": [
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.Erfafscheiding",
+   "naam": "Erf- of perceelafscheiding bouwen, in stand houden of gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.ActInOpRegelsRijkswege",
+   "naam": "Activiteit gereguleerd in omgevingsplanregels",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.ActInOmgevingsplanGem"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.RecreatiefNachtverblijfBouw",
+   "naam": "Recreatief nachtverblijf bouwen, in stand houden of gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.BijbehorendBouwwerk",
+   "naam": "Bijbehorend bouwwerk of een uitbreiding daarvan bouwen, in stand houden of gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.ActInOmgevingsplanGem",
+   "naam": "Activiteit gereguleerd in het omgevingsplan gemeente Steenwijkerland",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-mnre1034.activiteit.ActInOmgevingsplan"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.BuisleidingBouwen",
+   "naam": "Buisleiding bouwen, in stand houden of gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.BouwwerkVeranderen",
+   "naam": "Bouwwerk veranderen",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.BouwwerkBouwen",
+   "naam": "Bouwactiviteit (omgevingsplan)",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.ActInOpRegelsRijkswege"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.Dakkapel",
+   "naam": "Dakkapel bouwen, in stand houden of gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.BouwwerkAgrarischBouwen",
+   "naam": "Bouwwerk voor agrarische bedrijfsvoering bouwen, in stand houden of gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.SportSpeeltBouwen",
+   "naam": "Sport- of speeltoestel bouwen, in stand houden of gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  },
+  {
+   "identificatie": "nl.imow-gm1708.activiteit.ZwembadBouwen",
+   "naam": "Zwembad, bubbelbad of soortgelijke voorziening of vijver bouwen, in stand houden of gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/BouwactiviteitRuimtelijk",
+    "waarde": "bouwactiviteit ruimtelijk"
+   },
+   "symboolcodes": {
+    "vlak": "vag116"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm1708.activiteit.BouwwerkBouwen"
+  }
+ ],
+ "regelingsgebieden": [
+  {
+   "identificatie": "nl.imow-gm1708.regelingsgebied.004000000000000000001708",
+   "locatieRef": "nl.imow-gm1708.ambtsgebied.004000000000000000001708"
+  }
+ ]
+}

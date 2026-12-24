@@ -1,0 +1,1275 @@
+{
+ "geselecteerdeLocatieRefs": [
+  "nl.imow-gm0344.gebiedengroep.00895de45f13415ca81bd942d73e34a5",
+  "nl.imow-gm0344.gebiedengroep.0985b5c3dbbd4366bd6428b74c840579",
+  "nl.imow-gm0344.gebiedengroep.c5d98a9fb859466ba7c0fe541fe04f5d",
+  "nl.imow-gm0344.gebiedengroep.2cf235923d66444280ef68f0dfc0c021",
+  "nl.imow-gm0344.gebiedengroep.c7f71ce1057c440d893639af667aa28b",
+  "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+  "nl.imow-gm0344.gebiedengroep.cf6705e9ec2a4961b2ea462daa22206f",
+  "nl.imow-gm0344.ambtsgebied.9999999999",
+  "nl.imow-gm0344.gebiedengroep.bd93439b9ee04496a25ff78a02ff4205",
+  "nl.imow-gm0344.gebiedengroep.268834ac0f4e4452867e731afa735ef0"
+ ],
+ "regelteksten": [
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.2020000581",
+   "wId": "gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.bdcea40c1204493887198de0f683b0c2",
+   "wId": "gm0344_976112affdb34da791b52209d79a525a__para_4"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.cf3bb754d28945a6b77d0e448675a78f",
+   "wId": "gm0344_efe0fe4533bc48ef99c3e58b7f83ccd9__ody__chp_24__art_1.3"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.0d63a94acb0141ccbd3e123f81140bdc",
+   "wId": "gm0344_4fc2141d9f5f4307b85e1aac9c03fd30__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.519c6677122a45738dc091df9b6426f9",
+   "wId": "gm0344_8e0f2ac3c24f4a9382bea84e8b326118__para_2"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.d5a468eaba2c45d08ae48ac74093ae03",
+   "wId": "gm0344_476370534a8149d3844c70b0b4de103b__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.2020000004",
+   "wId": "gm0344_1-0__chp_22__subchp_22.1__art_22.1__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.76a6154a10e04deaadedd358a6f2439c",
+   "wId": "gm0344_983f270a799d4be19446612d247bf441__para_3"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.4e2f804b6c9c4a38b35b6abe60c0266c",
+   "wId": "gm0344_3902ae8dd93b4b2aaa79c1bbae4dae76__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.2020000582",
+   "wId": "gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.2020000005",
+   "wId": "gm0344_1-0__chp_22__subchp_22.1__art_22.1__para_2"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.2020000603",
+   "wId": "gm0344_1-0__chp_23__art_23.1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.e3779492a2454e638100c19498948866",
+   "wId": "gm0344_719df78fdab049b8b29b2d00ec9e76c9__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.0fe499905e384f9f94e70bfe91902477",
+   "wId": "gm0344_7b494b423e2a4eaa84eb3c5481bfb13e__art_6.13__para_1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.fa2c59c509e0453c81aa9f94d33cc545",
+   "wId": "gm0344_f0305ff307f54aa398fe0fe253891ed8__para_2"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.f3776fe1b5d64f4f863de0cc523b526d",
+   "wId": "gm0344_b9c2e89e03744d0490880428a03a1a78__art_8.1"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.81ba41d082d34b1cacbd23248bcee0e1",
+   "wId": "gm0344_692f73846a434d12b800e0a800d22fa0__art_3.20"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.61781798e4db41da9be7ca7b701199dd",
+   "wId": "gm0344_e9d872da506d419abd2bf05cc057bcb8__art_3.19"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.6e0dfed20a9d4bd2acb773bf54ab3a26",
+   "wId": "gm0344_6ded080bf9f94b51af56d589db2965b4__art_6.14__para_5"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.regeltekst.65364a963f7c43febc296d229f0c4383",
+   "wId": "gm0344_c51e2642a4bc46e285aea1683fd0399b__art_6.16"
+  }
+ ],
+ "regelsVoorIedereen": [
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.4e2f804b6c9c4a38b35b6abe60c0266c",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.4e2f804b6c9c4a38b35b6abe60c0266c",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+    "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.164e6058a92b45d6b3af8d3f91c0cfea",
+     "activiteitRef": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+      "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.0d63a94acb0141ccbd3e123f81140bdc",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.0d63a94acb0141ccbd3e123f81140bdc",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.bd93439b9ee04496a25ff78a02ff4205"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.639a8ee263914846a9e185b1195b9b5a",
+     "activiteitRef": "nl.imow-gm0344.activiteit.7fc584c5cf5e438bbaadeeb7a23d575e",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/Gebod",
+      "waarde": "gebod"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.bd93439b9ee04496a25ff78a02ff4205"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag114"
+     }
+    }
+   ],
+   "gebiedsaanwijzingRefs": [
+    "nl.imow-gm0344.gebiedsaanwijzing.860182e0725e4343b9259a3268fbe768"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.fa2c59c509e0453c81aa9f94d33cc545",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.fa2c59c509e0453c81aa9f94d33cc545",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+    "nl.imow-gm0344.gebiedengroep.74f3a4ea136a47c88730cf4b0d3aa87d",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.fe45a891f2634079ac507ce0299cef13",
+     "activiteitRef": "nl.imow-gm0344.activiteit.f8f9c0632e3e4661a9142698054ee3b2",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/Toegestaan",
+      "waarde": "toegestaan"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+      "nl.imow-gm0344.gebiedengroep.74f3a4ea136a47c88730cf4b0d3aa87d",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.f3776fe1b5d64f4f863de0cc523b526d",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.f3776fe1b5d64f4f863de0cc523b526d",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.cf6705e9ec2a4961b2ea462daa22206f"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.bcbea1d5eb5742a69751c4a4dad49695",
+     "activiteitRef": "nl.imow-gm0344.activiteit.22f3df4751484588b94cb3be46559aed",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.cf6705e9ec2a4961b2ea462daa22206f"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.f8a68b56ebaa427cb8977ae65fc73301",
+     "activiteitRef": "nl.imow-gm0344.activiteit.HoutopstandVellen",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.cf6705e9ec2a4961b2ea462daa22206f"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag104"
+     }
+    }
+   ],
+   "gebiedsaanwijzingRefs": [
+    "nl.imow-gm0344.gebiedsaanwijzing.2a529b1815364ece95e3cf675317b16d"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.e3779492a2454e638100c19498948866",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.e3779492a2454e638100c19498948866",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+    "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.fb8203b9d7fa4a7495be0f7de179bdc4",
+     "activiteitRef": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+      "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.2020000581",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.2020000581",
+   "locatieRefs": [
+    "nl.imow-gm0344.ambtsgebied.9999999999"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.b55ee153cec349168a062ee3fd0eef75",
+     "activiteitRef": "nl.imow-gm0344.activiteit.ActBetrGemMonument",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag108"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.76a6154a10e04deaadedd358a6f2439c",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.76a6154a10e04deaadedd358a6f2439c",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+    "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.88812c57703e490f8bcbcfbaa3b4e7f3",
+     "activiteitRef": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/Toegestaan",
+      "waarde": "toegestaan"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+      "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.d5a468eaba2c45d08ae48ac74093ae03",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.d5a468eaba2c45d08ae48ac74093ae03",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+    "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.9e9bda38ff834319b2934ed16b633141",
+     "activiteitRef": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/Toegestaan",
+      "waarde": "toegestaan"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+      "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.bdcea40c1204493887198de0f683b0c2",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.bdcea40c1204493887198de0f683b0c2",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+    "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.5e90a93097424246888c78c2bc958309",
+     "activiteitRef": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/Toegestaan",
+      "waarde": "toegestaan"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+      "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.61781798e4db41da9be7ca7b701199dd",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.61781798e4db41da9be7ca7b701199dd",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0"
+   ],
+   "gebiedsaanwijzingRefs": [
+    "nl.imow-gm0344.gebiedsaanwijzing.1f4bcb3fa87242928ba74366d084369a"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.2020000603",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.2020000603",
+   "locatieRefs": [
+    "nl.imow-gm0344.ambtsgebied.9999999999"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.81ba41d082d34b1cacbd23248bcee0e1",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.81ba41d082d34b1cacbd23248bcee0e1",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0"
+   ],
+   "gebiedsaanwijzingRefs": [
+    "nl.imow-gm0344.gebiedsaanwijzing.1f4bcb3fa87242928ba74366d084369a"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.6e0dfed20a9d4bd2acb773bf54ab3a26",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.6e0dfed20a9d4bd2acb773bf54ab3a26",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+    "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.3f562125ed4b41e881b5d5835c4446bb",
+     "activiteitRef": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/Toegestaan",
+      "waarde": "toegestaan"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+      "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.2020000005",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.2020000005",
+   "locatieRefs": [
+    "nl.imow-gm0344.ambtsgebied.9999999999"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.3c7970e36a0e4396ba7484f2225abf1c",
+     "activiteitRef": "nl.imow-gm0344.activiteit.ActInOpRegelsRijkswege",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.2020000582",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.2020000582",
+   "locatieRefs": [
+    "nl.imow-gm0344.ambtsgebied.9999999999"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.464aad1be2f34dedbca9e8c1f5719775",
+     "activiteitRef": "nl.imow-gm0344.activiteit.ActBetrGemMonument",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag108"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.cf3bb754d28945a6b77d0e448675a78f",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.cf3bb754d28945a6b77d0e448675a78f",
+   "locatieRefs": [
+    "nl.imow-gm0344.ambtsgebied.9999999999"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.412045ac4ab54a628554cfad572f13f8",
+     "activiteitRef": "nl.imow-gm0344.activiteit.60d535f9ae6745b3b420e18cf5b1baac",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.360c1f2985b74d459a7dd62a93b1da64",
+     "activiteitRef": "nl.imow-gm0344.activiteit.5f2d5128332a43feb0dfceac2abe378e",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.eaa484d4098d45609667bc3257d40d2d",
+     "activiteitRef": "nl.imow-gm0344.activiteit.5589a150c39144f5a84c000265eccf3e",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.2b84ec9ffc8d43a5b7af0b8e11b60cf9",
+     "activiteitRef": "nl.imow-gm0344.activiteit.b73af2ba88804530889f881ff75d2941",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.80f0da6ebf8f4a67bdc8b65e230f345a",
+     "activiteitRef": "nl.imow-gm0344.activiteit.d6ae0e6747d0469faf11ae671b4d0078",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    },
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.bfdb639b95a345d58cb312beaa454859",
+     "activiteitRef": "nl.imow-gm0344.activiteit.dde9d22f3bed4bfa8db841b1af693b6c",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.0fe499905e384f9f94e70bfe91902477",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.0fe499905e384f9f94e70bfe91902477",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+    "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.c3dbd2aef1f54a5a967374413b48deee",
+     "activiteitRef": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/Toegestaan",
+      "waarde": "toegestaan"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+      "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.65364a963f7c43febc296d229f0c4383",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.65364a963f7c43febc296d229f0c4383",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.0f3001447337456a959b8ff0e6816bd2",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.7477b0bbe056404e813b84c520a0454d",
+     "activiteitRef": "nl.imow-gm0344.activiteit.8c6179fc5cfb4acc92856227121c0b6e",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/Toegestaan",
+      "waarde": "toegestaan"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.0f3001447337456a959b8ff0e6816bd2",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.519c6677122a45738dc091df9b6426f9",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.519c6677122a45738dc091df9b6426f9",
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+    "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+    "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+    "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+    "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+    "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+    "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+    "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+    "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.23bee6c760f3455a808223e093059f62",
+     "activiteitRef": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+      "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+      "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+      "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+      "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+      "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+      "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+      "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+      "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag126"
+     }
+    }
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.juridischeregel.2020000004",
+   "idealisatie": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/idealisatie/id/concept/Exact",
+    "waarde": "exact"
+   },
+   "regeltekstRef": "nl.imow-gm0344.regeltekst.2020000004",
+   "locatieRefs": [
+    "nl.imow-gm0344.ambtsgebied.9999999999"
+   ],
+   "activiteitLocatieaanduidingen": [
+    {
+     "identificatie": "nl.imow-gm0344.activiteitlocatieaanduiding.64ef265f685b476aab780be4e462ef5d",
+     "activiteitRef": "nl.imow-gm0344.activiteit.ActInOpRegelsRijkswege",
+     "activiteitregelkwalificatie": {
+      "code": "http://standaarden.omgevingswet.overheid.nl/activiteitregelkwalificatie/id/concept/AndersGeduid",
+      "waarde": "anders geduid"
+     },
+     "locatieRefs": [
+      "nl.imow-gm0344.ambtsgebied.9999999999"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vag112"
+     }
+    }
+   ]
+  }
+ ],
+ "locaties": [
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.01bc00d172ac4890a54ceb207ce2fee2",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "f2b07a6d-d088-46f0-828e-598c2f8c3757",
+   "noemer": "activiteit wonen op de begane grond"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.370c571d00d8428ba991614ccf07d9bd",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "38eb7e1c-e1ef-467b-9bba-adea1ffac6ea",
+   "noemer": "functie Gemengd"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.c7f71ce1057c440d893639af667aa28b",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "d6e70c71-1514-4a64-8a8f-b9d2c0f406d6",
+   "noemer": "activiteit souterrain bouwen is vergunningplichtig"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.d9524b59e9df4685982545a4c76a985f",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "8d5b4413-6795-4920-b012-51e6eb728a25",
+   "noemer": "activiteit bedrijfswoning is toegestaan"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.2cf235923d66444280ef68f0dfc0c021",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "d6e70c71-1514-4a64-8a8f-b9d2c0f406d6",
+   "noemer": "activiteit kap of extra bouwlaag bouwen is vergunningplichtig"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "7f5bf09e-790f-4f6c-b5ec-b78cdaddfb05",
+   "noemer": "functie Wonen"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.2205f9507ccc4a13a83fabb71020b706",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "7cc713b1-4855-48c6-bab5-6ee7b7b1a971",
+   "noemer": "tijdelijke deel van het omgevingsplan"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.268834ac0f4e4452867e731afa735ef0",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "a412a91e-32c9-406b-8f0b-0192235e36c8",
+   "noemer": "Pons Gemeente Utrecht"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.0985b5c3dbbd4366bd6428b74c840579",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "9e92edd4-65c2-4214-ac25-66cf35e6490b",
+   "noemer": "archeologische verwachting - 5"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.f2286e699e6d42db91ec37065ab47f3c",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "9618260c-bc28-4e26-9ca7-1d097d989035",
+   "noemer": "activiteit wonen op de verdiepingen"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.c5d98a9fb859466ba7c0fe541fe04f5d",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "2f150e91-6f98-4b71-8f02-a5bc41c0c5fd",
+   "noemer": "functie Molenbiotoop"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.c7977c4f6d5740c594ba62245a413696",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "55d620c8-b5a8-4460-85cd-3d3de9ace24f",
+   "noemer": "functie Wonen en werken"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.ambtsgebied.9999999999",
+   "locatieType": "Ambtsgebied",
+   "geometrieIdentificatie": "GM0344_20230101",
+   "noemer": "Ambtsgebied Gemeente Utrecht"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.cf6705e9ec2a4961b2ea462daa22206f",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "bea07dcf-f9ec-45d7-b0f0-832aad3c3e56",
+   "noemer": "bebouwingscontour houtkap"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.19cd9e87dfd04c1c8fdd4403b00b0467",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "3a860017-2e29-40b0-b225-3d11313eea7d",
+   "noemer": "functie Wijkcentrum"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.00895de45f13415ca81bd942d73e34a5",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "8c5684c7-8846-4bbf-a461-c4ad774c91f3",
+   "noemer": "activiteit kamerverhuur is vergunningplichtig"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.0f3001447337456a959b8ff0e6816bd2",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "695aed9b-d2fc-465b-b65b-9e75b3a11667",
+   "noemer": "activiteit kamerverhuur is toegestaan"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.74f3a4ea136a47c88730cf4b0d3aa87d",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "695aed9b-d2fc-465b-b65b-9e75b3a11667",
+   "noemer": "activiteit mantelzorg is toegestaan"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.bd93439b9ee04496a25ff78a02ff4205",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "b1d32c49-7efa-4fae-a860-fafa2dc2b0e6",
+   "noemer": "bodemfunctieklasse wonen"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedengroep.b30f7928b1ad4da48c9b0abc2dbcdcf3",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "695aed9b-d2fc-465b-b65b-9e75b3a11667",
+   "noemer": "activiteit wonen"
+  }
+ ],
+ "activiteiten": [
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.HoutopstandVellen",
+   "naam": "Boom kappen of houtopstand vellen",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Kapactiviteit",
+    "waarde": "kapactiviteit"
+   },
+   "symboolcodes": {
+    "vlak": "vag104"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.OverigeAct"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.d6ae0e6747d0469faf11ae671b4d0078",
+   "naam": "beheer van natuur, flora en fauna",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.ActInOmgevingsplanGem"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.ActInOpRegelsRijkswege",
+   "naam": "Activiteit gereguleerd in omgevingsplanregels van rijkswege",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.ActInOmgevingsplanGem"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.213089d37ba6414f94c092e96ebf2a78",
+   "naam": "wonen",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Woonactiviteit",
+    "waarde": "woonactiviteit"
+   },
+   "symboolcodes": {
+    "vlak": "vag126"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.b73af2ba88804530889f881ff75d2941"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.60d535f9ae6745b3b420e18cf5b1baac",
+   "naam": "grondwerk",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.ActInOmgevingsplanGem"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.b73af2ba88804530889f881ff75d2941",
+   "naam": "gebouwen en locaties gebruiken",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.ActInOmgevingsplanGem"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.22f3df4751484588b94cb3be46559aed",
+   "naam": "aanvraagvereisten beheer van natuur, flora en fauna",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.d6ae0e6747d0469faf11ae671b4d0078"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.7fc584c5cf5e438bbaadeeb7a23d575e",
+   "naam": "grondwerk uitvoeren",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Bodemactiviteit",
+    "waarde": "bodemactiviteit"
+   },
+   "symboolcodes": {
+    "vlak": "vag114"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.60d535f9ae6745b3b420e18cf5b1baac"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.ActBetrGemMonument",
+   "naam": "Activiteit die betrekking heeft op een gemeentelijk monument",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Monumentenactiviteit",
+    "waarde": "monumentenactiviteit"
+   },
+   "symboolcodes": {
+    "vlak": "vag108"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.OverigeAct"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.8c6179fc5cfb4acc92856227121c0b6e",
+   "naam": "kamerverhuur",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Woonactiviteit",
+    "waarde": "woonactiviteit"
+   },
+   "symboolcodes": {
+    "vlak": "vag126"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.b73af2ba88804530889f881ff75d2941"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.5589a150c39144f5a84c000265eccf3e",
+   "naam": "milieubelastende activiteiten",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.ActInOmgevingsplanGem"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.dde9d22f3bed4bfa8db841b1af693b6c",
+   "naam": "slopen",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.ActInOmgevingsplanGem"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.f8f9c0632e3e4661a9142698054ee3b2",
+   "naam": "mantelzorg",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Woonactiviteit",
+    "waarde": "woonactiviteit"
+   },
+   "symboolcodes": {
+    "vlak": "vag126"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.b73af2ba88804530889f881ff75d2941"
+  },
+  {
+   "identificatie": "nl.imow-gm0344.activiteit.5f2d5128332a43feb0dfceac2abe378e",
+   "naam": "bouwen",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/activiteit/id/concept/Overig",
+    "waarde": "overig"
+   },
+   "symboolcodes": {
+    "vlak": "vag112"
+   },
+   "bovenliggendeActiviteitRef": "nl.imow-gm0344.activiteit.ActInOmgevingsplanGem"
+  }
+ ],
+ "gebiedsaanwijzingen": [
+  {
+   "identificatie": "nl.imow-gm0344.gebiedsaanwijzing.2a529b1815364ece95e3cf675317b16d",
+   "naam": "bebouwingscontour houtkap",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/natuur/id/concept/BebouwingscontourHoutkap",
+    "waarde": "bebouwingscontour houtkap"
+   },
+   "type": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/typegebiedsaanwijzing/id/concept/Natuur",
+    "waarde": "natuur"
+   },
+   "symboolcodes": {
+    "vlak": "vsgt139"
+   },
+   "symbolisatie": {
+    "geometrieType": "vlak",
+    "symboolcode": "vsgt139"
+   },
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.cf6705e9ec2a4961b2ea462daa22206f"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedsaanwijzing.846e3428884046218594d5c344e86c58",
+   "naam": "archeologische verwachting - 5",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/erfgoed/id/concept/Archeologie",
+    "waarde": "archeologie"
+   },
+   "type": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/typegebiedsaanwijzing/id/concept/Erfgoed",
+    "waarde": "erfgoed"
+   },
+   "symboolcodes": {
+    "vlak": "vsgt137"
+   },
+   "symbolisatie": {
+    "geometrieType": "vlak",
+    "symboolcode": "vsgt137"
+   },
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.0985b5c3dbbd4366bd6428b74c840579"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedsaanwijzing.1f4bcb3fa87242928ba74366d084369a",
+   "naam": "functie Wonen",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/functie/id/concept/Wonen",
+    "waarde": "wonen"
+   },
+   "type": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/typegebiedsaanwijzing/id/concept/Functie",
+    "waarde": "functie"
+   },
+   "symboolcodes": {
+    "vlak": "vsg126"
+   },
+   "symbolisatie": {
+    "geometrieType": "vlak",
+    "symboolcode": "vsg126"
+   },
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.e6c7b8793d4e4740ab77bdae2f2b05e0"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedsaanwijzing.860182e0725e4343b9259a3268fbe768",
+   "naam": "bodemfunctieklasse wonen",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/bodem/id/concept/BodemfunctieklasseWonen",
+    "waarde": "bodemfunctieklasse wonen"
+   },
+   "type": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/typegebiedsaanwijzing/id/concept/Bodem",
+    "waarde": "bodem"
+   },
+   "symboolcodes": {
+    "vlak": "vsz049"
+   },
+   "symbolisatie": {
+    "geometrieType": "vlak",
+    "symboolcode": "vsz049"
+   },
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.bd93439b9ee04496a25ff78a02ff4205"
+   ]
+  },
+  {
+   "identificatie": "nl.imow-gm0344.gebiedsaanwijzing.86e937d7531942729ed64f1668f43b1a",
+   "naam": "functie Molenbiotoop",
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/functie/id/concept/Molen",
+    "waarde": "molen"
+   },
+   "type": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/typegebiedsaanwijzing/id/concept/Functie",
+    "waarde": "functie"
+   },
+   "symboolcodes": {
+    "vlak": "vsg122"
+   },
+   "symbolisatie": {
+    "geometrieType": "vlak",
+    "symboolcode": "vsg122"
+   },
+   "locatieRefs": [
+    "nl.imow-gm0344.gebiedengroep.c5d98a9fb859466ba7c0fe541fe04f5d"
+   ]
+  }
+ ],
+ "ponsen": [
+  {
+   "identificatie": "nl.imow-gm0344.pons.268834ac0f4e4452867e731afa735ef0",
+   "locatieRef": "nl.imow-gm0344.gebiedengroep.268834ac0f4e4452867e731afa735ef0"
+  }
+ ],
+ "regelingsgebieden": [
+  {
+   "identificatie": "nl.imow-gm0344.regelingsgebied.9999999999",
+   "locatieRef": "nl.imow-gm0344.ambtsgebied.9999999999"
+  }
+ ]
+}
