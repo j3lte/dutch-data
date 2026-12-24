@@ -26,7 +26,7 @@ describe("a new version of a document in force", () => {
     const out = await call("dso_documents", { locatie: OUTSIDE, soort }, { p: TODAY_AND_LATER });
     expect(out.nog_niet_in_werking).toContainEqual(expect.objectContaining({ id: VERORDENING, versie: 8, vanaf: "2027-01-01", nieuwe_versie: true }));
     expect(out.nog_niet_in_werking.filter((r: Obj) => r.nieuwe_versie)).toHaveLength(1);
-    expect(lines(out, "two years ahead")).toEqual(["Looked two years ahead for nog_niet_in_werking; nieuwe_versie there marks a new version of a document that is in force now (a tot on that document is this same change)."]);
+    expect(lines(out, "For nieuwe_versie")).toEqual(["For nieuwe_versie, dso_text and dso_rules give today's version: the coming text is at the row's link."]);
   });
 
   test("today's list is cut: a document in force for a while is not listed as coming, and it says so", async () => {
@@ -39,7 +39,7 @@ describe("a new version of a document in force", () => {
 
   test.each(["regels", "beleid"])("soort=%s says that decided documents were not looked for", async (soort) => {
     const out = await call("dso_documents", { locatie: OUTSIDE, soort });
-    expect(lines(out, "two years ahead")).toEqual(["Documents that are decided but not in force yet are not in this answer: soort=ontwerp looks two years ahead for them."]);
+    expect(lines(out, "two years ahead")).toEqual(["Documents that are decided but not in force yet are not in this answer: soort=ontwerp looks for them on one day, two years ahead."]);
   });
 
   test("the list of today fails for soort=ontwerp: the reason is told", async () => {
@@ -105,8 +105,8 @@ describe("groups that came back empty", () => {
 describe("a parcel", () => {
   test("a hit can cover only a part of it", async () => {
     const out = await call("dso_documents", { locatie: ADDRESS });
-    expect(notes(out)).toContain("Checked on the whole parcel: a listed document or plan can cover only a part of it (dso_zoning says where for old plans; dso_rules checks the address point).");
-    expect(notes(await call("dso_documents", { locatie: OUTSIDE }))).not.toContain("whole parcel");
+    expect(notes(out)).toContain("Checked on the parcel, not only the address point: a listed document or plan can cover only a part of it (dso_zoning says where for old plans; dso_rules checks the address point).");
+    expect(notes(await call("dso_documents", { locatie: OUTSIDE }))).not.toContain("Checked on the parcel");
   });
 });
 
@@ -127,13 +127,16 @@ describe("old plans and the pons", () => {
     expect(lines(out, "take precedence")).toEqual([CAN]);
   });
 
-  test.each([
-    ["no omgevingsplan was found", () => documentList([])],
-    ["the list of documents was cut", () => documentList(regelingen(documents()), 9)],
-  ])("%s: nothing is said about the pons", async (_label, p) => {
-    const out = await call("dso_documents", { locatie: OUTSIDE }, { p });
+  test("the list of documents was cut: nothing is said about the pons", async () => {
+    const out = await call("dso_documents", { locatie: OUTSIDE }, { p: () => documentList(regelingen(documents()), 9) });
     expect(notes(out)).not.toContain("no pons");
     expect(lines(out, "take precedence")).toEqual([PRECEDENCE]);
+  });
+
+  test("no omgevingsplan was found: neither the pons nor its rules are spoken of", async () => {
+    const out = await call("dso_documents", { locatie: OUTSIDE }, { p: () => documentList([]) });
+    expect(notes(out)).not.toContain("pons");
+    expect(lines(out, "take precedence")).toEqual([]);
   });
 
   const inPons = (r: Request) => (r.path.endsWith("/regeltekstannotaties/_zoek") ? fixture("annotations-utrecht-pons") : undefined);

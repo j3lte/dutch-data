@@ -56,6 +56,17 @@ interface Api {
   headers: Record<string, string>;
   /** Added when there is a body. */
   bodyHeaders: Record<string, string>;
+  /** Whether a 404 with this body is the API's own "I do not have that id". */
+  unknownId: (body: string) => boolean;
+}
+
+/** Both APIs can answer with a problem document that names it; any other 404 is a gateway or a wrong path. */
+function notFoundReply(body: string): boolean {
+  try {
+    return (JSON.parse(body) as { title?: unknown } | null)?.title === "Resource niet gevonden";
+  } catch {
+    return false;
+  }
 }
 
 const HAL = "application/hal+json";
@@ -66,6 +77,7 @@ const PRESENTEREN: Api = {
   throttle: { key: "dso-presenteren", perSecond: 10 },
   headers: { accept: HAL },
   bodyHeaders: { "content-type": "application/json", "content-crs": "http://www.opengis.net/def/crs/EPSG/0/28992" },
+  unknownId: notFoundReply,
 };
 
 const PLANNEN: Api = {
@@ -74,6 +86,8 @@ const PLANNEN: Api = {
   throttle: { key: "dso-plannen", perSecond: 4, maxInFlight: 3 },
   headers: { accept: HAL, "accept-crs": "epsg:28992" },
   bodyHeaders: { "content-type": "application/json", "content-crs": "epsg:28992" },
+  // seen for an unknown plan id: a 404 without a body
+  unknownId: (body) => body === "" || notFoundReply(body),
 };
 
 type Query = Readonly<Record<string, string>>;
@@ -103,7 +117,10 @@ function refusal(config: Config, api: Api, url: string) {
     const spec = { source: SOURCE, url };
     if (status === 401 || (status === 400 && body.includes(UNAUTHORISED))) return keyRefused(config, api.key, spec, status);
     if (status === 400) return new UpstreamError({ ...spec, status, message: `our request was refused as bad: ${detailOf(body)}`, reason: "refused" });
-    if (status === 404) return new UpstreamError({ ...spec, status, message: "unknown document or plan: not found", reason: "refused" });
+    if (status === 404) {
+      if (!api.unknownId(body)) return outage(url, "the API answered 404 without saying that it does not have this");
+      return new UpstreamError({ ...spec, status, message: "unknown document or plan: not found", reason: "refused" });
+    }
     return undefined;
   };
 }

@@ -152,7 +152,7 @@ export function documentList(body: PresenterenBody, today: string) {
 }
 
 /** The same day two years on; 29 February becomes the 28th, which every year has. */
-function twoYearsOn(today: string): string {
+export function twoYearsOn(today: string): string {
   return `${Number(today.slice(0, 4)) + 2}${today.slice(4).replace("-02-29", "-02-28")}`;
 }
 
@@ -206,6 +206,7 @@ export function documentById(id: string, today: string) {
       () => docOn(id, twoYearsOn(today)),
     ),
   );
+  // the day is in the key on purpose: an answer about today is never built from yesterday's reply, also not as a fallback
   return cached("document", [id, today], TTL.regeling, fetch);
 }
 

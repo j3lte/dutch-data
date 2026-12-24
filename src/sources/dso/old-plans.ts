@@ -18,6 +18,10 @@ export interface OldPlans {
   vervangen: Plan[];
   pons: Pons;
   notes: string[];
+  /** Not every replaced plan was read, so one that applies can still be replaced. */
+  afgekapt?: boolean;
+  /** Every document was read and none is an omgevingsplan: nothing to take precedence. */
+  geenPlan?: boolean;
 }
 
 const PRECEDENCE = "A rule in the omgevingsplan can take precedence over these old plans: see dso_rules.";
@@ -37,6 +41,7 @@ const PONS_NOTE_ONE: Record<Exclude<Pons, "niet gecontroleerd">, string> = {
 };
 const NONE_REPLACED = "This point is in a pons, which replaces none of the old plans listed here.";
 const IN_PONS = "This point is in a pons.";
+const UNTOLD_ONE = "This point is in a pons, but not every replaced plan was read: whether it has replaced this old plan could not be told.";
 const CUT_REPLACED = "Not every replaced plan was read (pons): a plan listed as applying can be replaced.";
 const PARCEL_NOTE = "On another part of the parcel a plan in vervangen_plannen can still count.";
 
@@ -78,7 +83,7 @@ const replacedAt = Effect.fn("dso.replaced")(function* (place: Place, rows: Plan
   const cut = replaced.compleet ? [] : [CUT_REPLACED];
   const none = replaced.compleet ? NONE_REPLACED : IN_PONS;
   const said = split.vervangen.length ? [PONS_NOTE.ja, ...(place.vlak ? [PARCEL_NOTE] : [])] : [none];
-  return { ...split, pons: "ja", notes: withPrecedence([...said, ...cut], split.gelden) };
+  return { ...split, pons: "ja", notes: withPrecedence([...said, ...cut], split.gelden), afgekapt: !replaced.compleet };
 });
 
 /** The pons decision for the plans found: `documents` are those at the same place. */
@@ -89,17 +94,34 @@ export const splitByPons = Effect.fn("dso.splitByPons")(function* (place: Place,
   if (!rows.length) return all(rows, "niet gecontroleerd", "");
   if (!documents.ok) return unchecked(documents.why);
   const failed = (error: DsoError) => Effect.succeed(unchecked(why(error, now)));
-  return yield* Effect.gen(function* () {
+  const split = yield* Effect.gen(function* () {
     const pons = yield* ponsAt(place, documents.value, dayAt(now));
     return pons === "ja" ? yield* replacedAt(place, rows) : all(rows, pons, ponsNote(pons, documents.value));
   }).pipe(Effect.catch(failed));
+  return hasNoPlan(documents.value) ? withoutPlan(split) : split;
 });
 
-export function ponsNotesForOne({ pons, notes, vervangen }: OldPlans): string[] {
+function hasNoPlan({ compleet, docs }: DocList): boolean {
+  return compleet && !docs.some((d) => d.soort === "Omgevingsplan");
+}
+
+function withoutPlan(old: OldPlans): OldPlans {
+  return { ...old, geenPlan: true, notes: old.notes.filter((n) => n !== PRECEDENCE) };
+}
+
+function oneNote({ pons, notes, vervangen, afgekapt }: OldPlans, plan: Plan): string[] {
   if (pons === "niet gecontroleerd") return notes;
   if (pons === "nee") return notes.includes(CAN_APPLY) ? [PONS_NOTE_ONE.nee] : [PRECEDENCE];
+  // a TAM plan is never replaced; of another one a cut list does not tell
+  if (pons === "ja" && afgekapt && !plan.tam) return [UNTOLD_ONE, PRECEDENCE];
   const none = pons === "ja" && !vervangen.length;
   return [none ? "This point is in a pons, which does not replace this plan." : PONS_NOTE_ONE[pons], PRECEDENCE];
+}
+
+/** The pons notes about one plan that was asked for and applies here. */
+export function ponsNotesForOne(old: OldPlans, plan: Plan): string[] {
+  const notes = oneNote(old, plan);
+  return old.geenPlan ? notes.filter((n) => n !== PRECEDENCE) : notes;
 }
 
 export function planRow(p: Plan) {

@@ -6,7 +6,7 @@ import { AppConfig } from "../../core/config.ts";
 import { keyNeeded, keyUsable } from "../../core/keys.ts";
 import { approximate, gapsOf, geometryAt, header, NO_ADVICE, part, sentences, unlessAllFailed, type Part } from "./answer.ts";
 import { documentsAt, documentsOf } from "./client.ts";
-import { documentList, draftList, laterList, planList, versionOf, type Doc, type DocList, type DsoFn, type Listed } from "./data.ts";
+import { documentList, draftList, laterList, planList, twoYearsOn, versionOf, type Doc, type DocList, type DsoFn, type Listed } from "./data.ts";
 import type { Draft } from "./drafts.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 import { planRow, policyRow, splitByPons, type OldPlans } from "./old-plans.ts";
@@ -56,10 +56,11 @@ const NOTES = {
   moreLater: "More documents that are not in force yet than were read: the list is not complete.",
   wroGemeente: "Old-style (Wro) draft plans are searched per address only.",
   noPublication: "A draft without publicatie gives no usable link.",
-  parcel: "Checked on the whole parcel: a listed document or plan can cover only a part of it (dso_zoning says where for old plans; dso_rules checks the address point).",
-  horizon: "Looked two years ahead for nog_niet_in_werking.",
-  newVersion: "Looked two years ahead for nog_niet_in_werking; nieuwe_versie there marks a new version of a document that is in force now (a tot on that document is this same change).",
-  notLooked: "Documents that are decided but not in force yet are not in this answer: soort=ontwerp looks two years ahead for them.",
+  parcel: "Checked on the parcel, not only the address point: a listed document or plan can cover only a part of it (dso_zoning says where for old plans; dso_rules checks the address point).",
+  notLooked: "Documents that are decided but not in force yet are not in this answer: soort=ontwerp looks for them on one day, two years ahead.",
+  newVersion: "For nieuwe_versie, dso_text and dso_rules give today's version: the coming text is at the row's link.",
+  newUnlinked: "For nieuwe_versie, dso_text and dso_rules give today's version: look for the coming text at kaart.",
+  sameChange: "A tot that equals the vanaf of a nieuwe_versie row is that same change.",
   cutToday: "Not every document in force today was read, so a row in nog_niet_in_werking can be a new version without nieuwe_versie.",
 } as const;
 
@@ -136,7 +137,11 @@ function search(place: Place) {
   return place.soort === "gemeente" && place.gemeente ? documentsOf(place.gemeente.code) : documentsAt(geometryAt(place));
 }
 
-type Coming = Doc & { nieuweVersie?: boolean };
+/** `zelfde`: the day it applies is the `tot` of today's version. */
+type Coming = Doc & { nieuweVersie?: boolean; zelfde?: boolean };
+
+/** The day a version starts to count; `sinds` can be earlier. */
+const appliesFrom = ({ inwerking, sinds }: Doc) => inwerking ?? sinds;
 
 /**
  * The documents of later that are not in force today: those of today's list in another version, and those it does not
@@ -146,10 +151,17 @@ function notToday(later: Part<Listed<Doc>> | undefined, documents: Part<DocList>
   if (!later || !documents) return undefined;
   if (!documents.ok) return { ...documents, name: LATER };
   if (!later.ok) return later;
-  const now = new Map(documents.value.docs.map((d) => [d.id, versionOf(d)]));
-  // a row that started before today is in force already: today's list was cut, or the reply is of an earlier day
-  const rows = later.value.rows.filter((d) => !(d.sinds && d.sinds <= datum) && now.get(d.id) !== versionOf(d));
-  return { ok: true, value: { ...later.value, rows: rows.map((d) => (now.has(d.id) ? { ...d, nieuweVersie: true } : d)) } };
+  const now = new Map(documents.value.docs.map((d) => [d.id, d]));
+  // a row that applies before today is in force already: today's list was cut, or the reply is of an earlier day
+  const rows = later.value.rows.filter((d) => {
+    const current = now.get(d.id);
+    return !((appliesFrom(d) ?? "9999") <= datum) && (!current || versionOf(current) !== versionOf(d));
+  });
+  return { ok: true, value: { ...later.value, rows: rows.map((d) => compared(d, now.get(d.id))) } };
+}
+
+function compared(d: Doc, current: Doc | undefined): Coming {
+  return current ? { ...d, nieuweVersie: true, zelfde: current.tot !== undefined && current.tot === appliesFrom(d) } : d;
 }
 
 const parts = Effect.fn("dso.documentParts")(function* (place: Place, soort: Soort, datum: string) {
@@ -166,22 +178,34 @@ const parts = Effect.fn("dso.documentParts")(function* (place: Place, soort: Soo
   return { ...got, later: notToday(got.later, got.documents, datum) };
 });
 
+/** A new version can not be read here by its id, so its row gives the publication. */
 function comingRow(d: Coming) {
-  const { sinds, tot: _tot, ...row } = docRow(d) as ReturnType<typeof docRow> & { sinds?: string; tot?: string };
-  return { ...row, ...(sinds ? { vanaf: sinds } : {}), ...(d.nieuweVersie ? { nieuwe_versie: true } : {}) };
+  const { sinds: _sinds, tot: _tot, ...row } = docRow(d) as ReturnType<typeof docRow> & { sinds?: string; tot?: string };
+  const from = appliesFrom(d);
+  return { ...row, ...(from ? { vanaf: from } : {}), ...(d.nieuweVersie ? { nieuwe_versie: true, ...(d.link ? { link: d.link } : {}) } : {}) };
 }
 
-function laterFields({ later }: Parts): { fields: Record<string, unknown>; notes: string[] } {
+/** What a row with nieuwe_versie does not tell by itself. */
+function newVersionNotes(rows: readonly Coming[]): string[] {
+  const versions = rows.filter((d) => d.nieuweVersie);
+  if (!versions.length) return [];
+  const where = versions.every((d) => d.link) ? NOTES.newVersion : NOTES.newUnlinked;
+  return [where, ...(versions.some((d) => d.zelfde) ? [NOTES.sameChange] : [])];
+}
+
+function laterFields({ later }: Parts, datum: string): { fields: Record<string, unknown>; notes: string[] } {
   if (!later?.ok) return { fields: {}, notes: [] };
   const { rows, compleet } = later.value;
-  const horizon = rows.some((d) => d.nieuweVersie) ? NOTES.newVersion : NOTES.horizon;
-  return { fields: rowsIf("nog_niet_in_werking", rows.map(comingRow)), notes: [horizon, ...(compleet ? [] : [NOTES.moreLater])] };
+  // one day is looked at, not the whole period up to it
+  const looked = `Looked at one day, ${twoYearsOn(datum)}, for nog_niet_in_werking: what applies only before that day is not seen.`;
+  return { fields: rowsIf("nog_niet_in_werking", rows.map(comingRow)), notes: [looked, ...newVersionNotes(rows), ...(compleet ? [] : [NOTES.moreLater])] };
 }
 
 /** What the answer says about the documents that are not in force yet, beside their rows. */
 function comingNotes(soort: Soort, { documents }: Parts): string[] {
-  if (soort === "regels" || soort === "beleid") return documents?.ok ? [NOTES.notLooked] : [];
-  return soort === "ontwerp" && documents?.ok && !documents.value.compleet ? [NOTES.cutToday] : [];
+  if (!documents?.ok) return [];
+  if (soort === "regels" || soort === "beleid") return [NOTES.notLooked];
+  return documents.value.compleet ? [] : [NOTES.cutToday];
 }
 
 function placeNotes(place: Place, soort: Soort): string[] {
@@ -277,7 +301,7 @@ export const dsoDocuments = Effect.fn("dso.documents")(function* (input: { locat
   const documents = listed?.ok ? documentFields(soort, listed.value) : undefined;
   const plans = yield* planFields(soort, place, got, now);
   const drafts = got.drafts?.ok ? draftFields(got.drafts.value, place, datum, wroNotes(place, got.plans)) : undefined;
-  const later = laterFields(got);
+  const later = laterFields(got, datum);
   const hidden = [...(documents?.hidden ?? []), ...plans.hidden];
   return {
     ...header(place, datum),

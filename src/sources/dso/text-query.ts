@@ -9,7 +9,7 @@ import { uniformRows } from "../../lib/output.ts";
 import { findPassages, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { NO_ADVICE, sentences } from "./answer.ts";
-import { docFields, documentById, planById, planText, structureOf, uriOf, validUntil, type Doc, type DsoFn, type ReadDoc } from "./data.ts";
+import { docFields, documentById, planById, planText, structureOf, twoYearsOn, uriOf, validUntil, type Doc, type DsoFn, type ReadDoc } from "./data.ts";
 import { structureDownload, type DsoError } from "./client.ts";
 import { AKN, IMRO } from "./ids.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
@@ -166,7 +166,7 @@ function known<A, R>(message: string, effect: Effect.Effect<A, DsoError, R>) {
   return effect.pipe(Effect.catch((e) => Effect.fail(e instanceof UpstreamError && e.status === 404 ? inputError(message, FROM_LIST) : e)));
 }
 
-const unknownDocument = (id: string) => `No document ${id} was found: the id is unknown, or it is not published for today or the coming two years.`;
+const unknownDocument = (id: string, today: string) => `No document ${id} was found for today or for ${twoYearsOn(today)}: the id is unknown, or it applies only in between.`;
 
 /** For a document that no answer holds in full: a temporary link to the whole of it. Never cached. */
 const offerWhole = Effect.fn("dso.offerDocument")(function* ({ doc, peildag }: ReadDoc, structure: Structure) {
@@ -178,20 +178,21 @@ const offerWhole = Effect.fn("dso.offerDocument")(function* ({ doc, peildag }: R
 });
 
 /** The document as an answer names it; one that is not in force yet has no `sinds`. */
-function documentHead(doc: Doc, komt: boolean): { fields: object; notes: string[] } {
+function documentHead({ doc, peildag }: ReadDoc, today: string): { fields: object; notes: string[] } {
   const fields = docFields(doc);
-  if (!komt) return { fields, notes: validUntil(doc) };
+  if (peildag === today) return { fields, notes: validUntil(doc) };
   const { sinds: _sinds, ...rest } = fields as typeof fields & { sinds?: string };
-  const from = doc.inwerking ? `: this version applies from ${doc.inwerking}` : ": it does not apply today";
-  return { fields: { ...rest, ...(doc.inwerking ? { vanaf: doc.inwerking } : {}) }, notes: [`Not in force yet${from}.`, ...validUntil(doc)] };
+  const from = doc.inwerking ? `, applying from ${doc.inwerking}` : "";
+  const note = `Not in force yet: shown as it will be on ${peildag}${from}; an earlier coming version is not seen.`;
+  return { fields: { ...rest, ...(doc.inwerking ? { vanaf: doc.inwerking } : {}) }, notes: [note, ...validUntil(doc)] };
 }
 
 const ofDocument = Effect.fn("dso.documentText")(function* ({ document, onderdeel, zoek, vanaf }: TextInput, today: string): DsoFn<{ head: object; body: Body }> {
   yield* needKey(PRESENTEREN_KEY, "Reading this document");
-  const read = yield* known(unknownDocument(document), documentById(document, today));
+  const read = yield* known(unknownDocument(document, today), documentById(document, today));
   const { doc, peildag } = read;
   const structure = yield* structureOf(doc, peildag);
-  const named = documentHead(doc, peildag !== today);
+  const named = documentHead(read, today);
   const head = { document: named.fields, ...(doc.link ? { link: doc.link } : {}) };
   const body = onderdeel ? yield* onePart(structure, onderdeel, vanaf) : zoek ? yield* searchDocument(structure, zoek) : documentContents(structure);
   const whole = onderdeel || zoek ? {} : yield* offerWhole(read, structure);

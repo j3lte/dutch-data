@@ -306,7 +306,7 @@ describe("dso_documents, what is decided but not in force yet", () => {
     const out = await call("dso_documents", { locatie: OUTSIDE, soort }, { p });
     expect(out.nog_niet_in_werking).toEqual([
       expect.objectContaining({ id: "/akn/nl/act/pv26/2022/omgevingsverordening", versie: 8, nieuwe_versie: true }),
-      { id: "/akn/nl/act/pv26/2026/2_68", soort: "Programma", titel: expect.any(String), van: "provincie Utrecht", versie: 1, vanaf: "2027-01-01", nieuwe_versie: null },
+      { id: "/akn/nl/act/pv26/2026/2_68", soort: "Programma", titel: expect.any(String), van: "provincie Utrecht", versie: 1, vanaf: "2027-01-01", nieuwe_versie: null, link: null },
       expect.objectContaining({ id: "/akn/nl/act/pv26/2026/12_70_gm0344" }),
     ]);
     const day = `${Number(out.datum.slice(0, 4)) + 2}${out.datum.slice(4)}`.replace("-02-29", "-02-28");

@@ -76,9 +76,12 @@ function pdok(u: URL): unknown {
   return pdokDocs(place.adres);
 }
 
+/** The 404 of the API itself for an id it does not have. */
+export const notFound = (): Response => Response.json({ detail: "kan niet gevonden worden", status: 404, title: "Resource niet gevonden" }, { status: 404 });
+
 function regeling(path: string): unknown {
   const uri = decodeURIComponent(path.split("/")[2] ?? "");
-  return regelingen(documents()).find((r) => uriOf(r.identificatie) === uri) ?? new Response("{}", { status: 404 });
+  return regelingen(documents()).find((r) => uriOf(r.identificatie) === uri) ?? notFound();
 }
 
 function presenteren({ path }: Request): unknown {

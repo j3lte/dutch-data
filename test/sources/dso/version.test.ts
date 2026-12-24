@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing";
 import { Downloads, type Downloadable } from "../../../src/core/downloads.ts";
 import { uriOf } from "../../../src/sources/dso/data.ts";
 import { drive, runTest } from "../../support/effect.ts";
-import { BOTH, call, callE, documentList, documents, fails, notes, OUTSIDE, P_HOST, regelingen, requests, route, session, TODAY, UTRECHT_PLAN, type Obj, type Request } from "./helpers.ts";
+import { BOTH, call, callE, documentList, documents, fails, notes, OUTSIDE, P_HOST, regelingen, notFound, requests, route, session, TODAY, UTRECHT_PLAN, type Obj, type Request } from "./helpers.ts";
 
 /** 24 December 2026, 23:00 in Amsterdam. */
 const EVENING = Date.UTC(2026, 11, 24, 22);
@@ -104,7 +104,7 @@ describe("dso_text of a document that is not in force yet", () => {
     publicatieID: `https://identifier.overheid.nl${id}/nld@1148`,
     geregistreerdMet: { versie: 1, beginInwerking: "2027-01-01", beginGeldigheid: "2027-01-01" },
   };
-  const gone = () => new Response("{}", { status: 404 });
+  const gone = notFound;
   const long = { _embedded: { documentComponenten: [{ type: "ARTIKEL", identificatie: "a", kop: "<Kop><Nummer>1</Nummer></Kop>", inhoud: `<Inhoud><Al>${"x".repeat(9_000)}</Al></Inhoud>` }] } };
   const p = (r: Request) => {
     if (r.path === `/regelingen/${uri}`) return r.url.searchParams.get("inWerkingOp") === "2028-12-24" ? future : gone();
@@ -117,7 +117,7 @@ describe("dso_text of a document that is not in force yet", () => {
     const program = Effect.andThen(TestClock.setTime(EVENING), callE("dso_text", { document: id }));
     const out = await runTest(drive(Effect.provideService(program, Downloads, service)), { route: route({ p }), env: BOTH, clock: "test" });
     expect(out.document).toEqual({ id, soort: "Programma", titel: "Beleidsprogramma Economie", versie: 1, vanaf: "2027-01-01" });
-    expect(out.let_op[0]).toBe("Not in force yet: this version applies from 2027-01-01.");
+    expect(out.let_op[0]).toBe("Not in force yet: shown as it will be on 2028-12-24, applying from 2027-01-01; an earlier coming version is not seen.");
     expect(requests(P_HOST)).toEqual([`GET /regelingen/${uri}?${TODAY}`, `GET /regelingen/${uri}?${AHEAD}`, `GET /regelingen/${uri}/documentstructuur?${AHEAD}`]);
     expect(offered[0]?.request.url).toEndWith(`/regelingen/${uri}/documentstructuur?${AHEAD}`);
   });
@@ -125,7 +125,7 @@ describe("dso_text of a document that is not in force yet", () => {
   test("not found on both days: unknown or not published, asked twice and no more", async () => {
     const e = await fails("dso_text", { document: "/akn/nl/act/gm0000/2020/niets" }, { p: gone });
     expect(e._tag).toBe("ToolInputError");
-    expect(e.message).toContain("is unknown, or it is not published for today or the coming two years");
+    expect(e.message).toContain("the id is unknown, or it applies only in between");
     expect(requests(P_HOST)).toHaveLength(2);
   });
 

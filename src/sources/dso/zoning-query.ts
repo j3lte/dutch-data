@@ -72,21 +72,24 @@ interface ReadPlan {
   zoning: Zoning;
 }
 
-/** Without objects nothing is known about bestemming or bouwvlak: they are left out, never "none". */
-function shownZoning({ geenObjecten, bestemmingen, bouwvlak }: Zoning): object {
-  return geenObjecten ? {} : { bestemming: uniformRows(bestemmingen), bouwvlak: bouwvlak ? (bouwvlak.op ?? true) : false };
+/** Without objects nothing is known about the zoning: they are left out, never "none". */
+function shownZoning({ geenObjecten, bestemmingen, bouwvlak, maten, aanduidingen, besluitvlakken }: Zoning): object {
+  if (geenObjecten) return {};
+  return {
+    bestemming: uniformRows(bestemmingen),
+    bouwvlak: bouwvlak ? (bouwvlak.op ?? true) : false,
+    maten: uniformRows(measures(maten)),
+    aanduidingen: uniformRows(aanduidingen),
+    besluitvlakken: uniformRows(besluitvlakken),
+  };
 }
 
 const readPlan = Effect.fn("dso.readPlan")(function* (plan: Plan, place: Place, now: number): DsoFn<ReadPlan> {
   const { zoning, notes } = yield* zoningOf(plan, place, now);
-  const { maten, aanduidingen, besluitvlakken } = zoning;
   const row = {
     ...planRow(plan),
     ...(plan.link ? { link: plan.link } : {}),
     ...shownZoning(zoning),
-    maten: uniformRows(measures(maten)),
-    aanduidingen: uniformRows(aanduidingen),
-    besluitvlakken: uniformRows(besluitvlakken),
     opmerking: sentences([...remarks(plan, zoning, place), ...notes]),
   };
   return { row, zoning };
@@ -190,7 +193,8 @@ function completeness(plans: Listed<Plan>, documentsComplete: boolean): string[]
  */
 function besides(asked: string | undefined, old: OldPlans): string[] {
   if (asked === undefined) return old.notes;
-  return old.gelden.some((p) => p.id === asked) ? ponsNotesForOne(old) : [];
+  const plan = old.gelden.find((p) => p.id === asked);
+  return plan ? ponsNotesForOne(old, plan) : [];
 }
 
 export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: string; plan?: string }): DsoFn<object> {
