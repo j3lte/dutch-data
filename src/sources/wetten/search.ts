@@ -32,7 +32,8 @@ export const SRU_INDEXES =
 
 const NOTE_LIVE = "live gezocht in de SRU: alleen op titelwoorden (of afkorting), niet gerangschikt";
 export const NOTE_LATER = "peildatum na vandaag: dit is wat vandaag geldt; later ingaande wijzigingen zijn hier niet zichtbaar";
-const NOTE_VERSIE = "in_tekst met versie: niet bevestigd als de geldende versie; de url opent de nieuwste correctie van die datum. Lees het artikel met wetten_text voor je het citeert";
+const NOTE_VERSIE = "in_tekst met versie: niet bevestigd als de geldende versie. Lees het artikel met wetten_text voor je het citeert";
+const NOTE_ZONDER_Z = "in_tekst: een url zonder &z= opent de nieuwste correctie van die datum, niet per se de genoemde versie";
 const NOTE_IN_TEKST = "in_tekst: alleen artikelen van eerder gelezen wetten (wetten_text); geen zoekfunctie over alle wetstekst";
 
 export interface SearchInput {
@@ -144,14 +145,24 @@ function superseded(h: ArtikelHit, known: BwbVersion): boolean {
 }
 
 /**
+ * The day a stored version is seen from. Releases before 0.11.1 did not store it: a first version (`_0`) is never seen
+ * later than its start date (checked live 2026-12-24), a later correction nearly always is, so for that it is unknown.
+ */
+function seenFrom(h: ArtikelHit): string | undefined {
+  return h.zichtVanaf ?? (revision(h.xmlUrl) === 0 ? h.geldigVanaf : undefined);
+}
+
+/**
  * A hit the index confirms (the same file) links that version. Any other says which it is from (`versie`), and its link
- * carries only the start date: when it was seen is not stored.
+ * is built from the stored law.
  */
 function hitRow(h: ArtikelHit, known: BwbVersion | undefined) {
   if (known && superseded(h, known)) return undefined;
   const base = { bwb_id: h.bwbId, regeling: h.titel, artikel: refOf(h.artikel) };
   if (known?.xmlUrl === h.xmlUrl) return { ...base, url: jciUrl(known, targetOf(h.artikel)) };
-  return { ...base, versie: versionId(h.xmlUrl) ?? h.geldigVanaf, url: jciUrl({ bwbId: h.bwbId, geldigVanaf: h.geldigVanaf }, targetOf(h.artikel)) };
+  const zichtVanaf = seenFrom(h);
+  const stored = { bwbId: h.bwbId, geldigVanaf: h.geldigVanaf, ...(zichtVanaf ? { zichtVanaf } : {}) };
+  return { ...base, versie: versionId(h.xmlUrl) ?? h.geldigVanaf, url: jciUrl(stored, targetOf(h.artikel)) };
 }
 
 /** At most `limit` stored hits, less those the index knows to be superseded; `more` when the limit was reached. */
@@ -166,7 +177,7 @@ const storedHits = Effect.fn("wetten.storedHits")(function* (query: string, peil
 
 /**
  * Hits from laws read before. A stored version the index knows to be superseded on the date is left out; one the index
- * cannot confirm carries its own version id (`versie`), and its date in the link.
+ * cannot confirm carries its own version id (`versie`), and a link to it.
  */
 const contentHits = Effect.fn("wetten.contentHits")(function* (query: string, peildatum: string) {
   let found = yield* storedHits(query, peildatum, HIT_READS[0] as number);
@@ -191,6 +202,7 @@ export const searchLaws = Effect.fn("wetten.searchLaws")(function* (input: Searc
   if (!fromIndex) notes.push(`${liveReason(note, (yield* AppConfig).cacheDisabled)}; ${NOTE_LIVE}`);
   if (inTekst.length > 0 || rows.length === 0) notes.push(NOTE_IN_TEKST);
   if (inTekst.some((h) => "versie" in h)) notes.push(NOTE_VERSIE);
+  if (inTekst.some((h) => "versie" in h && !h.url.includes("&z="))) notes.push(NOTE_ZONDER_Z);
   return {
     peildatum,
     regelingen: rows,

@@ -831,6 +831,71 @@ const writeV1 = Effect.fn("test.wetten.v1")(function* (fts: boolean) {
   db.close();
 });
 
+/**
+ * The stored laws as 0.11.0 makes and uses them, copied from its source (not imported: the source has moved on). The
+ * other tables are those of V1.
+ */
+const V0_11_LAWS = `
+  CREATE TABLE IF NOT EXISTS stored_laws (xml_url TEXT PRIMARY KEY, bwb_id TEXT NOT NULL, titel TEXT NOT NULL,
+    citeertitel TEXT, geldig_vanaf TEXT NOT NULL, geldig_tot TEXT, bytes INTEGER NOT NULL, read_at INTEGER NOT NULL);
+  CREATE INDEX IF NOT EXISTS stored_laws_read ON stored_laws(read_at);
+  CREATE INDEX IF NOT EXISTS stored_laws_bwb ON stored_laws(bwb_id, geldig_vanaf);
+  CREATE TABLE IF NOT EXISTS stored_artikelen (id INTEGER PRIMARY KEY, xml_url TEXT NOT NULL, seq INTEGER NOT NULL,
+    nr TEXT NOT NULL, label TEXT NOT NULL, kop TEXT, pad TEXT NOT NULL, in_bijlage INTEGER NOT NULL,
+    in_werking TEXT, bron TEXT, status TEXT NOT NULL, leden TEXT NOT NULL, tekst TEXT NOT NULL,
+    UNIQUE (xml_url, seq));
+  CREATE INDEX IF NOT EXISTS stored_artikelen_nr ON stored_artikelen(xml_url, nr COLLATE NOCASE);
+`;
+
+const V0_11_LAWS_FTS = `
+  CREATE VIRTUAL TABLE IF NOT EXISTS stored_artikelen_fts USING fts5(kop, tekst, content='stored_artikelen', content_rowid='id', tokenize="unicode61 remove_diacritics 2");
+  CREATE TRIGGER IF NOT EXISTS stored_artikelen_ai AFTER INSERT ON stored_artikelen BEGIN INSERT INTO stored_artikelen_fts(rowid, kop, tekst) VALUES (new.id, new.kop, new.tekst); END;
+  CREATE TRIGGER IF NOT EXISTS stored_artikelen_ad AFTER DELETE ON stored_artikelen BEGIN INSERT INTO stored_artikelen_fts(stored_artikelen_fts, rowid, kop, tekst) VALUES ('delete', old.id, old.kop, old.tekst); END;
+`;
+
+const OLD_LAW = version("BWBR0000011", "Wet van toen", { xmlUrl: "https://repository.test/bwb/BWBR0000011/2020-01-01_1/xml/BWBR0000011_2020-01-01_1.xml" });
+
+/** How 0.11.0 stores a law: the eight columns it knows, by name. */
+function putAs011(db: SqliteDb, v: BwbVersion, tekst: string): void {
+  db.prepare("DELETE FROM stored_artikelen WHERE xml_url = ?").run(v.xmlUrl);
+  db.prepare("INSERT INTO stored_artikelen (xml_url, seq, nr, label, kop, pad, in_bijlage, in_werking, bron, status, leden, tekst) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(v.xmlUrl, 0, "1", "Artikel 1", null, "", 0, null, null, "geldend", "[]", tekst);
+  db.prepare("INSERT OR REPLACE INTO stored_laws (xml_url, bwb_id, titel, citeertitel, geldig_vanaf, geldig_tot, bytes, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(v.xmlUrl, v.bwbId, v.titel, null, v.geldigVanaf, v.geldigTot, 1, 1);
+}
+
+/** A file made by 0.11.0 with one stored law. */
+const write011 = Effect.fn("test.wetten.v0_11")(function* (fts: boolean) {
+  yield* writeV1(fts);
+  const db = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+  db.exec(V0_11_LAWS);
+  if (fts) db.exec(V0_11_LAWS_FTS);
+  putAs011(db, OLD_LAW, "besluit van toen");
+  db.close();
+});
+
+/** What a 0.11.0 process does on a file that is already there: its CREATEs, a store and its read. */
+const as011 = Effect.fn("test.wetten.old_0_11")(function* (fts: boolean, v: BwbVersion) {
+  const db = yield* Effect.promise(() => openDb(join(world().cacheDir, INDEX_FILE)));
+  openAsOld(db, fts);
+  db.exec(V0_11_LAWS);
+  if (fts) db.exec(V0_11_LAWS_FTS);
+  putAs011(db, v, "besluit opnieuw");
+  const rows = db
+    .prepare("SELECT a.tekst, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel, l.geldig_vanaf, l.xml_url FROM stored_artikelen a JOIN stored_laws l ON l.xml_url = a.xml_url ORDER BY a.tekst")
+    .all<{ tekst: string }>()
+    .map((r) => r.tekst);
+  db.close();
+  return rows;
+});
+
+/** The hits for "besluit" as `[regeling, zichtVanaf or "-"]`, by regeling. */
+function seenFrom(db: IndexDb): Effect.Effect<[string, string][]> {
+  return db.searchAllArtikelen("besluit", 10, "2026-12-18").pipe(
+    Effect.map((hits) => hits.map((h): [string, string] => [h.bwbId, h.zichtVanaf ?? "-"]).sort(([a], [b]) => a.localeCompare(b))),
+  );
+}
+
 /** What a released version runs on every open: it deletes a file of another user_version, then adds what is missing. */
 function openAsOld(db: SqliteDb, fts: boolean): void {
   const version = db.prepare("PRAGMA user_version").get<{ user_version: number }>()?.user_version;
@@ -938,10 +1003,56 @@ describe("old and new processes share one file", () => {
     expect(out.old).toEqual({ versions: [AWB.bwbId], artikelen: ["oud"] });
   });
 
-  test("two processes opening an old file at the same moment both use it", async () => {
+  test.each([true, false])("a 0.11.0 file: its stored law is found without a seen date, a new one has it, fts %p", async (fts) => {
     const out = await runTest(
       Effect.gen(function* () {
-        yield* writeV1(true);
+        yield* write011(fts);
+        const db = yield* openIndexDb({ fts });
+        const before = yield* seenFrom(db);
+        yield* db.putLaw({ ...AWB, zichtVanaf: "2026-02-01" }, AWB_TEKST);
+        const after = yield* seenFrom(db);
+        const [hit] = yield* db.searchAllArtikelen("besluit toen", 1, "2026-12-18");
+        yield* db.close();
+        return { before, after, hasKey: hit !== undefined && "zichtVanaf" in hit, version: yield* userVersionOf() };
+      }),
+    );
+    expect(out.before).toEqual([["BWBR0000011", "-"]]);
+    // AWB_TEKST has two artikelen with "besluit"
+    expect(out.after).toEqual([["BWBR0000011", "-"], [AWB.bwbId, "2026-02-01"], [AWB.bwbId, "2026-02-01"]]);
+    expect(out).toMatchObject({ hasKey: false, version: 1 });
+  });
+
+  test.each([true, false])("0.11.0 goes on beside the new handle; the row it replaces loses the seen date, fts %p", async (fts) => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* write011(fts);
+        const db = yield* openIndexDb({ fts });
+        const law = { ...OLD_LAW, zichtVanaf: "2026-02-01" };
+        yield* db.putLaw(law, { artikelen: [artikel("1", "besluit nieuw")] });
+        const stored = yield* seenFrom(db);
+        const old = yield* as011(fts, law);
+        const replaced = yield* seenFrom(db);
+        yield* db.putLaw(law, { artikelen: [artikel("1", "besluit nieuw")] });
+        const again = yield* seenFrom(db);
+        yield* db.close();
+        return { stored, old, replaced, again };
+      }),
+    );
+    expect(out).toEqual({
+      stored: [["BWBR0000011", "2026-02-01"]],
+      old: ["besluit opnieuw"],
+      replaced: [["BWBR0000011", "-"]],
+      again: [["BWBR0000011", "2026-02-01"]],
+    });
+  });
+
+  test.each([
+    ["an old", writeV1],
+    ["a 0.11.0", write011],
+  ])("two processes opening %s file at the same moment both use it", async (_name, write) => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* write(true);
         return yield* Effect.promise(() => openTwice(world().cacheDir));
       }),
     );

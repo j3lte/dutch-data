@@ -10,6 +10,7 @@
  *   a cache file; its own WETTEN_INDEX_SCHEMA_VERSION: another version deletes and recreates only this file.
  * - Released versions share the file, so the version stays 1 and the stored laws live in tables of their own
  *   (`stored_laws`, `stored_artikelen`); `laws` and `artikelen` are theirs and are never touched.
+ *   `stored_laws.zicht_vanaf` is added to existing files; releases that lack it name their columns and leave it NULL.
  * - Generations: a build writes into a fresh generation that search does not see; `switchGeneration` makes it current
  *   and drops the older ones in one transaction, so a build killed halfway never shows a half index. Writers of a
  *   generation must hold the lease (one row, owner + expiry: one build across processes).
@@ -95,6 +96,8 @@ export interface ArtikelHit {
   geldigVanaf: string;
   /** Its file: which correction of that date was stored. */
   xmlUrl: string;
+  /** The day the stored version is seen from; absent for a law stored by a release that did not keep it. */
+  zichtVanaf?: string;
   artikel: Artikel;
 }
 
@@ -251,6 +254,12 @@ function probeFts(db: SqliteDb): boolean {
 const DROP_LAWS_OF_2 = "DROP TABLE IF EXISTS artikelen_fts; DROP TABLE IF EXISTS artikelen; DROP TABLE IF EXISTS laws";
 const UNRELEASED = 2;
 
+/** Added by ALTER TABLE, not in BASE_SCHEMA, so a new file and an existing one get the column the same way. */
+function addZicht(db: SqliteDb): void {
+  const columns = db.prepare("PRAGMA table_info(stored_laws)").all<{ name: string }>();
+  if (!columns.some((c) => c.name === "zicht_vanaf")) db.exec("ALTER TABLE stored_laws ADD COLUMN zicht_vanaf TEXT");
+}
+
 function initialise(db: SqliteDb, fts: boolean): void {
   // the stamp goes in before WAL mode, so a new file's header carries it from the first write
   db.exec(`PRAGMA application_id = ${WETTEN_APPLICATION_ID}`);
@@ -261,6 +270,7 @@ function initialise(db: SqliteDb, fts: boolean): void {
     if (userVersion(db) === UNRELEASED) db.exec(DROP_LAWS_OF_2);
     db.exec(`PRAGMA user_version = ${WETTEN_INDEX_SCHEMA_VERSION}`);
     db.exec(BASE_SCHEMA);
+    addZicht(db);
     if (fts) db.exec(FTS_SCHEMA);
     db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('fts', ?)").run(fts ? "1" : "0");
   });
@@ -810,7 +820,7 @@ function putLaw(db: SqliteDb, now: number, v: BwbVersion, t: Toestand): void {
       bytes += Buffer.byteLength(a.tekst) + Buffer.byteLength(leden);
       insert.run(...artikelParams(v.xmlUrl, seq, a, leden));
     });
-    db.prepare("INSERT OR REPLACE INTO stored_laws (xml_url, bwb_id, titel, citeertitel, geldig_vanaf, geldig_tot, bytes, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(
+    db.prepare("INSERT OR REPLACE INTO stored_laws (xml_url, bwb_id, titel, citeertitel, geldig_vanaf, geldig_tot, bytes, read_at, zicht_vanaf) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
       v.xmlUrl,
       v.bwbId,
       v.titel,
@@ -819,6 +829,7 @@ function putLaw(db: SqliteDb, now: number, v: BwbVersion, t: Toestand): void {
       v.geldigTot,
       bytes,
       now,
+      v.zichtVanaf || null,
     );
     if (t.citeertitel) db.prepare("UPDATE versions SET citeertitel = ? WHERE xml_url = ? AND citeertitel IS NULL").run(t.citeertitel, v.xmlUrl);
   });
@@ -873,10 +884,12 @@ function searchArtikelen(db: SqliteDb, fts: boolean, bwbId: string, xmlUrl: stri
   return db.prepare(sql).all<ArtikelRow>(bwbId, xmlUrl, ...words.map(likeArg)).map(toArtikel);
 }
 
-type HitRow = ArtikelRow & { bwb_id: string; law_titel: string; geldig_vanaf: string; xml_url: string };
+type HitRow = ArtikelRow & { bwb_id: string; law_titel: string; geldig_vanaf: string; xml_url: string; zicht_vanaf: string | null };
 
 function toHit(r: HitRow): ArtikelHit {
-  return { bwbId: r.bwb_id, titel: r.law_titel, geldigVanaf: r.geldig_vanaf, xmlUrl: r.xml_url, artikel: toArtikel(r) };
+  const hit: ArtikelHit = { bwbId: r.bwb_id, titel: r.law_titel, geldigVanaf: r.geldig_vanaf, xmlUrl: r.xml_url, artikel: toArtikel(r) };
+  if (r.zicht_vanaf) hit.zichtVanaf = r.zicht_vanaf;
+  return hit;
 }
 
 /**
@@ -893,7 +906,7 @@ const LAWS_ON = `SELECT l.xml_url FROM stored_laws l WHERE l.geldig_vanaf <= ? A
 function searchAll(db: SqliteDb, fts: boolean, input: string, max: number, peildatum: string): ArtikelHit[] {
   const words = wordsOf(input);
   if (words.length === 0 || max < 1) return [];
-  const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel, l.geldig_vanaf, l.xml_url`;
+  const cols = `${A_COLS}, l.bwb_id, coalesce(l.citeertitel, l.titel) AS law_titel, l.geldig_vanaf, l.xml_url, l.zicht_vanaf`;
   const on = [peildatum, peildatum, peildatum];
   if (fts) {
     // rank and cut inside FTS, then join only those: a common word hits tens of thousands of artikelen. The limit can
