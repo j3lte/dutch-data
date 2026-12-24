@@ -46,6 +46,7 @@ export interface Annotations {
   zonderTekst: number;
   normen: Norm[];
   aanwijzingen: Designation[];
+  /** Only for the omgevingsplan: other documents have no pons, so their replies read "nee". */
   inPons: InPons;
 }
 

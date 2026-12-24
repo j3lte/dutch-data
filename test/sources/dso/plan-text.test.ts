@@ -33,6 +33,35 @@ describe("reduceTexts", () => {
     expect(reduceTexts(pages.slice(0, 1)).compleet).toBe(false);
   });
 
+  const linkedPage = (n: number, next?: number): unknown => page([[`Artikel ${n} A`, "Regels"]], { self: { href: `p${n}` }, ...(next ? { next: { href: `p${next}` } } : {}), ...(n > 1 ? { prev: { href: `p${n - 1}` } } : {}) });
+
+  test("follows the links from page to page, in whatever order they are given", () => {
+    const chain = [linkedPage(1, 2), linkedPage(2, 3), linkedPage(3, 4), linkedPage(4)];
+    expect(reduceTexts(chain).compleet).toBe(true);
+    expect(reduceTexts(chain.toReversed()).compleet).toBe(true);
+    expect(reduceTexts(chain.toSpliced(1, 1)).compleet).toBe(false);
+  });
+
+  test("counts a part that comes twice once", () => {
+    const got = reduceTexts([...pages, pages[1]]);
+    expect(got.delen).toHaveLength(57);
+    expect(got.overgeslagen).toEqual({ Toelichting: 7, "Bijlagen bij toelichting": 1 });
+    expect(got.compleet).toBe(true);
+  });
+
+  test.each(["Planregels", "1 Regels", "Regels bestemmingsplan Centrum"])("takes the articles under %j as rules", (top) => {
+    const got = reduceTexts([page([[top], ["Artikel 1 A", top], ["1.1 B", top]])]);
+    expect(got.delen.map((d) => d.nummer)).toEqual(["", "1", "1.1"]);
+    expect(got.geenRegels).toBe(false);
+  });
+
+  test("does not take articles of a toelichting as rules, and says that there are none", () => {
+    const got = reduceTexts([page([["Toelichting"], ["Artikel 1 A", "Toelichting"], ["Bijlage 1", "Bijlagen bij regels"]])]);
+    expect(got.overgeslagen).toEqual({ Toelichting: 2 });
+    expect(got.geenRegels).toBe(true);
+    expect(plan.geenRegels).toBe(false);
+  });
+
   test.each<[string, unknown[]]>([
     ["no page", []],
     ["a page without a list", [{ _links: {} }]],
@@ -44,7 +73,7 @@ describe("reduceTexts", () => {
 
   test("takes other titles that hold rules, and counts unknown ones by name", () => {
     const got = reduceTexts([
-      page([["REGELS"], ["Voorschriften"], ["Bijlage bij de voorschriften"], ["Artikel 1 A", "voorschriften"], ["Artikel 2 B", "Verbeelding"], ["Verbeelding"]]),
+      page([["REGELS"], ["Voorschriften"], ["Bijlage bij de voorschriften"], ["Artikel 1 A", "voorschriften"], ["Kaart B", "Verbeelding"], ["Verbeelding"]]),
     ]);
     expect(got.delen.map((d) => d.kop)).toEqual(["REGELS", "Voorschriften", "Bijlage bij de voorschriften", "Artikel 1 A"]);
     expect(got.overgeslagen).toEqual({ Verbeelding: 2 });

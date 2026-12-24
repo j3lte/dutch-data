@@ -71,6 +71,10 @@ describe("toDraft", () => {
     ["the latest term, listed first", [["2026-12-01", "2027-01-31"], ["2025-01-01", "2025-02-01"]], ["2026-12-01", "2027-01-31", "ter inzage"]],
     ["a latest term without an end", [["2025-01-01", "2025-02-01"], ["2026-12-01"]], ["2026-12-01", undefined, "termijn onbekend"]],
     ["a term that is open now before a later one", [["2026-12-01", "2026-12-31"], ["2027-02-01", "2027-03-01"]], ["2026-12-01", "2026-12-31", "ter inzage"]],
+    ["a term that starts the day the one before ends", [["2026-12-01", "2026-12-15"], ["2026-12-15", "2027-01-31"]], ["2026-12-15", "2027-01-31", "ter inzage"]],
+    ["the last end of one term", [["2026-12-01", "2026-12-20"], ["2026-12-01", "2027-01-31"]], ["2026-12-01", "2027-01-31", "ter inzage"]],
+    ["no end for a term that only shares its start with the end before", [["2026-12-01", "2026-12-15"], ["2026-12-15"]], ["2026-12-15", undefined, "termijn onbekend"]],
+    ["its own end only, not that of a later term", [["2025-01-01"], ["2026-12-01", "2027-01-31"]], ["2026-12-01", "2027-01-31", "ter inzage"]],
   ])("takes %s", (_name, terms, [begin, einde, staat]) => {
     const got = toDraft(withTerms(...terms), "2026-12-24");
     expect([got.begin, got.einde, got.staat]).toEqual([begin, einde, staat]);

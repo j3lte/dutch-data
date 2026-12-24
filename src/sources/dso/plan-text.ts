@@ -25,6 +25,8 @@ export interface PlanText {
   delen: TextPart[];
   /** False when a page is missing: a part that is not in `delen` may still be in the plan. */
   compleet: boolean;
+  /** No part of the list was taken for the rules: an empty `delen` or a missing article says nothing then. */
+  geenRegels: boolean;
   /** The parts left out, such as the toelichting, counted by the title of their top part. */
   overgeslagen: Record<string, number>;
 }
@@ -40,11 +42,12 @@ interface Tekst {
 
 interface Page {
   _embedded?: { teksten?: unknown };
-  _links?: { next?: unknown; prev?: unknown };
+  _links?: { self?: { href?: string }; next?: { href?: string }; prev?: unknown };
 }
 
 const RULES = /^(regels|voorschriften|voorschriften\/regels|regels\/voorschriften)$/i;
 const APPENDICES = /^bijlagen? bij (de )?(regels|voorschriften)$/i;
+const EXPLANATION = /toelichting/i;
 /** The first entry of the list is the plan itself. */
 const ROOT = /_ROOT$/;
 const ARTICLE = /^artikel\s+(\d\w*(?:[.:-]\d\w*)*)(.*)$/i;
@@ -61,9 +64,18 @@ function bodyText(html: string): string {
   return htmlToText(OWN_NUMBERS.test(html) ? html.replace(ORDERED_LIST, "<$1div") : html);
 }
 
+/** Whether the next links lead from the first page through all given pages to one without a next. */
 function complete(pages: readonly (Page | undefined)[]): boolean {
-  const last = pages.length - 1;
-  return last >= 0 && !pages[0]?._links?.prev && pages.every((p, i) => Array.isArray(p?._embedded?.teksten) && Boolean(p?._links?.next) === i < last);
+  const bySelf = new Map(pages.map((p) => [p?._links?.self?.href ?? p, p]));
+  const seen = new Set<Page>();
+  let at = pages.find((p) => !p?._links?.prev);
+  while (at && !seen.has(at) && Array.isArray(at._embedded?.teksten)) {
+    seen.add(at);
+    const next = at._links?.next?.href;
+    if (!next) return seen.size === bySelf.size;
+    at = bySelf.get(next);
+  }
+  return false;
 }
 
 function numberOf(kop: string): { nummer: string; titel: string } {
@@ -84,21 +96,43 @@ function partOf(t: Tekst, pad: readonly { id?: string }[], appendix: boolean): T
   };
 }
 
-/** `pages`: the replies of the list in page order, to the last one. */
+interface Placed {
+  t: Tekst;
+  pad: { id?: string; titel?: string }[];
+  top: string;
+}
+
+/** The entries of all pages once each, in order, with the title of their top part; the plan itself left out. */
+function placed(pages: readonly (Page | undefined)[]): Placed[] {
+  const all = pages.flatMap((p) => items<Tekst>(p?._embedded?.teksten)).sort((a, b) => (a.volgnummer ?? 0) - (b.volgnummer ?? 0));
+  const byId = new Map(all.map((t) => [t.id ?? t, t]));
+  return [...byId.values()]
+    .filter((t) => !ROOT.test(str(t.id)))
+    .map((t) => {
+      const pad = items<{ id?: string; titel?: string }>(t.kruimelpad);
+      return { t, pad, top: str((pad[0] ?? t).titel).trim() };
+    });
+}
+
+/** The titles of the top parts that hold the rules: the usual ones, and any with articles that is no toelichting. */
+function ruleTops(entries: readonly Placed[]): Set<string> {
+  const holds = ({ t, top }: Placed): boolean => RULES.test(top) || (!EXPLANATION.test(top) && ARTICLE.test(str(t.titel)));
+  return new Set(entries.filter(holds).map((e) => e.top));
+}
+
+/** `pages`: all replies of the list. */
 export function reduceTexts(pages: readonly unknown[]): PlanText {
   const replies = pages as (Page | undefined)[];
-  const all = replies.flatMap((p) => items<Tekst>(p?._embedded?.teksten)).sort((a, b) => (a.volgnummer ?? 0) - (b.volgnummer ?? 0));
+  const entries = placed(replies);
+  const rules = ruleTops(entries);
   const delen: TextPart[] = [];
   const overgeslagen: Record<string, number> = {};
-  for (const t of all) {
-    if (ROOT.test(str(t.id))) continue;
-    const pad = items<{ id?: string; titel?: string }>(t.kruimelpad);
-    const top = str((pad[0] ?? t).titel).trim();
+  for (const { t, pad, top } of entries) {
     const appendix = APPENDICES.test(top);
-    if (appendix || RULES.test(top)) delen.push(partOf(t, pad, appendix));
+    if (appendix || rules.has(top)) delen.push(partOf(t, pad, appendix));
     else overgeslagen[top] = (overgeslagen[top] ?? 0) + 1;
   }
-  return { delen, compleet: complete(replies), overgeslagen };
+  return { delen, compleet: complete(replies), geenRegels: rules.size === 0, overgeslagen };
 }
 
 /**

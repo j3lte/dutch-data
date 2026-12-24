@@ -50,15 +50,16 @@ interface Term {
 }
 
 /**
- * A draft can lie open more than once: each term ends before the next begins. The latest one counts, unless one is open
- * today, which must not read as not yet begun.
+ * A draft can lie open more than once: the end of a term is the last one up to the next begin, and an end on that very
+ * day is of the earlier term. The latest term counts, unless one is open today, which must not read as not yet begun.
  */
 function termOf(steps: readonly Stap[], today: string): Term {
   const begins = daysOf(steps, "Begin inzagetermijn");
   const eindes = daysOf(steps, "Einde inzagetermijn");
   const terms = begins.map((begin, i): Term => {
     const next = begins[i + 1];
-    return { begin, einde: eindes.find((e) => e >= begin && (next === undefined || e < next)) };
+    const own = eindes.filter((e) => (i === 0 ? e >= begin : e > begin) && (next === undefined || e <= next));
+    return { begin, einde: own.at(-1) };
   });
   const open = terms.find((t) => t.begin !== undefined && t.begin <= today && t.einde !== undefined && t.einde >= today);
   return open ?? terms.at(-1) ?? { einde: eindes.at(-1) };
