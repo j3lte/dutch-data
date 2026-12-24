@@ -122,6 +122,12 @@ describe("dso_documents", () => {
     expect(notes(out)).toMatch(/Not checked: old plans.*HTTP 500/);
   });
 
+  test("nothing from the one API that answers is still said to be nothing found", async () => {
+    const out = await call("dso_documents", { locatie: "10000,600000" }, { p: () => documentList([]), r: down });
+    expect(notes(out)).toContain("Nothing was found here");
+    expect(notes(out)).toContain("Not checked: old plans");
+  });
+
   test("both down: the tool fails, it does not answer with nothing", async () => {
     const e = await fails("dso_documents", { locatie: OUTSIDE }, { p: down, r: down });
     expect(e).toMatchObject({ _tag: "UpstreamError", status: 500 });

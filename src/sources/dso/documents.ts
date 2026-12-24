@@ -122,10 +122,10 @@ function incomplete({ documents, plans }: Parts): string[] {
   return [...(documents?.ok && !documents.value.compleet ? [NOTES.moreDocuments] : []), ...(plans?.ok && !plans.value.compleet ? [NOTES.morePlans] : [])];
 }
 
-/** Whether every part that was asked answered, and none holds anything. */
+/** Whether no part that answered holds anything; a part that failed has its own note. */
 function foundNothing({ documents, plans }: Parts): boolean {
   if (!documents && !plans) return false;
-  const empty = (p: Parts["documents"] | Parts["plans"]) => !p || (p.ok && ("docs" in p.value ? p.value.docs : p.value.rows).length === 0);
+  const empty = (p: Parts["documents"] | Parts["plans"]) => !p || !p.ok || ("docs" in p.value ? p.value.docs : p.value.rows).length === 0;
   return empty(documents) && empty(plans);
 }
 
