@@ -486,9 +486,9 @@ export const BRONNEN: readonly Bron[] = [
     wat: "Volksgezondheid en milieu: gezondheid en leefstijl per wijk en buurt, vaccinatiegraad, doodsoorzaken, levensverwachting en zorgkosten (StatLine); infectieziekten, geluid, stikstofdepositie, Atlas Leefomgeving-kaarten (downloads, WMS/WFS).",
     trefwoorden: ["rivm", "vaccinatie", "vaccinatiegraad", "infectieziekte", "corona", "covid", "stikstof", "depositie", "geluid", "geluidsoverlast", "milieu", "volksgezondheid", "rokers", "roken", "overgewicht", "obesitas", "eenzaamheid", "eenzaam", "doodsoorzaak", "doodsoorzaken", "levensverwachting", "zorgkosten", "gezondheidsmonitor", "ervaren gezondheid"],
     skill: { naam: "rivm", tools: "rivm_*", voorbeelden: ["gezondheid, eenzaamheid of roken per gemeente, wijk of buurt (ook trend en ranglijst)", "vaccinatiegraad per gemeente of GGD-regio", "doodsoorzaken, levensverwachting en zorgkosten per gemeente"] },
-    api: { type: "Downloads + WMS/WFS (GeoNetwork-catalogus)", basis: "https://data.rivm.nl/meta/srv/dut/catalog.search", docs: "https://www.rivm.nl/onderwerpen/open-data", sleutel: "geen" },
-    geverifieerd: "docs",
-    let: "Cijfers per gebied: rivm_health, rivm_vaccination, rivm_mortality, rivm_care_costs (modelschattingen bij gezondheid). RIVM-geodata staat in de catalogus (authority Rijksinstituut_voor_Volksgezondheid_en_Milieu); luchtkwaliteit: Luchtmeetnet.",
+    api: { type: "Downloads + WMS/WFS (GeoNetwork-catalogus)", basis: "https://data.rivm.nl/geo/<werkruimte>/wfs (bv. alo)", docs: "https://data.rivm.nl/meta/srv/dut/catalog.search", sleutel: "geen" },
+    geverifieerd: "live",
+    let: "Cijfers per gebied: rivm_health, rivm_vaccination, rivm_mortality, rivm_care_costs (modelschattingen bij gezondheid). Milieukaarten: overheid_search_datasets met één zoekwoord (bv. geluid), author 'Rijksinstituut voor Volksgezondheid en Milieu' ('rivm' geeft 0 treffers) en formats WFS, dan overheid_dataset en overheid_query. Luchtkwaliteit: Luchtmeetnet.",
   },
   {
     id: "ndw",
