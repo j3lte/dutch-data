@@ -181,6 +181,8 @@ function expectSafeHeaders(res: Response): void {
   expect(res.headers.get("x-content-type-options")).toBe("nosniff");
   expect(res.headers.get("cache-control")).toBe("no-store");
   expect(res.headers.get("x-robots-tag")).toBe("noindex");
+  // the link is in the address bar of whoever opens it: what that page loads next must not carry it along
+  expect(res.headers.get("referrer-policy")).toBe("no-referrer");
 }
 
 /** All 8 slots are free: 8 transfers open at once and the 9th is refused. Leaves them open. */

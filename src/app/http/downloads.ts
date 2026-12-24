@@ -121,7 +121,13 @@ const offer = Effect.fn("app.downloads.offer")(function* (store: Store, d: Downl
 });
 
 /** On every answer of the route. */
-const BASE_HEADERS = { "x-content-type-options": "nosniff", "cache-control": "no-store", "x-robots-tag": "noindex" };
+const BASE_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "cache-control": "no-store",
+  "x-robots-tag": "noindex",
+  // a browser that shows one of our text answers asks for /favicon.ico with the live link as Referer
+  "referrer-policy": "no-referrer",
+};
 
 function plain(status: number, message: string, headers: Record<string, string> = {}): Response {
   return HttpServerResponse.text(message, { status, headers: { ...BASE_HEADERS, ...headers }, contentType: "text/plain; charset=utf-8" });

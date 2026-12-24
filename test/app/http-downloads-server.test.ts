@@ -98,6 +98,7 @@ function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
     expect(result.head.headers["content-type"]).toBe("application/json");
     expect(result.head.headers["content-disposition"]).toBe('attachment; filename="doc.json"');
     expect(result.head.headers["content-length"]).toBeUndefined();
+    expect(result.head.headers["referrer-policy"]).toBe("no-referrer");
   });
 
   test("a source that breaks off halfway cuts the client's connection", () => {
