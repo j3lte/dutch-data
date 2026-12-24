@@ -116,12 +116,12 @@ function search(place: Place) {
 }
 
 /** Documents that the list of today does not hold; without that list none of them can be told apart. */
-function laterPart(place: Place, datum: string, documents: Part<DocList> | undefined) {
-  if (!documents) return Effect.succeed(undefined);
-  if (!documents.ok) return Effect.succeed<Part<Listed<Doc>>>({ ...documents, name: LATER, why: "" });
+function notToday(later: Part<Listed<Doc>> | undefined, documents: Part<DocList> | undefined): Part<Listed<Doc>> | undefined {
+  if (!later || !documents) return undefined;
+  if (!documents.ok) return { ...documents, name: LATER, why: "" };
+  if (!later.ok) return later;
   const now = new Set(documents.value.docs.map((d) => d.id));
-  const later = Effect.map(laterList(search(place), datum), ({ rows, compleet }) => ({ rows: rows.filter((d) => !now.has(d.id)), compleet }));
-  return part(PRESENTEREN_KEY, LATER, later);
+  return { ok: true, value: { ...later.value, rows: later.value.rows.filter((d) => !now.has(d.id)) } };
 }
 
 const parts = Effect.fn("dso.documentParts")(function* (place: Place, soort: Soort, datum: string) {
@@ -132,10 +132,10 @@ const parts = Effect.fn("dso.documentParts")(function* (place: Place, soort: Soo
     documents: part(PRESENTEREN_KEY, soort === "ontwerp" ? LATER : NAMES[soort], documentList(search(place))),
     plans: address ? part(PLANNEN_KEY, PLAN_NAMES[soort], planList(geometryAt(place))) : Effect.succeed(undefined),
     drafts: upcoming ? part(PRESENTEREN_KEY, NAMES.ontwerp, draftList(search(place), datum)) : Effect.succeed(undefined),
+    later: upcoming ? part(PRESENTEREN_KEY, LATER, laterList(search(place), datum)) : Effect.succeed(undefined),
   };
-  const got = yield* Effect.all(asked, { concurrency: 3 });
-  const later = upcoming ? yield* laterPart(place, datum, got.documents) : undefined;
-  return { ...got, later };
+  const got = yield* Effect.all(asked, { concurrency: 4 });
+  return { ...got, later: notToday(got.later, got.documents) };
 });
 
 function laterFields(later: Parts["later"]): { fields: Record<string, unknown>; notes: string[] } {

@@ -331,7 +331,6 @@ describe("dso_documents, what is decided but not in force yet", () => {
     const out = await call("dso_documents", { locatie: OUTSIDE, soort: "ontwerp" }, { p: failing });
     expect(out.ontwerp.length).toBeGreaterThan(0);
     expect(notes(out)).toContain("Not checked: documents that are decided but not in force yet.");
-    expect(requests(P_HOST).filter((r) => r.includes("inWerkingOp"))).toEqual([]);
   });
 });
 
