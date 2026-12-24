@@ -84,6 +84,8 @@ export interface Config {
   fullOutput: boolean;
   /** WETTEN_INDEX: build the local wetten search index automatically (default on; off|false|0 disables it). */
   wettenIndex: boolean;
+  /** PUBLIC_URL as set, not validated: only `serve` uses it (download links) and checks it (checkServeConfig). */
+  publicUrl: string | undefined;
 }
 
 export type OutputFormat = "toon" | "json";
@@ -211,11 +213,34 @@ function authToken(env: Env): string | undefined {
   return env.AUTH_TOKEN?.trim() || undefined;
 }
 
+/** Where `http:` may stand in PUBLIC_URL: `URL` normalises every IPv4 loopback spelling to 127.x.y.z. */
+const LOOPBACK = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/;
+
+/** PUBLIC_URL as the base of a download link: path prefix kept, no trailing slash. Messages never echo the value. */
+export function publicBase(raw: string): string {
+  if (!URL.canParse(raw)) throw new ConfigError({ message: "PUBLIC_URL is not a valid absolute URL (expected e.g. https://mcp.example.org)" });
+  const url = new URL(raw);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && LOOPBACK.test(url.hostname)))
+    throw new ConfigError({ message: "PUBLIC_URL must be https (http only for localhost)" });
+  // `href` keeps an empty "?" or "#", which `search` and `hash` do not report
+  if (url.username || url.password || /[?#]/.test(url.href))
+    throw new ConfigError({ message: "PUBLIC_URL cannot carry credentials, a query or a fragment" });
+  return url.origin + url.pathname.replace(/(?<!\/)\/+$/, "");
+}
+
+/** The download route is under /download, so MCP cannot be. */
+function checkDownloads(publicUrl: string, mcpPath: string): void {
+  publicBase(publicUrl);
+  if (mcpPath === "/download" || mcpPath.startsWith("/download/")) throw new ConfigError({ message: "MCP_PATH cannot be under /download while PUBLIC_URL is set" });
+}
+
 /**
  * Checks for `serve` only, run at its startup: stdio and CLI runs never use AUTH_TOKEN, so an unexpanded plugin
- * placeholder must not stop them. Never puts the token itself in a message.
+ * placeholder must not stop them. Never puts the token itself in a message. PUBLIC_URL is checked here for the same
+ * reason: `loadConfig` never throws on it, as another program's PUBLIC_URL must not stop the CLI.
  */
 export function checkServeConfig(config: Config): void {
+  if (config.publicUrl !== undefined) checkDownloads(config.publicUrl, config.mcpPath);
   const token = config.authToken;
   if (token === undefined) return;
   if (PLACEHOLDER.test(token))
@@ -262,6 +287,7 @@ export function loadConfig(env: Env = process.env): Config {
     processMode: "cli",
     fullOutput: false,
     wettenIndex: bool(env, "WETTEN_INDEX", true),
+    publicUrl: str(env, "PUBLIC_URL"),
   });
 }
 

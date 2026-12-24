@@ -23,6 +23,7 @@ import { pdfTextLayer } from "../sources/tk/files.ts";
 import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
 import { AppConfig, configFromEnv, configLayer, isUnset, keyForms, parseFormatFlags, SOURCE_ENV, type Config, type OutputFormat, type ProcessMode } from "../core/config.ts";
 import { sqliteFilesLayer } from "../core/db.ts";
+import { downloadsLayer } from "../core/downloads.ts";
 import { clientMessage, ConfigError, ToolInputError } from "../core/errors.ts";
 import { keyInfos, keyNeeded, missingKeys, missingOneOf, oneOfMet, toolUsable } from "../core/keys.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";
@@ -694,7 +695,7 @@ export function servicesLayer(config: Config): Layer.Layer<ToolServices> {
   const store = cacheStoreLayer.pipe(Layer.provide(Layer.merge(appConfig, sqliteFilesLayer)));
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(FetchHttpClient.layer, cache, breakerLayer)));
-  const services = Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, pdfTextLayer);
+  const services = Layer.mergeAll(upstream, appConfig, sqliteFilesLayer, memoLayer, downloadsLayer, pdfTextLayer);
   // background work forks into this layer's scope: it ends with the program (SIGTERM/SIGINT interrupt it). Layered on
   // top, so its fibers are interrupted before the services below close (the cache store's handles above all)
   return backgroundLayer.pipe(Layer.provideMerge(services));

@@ -20,6 +20,7 @@ import { Cache, cacheLayer } from "../../src/core/cache/cache.ts";
 import { CacheStore, cacheStoreLayer } from "../../src/core/cache/store.ts";
 import { AppConfig, configFromEnv, type ProcessMode } from "../../src/core/config.ts";
 import { SqliteFiles, sqliteFilesLayer } from "../../src/core/db.ts";
+import { Downloads, downloadsLayer } from "../../src/core/downloads.ts";
 import { Upstream, upstreamLayer } from "../../src/core/http/upstream.ts";
 import { isLogLevel, loggerLayer } from "../../src/core/log.ts";
 import { Memo, memoLayer } from "../../src/core/memo.ts";
@@ -55,7 +56,7 @@ export interface TestWorld {
 }
 
 /** Services `runTest` provides. Grows as core tasks land. */
-export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Memo | PdfText | Background | Scope.Scope;
+export type TestServices = AppConfig | HttpClient.HttpClient | SqliteFiles | CacheStore | Cache | Breaker | Upstream | Memo | PdfText | Background | Downloads | Scope.Scope;
 
 /** Services `testLayer` must build; `Scope` comes from `Effect.scoped`. A service missing from the layer fails to compile. */
 type LayerServices = Exclude<TestServices, Scope.Scope>;
@@ -131,7 +132,7 @@ function testLayer(w: TestWorld, o: TestOptions): Layer.Layer<LayerServices> {
   const cache = cacheLayer.pipe(Layer.provideMerge(store));
   const upstream = upstreamLayer.pipe(Layer.provideMerge(Layer.mergeAll(http, cache, breakerLayer)));
   // on top, as in servicesLayer: background fibers stop before the services below close
-  const base = recordingBackground(w).pipe(Layer.provideMerge(Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer, pdfTextLayer)));
+  const base = recordingBackground(w).pipe(Layer.provideMerge(Layer.mergeAll(upstream, config, logger, sqliteFilesLayer, memoLayer, downloadsLayer, pdfTextLayer)));
   return o.clock === "test" ? Layer.merge(base, TestClock.layer()) : base;
 }
 

@@ -10,6 +10,7 @@ import type { Cache } from "./cache/cache.ts";
 import type { CacheStore, ExtraCacheFile } from "./cache/store.ts";
 import type { AppConfig, SourceEnvName } from "./config.ts";
 import type { SqliteFiles } from "./db.ts";
+import type { Downloads } from "./downloads.ts";
 import type { SourceUnavailable, ToolInputError, UpstreamError } from "./errors.ts";
 import type { Upstream } from "./http/upstream.ts";
 import type { KeyInfo } from "./keys.ts";
@@ -18,7 +19,7 @@ import type { PdfText } from "./pdf-text.ts";
 import type { Format } from "../format.ts";
 
 /** Services a handler may use. Grows when a source needs more. */
-export type ToolServices = AppConfig | Upstream | Cache | CacheStore | SqliteFiles | Memo | PdfText | Background;
+export type ToolServices = AppConfig | Upstream | Cache | CacheStore | SqliteFiles | Memo | PdfText | Background | Downloads;
 
 export type ToolFailure = ToolInputError | UpstreamError | SourceUnavailable;
 
