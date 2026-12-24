@@ -51,6 +51,7 @@ describe("pages", () => {
     const half: Route = (u) => (u.searchParams.get("page") === "2" ? new Response("no", { status: 404 }) : route(u, undefined as never));
     const exit = await runDrivenExit(pages<Measurement>("/measurements", {}, { }), { route: half });
     expect(exit._tag).toBe("Failure");
+    expect(JSON.stringify(exit)).toContain("404: no");
   });
 
   test("caches each page under <key>:p<n>; a second call makes no request", async () => {
