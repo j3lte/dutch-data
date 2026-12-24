@@ -22,6 +22,8 @@ describe("toPlan", () => {
       eigenaar: "gemeente Utrecht",
       link: expect.stringMatching(/^https:\/\/ruimtelijkeplannen\.nl\/documents\/NL\.IMRO\.0344\.BPSTADSKANTOVTERM-0601\/.*_index\.html$/),
       alleenPdf: false,
+      isHistorisch: false,
+      regelStatus: "geldend",
     });
   });
 
@@ -58,6 +60,14 @@ describe("toPlan", () => {
     expect(plans("plans-dijkenwaard").filter((p) => p.alleenPdf).map((p) => p.soort)).toEqual(["voorbereidingsbesluit", "gerechtelijke uitspraak", "gerechtelijke uitspraak"]);
   });
 
+  // the parts of NL.IMRO.0995.BHV01-VG01, a plan whose decision is listed before its rules
+  test("links the rules before the besluitdocument", () => {
+    const part = (type: string, ref: string) => ({ type, externeReferenties: [ref] });
+    const json = { verwijzingNaarVaststellingsbesluit: "vb.pdf", heeftOnderdelen: [part("besluitdocument", "d.html"), part("voorschriften/regels", "r.html")] };
+    expect(toPlan(json).link).toBe("r.html");
+    expect(toPlan({ ...json, heeftOnderdelen: [part("besluitdocument", "d.html")] }).link).toBe("d.html");
+  });
+
   test("does not claim PDF only when the reply says nothing about the parts", () => {
     expect(toPlan({ id: "x" })).toEqual({ id: "x", naam: "", type: "", soort: "", tam: false, status: "", datum: "", eigenaar: "", alleenPdf: false });
     expect(toPlan(null).id).toBe("");
@@ -65,32 +75,52 @@ describe("toPlan", () => {
 });
 
 describe("replacedByPons", () => {
-  test("replaces the named kinds and never a TAM plan", () => {
-    const got = replacedByPons(utrecht, ["bestemmingsplan", "gemeentelijk plan; bestemmingsplan artikel 10"]);
-    expect(got.gelden.map((p) => p.soort)).toEqual(["TAM-omgevingsplan"]);
-    expect(got.vervangen).toHaveLength(4);
+  test("replaces the plans with these ids, whatever their type, and never a TAM plan", () => {
+    const got = replacedByPons(utrecht, utrecht.filter((p) => p.tam || p.soort === "paraplubestemmingsplan").map((p) => p.id));
+    expect(got.vervangen.map((p) => p.soort)).toEqual(["paraplubestemmingsplan", "paraplubestemmingsplan"]);
+    expect(got.gelden.map((p) => p.soort)).toEqual(["TAM-omgevingsplan", "bestemmingsplan", "gemeentelijk plan; bestemmingsplan artikel 10"]);
   });
 
-  test("keeps a kind the pons does not name", () => {
-    const got = replacedByPons(plans("plans-lelystad"), ["bestemmingsplan"]);
-    expect(got.gelden.map((p) => p.type)).toEqual(["beheersverordening", "gemeentelijk plan; bestemmingsplan artikel 10"]);
-    expect(got.vervangen).toHaveLength(3);
+  test("keeps everything without ids", () => {
+    expect(replacedByPons(utrecht, []).gelden).toHaveLength(5);
   });
 });
 
 describe("ponsBoxes", () => {
+  const box = (minX: number) => ({ minX, minY: 0, maxX: minX + 10, maxY: 10 });
+  const documents = (...pons: unknown[]) => ({ _embedded: { regelingen: pons.map((p) => ({ _embedded: { pons: p } })) } });
+
   test("gives the boxes of the areas a pons covers", () => {
-    expect(ponsBoxes(fixture("documents-groningen"))).toEqual([[234576.416, 581812.891, 235784.183, 582819.107]]);
-    const boxes = ponsBoxes(fixture("documents-utrecht"));
-    expect(boxes[0]).toEqual([136155.442, 457514.131, 136331.767, 457656.964]);
-    expect(inPonsBox([136200, 457600], boxes)).toBe(true);
-    expect(inPonsBox([100000, 400000], boxes)).toBe(false);
-    expect(ponsBoxes(fixture("documents-lelystad"))).toHaveLength(12);
+    expect(ponsBoxes(fixture("documents-groningen"))).toEqual({ boxes: [[234576.416, 581812.891, 235784.183, 582819.107]], zonderBox: false });
+    const pons = ponsBoxes(fixture("documents-utrecht"));
+    expect(pons.boxes[0]).toEqual([136155.442, 457514.131, 136331.767, 457656.964]);
+    expect(inPonsBox([[136200, 457600]], pons)).toBe("mogelijk");
+    expect(inPonsBox([[100000, 400000]], pons)).toBe("nee");
+    expect(ponsBoxes(fixture("documents-lelystad")).boxes).toHaveLength(12);
   });
 
   test("takes the box of the whole pons when its parts have none", () => {
-    const json = { _embedded: { regelingen: [{ _embedded: { pons: { boundingBox: { minX: 1, minY: 2, maxX: 3, maxY: 4 } } } }] } };
-    expect(ponsBoxes(json)).toEqual([[1, 2, 3, 4]]);
-    expect(ponsBoxes(undefined)).toEqual([]);
+    expect(ponsBoxes(documents({ boundingBox: box(1) }))).toEqual({ boxes: [[1, 0, 11, 10]], zonderBox: false });
+    expect(ponsBoxes(undefined)).toEqual({ boxes: [], zonderBox: false });
+  });
+
+  test("takes the box of the whole pons when one of its parts has none", () => {
+    const pons = { boundingBox: box(0), _embedded: { omvat: [{ boundingBox: box(100) }, {}] } };
+    expect(ponsBoxes(documents(pons)).boxes).toEqual([[0, 0, 10, 10]]);
+  });
+
+  test("keeps the boxes it has, and says that one is missing", () => {
+    const pons = { _embedded: { omvat: [{ boundingBox: box(100) }, {}] } };
+    expect(ponsBoxes(documents(pons))).toEqual({ boxes: [[100, 0, 110, 10]], zonderBox: true });
+  });
+
+  test.each([{}, { _embedded: { omvat: [{}] } }, { boundingBox: { minX: 1 } }])("a pons without any box is unknown, not absent: %j", (pons) => {
+    expect(inPonsBox([[0, 0]], ponsBoxes(documents(pons)))).toBe("onbekend");
+  });
+
+  test("any point of the place in a box means possibly", () => {
+    const pons = ponsBoxes(documents({ boundingBox: box(0) }, {}));
+    expect(inPonsBox([[50, 5], [5, 5]], pons)).toBe("mogelijk");
+    expect(inPonsBox([[50, 5]], pons)).toBe("onbekend");
   });
 });

@@ -17,6 +17,9 @@ describe("toDraft", () => {
   test("reads title, owner, id and the inzagetermijn", () => {
     expect(toDraft(drafts[0], "2026-12-24")).toEqual({
       id: "/akn/nl/act/ws0636/2023/000005Ontwerp",
+      technischId: "_akn_nl_act_ws0636_2023_000005Ontwerp_akn_nl_bill_ws0636_2023_000005",
+      expressionId: "/akn/nl/act/ws0636/2023/000005Ontwerp/nld@2023-08-29",
+      ontwerpbesluit: "/akn/nl/bill/ws0636/2023/000005",
       titel: "Ontwerp Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
       soort: "Waterschapsverordening",
       eigenaar: "Hoogheemraadschap De Stichtse Rijnlanden",
@@ -48,5 +51,28 @@ describe("toDraft", () => {
     ["soon", "later", "termijn onbekend"],
   ])("%s to %s is %s", (begin, einde, staat) => {
     expect(toDraft(withSteps(begin, einde), "2026-12-24").staat).toBe(staat as DraftState);
+  });
+
+  test("gives the title of the ontwerpbesluit", () => {
+    expect(toDraft(drafts[1], "2026-12-24").besluitTitel).toBe("Ontwerpbesluit Nationaal Programma Landelijk Gebied");
+  });
+
+  // made up: no fixture draft has two terms
+  function withTerms(...terms: [string, string?][]): unknown {
+    const stappen = terms.flatMap(([begin, einde]) => [
+      { soortStap: { waarde: "Begin inzagetermijn" }, voltooidOp: begin },
+      ...(einde ? [{ soortStap: { waarde: "Einde inzagetermijn" }, voltooidOp: einde }] : []),
+    ]);
+    return { procedureverloop: { procedurestappen: stappen } };
+  }
+
+  test.each<[string, [string, string?][], [string?, string?, DraftState?]]>([
+    ["the latest term", [["2025-01-01", "2025-02-01"], ["2026-12-01", "2027-01-31"]], ["2026-12-01", "2027-01-31", "ter inzage"]],
+    ["the latest term, listed first", [["2026-12-01", "2027-01-31"], ["2025-01-01", "2025-02-01"]], ["2026-12-01", "2027-01-31", "ter inzage"]],
+    ["a latest term without an end", [["2025-01-01", "2025-02-01"], ["2026-12-01"]], ["2026-12-01", undefined, "termijn onbekend"]],
+    ["a term that is open now before a later one", [["2026-12-01", "2026-12-31"], ["2027-02-01", "2027-03-01"]], ["2026-12-01", "2026-12-31", "ter inzage"]],
+  ])("takes %s", (_name, terms, [begin, einde, staat]) => {
+    const got = toDraft(withTerms(...terms), "2026-12-24");
+    expect([got.begin, got.einde, got.staat]).toEqual([begin, einde, staat]);
   });
 });
