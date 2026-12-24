@@ -73,7 +73,7 @@ const NEEDS_ONE = "FAKE_API_KEY is not set here. It unlocks the fake tools. Requ
 const NEEDS_TWO = "FAKE_PLANS_API_KEY is not set here. It unlocks the fake plan tools. Request it at https://example.org/plans.";
 
 function locked(config: Config): string {
-  return `Nepregister needs an API key, which one depends on the tool: ${NEEDS_ONE} ${NEEDS_TWO} ${howToSetKey(config)}`;
+  return `Nepregister needs an API key, but not every tool needs all of these: ${NEEDS_ONE} ${NEEDS_TWO} ${howToSetKey(config)}`;
 }
 
 function tips(b: Bron, config: Config): string[] {
@@ -122,8 +122,8 @@ describe("a source with keys", () => {
 
   test.each<[string, ToolDef[], boolean, string]>([
     ["every tool works with either key", [oneOfTool("fake_search", [ONE, TWO]), oneOfTool("fake_plans", [ONE, TWO])], true, `, one of these is enough: ${NEEDS_ONE} ${NEEDS_TWO}`],
-    ["one tool works with either, one needs a certain key", [oneOfTool("fake_search", [ONE, TWO]), fakeTool("fake_plans", [TWO])], true, `, which one depends on the tool: ${NEEDS_ONE} ${NEEDS_TWO}`],
-    ["the second key does nothing without the first", [fakeTool("fake_search", [ONE]), fakeTool("fake_plans", [ONE, TWO])], true, `, which one depends on the tool: ${NEEDS_ONE} ${NEEDS_TWO}`],
+    ["one tool works with either, one needs a certain key", [oneOfTool("fake_search", [ONE, TWO]), fakeTool("fake_plans", [TWO])], true, `, but not every tool needs all of these: ${NEEDS_ONE} ${NEEDS_TWO}`],
+    ["the second key does nothing without the first", [fakeTool("fake_search", [ONE]), fakeTool("fake_plans", [ONE, TWO])], true, `, but not every tool needs all of these: ${NEEDS_ONE} ${NEEDS_TWO}`],
     ["every tool needs both", [fakeTool("fake_search", [ONE, TWO])], true, `: ${NEEDS_ONE} ${NEEDS_TWO}`],
     ["the second key is for a hidden raw tool", [fakeTool("fake_search", [ONE]), fakeTool("fake_raw", [TWO], true)], false, `: ${NEEDS_ONE}`],
   ])("which keys a locked source asks for: %s", (_name, tools, rawTools, text) => {
@@ -135,6 +135,12 @@ describe("a source with keys", () => {
   test("only raw tools and RAW_TOOLS=false: no tools, no example and no key to ask for", () => {
     const b: Bron = { ...FAKE, keyed: { keys: [KEY_ONE], tools: [fakeTool("fake_raw", [ONE], true)] } };
     expect(bronView(b, cfg("none", { rawTools: false }))).toMatchObject({ tools: null, voorbeelden: null, let: FAKE.let });
+  });
+
+  test("RAW_TOOLS=false: the state of a key that only a raw tool needs is left out", () => {
+    const b: Bron = { ...FAKE, keyed: { keys: [KEY_ONE, KEY_TWO], tools: [fakeTool("fake_search", [ONE]), fakeTool("fake_raw", [TWO], true)] } };
+    expect(bronRow(b, cfg("one"))).toMatchObject({ sleutel: SLEUTEL.one });
+    expect(bronRow(b, cfg("one", { rawTools: false }))).toMatchObject({ sleutel: "FAKE_API_KEY: ingesteld" });
   });
 
   test("the key set is that of every other source", () => {

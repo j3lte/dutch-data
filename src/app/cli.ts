@@ -157,7 +157,7 @@ export function usage(source: Source | undefined, tool: ToolDef): string {
   return lines.join("\n");
 }
 
-/** The keys a tool (without one: a command of the source) needs, all of them, and does not have. */
+/** The mark behind a tool (without one: a command of the source) in the help: the keys it lacks, or would do more with. */
 function needsMark(config: Config, source: Source, tool?: ToolDef): string {
   const all = missingKeys(config, source, tool).join(", ");
   const rest = missingOneOf(config, tool);
@@ -749,22 +749,23 @@ function readEnvFile(path: string): Effect.Effect<Record<string, string>, Config
 
 /**
  * `env` with the files' variables. A variable the environment has set wins, then the last file that names it; a key and
- * its DUTCH_DATA_ form are one variable in both. An empty value in a file fills nothing, so that it cannot hide what `serve` must refuse (an
- * unexpanded AUTH_TOKEN).
+ * its DUTCH_DATA_ form are one variable in both. An empty value in a file fills nothing and clears nothing, so that it
+ * cannot hide what `serve` must refuse (an unexpanded AUTH_TOKEN). For a key an unexpanded placeholder is empty too.
  */
 const withEnvFiles = Effect.fn("app.withEnvFiles")(function* (env: Record<string, string | undefined>, files: readonly string[]) {
   const fromFiles: Record<string, string> = {};
-  const keys = SOURCE_ENV.map(keyForms);
+  const keys: readonly (readonly string[])[] = SOURCE_ENV.map(keyForms);
+  const keyNames = new Set(keys.flat());
   for (const path of files) {
-    const values = yield* readEnvFile(path);
-    for (const forms of keys) if (forms.some((name) => name in values)) for (const name of forms) delete fromFiles[name];
-    Object.assign(fromFiles, values);
+    const values = Object.entries(yield* readEnvFile(path)).filter(([name, value]) => value.trim() !== "" && !(keyNames.has(name) && isUnset(value)));
+    for (const forms of keys) if (values.some(([name]) => forms.includes(name))) for (const name of forms) delete fromFiles[name];
+    Object.assign(fromFiles, Object.fromEntries(values));
   }
   for (const forms of keys) {
     if (forms.some((name) => !isUnset(env[name]))) for (const name of forms) delete fromFiles[name];
   }
   const out = { ...env };
-  for (const [name, value] of Object.entries(fromFiles)) if (isUnset(env[name]) && value.trim() !== "") out[name] = value;
+  for (const [name, value] of Object.entries(fromFiles)) if (isUnset(env[name])) out[name] = value;
   return out;
 });
 

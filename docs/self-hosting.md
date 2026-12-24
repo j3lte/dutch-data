@@ -143,8 +143,8 @@ example in `deploy/.env`.
 - Without a key, the tools that need it are hidden. `dutch_data_sources` tells users that only the server's owner can
   set it.
 - Key values are not logged. An API that repeats a key has it replaced by `***` in error messages and in bodies read
-  as text or JSON, so also in answers and the cache. A reply that repeats the key in another encoding is not caught, nor is a
-  value under 8 characters.
+  as text or JSON, so also in answers and the cache. A reply that repeats the key in another encoding is not caught,
+  nor is a value under 8 characters.
 - When a proxy between the server and the API adds the key, set `KEYS_FROM_PROXY=<NAME>`. The server then offers the
   tools without seeing the key.
 

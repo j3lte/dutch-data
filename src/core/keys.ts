@@ -124,7 +124,7 @@ function missing(key: KeyInfo, status = ""): string {
 /** How several missing keys relate: all are needed, any one is enough, or (a whole source) it differs per tool. */
 export type KeyNeed = "all" | "one" | "per tool";
 
-const NEED_TEXT: Readonly<Record<KeyNeed, string>> = { all: "", one: ", one of these is enough", "per tool": ", which one depends on the tool" };
+const NEED_TEXT: Readonly<Record<KeyNeed, string>> = { all: "", one: ", one of these is enough", "per tool": ", but not every tool needs all of these" };
 
 /** The refusal of a call (`what`) that cannot be made without `keys`. */
 export function keyNeeded(config: Config, keys: readonly KeyInfo[], what: string, need: KeyNeed = "all"): ToolInputError {

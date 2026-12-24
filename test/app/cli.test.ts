@@ -906,6 +906,8 @@ describe("a source with a key", () => {
     ["prefixed, then bare", "DUTCH_DATA_RDW_APP_TOKEN=first\n", "RDW_APP_TOKEN=second0\n", 7],
     ["bare, then prefixed", "RDW_APP_TOKEN=first\n", "DUTCH_DATA_RDW_APP_TOKEN=second0\n", 7],
     ["the later file names no key", "DUTCH_DATA_RDW_APP_TOKEN=first\n", "LOG_LEVEL=error\n", 5],
+    ["an empty value clears nothing", "RDW_APP_TOKEN=first\n", "DUTCH_DATA_RDW_APP_TOKEN=\nRDW_APP_TOKEN=\n", 5],
+    ["nor does a placeholder", "RDW_APP_TOKEN=first\n", "DUTCH_DATA_RDW_APP_TOKEN=${user_config.x}\nRDW_APP_TOKEN=${user_config.x}\n", 5],
     ["both forms in one file", "", "RDW_APP_TOKEN=first\nDUTCH_DATA_RDW_APP_TOKEN=second0\n", 7],
   ])("--env-file twice, %s", (_name, first, second, length) =>
     withFiles([first, second], async ([a, b]) => {

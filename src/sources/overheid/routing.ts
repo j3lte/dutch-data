@@ -145,9 +145,9 @@ export function hitView(h: Hit): HitView {
 
 const STATE_NL: Readonly<Record<Exclude<KeyState, "not set">, string>> = { set: "ingesteld", proxy: "ingesteld via een proxy" };
 
-/** What the registry says about a key, or for a source with its own keys their state here. */
+/** What the registry says about a key, or the state here of each key that a shown tool of a covered source needs. */
 function sleutelText(b: Bron, config: Config): string {
-  const keys = b.keyed ? keyInfos(b.keyed, everyRequired(b.keyed)) : [];
+  const keys = b.keyed ? keyInfos(b.keyed, everyRequired({ ...b.keyed, tools: shownTools(config, b.keyed) })) : [];
   if (!keys.length) return b.api.sleutel;
   return keys
     .map((k) => {
@@ -180,8 +180,8 @@ function missingHere(config: Config, keyed: KeyedSource): { names: SourceEnvName
 }
 
 /**
- * The skill as far as it can be used here: none without a usable tool; with some tools hidden, the usable names instead of the
- * glob and only the examples that start with one of them.
+ * The skill as far as it can be used here: none without a usable tool; with some tools hidden, the usable names instead
+ * of the glob and only the examples that start with one of them.
  */
 function skillHere(b: Bron, config: Config): Bron["skill"] {
   const { skill, keyed } = b;
