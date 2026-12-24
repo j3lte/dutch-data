@@ -12,7 +12,7 @@
 import { randomBytes } from "node:crypto";
 import { Cause, Clock, Effect, Exit, LogLevel, References, Scope, Stream } from "effect";
 import type { Context } from "effect";
-import { HttpServerResponse } from "effect/http";
+import { HttpServerError, HttpServerResponse } from "effect/http";
 import type { HttpServerRequest } from "effect/http";
 import { withDeadline } from "../../core/deadline.ts";
 import { contentTypeFor, headerText, safeFilename, type Downloadable, type DownloadRequest, type Downloads } from "../../core/downloads.ts";
@@ -77,7 +77,7 @@ interface Transfer {
   source: string;
   started: number;
   bytes: number;
-  /** The first ending recorded; without one the request's scope closed under us: the client went away. */
+  /** The first ending recorded; without one the request's scope closed under us: the client left, or a shutdown. */
   end?: { result: string; status?: number | undefined };
 }
 
@@ -90,7 +90,7 @@ function copyRequest(r: DownloadRequest): DownloadRequest {
   return {
     source: r.source,
     url: r.url,
-    throttle: { ...r.throttle },
+    throttle: { ...r.throttle, ...(r.throttle.window === undefined ? {} : { window: { ...r.throttle.window } }) },
     ...(r.headers === undefined ? {} : { headers: { ...r.headers } }),
     ...(r.timeoutMs === undefined ? {} : { timeoutMs: r.timeoutMs }),
     ...(r.retries === undefined ? {} : { retries: r.retries }),
@@ -196,7 +196,7 @@ const finish = Effect.fn("app.downloads.finish")(function* (store: Store, t: Tra
   store.active--;
   const ms = Math.round((yield* Clock.currentTimeMillis) - t.started);
   yield* Effect.logInfo("download").pipe(
-    Effect.annotateLogs({ source: t.source, bytes: t.bytes, ms, result: t.end?.result ?? "client gone", status: t.end?.status }),
+    Effect.annotateLogs({ source: t.source, bytes: t.bytes, ms, result: t.end?.result ?? "interrupted", status: t.end?.status }),
   );
 });
 
@@ -263,16 +263,30 @@ const refused = Effect.fn("app.downloads.refused")(function* (t: Transfer, scope
 });
 
 /**
- * The body as the platform gets it. A failure becomes an error without source text, which cuts the connection: a
- * broken document never looks complete, and the platform has no URL to log.
+ * The body as the platform gets it. Every failure, a defect too, becomes a failure with `undefined`: the connection is
+ * cut (a broken document never looks complete), the platform has no URL to log, and Bun prints nothing (for an Error
+ * it writes its source and stack to stderr). An interrupt is not a failure and passes.
  */
-function relay(t: Transfer, body: Opened["body"]): Stream.Stream<Uint8Array, Error> {
+function relay(t: Transfer, body: Opened["body"]): Stream.Stream<Uint8Array, undefined> {
   return body.pipe(
     Stream.tap((chunk) => Effect.sync(() => void (t.bytes += chunk.byteLength))),
-    Stream.tapError((e) => Effect.sync(() => ended(t, e.reason, e.status || undefined))),
-    Stream.mapError(() => new Error("download interrupted")),
+    Stream.catchCause((cause) => {
+      if (Cause.hasInterruptsOnly(cause)) return Stream.failCause(cause as Cause.Cause<never>);
+      const failure = Cause.squash(cause);
+      if (failure instanceof UpstreamError) ended(t, failure.reason, failure.status || undefined);
+      else ended(t, "error");
+      return Stream.fail(undefined);
+    }),
     Stream.onExit((exit) => Effect.sync(() => void (Exit.isSuccess(exit) && ended(t, "complete")))),
   );
+}
+
+/**
+ * A body without a length ends for an HTTP/1.0 client when the connection closes, and Node closes a failed response
+ * with a normal FIN: a cut document would look whole. Bun has no version to read and needs none, it resets.
+ */
+function isHttp10(req: Request): boolean {
+  return (req.source as { httpVersion?: string }).httpVersion === "1.0";
 }
 
 /**
@@ -286,7 +300,7 @@ const expire = Effect.fn("app.downloads.expire")(function* (t: Transfer, scope: 
 });
 
 /** Ask the source and stream its answer; `scope` owns the fetch and the slot. */
-const transfer = Effect.fn("app.downloads.transfer")(function* (store: Store, d: Downloadable, t: Transfer, scope: Scope.Closeable) {
+const transfer = Effect.fn("app.downloads.transfer")(function* (store: Store, req: Request, d: Downloadable, t: Transfer, scope: Scope.Closeable) {
   const spec = specFor(d.request);
   const opened = yield* store.upstream.open(spec).pipe(
     Effect.flatMap((o) => refusePage(spec, o)),
@@ -296,9 +310,14 @@ const transfer = Effect.fn("app.downloads.transfer")(function* (store: Store, d:
     Effect.result,
   );
   if (opened._tag === "Failure") return yield* refused(t, scope, opened.failure);
+  const { body, length } = opened.success;
+  if (length === undefined && isHttp10(req)) {
+    ended(t, "http/1.0");
+    yield* Effect.uninterruptible(Scope.close(scope, Exit.void));
+    return plain(505, "This download needs HTTP/1.1.");
+  }
   yield* Effect.forkScoped(expire(t, scope));
   const { headers, contentType } = documentHeaders(d);
-  const { body, length } = opened.success;
   return HttpServerResponse.stream(relay(t, body), { status: 200, headers, contentType, ...(length === undefined ? {} : { contentLength: length }) });
 });
 
@@ -313,22 +332,32 @@ const respond = Effect.fn("app.downloads.respond")(function* (store: Store, req:
   ).pipe(Scope.provide(scope));
   if (!admission.transfer) return admission.response;
   const t = admission.transfer;
-  return yield* transfer(store, admission.downloadable, t, scope).pipe(Effect.tapDefect(() => Effect.sync(() => ended(t, "error"))));
+  return yield* transfer(store, req, admission.downloadable, t, scope).pipe(Effect.tapDefect(() => Effect.sync(() => ended(t, "error"))));
 });
 
 /** A bug: a fixed answer, and no more in the log than the kind of error (its text could name the source). */
 const crashed = Effect.fn("app.downloads.crashed")(function* (cause: Cause.Cause<never>) {
-  if (Cause.hasInterrupts(cause)) return yield* Effect.failCause(cause);
   const defect = Cause.squash(cause);
   yield* Effect.logError("download failed").pipe(Effect.annotateLogs({ error: defect instanceof Error ? defect.name : typeof defect }));
   return plain(500, "internal error");
 });
 
+/** The client left: nothing can reach it, so the exchange just ends. */
+function clientLeft(cause: Cause.Cause<unknown>): boolean {
+  return cause.reasons.some((r) => Cause.isInterruptReason(r) && r.annotations.has(HttpServerError.ClientAbort.key));
+}
+
+/** How the route ends when `respond` did not answer: a shutdown still gets the route's headers. */
+function fallback(cause: Cause.Cause<never>): Effect.Effect<Response> {
+  if (!Cause.hasInterruptsOnly(cause)) return crashed(cause);
+  return clientLeft(cause) ? Effect.failCause(cause) : Effect.succeed(plain(503, "The server is shutting down."));
+}
+
 export function downloadServer(base: string, upstream: Context.Service.Shape<typeof Upstream>): DownloadServer {
   const store: Store = { base, upstream, codes: new Map(), requests: tokenBuckets(DOWNLOAD.perClientPerMinute), active: 0 };
   return {
     downloads: { offer: (d) => offer(store, d) },
-    // interruptible: a client that leaves before the source answered stops the exchange
-    serve: (req, client) => respond(store, req, client).pipe(Effect.catchCause(crashed), Effect.interruptible),
+    // interruptible inside the catch: a client that leaves before the source answered stops the exchange
+    serve: (req, client) => respond(store, req, client).pipe(Effect.interruptible, Effect.catchCause(fallback)),
   };
 }

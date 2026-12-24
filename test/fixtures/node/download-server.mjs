@@ -61,7 +61,8 @@ function sourceServer(state) {
       writePieces(res, (8 * MB) / PIECE.length, () => res.end(), { sent: 0 });
     } else if (url.pathname === "/cut") {
       head(8 * MB);
-      writePieces(res, (4 * MB) / PIECE.length, () => res.write("x", () => res.destroy()), { sent: 0 });
+      res.write(PIECE);
+      state.cut = () => res.destroy();
     } else if (url.pathname === "/hang") {
       head(8 * MB);
       res.on("close", () => state.hangClosed.resolve("source closed"));
@@ -124,14 +125,10 @@ async function linker(base) {
 
 const sha = (buffer) => createHash("sha256").update(buffer).digest("hex");
 
-/** The SHA-256 of what arrived, or "failed" when the client can tell that the answer broke off. */
+/** The SHA-256 of what arrived, and the announced length. */
 async function read(url) {
   const res = await fetch(url);
-  try {
-    return { sha: sha(Buffer.from(await res.arrayBuffer())), length: res.headers.get("content-length") };
-  } catch {
-    return { sha: "failed", length: res.headers.get("content-length") };
-  }
+  return { sha: sha(Buffer.from(await res.arrayBuffer())), length: res.headers.get("content-length") };
 }
 
 /** A raw client: the socket, after the first bytes of the answer arrived and reading stopped. */
@@ -151,6 +148,51 @@ function asks(port, path) {
   const socket = net.connect(port, "127.0.0.1", () => socket.write(`GET ${path} HTTP/1.1\r\nHost: localhost\r\n\r\n`));
   socket.on("error", () => {});
   return socket;
+}
+
+/** A raw client that reads everything: `started` with the first bytes, `done` with how the connection ended. */
+function rawGet(port, path, version = "1.1") {
+  const chunks = [];
+  const started = deferred();
+  const done = deferred();
+  const caughtUp = deferred();
+  let received = 0;
+  const socket = net.connect(port, "127.0.0.1", () => socket.write(`GET ${path} HTTP/${version}\r\nHost: localhost\r\nConnection: close\r\n\r\n`));
+  const finish = (how) => {
+    started.resolve();
+    done.resolve(answerOf(Buffer.concat(chunks), how));
+  };
+  socket.on("data", (d) => {
+    chunks.push(d);
+    started.resolve();
+    if ((received += d.length) >= PIECE.length) caughtUp.resolve();
+  });
+  socket.on("end", () => finish("end"));
+  socket.on("error", () => finish("reset"));
+  return { started: started.promise, caughtUp: caughtUp.promise, done: done.promise };
+}
+
+/**
+ * The source breaks off once the client has all it was sent: Bun.serve leaves a connection open, neither cut nor
+ * ended, when a body fails while output is still buffered for the client.
+ */
+async function cutOff(port, path, state, version) {
+  const answer = rawGet(port, path, version);
+  await Promise.race([answer.caughtUp, answer.done]);
+  state.cut();
+  return answer.done;
+}
+
+/** What the client got, and whether it has any reason to think the document is not all there. */
+function answerOf(bytes, how) {
+  const end = bytes.indexOf("\r\n\r\n");
+  if (end === -1) return { status: 0, headers: {}, body: "", looksWhole: false };
+  const [first, ...rest] = bytes.subarray(0, end).toString("latin1").split("\r\n");
+  const headers = Object.fromEntries(rest.map((l) => [l.slice(0, l.indexOf(":")).toLowerCase(), l.slice(l.indexOf(":") + 1).trim()]));
+  const body = bytes.subarray(end + 4);
+  const short = headers["content-length"] !== undefined && body.length < Number(headers["content-length"]);
+  const unterminated = headers["transfer-encoding"] === "chunked" && !body.toString("latin1").endsWith("0\r\n\r\n");
+  return { status: Number(first.split(" ")[1]), headers, body: body.subarray(0, 200).toString("latin1"), looksWhole: how === "end" && !short && !unterminated };
 }
 
 /** The flood is stalled once the source has waited this long for one `drain`: it only delays a passing run. */
@@ -181,8 +223,8 @@ async function clients(port, base, state) {
   const big = await read(`${base}${await link("big")}`);
   const bigDeclared = await read(`${base}${await link("big?declared")}`);
   const head = await fetch(`${base}${await link("big?declared")}`, { method: "HEAD" });
-  const cut = await read(`${base}${await link("cut")}`);
-  const cutDeclared = await read(`${base}${await link("cut?declared")}`);
+  const cut = await cutOff(port, await link("cut"), state);
+  const cutDeclared = await cutOff(port, await link("cut?declared"), state);
 
   const leaving = await firstBytes(port, await link("hang"));
   leaving.destroy();
@@ -199,10 +241,14 @@ async function clients(port, base, state) {
   stopped.destroy();
   await state.floodClosed.promise;
 
-  return { big, bigDeclared, head: { status: head.status, headers: Object.fromEntries(head.headers) }, cut: cut.sha, cutDeclared: cutDeclared.sha, disconnect, leftEarly, stalled, sent };
+  const old = await cutOff(port, await link("cut"), state, "1.0");
+  const oldDeclared = await cutOff(port, await link("cut?declared"), state, "1.0");
+
+  return { old, oldDeclared, big, bigDeclared, head: { status: head.status, headers: Object.fromEntries(head.headers) }, cut, cutDeclared, disconnect, leftEarly, stalled, sent };
 }
 
-export async function scenarios() {
+/** A source and a `runHttp` in front of it, for the length of `run`. */
+async function withServer(run) {
   const state = newState();
   const source = sourceServer(state);
   await new Promise((r) => source.listen(0, "127.0.0.1", r));
@@ -210,16 +256,40 @@ export async function scenarios() {
   const config = loadConfig({ CACHE_DIR: cacheDir, HOST: "127.0.0.1", PORT: "0", PUBLIC_URL: "https://mcp.example.org", RATE_LIMIT_PER_MIN: "0" });
   const lines = [];
   const server = serve(config, [fakeSource(source.address().port)], lines);
+  const stop = () => Effect.runPromise(Fiber.interrupt(server.fiber));
   try {
     const port = await server.port;
-    const result = await clients(port, `http://127.0.0.1:${port}`, state);
-    return { ...result, expected: sha(Buffer.alloc(8 * MB, "a")), lines };
+    return { ...(await run(port, `http://127.0.0.1:${port}`, state, stop)), lines };
   } finally {
-    await Effect.runPromise(Fiber.interrupt(server.fiber));
+    await stop();
     source.closeAllConnections();
     source.close();
     rmSync(cacheDir, { recursive: true, force: true });
   }
+}
+
+/** The server is interrupted with one transfer waiting for its source and one streaming. */
+async function shutdown(port, base, state, stop) {
+  const link = await linker(base);
+  const waiting = rawGet(port, await link("silent"));
+  await state.silentAsked.promise;
+  const streaming = rawGet(port, await link("hang"));
+  await streaming.started;
+  await stop();
+  return {
+    waiting: await waiting.done,
+    streaming: await streaming.done,
+    sources: [await state.silentClosed.promise, await state.hangClosed.promise],
+  };
+}
+
+const SHUTDOWN = "-- shutdown --\n";
+
+export async function scenarios() {
+  const result = await withServer(clients);
+  // what the server printed by itself before this line, and after it, are judged apart
+  process.stderr.write(SHUTDOWN);
+  return { ...result, shutdown: await withServer(shutdown), expected: sha(Buffer.alloc(8 * MB, "a")) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.stdout.write(JSON.stringify(await scenarios()));

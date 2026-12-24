@@ -3,17 +3,19 @@
  * token, so what it refuses and what it keeps to itself is tested as much as what it serves.
  */
 import { describe, expect, test } from "bun:test";
-import { Clock, Effect, Schema } from "effect";
+import { Cause, Clock, Effect, Layer, Logger, Schema, Stream, References, type Context, type Scope } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
-import { isDownloadPath, redactCodes } from "../../src/app/http/downloads.ts";
+import { DOWNLOAD, downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "../../src/app/http/downloads.ts";
+import { ToolTimeout } from "../../src/core/errors.ts";
+import type { Opened, Upstream } from "../../src/core/http/upstream.ts";
 import { Downloads, wholeDocument, type Downloadable } from "../../src/core/downloads.ts";
 import { boolDefault, intDefault, optStr, str } from "../../src/core/schema.ts";
 import { defineTool, type Source } from "../../src/core/tool.ts";
 import { drive, runTest, text, world, type Route, type TestOptions, type TestServices } from "../support/effect.ts";
-import { app, INIT, messages, post, session } from "../support/http-app.ts";
+import { app, INIT, messages, post, session, TOKEN } from "../support/http-app.ts";
 
 const KEY = "test-key-1234567890";
-const TOKEN = "0123456789abcdef-secret";
 const BASE = "https://mcp.example.org/dutch-data";
 const DOC = '{"hello":"world"}';
 const GONE = "This download link is not valid or has expired. Ask for a new one.";
@@ -370,7 +372,7 @@ describe("limits", () => {
         const res = yield* server.get(yield* server.link({ path: "endless" }));
         expect(res.status).toBe(200);
         const read = yield* Effect.promise(() => res.text().then(() => "complete", (e: unknown) => String(e)));
-        expect(read).toBe("Error: download interrupted");
+        expect(read).toBe("undefined");
         yield* settled(() => server.downloadLines().length === 1);
         expect(server.downloadLines()[0]).toContain("bytes=10000");
         expect(server.downloadLines()[0]).toEndWith("result=refused");
@@ -392,7 +394,7 @@ describe("limits", () => {
           yield* Effect.promise(async () => void (await reader?.cancel()));
           yield* settled(() => server.downloadLines().length === i + 1 && bodies[i]?.cancelled === true);
           expect(server.downloadLines()[i]).toContain("bytes=5 ");
-          expect(server.downloadLines()[i]).toEndWith('result="client gone"');
+          expect(server.downloadLines()[i]).toEndWith("result=interrupted");
         }
         expect(server.downloadLines().length).toBe(9);
       }),
@@ -412,7 +414,7 @@ describe("limits", () => {
         gone.abort();
         yield* settled(() => app.downloadLines().length === 1);
         expect(state.calls[0]?.signal?.aborted).toBe(true);
-        expect(app.downloadLines()[0]).toEndWith('result="client gone"');
+        expect(app.downloadLines()[0]).toEndWith("result=interrupted");
         yield* expectAllSlotsFree(app);
         expect(app.downloadLines().length).toBe(1);
       }),
@@ -439,7 +441,7 @@ describe("limits", () => {
         expect(bodies.every((b) => b.cancelled)).toBe(true);
         // the body fails on its next pull, so what arrived never looks complete
         const read = yield* Effect.promise(() => (open[0] as Response).text().then(() => "complete", (e: unknown) => String(e)));
-        expect(read).toBe("Error: download interrupted");
+        expect(read).toBe("undefined");
         // the second code has used 3: the four refusals cost it nothing
         for (let i = 0; i < 2; i++) expect((yield* server.get(paths[1] ?? "")).status).toBe(200);
         expect((yield* server.get(paths[1] ?? "")).status).toBe(404);
@@ -632,5 +634,117 @@ describe("download paths", () => {
     ["/healthz", "/healthz"],
   ])("redactCodes %s", (input, expected) => {
     expect(redactCodes(input)).toBe(expected);
+  });
+});
+
+/** `downloadServer` on a stub `Upstream`: endings that no real source can be made to produce. */
+describe("the route on a stub upstream", () => {
+  const BUG = `bug at https://api.example.org/doc with ${KEY}`;
+  const stub = (open: Effect.Effect<Opened, unknown>) => downloadServer(BASE, { open: () => open } as unknown as Context.Service.Shape<typeof Upstream>);
+  const opened = (body: Opened["body"]): Opened => ({ contentType: "application/json", length: undefined, body });
+  const WHOLE = stub(Effect.sync(() => opened(Stream.make(new TextEncoder().encode(DOC)))));
+  const d: Downloadable = {
+    request: { source: "fake", url: "https://api.example.org/doc", throttle: { key: "fake", perSecond: 1, window: { max: 2, ms: 3 } } },
+    filename: "doc.json",
+    licence: "Bron: Fake, CC0",
+  };
+  const link = (server: DownloadServer, offered = d) =>
+    Effect.map(server.downloads.offer(offered), (o) => (o._tag === "link" ? o.url.slice(BASE.length) : ""));
+  const serve = (server: DownloadServer, path: string, client = "client") =>
+    Effect.map(server.serve(HttpServerRequest.fromWeb(new Request(`http://localhost${path}`)), client), (r) => HttpServerResponse.toWeb(r));
+
+  /** Run with the log lines caught; the TestClock drives expiry. */
+  function stubRun(effect: (lines: string[]) => Effect.Effect<void, unknown, Scope.Scope>): Promise<void> {
+    const lines: string[] = [];
+    const log = Logger.make(({ message, cause, fiber }) => {
+      const annotations = JSON.stringify(fiber.getRef(References.CurrentLogAnnotations));
+      lines.push(`${String(message)} ${annotations} ${cause.reasons.length ? Cause.pretty(cause) : ""}`);
+    });
+    return Effect.runPromise(Effect.scoped(effect(lines)).pipe(Effect.provide(Layer.mergeAll(TestClock.layer(), Logger.layer([log])))));
+  }
+
+  const results = (lines: string[]) => lines.filter((l) => l.startsWith("download {")).map((l) => /"result":"([^"]*)"/.exec(l)?.[1]);
+  const quiet = (lines: string[]) => {
+    expect(lines.join("\n")).not.toContain(KEY);
+    expect(lines.join("\n")).not.toContain("api.example.org");
+  };
+
+  test("a body that dies is an error without its text, logged as one", () =>
+    stubRun((lines) =>
+      Effect.gen(function* () {
+        const server = stub(Effect.sync(() => opened(Stream.die(new Error(BUG)))));
+        const path = yield* link(server);
+        // a scope per request: closing it is what logs the line
+        const read = yield* Effect.scoped(
+          Effect.flatMap(serve(server, path), (res) => Effect.promise(() => res.text().then(() => "complete", (e: unknown) => String(e)))),
+        );
+        expect(read).toBe("undefined");
+        expect(results(lines)).toEqual(["error"]);
+        quiet(lines);
+      }),
+    ));
+
+  test("a defect mixed with an interrupt on the way is still the fixed 500", () =>
+    stubRun((lines) =>
+      Effect.gen(function* () {
+        const server = stub(Effect.failCause(Cause.combine(Cause.interrupt(), Cause.die(new TypeError(BUG)))));
+        const res = yield* serve(server, yield* link(server));
+        expect([res.status, yield* bodyText(res)]).toEqual([500, "internal error"]);
+        expectSafeHeaders(res);
+        quiet(lines);
+      }),
+    ));
+
+  test("a ToolTimeout is 504", () =>
+    stubRun((lines) =>
+      Effect.gen(function* () {
+        const server = stub(Effect.fail(new ToolTimeout({ tool: "download", seconds: 60 })));
+        const res = yield* serve(server, yield* link(server));
+        expect([res.status, yield* bodyText(res)]).toEqual([504, "The source did not answer in time."]);
+        yield* settled(() => results(lines).length === 1);
+        expect(results(lines)).toEqual(["timeout"]);
+      }),
+    ));
+
+  test("one code past the limit evicts the oldest, and only that one", () =>
+    stubRun(() =>
+      Effect.gen(function* () {
+        const server = WHOLE;
+        const first = yield* link(server);
+        const second = yield* link(server);
+        for (let i = 2; i < DOWNLOAD.maxCodes + 1; i++) yield* link(server);
+        expect((yield* serve(server, first)).status).toBe(404);
+        expect(yield* bodyText(yield* serve(server, second))).toBe(DOC);
+      }),
+    ));
+
+  test("a new offer drops the expired codes", () =>
+    stubRun(() =>
+      Effect.gen(function* () {
+        const server = stub(Effect.sync(() => opened(Stream.empty)));
+        const old = yield* link(server);
+        yield* TestClock.adjust(DOWNLOAD.ttlMs);
+        yield* link(server);
+        // back before its expiry: only a code that is still stored would answer
+        yield* TestClock.setTime(0);
+        expect((yield* serve(server, old)).status).toBe(404);
+      }),
+    ));
+
+  test("the whole throttle is kept, its window too", () => {
+    let asked: unknown;
+    const server = downloadServer(BASE, {
+      open: (spec: { throttle: unknown }) => Effect.sync(() => ((asked = spec.throttle), opened(Stream.empty))),
+    } as unknown as Context.Service.Shape<typeof Upstream>);
+    const window = { max: 2, ms: 3 };
+    const offered = { ...d, request: { ...d.request, throttle: { key: "fake", perSecond: 1, window } } };
+    return stubRun(() =>
+      Effect.gen(function* () {
+        const path = yield* link(server, offered);
+        window.max = 99;
+        yield* serve(server, path);
+        expect(asked).toEqual({ key: "fake", perSecond: 1, window: { max: 2, ms: 3 } });
+      }),
+    );
   });
 });

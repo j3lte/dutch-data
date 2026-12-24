@@ -9,12 +9,24 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 const FIXTURE = join(import.meta.dir, "..", "fixtures", "node", "download-server.mjs");
 
+interface Answer {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+  /** Nothing tells the client that the document is not all there. */
+  looksWhole: boolean;
+}
+
 interface Result {
+  old: Answer;
+  oldDeclared: Answer;
+  shutdown: { waiting: Answer; streaming: Answer; sources: string[]; lines: string[] };
+  stderr: string;
   big: { sha: string; length: string | null };
   bigDeclared: { sha: string; length: string | null };
   head: { status: number; headers: Record<string, string> };
-  cut: string;
-  cutDeclared: string;
+  cut: Answer;
+  cutDeclared: Answer;
   disconnect: string;
   leftEarly: string;
   stalled: string;
@@ -36,23 +48,19 @@ const NODE_PROBLEM = nodeProblem();
 // bun test lists skipped tests by count only: say why
 if (NODE_PROBLEM) console.warn(`http-downloads-server.test.ts: skipping the node server tests: ${NODE_PROBLEM}`);
 
-async function underBun(): Promise<Result> {
-  const fixture = (await import(FIXTURE)) as { scenarios(): Promise<Result> };
-  return fixture.scenarios();
-}
-
-/** A child, not `spawnSync`: the other tests of this run go on meanwhile. */
-function underNode(): Promise<Result> {
+/** A child per runtime, so that what the server itself prints can be seen; not `spawnSync`: other tests go on. */
+function under(command: string): Promise<Result> {
   return new Promise((resolve, reject) => {
-    const child = spawn("node", [FIXTURE], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(command, [FIXTURE], { stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on("data", (d: Buffer) => out.push(d));
     child.stderr.on("data", (d: Buffer) => err.push(d));
     child.on("error", reject);
     child.on("close", (code) => {
-      if (code !== 0) return reject(new Error(`node fixture exit ${code}: ${Buffer.concat(err).toString()}`));
-      resolve(JSON.parse(Buffer.concat(out).toString()) as Result);
+      const stderr = Buffer.concat(err).toString();
+      if (code !== 0) return reject(new Error(`fixture exit ${code}: ${stderr}`));
+      resolve({ ...(JSON.parse(Buffer.concat(out).toString()) as Result), stderr });
     });
   });
 }
@@ -60,11 +68,19 @@ function underNode(): Promise<Result> {
 interface Runtime {
   /** The Content-Length of a download whose source declared one. */
   declared: string | null;
-  /** The most a source may have sent to a client that stopped reading: what the runtime itself buffers. */
-  buffered: number;
+  /** How an HTTP/1.0 client is answered when the source gave no length. */
+  http10: { status: number; results: string[] };
 }
 
 const MB = 1024 * 1024;
+/** Of the source's 64 MB: well short of all, and above what either runtime itself buffers. */
+const BUFFERED = 32 * MB;
+
+const resultsOf = (lines: string[]) =>
+  lines
+    .filter((l) => l.includes(" INFO download "))
+    .map((l) => /result=("[^"]*"|\S+)/.exec(l)?.[1])
+    .sort();
 
 function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
   let result: Result;
@@ -84,8 +100,9 @@ function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
     expect(result.head.headers["content-length"]).toBeUndefined();
   });
 
-  test("a source that breaks off halfway makes the client's read fail", () => {
-    expect([result.cut, result.cutDeclared]).toEqual(["failed", "failed"]);
+  test("a source that breaks off halfway cuts the client's connection", () => {
+    expect([result.cut.status, result.cutDeclared.status]).toEqual([200, 200]);
+    expect([result.cut.looksWhole, result.cutDeclared.looksWhole]).toEqual([false, false]);
   });
 
   test("a client that disconnects closes the source, before and after the source answered", () => {
@@ -94,14 +111,42 @@ function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
 
   test("a client that stops reading stops the source", () => {
     expect(result.stalled).toBe("waiting for drain");
-    expect(result.sent).toBeLessThan(runtime.buffered);
+    expect(result.sent).toBeLessThan(BUFFERED);
+  });
+
+  test("an HTTP/1.0 client never takes a cut document for a whole one", () => {
+    expect(result.oldDeclared.looksWhole).toBe(false);
+    expect(result.old.status).toBe(runtime.http10.status);
+    // an error answer is whole; a document must not be
+    if (runtime.http10.status !== 505) return expect(result.old.looksWhole).toBe(false);
+    expect(result.old.body).toBe("This download needs HTTP/1.1.");
+    expect(result.old.headers["x-content-type-options"]).toBe("nosniff");
+    expect(result.old.headers["cache-control"]).toBe("no-store");
+    expect(result.oldDeclared.status).toBe(200);
+  });
+
+  test("at shutdown the waiting client gets a 503, the streaming one a cut, and the source is let go", () => {
+    const { waiting, streaming, sources, lines } = result.shutdown;
+    expect([waiting.status, waiting.body]).toEqual([503, "The server is shutting down."]);
+    expect(waiting.headers["x-content-type-options"]).toBe("nosniff");
+    expect(waiting.headers["cache-control"]).toBe("no-store");
+    expect(waiting.headers["x-robots-tag"]).toBe("noindex");
+    expect([streaming.status, streaming.looksWhole]).toEqual([200, false]);
+    expect(sources).toEqual(["source closed", "source closed"]);
+    expect(resultsOf(lines)).toEqual(["interrupted", "interrupted"]);
+  });
+
+  // At shutdown Bun.serve prints Effect's "All fibers interrupted" for a body that was still streaming: the interrupt
+  // comes from outside the stream, so the route cannot turn it into a silent failure
+  test("the server prints nothing besides its log, and nothing of ours at shutdown", () => {
+    const [serving, stopping] = result.stderr.split("-- shutdown --\n");
+    expect(serving).toBe("");
+    expect(stopping).not.toContain("test-key-1234567890");
+    expect(stopping).not.toMatch(/https?:\/\/|download\/[A-Za-z0-9_-]{43}/);
   });
 
   test("one download line per transfer; no key, code or source URL in any line", () => {
-    const downloads = result.lines.filter((l) => l.includes(" INFO download "));
-    expect(downloads.map((l) => /result=("[^"]*"|\S+)/.exec(l)?.[1]).sort()).toEqual(
-      ['"client gone"', '"client gone"', '"client gone"', "complete", "complete", "network", "network"].sort(),
-    );
+    expect(resultsOf(result.lines)).toEqual(["interrupted", "interrupted", "interrupted", "complete", "complete", "network", "network", ...runtime.http10.results].sort());
     const log = result.lines.join("\n");
     expect(log).not.toContain("test-key-1234567890");
     expect(log).not.toMatch(/[A-Za-z0-9_-]{43}/);
@@ -110,9 +155,9 @@ function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
 }
 
 // Bun drops the Content-Length of a body that arrives as it is read (the answer is chunked, so a cut still shows), and
-// its fetch and server together hold 7 to 11 MB for a client that stopped reading, with or without this route
-describe("download route on the Bun server", () => serverTests(underBun, { declared: null, buffered: 16 * MB }));
+// resets an HTTP/1.0 connection whose body failed
+describe("download route on the Bun server", () => serverTests(() => under(process.execPath), { declared: null, http10: { status: 200, results: ["network", "network"] } }));
 
 describe.skipIf(NODE_PROBLEM !== undefined)(`download route on the node server${NODE_PROBLEM ? `: skipped, ${NODE_PROBLEM}` : ""}`, () =>
-  serverTests(underNode, { declared: String(8 * MB), buffered: 8 * MB }),
+  serverTests(() => under("node"), { declared: String(8 * MB), http10: { status: 505, results: ["http/1.0", "network"] } }),
 );
