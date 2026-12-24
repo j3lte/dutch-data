@@ -1,7 +1,8 @@
 /**
  * RDW (Dienst Wegverkeer) open data on opendata.rdw.nl (Socrata): vehicles by kenteken, fleet counts, APK history and parking. Keyless; an
  * optional RDW_APP_TOKEN raises the request limit. Free parking spaces come from RDW's NPR API (npropendata.rdw.nl, see npr.ts), which is
- * experimental: it states no licence and no limits.
+ * experimental: the API itself states no licence and no limits. Its registry is the public domain one of opendata.rdw.nl, and
+ * the gemeente Amsterdam lists the API as CC BY 4.0 on data.overheid.nl (dataset vhpvabeew6vbca; checked 2026-12-24).
  */
 import type { Source } from "../../core/tool.ts";
 import { tools } from "./tools.ts";
