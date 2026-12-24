@@ -25,6 +25,15 @@ describe("selectRules", () => {
     expect([got.zonderTekst, got.zonderPlaats]).toEqual([0, 0]);
   });
 
+  test("counts the general articles where no article has a smaller location", () => {
+    const got = selectRules(reduceAnnotations(fixture("annotations-giethoorn")), reduceStructure(fixture("structure-giethoorn")));
+    expect(got.hierSpecifiek).toEqual([]);
+    expect(got.heleGebied).toEqual([
+      { hoofdstuk: "Hoofdstuk 1 Algemene bepalingen", artikelen: 1 },
+      { hoofdstuk: "Hoofdstuk 22 ACTIVITEITEN", artikelen: 3 },
+    ]);
+  });
+
   test("lists a rule that applies only through its activity apart, with its own location", () => {
     const got = selectRules(atEindhoven, eindhoven);
     expect(got.hierSpecifiek.map((r) => r.artikel)).toEqual(["1.8", "3.5", "22.271"]);
