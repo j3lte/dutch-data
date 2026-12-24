@@ -34,6 +34,10 @@ Officiële bekendmakingen (Gemeenteblad, Provinciaal blad, Waterschapsblad, Staa
 omgevingsvergunningen and evenementenvergunningen; verkeersbesluiten) go to the `bekendmakingen` skill
 (`bekendmakingen_search`, `bekendmakingen_text`).
 
+Building and planning rules at an address (omgevingsplan, verordeningen, old bestemmingsplannen, drafts ter inzage;
+the DSO and Ruimtelijke plannen APIs, each with a free key) go to the `omgevingswet` skill (`dso_documents`,
+`dso_rules`, `dso_zoning`, `dso_text`).
+
 Council documents (gemeenteraad, Provinciale Staten, waterschap: raadsvoorstellen, agendas, moties, votes, minutes) go to the
 `raadsinformatie` skill (`raad_search`, `raad_document`, `raad_sources`).
 

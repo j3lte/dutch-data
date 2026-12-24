@@ -33,7 +33,9 @@
     "overheidsorganisaties",
     "gemeentelijke herindeling",
     "geneesmiddelen",
-    "medicijnen"
+    "medicijnen",
+    "omgevingswet",
+    "bestemmingsplan"
   ],
   "bin": {
     "dutch-data": "dist/dutch-data.js"

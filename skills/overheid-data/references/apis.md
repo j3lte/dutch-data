@@ -149,5 +149,5 @@ Lists of ontvangers hold private persons, unmarked: use `rijksfin_instruments`, 
 Kiesraad's election results sit under organization `data-overheid-nl`, not `kiesraad`.
 
 ## Not open / key required
-BRP (persons), CBS microdata, KVK API (paid), DNB Statistics API (free registration), developer.overheid.nl API register (free key, `X-Api-Key`), KNMI (free personal key; shared anonymous key often 429).
+Omgevingswet and old plans (DSO-LV, Ruimtelijke plannen: two free keys; skill `omgevingswet`), BRP (persons), CBS microdata, KVK API (paid), DNB Statistics API (free registration), developer.overheid.nl API register (free key, `X-Api-Key`), KNMI (free personal key; shared anonymous key often 429).
 `overheid_get` sends no key, so the keyed APIs answer 401/403 through it; use their keyless alternative (`let`/`sleutel` in `overheid_sources`) where there is one.

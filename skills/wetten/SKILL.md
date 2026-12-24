@@ -38,7 +38,8 @@ Connect the server:
 - What an artikel says, one lid, or a whole law's inhoud → `wetten_text`
 - What was in force on a past date (peildatum) → `wetten_text` with `peildatum`
 - The text of a law that a ruling or Kamerstuk cites (a `jci1.31:c:BWBR…&artikel=…` id) → `wetten_text` with that id as `wet`
-- Not this source: bills being debated and their votes → `tweede-kamer`; rulings → `rechtspraak`; local regulations
+- Not this source: bills being debated and their votes → `tweede-kamer`; rulings → `rechtspraak`; the omgevingsplan or
+  bestemmingsplan at an address → `omgevingswet`; local regulations
   (CVDR), treaties, other datasets → `overheid-data`
 
 ## Tools

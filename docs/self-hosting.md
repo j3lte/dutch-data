@@ -161,9 +161,10 @@ https://mcp.example.org/dutch-data/download/<code>
 ```
 
 The server fetches the document with its own key and streams it to whoever opens the link. The link and the answer do
-not hold the key. Only `serve` makes these links; with stdio or the CLI, `--full` gives the whole document.
+not hold the key. Only `serve` makes these links.
 
-No tool makes these links yet: the setting is there for the sources that will.
+`dso_text` is the tool that offers them, for a long document of the Omgevingswet. With stdio or the CLI it gives no
+link: read the document in parts.
 
 **Turn it on:** set `PUBLIC_URL` to the address your users reach the server at, with the path prefix if your proxy
 strips one (`https://mcp.example.org/dutch-data`). Leave `MCP_PATH` out: every link shows this address, so a secret path
