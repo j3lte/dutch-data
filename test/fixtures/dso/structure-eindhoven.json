@@ -1,0 +1,632 @@
+{
+ "_embedded": {
+  "documentComponenten": [
+   {
+    "type": "LICHAAM",
+    "identificatie": "body",
+    "volgordeNummer": 0,
+    "_embedded": {
+     "documentComponenten": [
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_1",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>1</Nummer><Opschrift>ALGEMENE BEPALINGEN</Opschrift></Kop>",
+       "volgordeNummer": 0,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "ARTIKEL",
+          "identificatie": "gm0772_550753f0b20049ccac5b7bf82a4f6112__chp_1__art_1.9",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>1.8</Nummer><Opschrift>Meet- en rekenregels</Opschrift></Kop>",
+          "volgordeNummer": 7,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "LID",
+             "identificatie": "gm0772_34dead60909349978be8694a83bdade4__chp_1__art_1.9__para_1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Ter plaatse van <IntIoRef wId=\"gm0772_34dead60909349978be8694a83bdade4__chp_1__art_1.8__para_1__ref_o_1\" eId=\"chp_1__art_1.8__para_1__ref_o_1\" ref=\"gm0772_a1f0d754dea745a7bae472ee89a4a029__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\">ruimtelijke regels tijdelijk deel nog in werking</IntIoRef> zijn de meet- en rekenbepalingen zoals die zijn opgenomen in het ter plaatse geldende <IntRef ref=\"cmp_I__content_o_1__list_o_1__item_o_172\">ruimtelijk plan tijdelijk deel omgevingsplan</IntRef> van toepassing op de ruimtelijke regels over gebruik en bouwwerken. </Al></Inhoud>",
+             "volgordeNummer": 0
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_8e67febd2c574e4190541dbefd8e6d9e__chp_1__art_1.9__para_2",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op het bepalen van de bruto-vloeroppervlakte is de NEN 2580 van toepassing.</Al></Inhoud>",
+             "volgordeNummer": 1
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_c48e13b52c7a4bcb833c7c66703ccb7d__chp_1__art_1.9__para_3",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>3.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Als in een regel een norm is gegeven die geldt ter plaatse van een locatie, geldt de betreffende norm per afzonderlijke locatie.</Al></Inhoud>",
+             "volgordeNummer": 2
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_785d7405af0c40cdb99c95ddfbbb1b4d__chp_1__art_1.9__para_4",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>4.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op het bepalen van de geluidsbelasting op een gevel zijn de meet- en rekenvoorschriften, gesteld bij en krachtens de Omgevingswet, van toepassing.</Al></Inhoud>",
+             "volgordeNummer": 3
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_c50af23e1a734429b0a1a618d3312116__chp_1__art_1.9__para_5",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>5.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De waarden die in dit omgevingsplan in m of m<sup>2</sup> zijn uitgedrukt worden op de volgende wijze gemeten: </Al><Lijst type=\"expliciet\" wId=\"gm0772_c50af23e1a734429b0a1a618d3312116__chp_1__art_1.8__para_5__list_o_1\" eId=\"chp_1__art_1.8__para_5__list_o_1\"><Li wId=\"gm0772_c50af23e1a734429b0a1a618d3312116__chp_1__art_1.8__para_5__list_o_1__item_a\" eId=\"chp_1__art_1.8__para_5__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>afstanden loodrecht:</Al></Li><Li wId=\"gm0772_c50af23e1a734429b0a1a618d3312116__chp_1__art_1.8__para_5__list_o_1__item_b\" eId=\"chp_1__art_1.8__para_5__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>hoogten vanaf het aansluitend afgewerkt terrein, waarbij plaatselijke, niet bij het verdere verloop van het terrein passende, ophogingen of verdiepingen aan de voet van het bouwwerk, anders dan noodzakelijk voor de bouw daarvan, buiten beschouwing blijven; en </Al></Li><Li wId=\"gm0772_c50af23e1a734429b0a1a618d3312116__chp_1__art_1.8__para_5__list_o_1__item_c\" eId=\"chp_1__art_1.8__para_5__list_o_1__item_c\"><LiNummer>c.</LiNummer><Al>maten buitenwerks, waarbij uitstekende delen van ondergeschikte aard tot ten hoogste 1 m buiten beschouwing blijven. </Al></Li></Lijst></Inhoud>",
+             "volgordeNummer": 4
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_b9bfe5dd190a41b8868413dcee181448__chp_1__art_1.9__para_6",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>6.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Voor de toepassing van het vijfde lid, aanhef en onder b, wordt een bouwwerk, voor zover dit zich bevindt op een erf- of perceelgrens, gemeten aan de kant waar het aansluitend afgewerkt terrein het hoogst is.</Al></Inhoud>",
+             "volgordeNummer": 5
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_3d582bc0462e49519195e24cf54c631c__chp_1__art_1.9__para_7",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>7.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De goothoogte van een bouwwerk: vanaf het straatpeil tot aan de bovenkant van de goot, c.q. de druiplijn, het boeiboord, of een daarmee gelijk te stellen constructiedeel, met dien verstande dat de goothoogte van een woonwagen/woonwagenwoning wordt gemeten vanaf aansluitend terrein.</Al></Inhoud>",
+             "volgordeNummer": 6
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_1e9fd697ba3b48a09682645f572d8872__chp_1__art_1.9__para_8",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>8.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De bouwhoogte van een bouwwerk: de afstand vanaf het straatpeil tot aan het hoogste punt van het gebouw of van een bouwwerk, geen gebouw zijnde, met uitzondering van ondergeschikte bouwonderdelen, zoals schoorstenen, antennes, liftopbouwen, installatieruimtes en naar de aard daarmee gelijk te stellen bouwonderdelen, met dien verstande dat de bouwhoogte van een woonwagen/woonwagenwoning wordt gemeten vanaf het aansluitend terrein.</Al></Inhoud>",
+             "volgordeNummer": 7
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_69c36fb15510466ba0c142a01205f7ea__chp_1__art_1.9__para_9",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>9.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Dakhelling: de hoek die het dakvlak maakt ten opzichte van het horizontale vlak.</Al></Inhoud>",
+             "volgordeNummer": 8
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_bb885d67db0e407790a95f2ab1b7d634__chp_1__art_1.9__para_10",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>10.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De oppervlakte van een bouwwerk: de oppervlakte, gemeten, tussen de buitenwerkse gevelvlakken en/of het hart van de scheidingsmuren, neerwaarts geprojecteerd op het gemiddelde niveau van het afgewerkte bouwterrein ter plaatse van het bouwwerk.</Al></Inhoud>",
+             "volgordeNummer": 9
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_fe52ea885a8d4c0db27c335547e5a78e__chp_1__art_1.9__para_11",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>11.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De inhoud van een bouwwerk: tussen de onderzijde van de begane grondvloer, de buitenzijde van de gevels (en/of het hart van de scheidsmuren) en de buitenzijde van daken dakkapellen.</Al></Inhoud>",
+             "volgordeNummer": 10
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm0772_f1af5b4ab8ce4d36b84eaf6109081938__chp_1__art_1.9__para_12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>12.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De hoogte van een windturbine: vanaf het straatpeil tot aan de (wieken)as.</Al></Inhoud>",
+             "volgordeNummer": 11
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_2",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>2</Nummer><Opschrift>VANWEGE INSTRUCTIEREGELS AANGEWEZEN GEBIEDEN EN LOCATIES</Opschrift></Kop>",
+       "volgordeNummer": 1
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_dcb5c74a76ad4628b67aaecab1db34d1__chp_3",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>3</Nummer><Opschrift>GEBRUIKSDOEL VAN GRONDEN EN BOUWWERKEN (REGELS OVER GEBRUIK)</Opschrift></Kop>",
+       "volgordeNummer": 2,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0772_b988dcbc5e5841489f7333891457c85f__chp_3__subchp_3.4",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>3.3</Nummer><Opschrift>Parkeren</Opschrift></Kop>",
+          "volgordeNummer": 2,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_6246bddb42e143a2b852886b35446154__subsec_4.2.3",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.1</Nummer><Opschrift>Parkeernormen voor auto's en fietsen</Opschrift></Kop>",
+             "volgordeNummer": 0,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "ARTIKEL",
+                "identificatie": "gm0772_b600b1e2f21640ed8e72da1429b24fbb__art_4.6",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>3.5</Nummer><Opschrift>Voorrangsbepaling over regels in het tijdelijk deel omgevingsplan of een TAM-omgevingsplan</Opschrift></Kop>",
+                "volgordeNummer": 0,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0772_d4d97b733e8848f2a19d7a7e30e2ff6d__para_1",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Ter plaatse van <IntIoRef wId=\"gm0772_d4d97b733e8848f2a19d7a7e30e2ff6d__chp_3__subchp_3.3__subsec_3.3.1__art_3.5__para_1__ref_o_1\" eId=\"chp_3__subchp_3.3__subsec_3.3.1__art_3.5__para_1__ref_o_1\" ref=\"gm0772_a1f0d754dea745a7bae472ee89a4a029__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\">ruimtelijke regels tijdelijk deel nog in werking</IntIoRef> blijven de regels in deze paragraaf buiten toepassing voor zover het ter plaatse geldende  <IntRef ref=\"cmp_I__content_o_1__list_o_1__item_o_172\">ruimtelijk plan tijdelijk deel omgevingsplan</IntRef> afwijkende regels over hetzelfde onderwerp bevat. In dat geval zijn de regels in dat  <IntRef ref=\"cmp_I__content_o_1__list_o_1__item_o_172\">ruimtelijk plan tijdelijk deel omgevingsplan</IntRef> van toepassing.</Al></Inhoud>",
+                   "volgordeNummer": 0
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0772_0b68e2b47a984efa838d3694f24d3b8a__para_2",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Ter plaatse van het besluitgebied van een TAM-omgevingsplan, waarbij het <IntRef ref=\"cmp_I__content_o_1__list_o_1__item_o_172\">ruimtelijk plan tijdelijk deel omgevingsplan</IntRef> is komen te vervallen, blijven de regels in deze paragraaf buiten toepassing voor zover het TAM-omgevingsplan afwijkende regels over hetzelfde onderwerp bevat. In dat geval zijn de betreffende regels van het <IntRef ref=\"cmp_I__content_o_1__list_o_1__item_o_178\">TAM-omgevingsplan</IntRef><strong><u> </u></strong>van toepassing. </Al></Inhoud>",
+                   "volgordeNummer": 1
+                  }
+                 ]
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0772_dc94e26b77ec42c89509b552279cea31__subchp_3.3",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>3.4</Nummer><Opschrift>Gebruiksdoelen</Opschrift></Kop>",
+          "volgordeNummer": 3,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_b075ca6f895844e3955fe3db4db95be0__subsec_3.3.8",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>\n                \n                3.4.9\n              </Nummer><Opschrift>Detailhandel</Opschrift></Kop>",
+             "volgordeNummer": 8,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm0772_7f8df61a3b7542b79599e5c8e9b743b2__subsec_3.3.8.4",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>\n                \n                3.4.9.4\n              </Nummer><Opschrift>Locaties waar uitsluitend specifieke vormen van detailhandel zijn toegestaan</Opschrift></Kop>",
+                "gereserveerd": true,
+                "volgordeNummer": 3
+               }
+              ]
+             }
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_bb3938778710416c9e4232a4657deea5__subsec_3.3.10",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>\n                \n                3.4.11\n              </Nummer><Opschrift>Evenementen</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 10
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_89e65123141f435aadeb63b969bc5d9e__subsec_3.3.14",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>\n                \n                3.4.14\n              </Nummer><Opschrift>Horeca</Opschrift></Kop>",
+             "volgordeNummer": 13,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm0772_5d6b8f4804cf46e38ba0d7b692f4a5c2__subsec_3.3.14.3",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>\n                \n                3.4.14.3\n              </Nummer><Opschrift>Locaties waar uitsluitend specifieke vormen van horeca zijn toegestaan</Opschrift></Kop>",
+                "gereserveerd": true,
+                "volgordeNummer": 2
+               }
+              ]
+             }
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_386db1f72ce046d5b9dbb1b27bdc9bda__subsec_3.3.23",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>\n                \n                3.4.23\n              </Nummer><Opschrift>Water</Opschrift></Kop>",
+             "volgordeNummer": 22,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm0772_bb9cc3107aa14eef909c6b7159b223f6__subsec_3.3.23__subsec_3.3.23.2",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>\n                \n                3.4.23.2\n              </Nummer><Opschrift>Locaties waar specifieke vormen van water zijn toegestaan</Opschrift></Kop>",
+                "gereserveerd": true,
+                "volgordeNummer": 1
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_db1ced898de7444d86502ff91c3a0a69__chp_4",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>4</Nummer><Opschrift>OVERIGE REGELS OVER HET GEBRUIK VAN GRONDEN EN BOUWWERKEN</Opschrift></Kop>",
+       "volgordeNummer": 3,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0772_1aba1e16fcf1418893601abb9bd9206e__subchp_4.2",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>4.2</Nummer><Opschrift>Algemene ruimtelijke regels over gebruik van gronden en bouwwerken</Opschrift></Kop>",
+          "volgordeNummer": 1,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_ffc393f4808c49d2a487824df6abc203__subchp_4.2__subsec_4.2.9",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>4.2.3</Nummer><Opschrift>Beperkingen voor beperkt kwetsbare, kwetsbare en zeer kwetsbare gebouwen en beperkt kwetsbare en kwetsbare locaties binnen brandaandachtsgebied</Opschrift></Kop>",
+             "volgordeNummer": 2,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "ARTIKEL",
+                "identificatie": "gm0772_33804ef7d0b345549c4e354866118d19__art_5.61",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>4.18</Nummer><Opschrift>Verbod gebruik binnen brandaandachtsgebied</Opschrift></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Binnen een brandaandachtsgebied zijn nieuwe beperkt kwetsbare, kwetsbare en zeer kwetsbare gebouwen en beperkt kwetsbare en kwetsbare locaties verboden.</Al></Inhoud>",
+                "volgordeNummer": 1
+               }
+              ]
+             }
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_3cf31df4eed64bf0b86e486e5adcbe6b__subsec_4.2.9",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>4.2.5</Nummer><Opschrift>Het wijzigen van een buisleiding met gevaarlijke stoffen, de druk of de vervoerde stof</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 4
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_05b30ef2faf94d92ac27eef0f97192c9__chp_5",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>5</Nummer><Opschrift>ACTIVITEITEN MET BETREKKING TOT BOUWWERKEN</Opschrift></Kop>",
+       "volgordeNummer": 4
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_bf02efcae71741f98830c3d82a95f047__chp_6",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>6</Nummer><Opschrift>RUIMTELIJKE REGELS OVER BOUWWERKEN</Opschrift></Kop>",
+       "volgordeNummer": 5,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0772_7919903fafd24b8a95012e6068c19aa9__subchp_6.3",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>6.3</Nummer><Opschrift>Ruimtelijke regels over bouwwerken</Opschrift></Kop>",
+          "volgordeNummer": 2,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_b6d5a8fc4e2b4acca316bcec2792fe10__subsec_6.3.5",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>6.3.5</Nummer><Opschrift>Bijzondere bouwwerken</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 4
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_ebb95f7ec372418ebc53c474efaaac14__chp_7",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>7</Nummer><Opschrift>AANLEGACTIVITEITEN</Opschrift></Kop>",
+       "volgordeNummer": 6
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_55a16b23f595480988693f22b3d69365__chp_8",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>8</Nummer><Opschrift>HET AANLEGGEN OF WIJZIGEN VAN EEN GEMEENTEWEG, WATERSCHAPSWEG OF LOKALE SPOORWEG, OF HET WIJZIGEN VAN GEBRUIK VAN EEN LOKALE SPOORWEG</Opschrift></Kop>",
+       "volgordeNummer": 7,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "ARTIKEL",
+          "identificatie": "gm0772_d5974fdf69dd4527b641bc7f0186c94c__art_8.4",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>8.4</Nummer><Opschrift>Vergunningplicht voor het aanleggen of wijzigingen van een gemeenteweg, waterschapsweg of lokale spoorweg of het gebruik van een lokale spoorweg</Opschrift></Kop>",
+          "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Het is verboden zonder omgevingsvergunning:</Al><Lijst type=\"expliciet\" wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1\" eId=\"chp_8__art_8.4__list_o_1\"><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_a\" eId=\"chp_8__art_8.4__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>een verharde gemeenteweg of waterschapsweg aan te leggen;</Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_b\" eId=\"chp_8__art_8.4__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>een verharde gemeenteweg of waterschapsweg te wijzigen, voor zover die wijziging bestaat uit:</Al><Lijst type=\"expliciet\" wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_b__list_o_1\" eId=\"chp_8__art_8.4__list_o_1__item_b__list_o_1\"><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_b__list_o_1__item_1\" eId=\"chp_8__art_8.4__list_o_1__item_b__list_o_1__item_1\"><LiNummer>1.</LiNummer><Al>het verplaatsen van een of meer rijstroken met meer dan 2 m; </Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_b__list_o_1__item_2\" eId=\"chp_8__art_8.4__list_o_1__item_b__list_o_1__item_2\"><LiNummer>2.</LiNummer><Al>het verhogen of verlagen van de rijstroken met meer dan 1 m; </Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_b__list_o_1__item_3\" eId=\"chp_8__art_8.4__list_o_1__item_b__list_o_1__item_3\"><LiNummer>3.</LiNummer><Al>een toename van het aantal rijstroken, niet zijnde voorsorteerstroken en in- en uitvoegstroken;</Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_b__list_o_1__item_4\" eId=\"chp_8__art_8.4__list_o_1__item_b__list_o_1__item_4\"><LiNummer>4.</LiNummer><Al>het vervangen van een wegdek door een minder stil wegdek; of </Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_b__list_o_1__item_5\" eId=\"chp_8__art_8.4__list_o_1__item_b__list_o_1__item_5\"><LiNummer>5.</LiNummer><Al>het verwijderen van geluidbeperkende maatregelen bestaande uit werken of bouwwerken langs de weg. </Al></Li></Lijst></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_c\" eId=\"chp_8__art_8.4__list_o_1__item_c\"><LiNummer>c.</LiNummer><Al>een lokale spoorweg aan te leggen; </Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_d\" eId=\"chp_8__art_8.4__list_o_1__item_d\"><LiNummer>d.</LiNummer><Al>een lokale spoorweg te wijzigen, voor zover die wijziging bestaat uit:</Al><Lijst type=\"expliciet\" wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_d__list_o_1\" eId=\"chp_8__art_8.4__list_o_1__item_d__list_o_1\"><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_d__list_o_1__item_1\" eId=\"chp_8__art_8.4__list_o_1__item_d__list_o_1__item_1\"><LiNummer>1.</LiNummer><Al>het verplaatsen van een of meer sporen met meer dan 2 m;</Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_d__list_o_1__item_2\" eId=\"chp_8__art_8.4__list_o_1__item_d__list_o_1__item_2\"><LiNummer>2.</LiNummer><Al>het verhogen of verlagen van een of meer sporen met meer dan 1 m; </Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_d__list_o_1__item_3\" eId=\"chp_8__art_8.4__list_o_1__item_d__list_o_1__item_3\"><LiNummer>3.</LiNummer><Al>een toename van het aantal sporen;</Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_d__list_o_1__item_4\" eId=\"chp_8__art_8.4__list_o_1__item_d__list_o_1__item_4\"><LiNummer>4.</LiNummer><Al>het vervangen van een spoorconstructie door een minder stille spoorconstructie; of </Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_d__list_o_1__item_5\" eId=\"chp_8__art_8.4__list_o_1__item_d__list_o_1__item_5\"><LiNummer>5.</LiNummer><Al>het verwijderen van geluidbeperkende maatregelen bestaande uit werken of bouwwerken langs de spoorweg; of</Al></Li></Lijst></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_e\" eId=\"chp_8__art_8.4__list_o_1__item_e\"><LiNummer>e.</LiNummer><Al>het gebruik van een lokale spoorweg te wijzigen, voor zover die wijziging leidt tot een toename van de geluidemissie met meer dan 1,5 dB door:</Al><Lijst type=\"expliciet\" wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_e__list_o_1\" eId=\"chp_8__art_8.4__list_o_1__item_e__list_o_1\"><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_e__list_o_1__item_1\" eId=\"chp_8__art_8.4__list_o_1__item_e__list_o_1__item_1\"><LiNummer>1.</LiNummer><Al>het verhogen van de maximumrijsnelheid;</Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_e__list_o_1__item_2\" eId=\"chp_8__art_8.4__list_o_1__item_e__list_o_1__item_2\"><LiNummer>2.</LiNummer><Al>het vervangen van spoormaterieel door minder stil spoormaterieel; of</Al></Li><Li wId=\"gm0772_d5974fdf69dd4527b641bc7f0186c94c__chp_8__art_8.4__list_o_1__item_e__list_o_1__item_3\" eId=\"chp_8__art_8.4__list_o_1__item_e__list_o_1__item_3\"><LiNummer>3.</LiNummer><Al>het verhogen van de treinintensiteit, waaronder in elk geval ook wordt verstaan de intensiteit van (snel)tram of metro.</Al></Li></Lijst></Li></Lijst></Inhoud>",
+          "volgordeNummer": 3
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_9",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>9</Nummer><Opschrift>KOSTENVERHAAL</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 8
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_73304737d53d4a7a9962b5d47ba81095__chp_10",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>10</Nummer><Opschrift>MILIEUBELASTENDE ACTIVITEITEN</Opschrift></Kop>",
+       "volgordeNummer": 9
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_001228e98b96483992244ad8d0ff0c37__chp_11",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>11</Nummer><Opschrift>GEMEENTELIJKE MONUMENTEN</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 10
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_12",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>12</Nummer><Opschrift>ACTIVITEITEN OP OF BIJ OPENBARE PLAATSEN, WEGEN EN BIJ WATEREN</Opschrift></Kop>",
+       "volgordeNummer": 11,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0772_fab5fe57f82f46b483ae284109c75dca__chp_12__subchp_12.1",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>12.1</Nummer><Opschrift>Algemeen</Opschrift></Kop>",
+          "gereserveerd": true,
+          "volgordeNummer": 0
+         },
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0772_9dcd0a74f0514386b8aa213535a4d7fe__chp_12__subchp_12.2",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>12.2</Nummer><Opschrift> Activiteiten op of bij openbare plaatsen, wegen en bij wateren</Opschrift></Kop>",
+          "volgordeNummer": 1,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_b211f315e9da49e0a4d8f77555dc0419__chp_12__subchp_12.2__subsec_12.2.1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.1</Nummer><Opschrift>Aanleggen, beschadigen of veranderen van een weg</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 0
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_a91297ceb9694e5db5a95886ef0b23af__chp_12__subchp_12.2__subsec_12.2.2",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.2</Nummer><Opschrift>Maken of veranderen van een uitweg</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 1
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_e659e4d77beb4676a93f8b91a7ad6411__chp_12__subchp_12.2__subsec_12.2.3",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.3</Nummer><Opschrift>Hinderlijke dieren</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 2
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_c060abebb3714662956ea60a26c249e9__chp_12__subchp_12.2__subsec_12.2.4",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.4</Nummer><Opschrift>Opslag voertuigen, vaartuigen, kampeermiddelen, mest, afvalstoffen</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 3
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_644886d5fbc74f7097e7eed51eac8630__chp_12__subchp_12.2__subsec_12.2.5",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.5</Nummer><Opschrift>Hinderlijke of gevaarlijke reclame</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 4
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_d0d72edf69d64037909b60e9049bf795__chp_12__subchp_12.2__subsec_12.2.6",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.6</Nummer><Opschrift>Kamperen buiten kampeerterreinen</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 5
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_b7498ad5ce584aa983d8dd84711b01e2__chp_12__subchp_12.2__subsec_12.2.7",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.7</Nummer><Opschrift>Parkeerexcessen</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 6
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_eb897c7fc5144b30b8154324eb4b9076__chp_12__subchp_12.2__subsec_12.2.8",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.8</Nummer><Opschrift>Loketverkoop</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 7
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_64f33e28b2c047ad807787eed8616d82__chp_12__subchp_12.2__subsec_12.2.9",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.9</Nummer><Opschrift>Openbaar water en waterstaatswerken</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 8
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_e625f052c01e410ba9e88c3463d3cf40__chp_12__subchp_12.2__subsec_12.2.10",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.10</Nummer><Opschrift>Crossterreinen</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 9
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0772_e5af30974bde405b9163c2555e7b35d9__chp_12__subchp_12.2__subsec_12.2.11",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>12.2.11</Nummer><Opschrift>GERESERVEERD</Opschrift></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 10
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_13",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>13</Nummer><Opschrift>ACTIVITEITEN OVER FLORA EN FAUNA</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 12
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_14",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>14</Nummer><Opschrift>PROCEDUREREGELS</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 13
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_16",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>\n                \n                15\n              </Nummer><Opschrift>GERESERVEERD</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 14
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_17",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>\n                \n                16\n              </Nummer><Opschrift>GERESERVEERD</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 15
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_18",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>\n                \n                17\n              </Nummer><Opschrift>GERESERVEERD</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 16
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_19",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>\n                \n                18\n              </Nummer><Opschrift>GERESERVEERD</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 17
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_20",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>\n                \n                19\n              </Nummer><Opschrift>GERESERVEERD</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 18
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_21",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>\n                \n                20\n              </Nummer><Opschrift>GERESERVEERD</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 19
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_f6b26fa5614d4b72876c7f5b1452141e__chp_25",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>21</Nummer><Opschrift>AANVULLENDE REGELS GEBIEDSONTWIKKELINGEN</Opschrift></Kop>",
+       "volgordeNummer": 20
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_22",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>22</Nummer><Opschrift>ACTIVITEITEN (BRUIDSSCHAT VAN HET RIJK)</Opschrift></Kop>",
+       "volgordeNummer": 21,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0772_1-0__chp_22__subchp_22.4",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>22.4</Nummer><Opschrift>AANLEGGEN OF WIJZIGEN VAN WEGEN OF SPOORWEGEN ZONDER GELUIDPRODUCTIEPLAFONDS</Opschrift></Kop>",
+          "volgordeNummer": 3,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "ARTIKEL",
+             "identificatie": "gm0772_1-0__chp_22__subchp_22.4__art_22.271",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>22.271</Nummer><Opschrift>Toepassingsbereik</Opschrift></Kop>",
+             "volgordeNummer": 0,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "LID",
+                "identificatie": "gm0772_0f49e25e108b46b5891f4109c2672da5__chp_22__subchp_22.4__art_22.271__para_1",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Deze afdeling is van toepassing op het aanleggen of wijzigen van een weg of spoorweg, tenzij:</Al><Lijst type=\"expliciet\" wId=\"gm0772_0f49e25e108b46b5891f4109c2672da5__chp_22__subchp_22.4__art_22.271__para_1__list_o_1\" eId=\"chp_22__subchp_22.4__art_22.271__para_1__list_o_1\"><Li wId=\"gm0772_0f49e25e108b46b5891f4109c2672da5__chp_22__subchp_22.4__art_22.271__para_1__list_o_1__item_a\" eId=\"chp_22__subchp_22.4__art_22.271__para_1__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>aan de aanleg of wijziging een besluit tot vaststelling van dit omgevingsplan of een omgevingsvergunning voor een buitenplanse omgevingsplanactiviteit ten grondslag ligt; of</Al></Li><Li wId=\"gm0772_0f49e25e108b46b5891f4109c2672da5__chp_22__subchp_22.4__art_22.271__para_1__list_o_1__item_b\" eId=\"chp_22__subchp_22.4__art_22.271__para_1__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>het een rijksweg, provinciale weg of bij omgevingsverordening aangewezen lokale spoorweg betreft.</Al></Li></Lijst></Inhoud>",
+                "volgordeNummer": 0
+               },
+               {
+                "type": "LID",
+                "identificatie": "gm0772_21411a009b7f4042b9e77f35b5190b26__chp_22__subchp_22.4__art_22.271__para_2",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Deze afdeling geldt uitsluitend ter plaatse van <IntIoRef wId=\"gm0772_21411a009b7f4042b9e77f35b5190b26__chp_22__subchp_22.4__art_22.271__para_2__ref_o_1\" eId=\"chp_22__subchp_22.4__art_22.271__para_2__ref_o_1\" ref=\"gm0772_a1f0d754dea745a7bae472ee89a4a029__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\">ruimtelijke regels tijdelijk deel nog in werking</IntIoRef>.</Al></Inhoud>",
+                "volgordeNummer": 1
+               },
+               {
+                "type": "LID",
+                "identificatie": "gm0772_5cb7cb93f447413789c18120d2303341__chp_22__subchp_22.4__art_22.271__para_6",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>3.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>In aanvulling op afdeling <IntRef ref=\"chp_22__subchp_22.4\">22.4</IntRef> gelden het vierde, vijfde en zesde lid bij het bepalen en het beoordelen van het geluid door een weg of spoorweg als bedoeld in afdeling <IntRef ref=\"chp_22__subchp_22.4\">22.4</IntRef>.</Al></Inhoud>",
+                "volgordeNummer": 2
+               },
+               {
+                "type": "LID",
+                "identificatie": "gm0772_3697e6160a164aa8a39e6ed94ab6c251__chp_22__subchp_22.4__art_22.271__para_5",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>4.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Onder het geluid door een weg of spoorweg wordt verstaan: het geluid door de aan te leggen of te wijzigen weg of spoorweg.</Al></Inhoud>",
+                "volgordeNummer": 3
+               },
+               {
+                "type": "LID",
+                "identificatie": "gm0772_4dfbf9f769374577b5cd90c14cc44e2d__chp_22__subchp_22.4__art_22.271__para_3",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>5.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Het geluid door een weg of spoorweg wordt bepaald:</Al><Lijst type=\"expliciet\" wId=\"gm0772_4dfbf9f769374577b5cd90c14cc44e2d__chp_22__subchp_22.4__art_22.271__para_5__list_o_1\" eId=\"chp_22__subchp_22.4__art_22.271__para_5__list_o_1\"><Li wId=\"gm0772_4dfbf9f769374577b5cd90c14cc44e2d__chp_22__subchp_22.4__art_22.271__para_5__list_o_1__item_a\" eId=\"chp_22__subchp_22.4__art_22.271__para_5__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>voor het geluid door een gemeenteweg of waterschapsweg op een geluidgevoelig gebouw: volgens bijlage IVe bij de Omgevingsregeling; en</Al></Li><Li wId=\"gm0772_4dfbf9f769374577b5cd90c14cc44e2d__chp_22__subchp_22.4__art_22.271__para_5__list_o_1__item_b\" eId=\"chp_22__subchp_22.4__art_22.271__para_5__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>voor het geluid door een lokale spoorweg die niet bij omgevingsverordening is aangewezen op een geluidgevoelig gebouw: volgens bijlage IVf bij de Omgevingsregeling.</Al></Li></Lijst></Inhoud>",
+                "volgordeNummer": 4
+               },
+               {
+                "type": "LID",
+                "identificatie": "gm0772_863fc7d194854cd1bcd2205e791f774a__chp_22__subchp_22.4__art_22.271__para_4",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>6.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Voor een hogere waarde voor het geluid door een weg op de gevel van een geluidgevoelig gebouw die is vastgesteld op grond van de Wet geluidhinder, de Experimentenwet Stad en Milieu, de Interimwet stad-en-milieubenadering of de Spoedwet wegverbreding, wordt:</Al><Lijst type=\"expliciet\" wId=\"gm0772_863fc7d194854cd1bcd2205e791f774a__chp_22__subchp_22.4__art_22.271__para_6__list_o_1\" eId=\"chp_22__subchp_22.4__art_22.271__para_6__list_o_1\"><Li wId=\"gm0772_863fc7d194854cd1bcd2205e791f774a__chp_22__subchp_22.4__art_22.271__para_6__list_o_1__item_a\" eId=\"chp_22__subchp_22.4__art_22.271__para_6__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>de aftrek opgeteld die bij het vaststellen van die hogere waarde is toegepast op grond van artikel 110g van de Wet geluidhinder; en</Al></Li><Li wId=\"gm0772_863fc7d194854cd1bcd2205e791f774a__chp_22__subchp_22.4__art_22.271__para_6__list_o_1__item_b\" eId=\"chp_22__subchp_22.4__art_22.271__para_6__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>een hogere waarde in dB(A) omgerekend tot een waarde in dB, door de getalswaarde van die hogere waarde te verminderen met het verschil tussen de heersende waarde in dB(A) en de heersende waarde in dB, waarbij het verschil op een geheel getal wordt afgerond en waarbij een halve eenheid wordt afgerond naar het meest dichtbijgelegen even getal.</Al></Li></Lijst></Inhoud>",
+                "volgordeNummer": 5
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_3a48684d90904ab68c98d1cc3c677104__chp_23",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>23</Nummer><Opschrift>OVERGANGSRECHT</Opschrift></Kop>",
+       "volgordeNummer": 22
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0772_1-0__chp_23",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>\n                \n                24\n              </Nummer><Opschrift>SLOTBEPALINGEN</Opschrift></Kop>",
+       "volgordeNummer": 23
+      }
+     ]
+    }
+   },
+   {
+    "type": "TOELICHTING",
+    "identificatie": "recital",
+    "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Opschrift>Toelichting</Opschrift></Kop>",
+    "_embedded": {
+     "documentComponenten": [
+      {
+       "type": "DIVISIE",
+       "identificatie": "x__toelichting",
+       "kop": "<Kop><Opschrift>Weggelaten</Opschrift></Kop>",
+       "inhoud": "<Inhoud><Al>toelichtingwoord</Al></Inhoud>"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
