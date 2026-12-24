@@ -160,13 +160,14 @@ users: they don't have the key. With `PUBLIC_URL` set, a tool that supports it a
 https://mcp.example.org/dutch-data/download/<code>
 ```
 
-The server fetches the document with its own key and streams it to whoever opens the link. The key never leaves the
-server. Only `serve` makes these links; with stdio or the CLI, `--full` gives the whole document.
+The server fetches the document with its own key and streams it to whoever opens the link. The link and the answer do
+not hold the key. Only `serve` makes these links; with stdio or the CLI, `--full` gives the whole document.
 
 No tool makes these links yet: the setting is there for the sources that will.
 
 **Turn it on:** set `PUBLIC_URL` to the address your users reach the server at, with the path prefix if your proxy
-strips one (`https://mcp.example.org/dutch-data`). It must be `https` (`http` only for localhost). Unset (the default)
+strips one (`https://mcp.example.org/dutch-data`). Leave `MCP_PATH` out: every link shows this address, so a secret path
+would leak. It must be `https` (`http` only for localhost). Unset (the default)
 there are no links: a tool then says that the whole document is not available here, and how to read it in parts.
 
 **What to know before you do:**
@@ -175,15 +176,17 @@ there are no links: a tool then says that the whole document is not available he
   bytes; it expires after 15 minutes. A wrong, expired or used-up code gets the same `404`.
 - **What a link can reach:** only the one document that a tool offered. The route takes no URL, host or path from the
   visitor, and answers `GET` and `HEAD` only.
-- **Limits:** 5 downloads per link, 64 MiB per document, 20 requests per client and minute, 8 downloads at once,
-  5 minutes per download. A link preview in a chat app can use one of the 5. Behind a proxy, set
+- **Limits:** 5 downloads per link, 64 MiB per document, 20 requests per client and minute, 8 downloads at once (3 per
+  client), 5 minutes per download, 1 000 links at a time (a new one replaces the oldest). A link preview in a chat app can use one of the 5. Behind a proxy, set
   [`TRUST_PROXY`](#reverse-proxy-and-tls): without it all clients count as one.
 - **Memory:** documents are streamed, not held. Eight slow downloads of 60 MiB at once took about 90 MB extra here.
 - **Cost:** every download is a new request to the source, with your key and within the source's own rate limit. Check
   that the terms of your key allow passing documents on.
 - **Several replicas, restarts:** links live in the memory of the process that made them. Run one replica, or route
   a client to the same one (sticky sessions). A restart ends all links.
-- **A download that breaks off** shows as failed, never as a shorter document. Ask the tool for a new link once the
+- **A key in the document:** when the source repeats your key in its answer, the server overwrites it with `*`. It does
+  not find a key inside a compressed document (zip, some PDFs) or in another encoding (base64).
+- **A download that breaks off** shows as failed, not as a shorter document. Ask the tool for a new link once the
   five downloads are used.
 - **Who can open it:** a person, in a browser. Don't count on the assistant itself: Claude's API, for one, does not let
   its web fetch open a URL that only an MCP tool returned.
@@ -200,6 +203,7 @@ If your proxy checks the bearer token itself, it must let the download path pass
     format filter {
       wrap json
       request>uri regexp /download/[A-Za-z0-9_-]+ /download/REDACTED
+      request>headers>Referer delete
     }
   }
 }
@@ -209,6 +213,7 @@ mcp.example.org {
     format filter {
       wrap json
       request>uri regexp /download/[A-Za-z0-9_-]+ /download/REDACTED
+      request>headers>Referer delete
     }
   }
 
@@ -247,8 +252,10 @@ If the server checks the token (`AUTH_TOKEN`) and the proxy does not, no excepti
 The server logs these requests as `/download/<code>`, never with the code. **Your proxy logs the full path**, and so
 does anything in front of it (a CDN, a tunnel, a load balancer). For 15 minutes such a log line is a working link.
 
-- **Caddy:** the `format filter` blocks above.
-- **nginx:** switch the access log off for the path, or log a format without `$request`, `$request_uri` and `$uri`:
+- **Caddy:** the `format filter` blocks above. Don't leave Caddy's `debug` option on: its extra lines carry the path in
+  other fields.
+- **nginx:** switch the access log off for the path. The second `location` catches a mistyped link, which nginx would
+  else log with the code in it:
 
   ```nginx
   location ~ "^/dutch-data/download/[A-Za-z0-9_-]{43}$" {
@@ -262,8 +269,14 @@ does anything in front of it (a CDN, a tunnel, a load balancer). For 15 minutes 
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_buffering off;
   }
+  location ~ "/download/" {
+    access_log off;
+    error_log /dev/null crit;
+    return 404;
+  }
   ```
 - **A CDN or tunnel:** check its request logs and who can read them.
+- **`Referer`:** the server tells browsers not to send the link on as `Referer` (`Referrer-Policy: no-referrer`).
 
 ## Origin check (not CORS)
 

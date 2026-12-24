@@ -23,13 +23,13 @@
  * - `open` is `request` plus the body as a stream, read only as fast as the consumer pulls: one reader, one chunk in
  *   hand, nothing buffered. It asks for an unencoded body (`accept-encoding: identity`) and refuses, before any chunk,
  *   all but a whole document: a status other than 200, a `content-encoding` other than `identity` (the decoder hides a
- *   cut), a declared `content-length` over `maxBytes`, or an HTTP/1
- *   answer without `content-length` or chunked framing, whose end looks like a cut connection. The stream
- *   fails past `maxBytes` bytes (`refused`), when no chunk arrives within the route timeout while the consumer
- *   is pulling (`timeout`), on a reset (`network`), when it ends with other than the declared bytes (`network`) and
+ *   cut), a declared `content-length` over `maxBytes`, or an HTTP/1 answer without `content-length` or chunked framing,
+ *   whose end looks like a cut connection. The stream fails past `maxBytes` bytes (`refused`), when no chunk arrives
+ *   within the route timeout while the consumer is pulling (`timeout`), on a reset (`network`), when it ends with other than the declared bytes (`network`) and
  *   once the caller's `Scope` closed (`network`). It is read once: a failure stays, and a second run fails. No retry
  *   once it is handed out. Two limits remain: an HTTP/1 answer over https without those headers and without
- *   `connection` cannot be told from HTTP/2 (whose end is framed), and a body the source itself cut before framing it looks whole.
+ *   `connection` cannot be told from HTTP/2 (whose end is framed), and a body the source itself cut before framing it
+ *   looks whole.
  * - With `cache`, `json` and `text` go through `Cache.cached`, the whole exchange being the fetch.
  *
  * Refusals (invalid URL, SSRF, bad or too many redirects, oversized body, invalid JSON) fail `reason: "refused"` at
@@ -147,10 +147,9 @@ export class Upstream extends Context.Service<
      * `request()` with its body as a single-use stream, for a document passed on as it arrives. Sends
      * `accept-encoding: identity` unless the spec sets that header. Fails `refused` before any chunk on a status other
      * than 200 (`allowStatus` ones included), on a `content-encoding` other than empty or `identity` (a decoder hides
-     * a cut), on a `content-length` over `maxBytes` (spec, else settings; a `isTooLarge` one) and on an answer with no
-     * declared
-     * end (no `content-length`, and a `transfer-encoding` not ending in `chunked`, or none with `http:` or a `connection` header). The stream fails
-     * `refused` past `maxBytes` bytes, `timeout` when no chunk arrives within the route timeout
+     * a cut), on a `content-length` over `maxBytes` (spec, else settings; an `isTooLarge` one) and on an answer with no
+     * declared end (no `content-length`, and a `transfer-encoding` not ending in `chunked`, or none with `http:` or a
+     * `connection` header). The stream fails `refused` past `maxBytes` bytes, `timeout` when no chunk arrives within the route timeout
      * (`spec.timeoutMs`, else settings) while the consumer is pulling, and `network` on a reset, on a body that ends
      * with other than `length` bytes, when the scope closed (which cancels the fetch body) or on a second run. A
      * failed or interrupted body stays failed. Not detectable: an HTTP/1 cut over https that shows none of those

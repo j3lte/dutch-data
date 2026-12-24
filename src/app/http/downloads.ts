@@ -4,10 +4,12 @@
  *
  * The route answers without a bearer token, so the code is the only thing it takes from the caller: 32 random bytes,
  * kept here only as their SHA-256, for 15 minutes and 5 downloads. A link stands for a GET without a body and nothing
- * else. It goes through the source's throttle, and through a breaker of its own. Nothing of the source (URL, headers, error text, the code itself) reaches a response, a header or a log line.
+ * else. It goes through the source's throttle, and through a breaker of its own. Nothing of the source (URL, headers,
+ * error text) and not the code itself reaches a response, a header or a log line.
  *
- * A transfer takes one of 8 slots, at most 3 of them for one client, and lives in a child scope of the request's scope: the fetch and the slot are
- * released together, whether the body ended, the client left, the source failed or the time limit passed.
+ * A transfer takes one of 8 slots, at most 3 of them for one client, and lives in a child scope of the request's scope:
+ * the fetch and the slot are released together, whether the body ended, the client left, the source failed or the time
+ * limit passed.
  */
 import { randomBytes } from "node:crypto";
 import { Cause, Clock, Effect, Exit, LogLevel, References, Scope, Stream } from "effect";

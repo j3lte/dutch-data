@@ -169,10 +169,17 @@ return { ...summary, volledig_document: wholeDocument(offer, document, { parts: 
   `wholeDocument` words all three.
 - The server sends the request again for each download, with the headers you gave, through the same throttle and
   breaker. The key stays on the server. Add it with `withKey`, never by hand: a document that repeats the key then
-  gets `*` in its place. A key inside a compressed document (zip, some PDFs) is not found.
+  gets `*` in its place. A key inside a compressed document (zip, some PDFs) or in another encoding (base64) is not
+  found.
+- The link carries the server's key, so nothing the user typed may change where it goes: validate ids, and encode them
+  with `encodeURIComponent`. For a URL from the user, set `publicOnly: true`.
+- Never cache an answer that holds a link: it is for one user and works for 15 minutes.
+- A download is one request (`retries` is 0 unless you set it) and has its own cutoff: failing downloads do not switch
+  off the source's tools.
 - A redirect to another origin is refused unless the request sets `allowRedirect`. `maxBytes` can lower the limit of
   64 MiB, never raise it.
-- The source must answer 200 with a `content-length` or chunked: anything else could hide a cut-off document.
+- The source must answer 200, uncompressed (the server asks for `accept-encoding: identity`), with a `content-length`
+  or chunked: anything else could hide a cut-off document.
 
 ## ToolDef fields
 
