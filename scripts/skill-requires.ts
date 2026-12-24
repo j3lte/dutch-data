@@ -6,6 +6,7 @@
  */
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SOURCE_SKILLS } from "./source-skills.ts";
 
 export const REQUIRES_HEADING = "## Data access: MCP tools first, direct API as fallback";
 /** Earlier heading of the same block, replaced on the next run. */
@@ -50,6 +51,22 @@ function ownStep2(name: string | undefined, existing: string): string | undefine
   return STEP2.exec(existing)?.[0];
 }
 
+const PAGES = "https://github.com/j3lte/dutch-data/blob/main/docs/sources/";
+
+const SKILL_PAGES = new Map([["dutch-data", "README"], ...Object.entries(SOURCE_SKILLS).map(([id, skill]) => [skill, id] as const)]);
+
+/** The last line of a skill's block: the docs page of its source (the router skill: the list of pages). */
+function pageLine(name: string | undefined): string {
+  const page = name === undefined ? undefined : SKILL_PAGES.get(name);
+  return page === undefined ? "" : `- What this source offers, for people: ${PAGES}${page}.md\n`;
+}
+
+/** The block of one skill: its own step 2 where it has one, and the link to its page. */
+function requiresBlock(name: string | undefined, existing: string): string {
+  const step2 = ownStep2(name, existing);
+  return `${step2 === undefined ? REQUIRES_BLOCK : REQUIRES_BLOCK.replace(STEP2, () => step2)}${pageLine(name)}`;
+}
+
 /** The skill text with the block inserted before the first "## " heading (replacing an existing block; a skill in CUSTOM_STEP2 keeps its own step 2). */
 export function withRequires(text: string, name?: string): string {
   let heading = REQUIRES_HEADING;
@@ -61,13 +78,12 @@ export function withRequires(text: string, name?: string): string {
   }
   if (start >= 0) {
     const next = text.indexOf("\n## ", start + heading.length);
-    const step2 = ownStep2(name, text.slice(start, next >= 0 ? next : undefined));
-    const block = step2 === undefined ? REQUIRES_BLOCK : REQUIRES_BLOCK.replace(STEP2, () => step2);
+    const block = requiresBlock(name, text.slice(start, next >= 0 ? next : undefined));
     return `${text.slice(0, start)}${block}${next >= 0 ? text.slice(next) : ""}`;
   }
   const first = text.search(/^## /m);
-  if (first < 0) return `${text.trimEnd()}\n\n${REQUIRES_BLOCK}`;
-  return `${text.slice(0, first)}${REQUIRES_BLOCK}\n${text.slice(first)}`;
+  if (first < 0) return `${text.trimEnd()}\n\n${requiresBlock(name, "")}`;
+  return `${text.slice(0, first)}${requiresBlock(name, "")}\n${text.slice(first)}`;
 }
 
 function main(): void {

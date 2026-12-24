@@ -30,6 +30,7 @@ Connect the server:
   (or `npx -y @j3lte/dutch-data mcp`)
 - claude.ai, ChatGPT and other web clients: the URL of a self-hosted server
 - Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md
+- What this source offers, for people: https://github.com/j3lte/dutch-data/blob/main/docs/sources/rijksfin.md
 
 ## When to use
 

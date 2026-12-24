@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { SOURCE_SKILLS } from "../scripts/source-skills.ts";
 import { FALLBACK_HEADING, REQUIRES_HEADING, withRequires } from "../scripts/skill-requires.ts";
 import { sources } from "../src/app/registry.ts";
 
@@ -192,6 +193,13 @@ describe.each(skills)("skill %s", (name) => {
     const next = text.indexOf("\n## ", at + 1);
     const section = text.slice(at, next < 0 ? undefined : next);
     expect(section).toMatch(/https:\/\/[a-z0-9.-]+\.nl\//);
+  });
+
+  test("links to the page for people, and the script keeps it so", () => {
+    const id = Object.entries(SOURCE_SKILLS).find(([, skill]) => skill === name)?.[0];
+    const page = name === "dutch-data" ? "README" : id;
+    expect(text).toContain(`\n- What this source offers, for people: https://github.com/j3lte/dutch-data/blob/main/docs/sources/${page}.md\n\n## `);
+    expect(withRequires(text, name)).toBe(text);
   });
 
   test("says to give the source, and that the data is not guaranteed", () => {
