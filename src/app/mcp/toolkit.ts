@@ -60,6 +60,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   rce: "RCE: rijksmonumenten.",
   roo: "ROO: government organisations, their codes, addresses, mergers.",
   cbg: "CBG: geneesmiddelen/medicijnen (werkzame stof, hulpstoffen, zonder recept, firma), bijsluiter; list them from it, not memory.",
+  dso: "DSO: building and planning rules at an address (omgevingsplan, bestemmingsplan).",
   overheid: "data.overheid.nl: other government datasets and APIs.",
 };
 

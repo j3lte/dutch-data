@@ -21,6 +21,9 @@ import { idIs, INIT_2025_06, spawnMain } from "../support/spawn.ts";
 
 const HOUR = 3_600_000;
 
+/** The real registry has sources that need keys: with these none of them is hidden. */
+const DSO_KEYS = { DSO_API_KEY: "fake-key-presenteren", DSO_PLANNEN_API_KEY: "fake-key-plannen" };
+
 /** Lets the fake fetch's promises and other real macrotasks settle. */
 const flush = Effect.promise(() => new Promise<void>((r) => setTimeout(r, 5)));
 
@@ -147,7 +150,7 @@ describe("MCP toolkit", () => {
   });
 
   test("instructions: one line per enabled source on the real registry, accidents named as Rijkswaterstaat", () => {
-    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
+    const base = { sources: undefined, rawTools: true, sourceEnv: DSO_KEYS, keysFromProxy: [] } as unknown as Config;
     const all = instructions(base);
     expect(all).toContain("- Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.\n");
     // one line per data source, then the map line
@@ -234,7 +237,7 @@ describe("MCP toolkit", () => {
   });
 
   test("instructions: the key line keeps the real registry within the budgets, and only for selected sources", () => {
-    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
+    const base = { sources: undefined, rawTools: true, sourceEnv: DSO_KEYS, keysFromProxy: [] } as unknown as Config;
     const all = instructions(base, [...sources, keyed]);
     expect(all.endsWith(`\n${KEY_LINE}`)).toBe(true);
     expect(all.length).toBeLessThan(3000);

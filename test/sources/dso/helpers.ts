@@ -161,7 +161,15 @@ export async function fails(name: string, input: Obj, fake: Fake = {}, env: Reco
 
 export function session(fake: Fake = {}, env: Record<string, string> = BOTH) {
   const s = testSession({ route: route(fake), env, clock: "test" });
-  return { call: (name: string, input: Obj) => s.run(drive(callE(name, input))), world: s.world, dispose: s.dispose };
+  return {
+    call: (name: string, input: Obj) => s.run(drive(callE(name, input))),
+    world: s.world,
+    run: s.run,
+    dispose: () => {
+      checkWire(s.world.calls);
+      return s.dispose();
+    },
+  };
 }
 
 /** The requests to one API, as `METHOD path?query`. */

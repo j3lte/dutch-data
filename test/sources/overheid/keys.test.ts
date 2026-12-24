@@ -163,7 +163,7 @@ describe("a source with keys", () => {
 
 describe("sources without keys", () => {
   test("say what the registry says, whatever is configured", () => {
-    for (const b of BRONNEN) {
+    for (const b of BRONNEN.filter((x) => x.id !== "dso")) {
       expect(b.keyed, b.id).toBeUndefined();
       for (const config of [cfg("none"), cfg("both", { hosted: true, processMode: "server" })]) {
         expect(bronView(b, config)).toMatchObject({ tools: b.skill?.tools ?? null, voorbeelden: b.skill?.voorbeelden ?? null, let: b.let ?? null, api: { sleutel: b.api.sleutel } });
@@ -242,5 +242,26 @@ describe("overheid_get: the size refusal", () => {
     expect(await refusal({ url: URL_, body: "{}" }, { processMode: "server" })).toBe(
       `${NARROW}A POST request has no plain download link. With a shell and dutch-data installed: ${CMD} --body '{}' --full > /tmp/reply.json, then read parts of the file (jq, head).`,
     );
+  });
+});
+
+describe("the registry entry of dso", () => {
+  const dsoBron = BRONNEN.find((b) => b.id === "dso")!;
+
+  test.each([
+    ["https://service.omgevingswet.overheid.nl/publiek/x", "DSO_API_KEY"],
+    ["https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/x", "DSO_PLANNEN_API_KEY"],
+  ])("overheid_get refused by %s points at the dso tools or the key", (url, name) => {
+    const config = cfg("none");
+    const without = keyHint(url, 401, config);
+    expect(without).toContain(`${name} is not set here`);
+    expect(without).not.toContain("dso_rules");
+    const held = keyHint(url, 401, { ...config, sourceEnv: { DSO_API_KEY: "fake-presenteren-key", DSO_PLANNEN_API_KEY: "fake-plannen-key" } } as never);
+    expect(held).toContain("(dso_*)");
+    expect(held).toContain(`${name} is set.`);
+  });
+
+  test("without keys no tool is named", () => {
+    expect(JSON.stringify(bronView(dsoBron, cfg("none")))).not.toContain("dso_");
   });
 });

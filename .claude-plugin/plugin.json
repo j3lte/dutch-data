@@ -1,7 +1,7 @@
 {
   "name": "dutch-data",
   "version": "0.11.2",
-  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders), Officiële bekendmakingen (Gemeenteblad, Staatscourant, permits), Raadsinformatie (council documents, moties), Algoritmeregister (government algorithms), Rijksfinanciën (rijksbegroting, subsidies), Woo documents (open.overheid.nl), DUO education (schools, exam results, students), RIVM (health per neighbourhood, vaccination), Kiesraad (election results), Rijksmonumenten (national monuments), Register van Overheidsorganisaties (government bodies, mergers), CBG registered medicines and data.overheid.nl",
+  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders), Officiële bekendmakingen (Gemeenteblad, Staatscourant, permits), Raadsinformatie (council documents, moties), Algoritmeregister (government algorithms), Rijksfinanciën (rijksbegroting, subsidies), Woo documents (open.overheid.nl), DUO education (schools, exam results, students), RIVM (health per neighbourhood, vaccination), Kiesraad (election results), Rijksmonumenten (national monuments), Register van Overheidsorganisaties (government bodies, mergers), CBG registered medicines, Omgevingswet (building and planning rules per address) and data.overheid.nl",
   "author": {
     "name": "Jelte Lagendijk",
     "url": "https://github.com/j3lte"
@@ -64,13 +64,27 @@
     "sources": {
       "type": "string",
       "title": "Sources",
-      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, cbg, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
+      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, cbg, dso, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
       "default": ""
     },
     "rdw_app_token": {
       "type": "string",
       "title": "RDW app token (optional)",
       "description": "Optional Socrata app token for opendata.rdw.nl: a higher request limit for the rdw_* tools. Empty = no token",
+      "sensitive": true,
+      "default": ""
+    },
+    "dso_api_key": {
+      "type": "string",
+      "title": "DSO API key (Omgevingswet)",
+      "description": "Key for the DSO omgevingsdocumenten API: needed for the dso_* tools on rules under the Omgevingswet. Request it at developer.omgevingswet.overheid.nl. Empty = not set",
+      "sensitive": true,
+      "default": ""
+    },
+    "dso_plannen_api_key": {
+      "type": "string",
+      "title": "Ruimtelijke plannen API key",
+      "description": "Key for the Ruimtelijke plannen API: needed for the dso_* tools on old bestemmingsplannen. Request it at developer.omgevingswet.overheid.nl. Empty = not set",
       "sensitive": true,
       "default": ""
     }

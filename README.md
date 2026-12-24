@@ -7,7 +7,7 @@
 
 Dutch public data for LLM agents: **CBS StatLine** statistics, **Politie** crime data, **Tweede Kamer**
 (parliament), **Rechtspraak** (court rulings), **wetten** (laws in force), **Rijkswaterstaat** (water levels, road
-accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen), **Luchtmeetnet** (air quality), **KNMI** (weather history per station), **TenderNed** (public tenders), **Officiële bekendmakingen** (Gemeenteblad, Staatscourant, permits), **Raadsinformatie** (council documents, moties, votes), **Algoritmeregister** (government algorithms), **Rijksfinanciën** (rijksbegroting, subsidies), **Woo documents** (published government documents), **DUO** (schools, exam results, students), **RIVM** (health per neighbourhood, vaccination, causes of death), **Kiesraad** (election results), **Rijksmonumenten** (national monuments), **Register van Overheidsorganisaties** (government bodies, mergers), **CBG registered medicines** (substances, excipients, leaflets) and **data.overheid.nl** (every other government dataset and API), as MCP
+accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen), **Luchtmeetnet** (air quality), **KNMI** (weather history per station), **TenderNed** (public tenders), **Officiële bekendmakingen** (Gemeenteblad, Staatscourant, permits), **Raadsinformatie** (council documents, moties, votes), **Algoritmeregister** (government algorithms), **Rijksfinanciën** (rijksbegroting, subsidies), **Woo documents** (published government documents), **DUO** (schools, exam results, students), **RIVM** (health per neighbourhood, vaccination, causes of death), **Kiesraad** (election results), **Rijksmonumenten** (national monuments), **Register van Overheidsorganisaties** (government bodies, mergers), **CBG registered medicines** (substances, excipients, leaflets), **Omgevingswet** (building and planning rules per address) and **data.overheid.nl** (every other government dataset and API), as MCP
 tools, a CLI and Claude skills.
 
 [![ci](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml/badge.svg)](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml)
@@ -435,6 +435,18 @@ Medicines registered in the Netherlands: substances, excipients, holder, prescri
 | `cbg_search` | Search registered medicines |
 | `cbg_medicine` | One registered medicine |
 
+### Omgevingswet (DSO) and Ruimtelijke plannen (`dso`)
+
+Building and planning rules at an address: omgevingsplan, verordeningen, drafts ter inzage and old bestemmingsplannen. https://omgevingswet.overheid.nl  
+Keys for some tools: one of `DSO_API_KEY`, `DSO_PLANNEN_API_KEY` (`dso_documents`, `dso_text`); `DSO_API_KEY` (`dso_rules`); `DSO_PLANNEN_API_KEY` (`dso_zoning`)
+
+| Tool | What it does |
+|---|---|
+| `dso_documents` | Which building and planning documents cover a place: omgevingsplan, verordeningen, visies, old bestemmingsplannen, and drafts ter inzage. |
+| `dso_rules` | Which articles of the omgevingsplan or a verordening apply at an address point. |
+| `dso_zoning` | What old bestemmingsplannen allow at a place: bestemming, bouwvlak, maximum heights and aanduidingen. |
+| `dso_text` | Read an omgevingsplan, verordening or old plan: contents, one article or chapter, or a word search. |
+
 ### data.overheid.nl (`overheid`)
 
 Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. https://data.overheid.nl
@@ -479,12 +491,14 @@ All settings are environment variables. Invalid values stop the server with a me
 | Variable | Default | |
 |---|---|---|
 | `OUTPUT_FORMAT` | `toon` | Tool result encoding: `toon` or `json` |
-| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,lucht,knmi,tenderned,bekendmakingen,raad,algoritmes,rijksfin,woo,duo,rivm,kiesraad,rce,roo,cbg,overheid`): fewer sources, fewer tool tokens |
+| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,lucht,knmi,tenderned,bekendmakingen,raad,algoritmes,rijksfin,woo,duo,rivm,kiesraad,rce,roo,cbg,dso,overheid`): fewer sources, fewer tool tokens |
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |
 | `CACHE_MAX_MB` | unset | Size budget in MB of every source's cache file, overriding the per-source defaults (cbs, tk, rechtspraak, knmi, kiesraad 100; politie 25; rws, overheid, ndw, rdw, pdok, wetten, bekendmakingen, raad, rijksfin, woo, duo, rivm, roo 50; lucht, algoritmes 20; tenderned, rce, cbg 30). A positive whole number |
 | `RDW_APP_TOKEN` (or `DUTCH_DATA_RDW_APP_TOKEN`) | unset | Optional Socrata app token, higher rate limit for the `rdw_*` tools only (see [API keys](#api-keys)) |
+| `DSO_API_KEY` (or `DUTCH_DATA_DSO_API_KEY`) | unset | Key for the `dso_*` tools on documents of the Omgevingswet (see [API keys](#api-keys)) |
+| `DSO_PLANNEN_API_KEY` (or `DUTCH_DATA_DSO_PLANNEN_API_KEY`) | unset | Key for the `dso_*` tools on old bestemmingsplannen (see [API keys](#api-keys)) |
 | `KEYS_FROM_PROXY` | unset | Comma-separated key variables that a proxy adds to the requests; their tools work without the variable (see [API keys](#api-keys)) |
 | `WETTEN_INDEX` | `on` | Build the local legislation search index (`wetten-index.db` in `CACHE_DIR`) in the background; `off`, `false` or `0`: wetten tools answer live only |
 | `LOG_LEVEL` | `info` (`warn` for CLI runs) | `error`, `warn`, `info`, `debug`; logs go to stderr |
@@ -535,6 +549,8 @@ No source needs a key to work. The table lists the keys that the tools can use.
 | Variable | Unlocks | Required by | Request it |
 |---|---|---|---|
 | `RDW_APP_TOKEN` | a higher request limit for the rdw tools | optional | <https://dev.socrata.com/docs/app-tokens.html> |
+| `DSO_API_KEY` | the documents of the Omgevingswet: omgevingsplan, verordeningen, drafts and their articles at a place | `dso_documents` (one of `DSO_API_KEY`, `DSO_PLANNEN_API_KEY`), `dso_rules`, `dso_text` (one of `DSO_API_KEY`, `DSO_PLANNEN_API_KEY`) | <https://developer.omgevingswet.overheid.nl/formulieren/api-key-aanvragen-0/> |
+| `DSO_PLANNEN_API_KEY` | the old plans (bestemmingsplannen): bestemming, building heights and their rules at a place | `dso_documents` (one of `DSO_API_KEY`, `DSO_PLANNEN_API_KEY`), `dso_zoning`, `dso_text` (one of `DSO_API_KEY`, `DSO_PLANNEN_API_KEY`) | <https://developer.omgevingswet.overheid.nl/formulieren/api-key-aanvragen-0/> |
 
 <!-- keys:end -->
 

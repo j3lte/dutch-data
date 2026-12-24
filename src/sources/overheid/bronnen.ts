@@ -10,6 +10,7 @@
  * page only (the dev sandbox couldn't reach the host) — check `docs` before relying on details.
  */
 import type { Source } from "../../core/tool.ts";
+import { source as dso } from "../dso/index.ts";
 
 export interface Bron {
   id: string;
@@ -163,6 +164,22 @@ export const BRONNEN: readonly Bron[] = [
     api: { type: "CSV", basis: "https://www.geneesmiddeleninformatiebank.nl/metadata.csv", docs: "https://www.geneesmiddeleninformatiebank.nl", sleutel: "geen" },
     geverifieerd: "live",
     skill: { naam: "geneesmiddelen", tools: "cbg_*", voorbeelden: ["welke medicijnen met een werkzame stof zijn er geregistreerd, met of zonder recept", "wat zit er in een medicijn (hulpstoffen, allergenen) en wie is de houder", "de bijsluiter van een medicijn of RVG-nummer"] },
+  },
+  {
+    id: "dso",
+    naam: "Omgevingswet (DSO) en Ruimtelijke plannen",
+    beheerder: "Kadaster (DSO-LV)",
+    wat: "Welke bouw- en omgevingsregels op een plek gelden: omgevingsplan, omgevings- en waterschapsverordening, omgevingsvisies, ontwerpen ter inzage en de oude bestemmingsplannen met bestemming, bouwvlak en maximale hoogtes. Geen juridisch advies.",
+    trefwoorden: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "bestemmingsplan", "bestemmingsplannen", "bestemming", "omgevingsverordening", "waterschapsverordening", "omgevingsvisie", "bouwregels", "bouwvlak", "bouwhoogte", "goothoogte", "ruimtelijke plannen", "omgevingsloket", "dso"],
+    api: {
+      type: "REST (JSON), twee API's",
+      basis: "https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8 · https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4",
+      docs: "https://developer.omgevingswet.overheid.nl",
+      sleutel: "per API een eigen sleutel",
+    },
+    geverifieerd: "live",
+    skill: { naam: "omgevingswet", tools: "dso_*", voorbeelden: ["dso_documents: welke plannen en regels op een adres gelden, ook ontwerpen ter inzage", "dso_rules: welke artikelen van het omgevingsplan op een adres gelden", "dso_zoning: bestemming, bouwvlak en maximale hoogte in oude bestemmingsplannen", "dso_text: de tekst van een artikel of plan lezen"] },
+    keyed: dso,
   },
   {
     id: "bag-brk",

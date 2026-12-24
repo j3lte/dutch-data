@@ -1,7 +1,7 @@
 {
   "name": "@j3lte/dutch-data",
   "version": "0.11.2",
-  "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, Officiële bekendmakingen, Raadsinformatie, Algoritmeregister, Rijksfinanciën, Woo documents, DUO education, RIVM, Kiesraad election results, Rijksmonumenten, Register van Overheidsorganisaties, CBG registered medicines, data.overheid.nl) for LLM agents: CLI, MCP server and Claude skills",
+  "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, Officiële bekendmakingen, Raadsinformatie, Algoritmeregister, Rijksfinanciën, Woo documents, DUO education, RIVM, Kiesraad election results, Rijksmonumenten, Register van Overheidsorganisaties, CBG registered medicines, Omgevingswet rules per address, data.overheid.nl) for LLM agents: CLI, MCP server and Claude skills",
   "type": "module",
   "license": "MIT",
   "author": "Jelte Lagendijk (https://github.com/j3lte)",
