@@ -7,7 +7,7 @@ import { keyStatus, renderKeys } from "../scripts/docs/keys.ts";
 import { between, escapeCell, escapeText, githubSlug } from "../scripts/docs/markdown.ts";
 import type { SourceEnvName } from "../src/core/config.ts";
 import type { KeyInfo } from "../src/core/keys.ts";
-import { intDefault, oneOfDefault, optInt, str } from "../src/core/schema.ts";
+import { boolDefault, intDefault, oneOfDefault, optBool, optInt, str } from "../src/core/schema.ts";
 import { defineTool, type Source, type ToolDef } from "../src/core/tool.ts";
 
 const A = "A_KEY" as SourceEnvName;
@@ -193,6 +193,20 @@ describe("reference", () => {
   const s = source({ tools: [find, tool("fake_raw", { raw: true })], commands });
   const text = buildDocs(input([s], { help: new Map([["fake feed", "dutch-data fake feed [--x]"]]) })).pages.get("fake.md") as string;
 
+  test("a page with a boolean says once how to switch one off; other pages do not", () => {
+    const flags = defineTool({
+      name: "fake_flags",
+      description: "Flags.",
+      parameters: Schema.Struct({ metaOnly: boolDefault("Meta.", false), full: optBool("Full.") }),
+      readOnly: true,
+      handler: () => null as never,
+    });
+    const both = page(source({ tools: [flags, { ...flags, name: "fake_more" }] }));
+    expect(both).toContain("| `metaOnly` | `--meta-only` | boolean | `false` | Meta. |");
+    expect(both.split("`--no-<flag>`")).toHaveLength(2);
+    expect(text).not.toContain("--no-<flag>");
+  });
+
   test.each([
     ["a row per tool", "| [`fake_find`](#fake_find) | Find |"],
     ["a section per tool", "### `fake_find`\n\nFind \\<things>.\n\n```text\ndutch-data fake find <query> [flags]\n```"],
@@ -254,6 +268,10 @@ describe("the handwritten part", () => {
     ["no limit", HANDWRITTEN.replace("- One.\n", ""), "Known limits"],
   ])("%s", (_name, text, problem) => {
     expect(handwrittenProblems(text).join("\n")).toContain(problem);
+  });
+
+  test.each(["Answer on 2026-01-02 at 15:05:", "Answer on 2026-01-02, hour ending 14:00:"])("a live answer may name its time: %s", (lead) => {
+    expect(handwrittenProblems(HANDWRITTEN.replace("Answer on 2026-01-02:", lead))).toEqual([]);
   });
 
   test("a heading inside a fenced block is not a heading", () => {

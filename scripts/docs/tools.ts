@@ -52,9 +52,16 @@ function toolTable(tools: readonly ToolDef[]): string {
   return table(["Tool", "What it does"], rows);
 }
 
+// the command line reads `--flag true` as a flag and a stray word
+const SWITCH_OFF = "A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.";
+
+function hasBoolean(tools: readonly ToolDef[]): boolean {
+  return tools.some((t) => toolFlags(t).some((f) => f.type === "boolean"));
+}
+
 /** `## Tools`: the table of them and a section each. */
 export function toolsBlock(tools: readonly ToolDef[], usage: (tool: ToolDef) => string): string {
-  return ["## Tools", toolTable(tools), ...tools.map((t) => toolSection(t, usage(t)))].join("\n\n");
+  return ["## Tools", toolTable(tools), ...(hasBoolean(tools) ? [SWITCH_OFF] : []), ...tools.map((t) => toolSection(t, usage(t)))].join("\n\n");
 }
 
 export function sourceUsage(source: Source): (tool: ToolDef) => string {

@@ -22,6 +22,9 @@ function lines(markdown: string): Line[] {
   });
 }
 
+/** A live source also names the time: "Answer on 2026-01-02 at 15:05:". */
+const ANSWER = /^Answer on \d{4}-\d{2}-\d{2}(:|[ ,].*:)/;
+
 /** The lines under each heading of level `prefix`, in order. */
 function sections(all: readonly Line[], prefix: string): { heading: string; body: Line[] }[] {
   const out: { heading: string; body: Line[] }[] = [];
@@ -41,7 +44,7 @@ function sampleProblems(body: readonly Line[]): string[] {
   const problems = samples.length === 1 || samples.length === 2 ? [] : ["## Sample answers: 1 or 2 `###` questions"];
   for (const { heading, body: sample } of samples) {
     if (sample.filter((l) => l.opens === "sh").length !== 1) problems.push(`${heading}: exactly one \`sh\` block with the command`);
-    if (!sample.some((l) => !l.code && /^Answer on \d{4}-\d{2}-\d{2}:/.test(l.text))) problems.push(`${heading}: a line that starts "Answer on YYYY-MM-DD:"`);
+    if (!sample.some((l) => !l.code && ANSWER.test(l.text))) problems.push(`${heading}: a line that starts "Answer on YYYY-MM-DD:"`);
   }
   return problems;
 }
