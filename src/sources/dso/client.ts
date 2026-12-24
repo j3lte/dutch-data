@@ -5,6 +5,7 @@
  * a method. Callers cache what they reduce from a reply, never the reply itself.
  */
 import { Effect } from "effect";
+import type { DownloadRequest, Downloads } from "../../core/downloads.ts";
 import type { SourceUnavailable } from "../../core/errors.ts";
 import { ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { requestParsed } from "../../core/http/request-parsed.ts";
@@ -75,7 +76,7 @@ const PLANNEN: Api = {
 
 type Query = Readonly<Record<string, string>>;
 export type DsoError = ToolInputError | UpstreamError | SourceUnavailable;
-export type DsoServices = Upstream | AppConfig;
+export type DsoServices = Upstream | AppConfig | Downloads;
 
 /** A reply that is not what was asked for: counted, and a stored answer may stand in. Never "nothing found". */
 export function outage(url: string, message: string): UpstreamError {
@@ -140,4 +141,14 @@ export function getPlannen(segments: readonly string[], query: Query = {}) {
 
 export function searchPlannen(segments: readonly string[], body: PlannenBody, query: Query = {}) {
   return send(PLANNEN, segments, query, body);
+}
+
+/** Its own key: a download stays open as long as the reader takes, and must never hold a place of the tools. */
+const DOWNLOAD: ThrottleSpec = { key: "dso-presenteren-download", perSecond: 1, maxInFlight: 2 };
+
+/** The GET that a download link stands for, key included. `uri`: a document's id as the path takes it. */
+export function structureDownload(uri: string) {
+  const url = urlOf(PRESENTEREN, ["regelingen", uri, "documentstructuur"], false, {});
+  const spec: DownloadRequest = { source: SOURCE, url, headers: PRESENTEREN.headers, throttle: DOWNLOAD, breakerKey: DOWNLOAD.key };
+  return withKey(spec, PRESENTEREN.key);
 }

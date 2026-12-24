@@ -1,6 +1,7 @@
 /** dso_text: the contents, one part or a search of the text of a document or an old plan. */
 import { Clock, Effect } from "effect";
 import { AppConfig } from "../../core/config.ts";
+import { Downloads, safeFilename, wholeDocument, type Downloadable } from "../../core/downloads.ts";
 import { inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
 import { keyNeeded, keyUsable, type KeyInfo } from "../../core/keys.ts";
 import { dayAt } from "../../lib/dates.ts";
@@ -8,8 +9,8 @@ import { uniformRows } from "../../lib/output.ts";
 import { findPassages, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { NO_ADVICE, sentences } from "./answer.ts";
-import { docFields, documentById, newerVersion, planById, planText, structureOf, type DsoFn } from "./data.ts";
-import type { DsoError } from "./client.ts";
+import { docFields, documentById, newerVersion, planById, planText, structureOf, uriOf, type Doc, type DsoFn } from "./data.ts";
+import { structureDownload, type DsoError } from "./client.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 import { planRow } from "./old-plans.ts";
 import { articleText, findPlanPart, headingOf, planAddresses, type PlanText } from "./plan-text.ts";
@@ -24,6 +25,8 @@ export interface TextInput {
 
 const MAX_CHARS = 8_000;
 const MAX_HITS = 20;
+const LICENCE = "Bron: DSO-LV (Kadaster), CC-BY 4.0";
+const OFFER_HINTS = { parts: "Read one part with onderdeel or search with zoek.", cli: "The CLI and stdio server give no download link." };
 const AKN = /^\/akn\/nl\/act\/(?!.*\.\.)[\w./@-]+$/;
 const IMRO = /^NL\.IMRO\.(?!.*\.\.)[\w.-]+$/;
 const DRAFT = /^(\/akn\/nl\/bill|_akn)/;
@@ -158,13 +161,23 @@ function known<A, R>(id: string, effect: Effect.Effect<A, DsoError, R>) {
   return effect.pipe(Effect.catch((e) => Effect.fail(e instanceof UpstreamError && e.status === 404 ? inputError(`No document or plan ${id} exists.`, FROM_LIST) : e)));
 }
 
+/** For a document that no answer holds in full: a temporary link to the whole of it. Never cached. */
+const offerWhole = Effect.fn("dso.offerDocument")(function* (doc: Doc, structure: Structure) {
+  const length = structure.delen.reduce((sum, d) => sum + d.tekst.length, 0);
+  if (length <= MAX_CHARS) return {};
+  const file: Downloadable = { request: yield* structureDownload(uriOf(doc.id)), filename: safeFilename(`${doc.id}.json`), licence: LICENCE };
+  const offer = yield* (yield* Downloads).offer(file);
+  return { volledig_document: wholeDocument(offer, file, OFFER_HINTS) };
+});
+
 const ofDocument = Effect.fn("dso.documentText")(function* ({ document, onderdeel, zoek, vanaf }: TextInput): DsoFn<{ head: object; body: Body }> {
   yield* needKey(PRESENTEREN_KEY, "Reading this document");
   const doc = yield* known(document, documentById(document));
   const structure = yield* structureOf(doc);
   const head = { document: docFields(doc), ...(doc.link ? { link: doc.link } : {}) };
   const body = onderdeel ? yield* onePart(structure, onderdeel, vanaf) : zoek ? yield* searchDocument(structure, zoek) : documentContents(structure);
-  return { head, body: { fields: body.fields, notes: [...newerVersion(doc), ...body.notes] } };
+  const whole = onderdeel || zoek ? {} : yield* offerWhole(doc, structure);
+  return { head, body: { fields: { ...body.fields, ...whole }, notes: [...newerVersion(doc), ...body.notes] } };
 });
 
 function planPart(text: PlanText, onderdeel: string, vanaf: number): Effect.Effect<Body, ToolInputError> {

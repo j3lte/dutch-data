@@ -165,7 +165,7 @@ export function draftList(body: PresenterenBody, today: string) {
 }
 
 /** A document's id as the path of Presenteren takes it. */
-function uriOf(id: string): string {
+export function uriOf(id: string): string {
   return id.replaceAll("/", "_");
 }
 
