@@ -7,7 +7,7 @@ import { approximate, header, LOCATION_HINT, NO_ADVICE, part, sentences, why } f
 import { documentsAt, geometryOf, type DsoError } from "./client.ts";
 import { documentList, planById, planList, planObjects, type DsoFn, type Listed } from "./data.ts";
 import { PRESENTEREN_KEY } from "./keys.ts";
-import { planRow, splitByPons, type OldPlans } from "./old-plans.ts";
+import { planRow, ponsNotesForOne, splitByPons, type OldPlans } from "./old-plans.ts";
 import { resolvePlace, type Place } from "./place.ts";
 import { planGroups, type Plan, type PlanGroups } from "./plans.ts";
 import { mergeObjects, type Maat, type Zoning } from "./zoning.ts";
@@ -141,6 +141,16 @@ function completeness(plans: Listed<Plan>, documentsComplete: boolean): string[]
   return [...(plans.compleet ? [] : [NOTES.morePlans]), ...(documentsComplete ? [] : [NOTES.moreDocuments])];
 }
 
+/**
+ * The pons and precedence notes are about old plans that apply here. A plan that was asked for and is not one of them
+ * (in development, policy, replaced or elsewhere) has its own note, which they would contradict.
+ */
+function besides(asked: string | undefined, chosen: Chosen, old: OldPlans): { pons: string[]; precedence: string[] } {
+  if (asked === undefined) return { pons: old.notes, precedence: chosen.plans.length ? [NOTES.precedence] : [] };
+  if (!old.gelden.some((p) => p.id === asked)) return { pons: [], precedence: [] };
+  return { pons: ponsNotesForOne(old), precedence: [NOTES.precedence] };
+}
+
 export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: string; plan?: string }): DsoFn<object> {
   const place = yield* resolvePlace(input.locatie);
   if (place.soort === "gemeente") return yield* Effect.fail(inputError("dso_zoning needs a place, not a gemeente.", LOCATION_HINT));
@@ -154,6 +164,7 @@ export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: st
   const old = yield* splitByPons(place, { rows: groups.oud, compleet: plans.compleet }, documents, now);
   const chosen = input.plan ? yield* named(input.plan, old, groups) : capped(old);
   const read = yield* readAll(chosen.plans, place, now);
+  const { pons, precedence } = besides(input.plan || undefined, chosen, old);
   return {
     ...header(place, dayAt(now)),
     ...(read.rows.length ? { plannen: read.rows } : {}),
@@ -163,9 +174,9 @@ export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: st
       ...chosen.notes,
       ...noPlans(chosen, old, groups),
       ...(input.plan ? [] : inDevelopment(groups)),
-      ...old.notes,
+      ...pons,
       ...completeness(plans, !documents.ok || documents.value.compleet),
-      ...(chosen.plans.length ? [NOTES.precedence] : []),
+      ...precedence,
       ...approximate(place),
       ...place.notities,
       NO_ADVICE,

@@ -25,6 +25,13 @@ const PONS_NOTE: Record<Exclude<Pons, "niet gecontroleerd">, string> = {
   "elders op het perceel": "Part of the parcel is in a pons, the address point is not: all plans are listed, and on that part some of them no longer count.",
   onbekend: "It could not be told whether the omgevingsplan has replaced any of these old plans here (pons): all are listed.",
 };
+/** The same for one plan that was asked for and applies here: there is no list of plans to point at. */
+const PONS_NOTE_ONE: Record<Exclude<Pons, "niet gecontroleerd">, string> = {
+  ja: "This point is in a pons: the omgevingsplan has replaced some old plans here, but not this one.",
+  nee: "This old plan applies here next to the omgevingsplan (no pons at this place).",
+  "elders op het perceel": "Part of the parcel is in a pons, the address point is not: on that part this plan may no longer count.",
+  onbekend: "It could not be told whether the omgevingsplan has replaced this old plan here (pons).",
+};
 const PARCEL_NOTE = "On another part of the parcel a plan in vervangen_plannen can still count.";
 
 const inPons = Effect.fn("dso.inPons")(function* (plans: readonly Doc[], points: ReadonlyArray<readonly [number, number]>): DsoFn<"ja" | "nee" | "onbekend"> {
@@ -64,6 +71,10 @@ export const splitByPons = Effect.fn("dso.splitByPons")(function* (place: Place,
     return { ...split, pons, notes: [PONS_NOTE.ja, ...note] };
   }).pipe(Effect.catch(failed));
 });
+
+export function ponsNotesForOne({ pons, notes }: OldPlans): string[] {
+  return pons === "niet gecontroleerd" ? notes : [PONS_NOTE_ONE[pons]];
+}
 
 export function planRow(p: Plan) {
   return {

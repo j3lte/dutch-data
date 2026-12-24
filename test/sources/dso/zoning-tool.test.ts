@@ -104,6 +104,14 @@ describe("dso_zoning", () => {
     const asked = await call("dso_zoning", { locatie: ADDRESS, plan: STAD }, { p });
     expect(asked.plannen.map((x: Obj) => x.id)).toEqual([STAD]);
     expect(notes(asked)).toContain(`${STAD} is replaced here by the omgevingsplan`);
+    // the answer to one plan has no vervangen_plannen to point at
+    expect(notes(asked)).not.toContain("vervangen_plannen");
+    expect(notes(asked)).not.toContain("take precedence");
+
+    const other = await call("dso_zoning", { locatie: ADDRESS, plan: out.plannen[0].id }, { p });
+    expect(notes(other)).toContain("This point is in a pons: the omgevingsplan has replaced some old plans here, but not this one.");
+    expect(notes(other)).not.toContain("vervangen_plannen");
+    expect(notes(other)).toContain("take precedence");
   });
 
   test("pons only elsewhere on the parcel, and unknown", async () => {
@@ -139,6 +147,8 @@ describe("dso_zoning", () => {
     const out = await call("dso_zoning", { locatie: OUTSIDE, plan: "NL.IMRO.0344.BPTAMWARMBEURSGEB-VA01" }, { r });
     expect(out.plannen).toHaveLength(1);
     expect(notes(out)).toContain("is not among the plans in force at this place");
+    expect(notes(out)).not.toContain("apply here");
+    expect(notes(out)).not.toContain("take precedence");
   });
 
   const viewer = (q: Request) => (q.path === "/plannen/_zoek" ? fixture("plans-viewer") : q.path.endsWith("/planobjecten/_zoek") ? noObjects() : undefined);
@@ -153,6 +163,23 @@ describe("dso_zoning", () => {
     const out = await call("dso_zoning", { locatie: OUTSIDE, plan: "NL.IMRO.0599.BP1143LijnbkCools-va02" }, { r: viewer });
     expect(out.plannen.map((p: Obj) => [p.id, p.regel_status])).toEqual([["NL.IMRO.0599.BP1143LijnbkCools-va02", "in ontwikkeling"]]);
     expect(notes(out)).toContain("NL.IMRO.0599.BP1143LijnbkCools-va02 is not in force");
+    // what holds for plans that apply would contradict that
+    expect(notes(out)).not.toContain("apply here");
+    expect(notes(out)).not.toContain("take precedence");
+  });
+
+  test.each([
+    ["in a pons", "annotations-utrecht-pons"],
+    ["with a pons that can not be told", undefined],
+  ])("a plan in development %s gets no pons note", async (_label, annotations) => {
+    const p = (q: Request) => {
+      if (q.path === "/regelingen/_zoek") return ponsAround([149000, 411000]);
+      return q.path.endsWith("/regeltekstannotaties/_zoek") ? (annotations ? fixture(annotations) : { _links: {} }) : undefined;
+    };
+    const out = await call("dso_zoning", { locatie: OUTSIDE, plan: "NL.IMRO.0599.BP1143LijnbkCools-va02" }, { p, r: viewer });
+    expect(notes(out)).toContain("is not in force");
+    expect(notes(out)).not.toContain("pons");
+    expect(notes(out)).not.toContain("take precedence");
   });
 
   test("only plans in development: no plan in force, not no plan at all", async () => {
