@@ -62,7 +62,7 @@ https://data.overheid.nl/dataset/53580-verkeersongevallen-nederland----ongevalle
 | [`rws_closures`](#rws_closures) | Experimental: waterway closures (NtS) |
 | [`rws_raw`](#rws_raw) | Raw Rijkswaterstaat DD-API call |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `rws_water_now`
 

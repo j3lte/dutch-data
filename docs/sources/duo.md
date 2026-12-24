@@ -65,14 +65,14 @@ Onderwijsdata, https://onderwijsdata.duo.nl
 | [`duo_students`](#duo_students) | mbo, hbo and university students |
 | [`duo_query`](#duo_query) | Query any DUO education table |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `duo_schools`
 
 Schools and institutions in the Netherlands (DUO): primary (bo), special (so), secondary (vo), mbo, hbo/wo (ho), with address, board, denomination, website and BRIN code. Filter by name, place or board.
 
 ```text
-dutch-data duo schools <zoek> [flags]
+dutch-data duo schools [<zoek>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

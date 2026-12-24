@@ -31,7 +31,8 @@ dutch-data bekendmakingen search omgevingsvergunning --organisatie Zwolle --van 
 ```
 
 Answer on 2026-12-24: about 2,393 publications from 2025 contain the word; 2,367 of them have the rubriek (category)
-omgevingsvergunning. The total is the server's estimate. Source: officielebekendmakingen.nl (KOOP).
+omgevingsvergunning. The total is the server's estimate. Source: officielebekendmakingen.nl (KOOP). The first three
+groups:
 
 ```json
 { "totaal": 2393, "groepen": [
@@ -76,7 +77,7 @@ A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
 Search officiële bekendmakingen: permits (omgevingsvergunning, evenement), verkeersbesluiten, verordeningen, regelingen in the seven bladen: Gemeenteblad, Staatscourant, …. Newest first. Read a hit: bekendmakingen_text. bij: publications at an address (partial coverage). groepeerOp: counts. alleenTitel: known title. Max 10 000 hits; no notices about private persons. Kamerstukken: tk_fulltext_search.
 
 ```text
-dutch-data bekendmakingen search <zoek> [flags]
+dutch-data bekendmakingen search [<zoek>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

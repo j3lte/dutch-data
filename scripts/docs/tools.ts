@@ -3,11 +3,18 @@ import { commandLine, toolFlags, type ToolFlag } from "../../src/app/cli.ts";
 import type { Source, ToolDef } from "../../src/core/tool.ts";
 import { codes, escapeCell, fenced, firstSentence, paragraphs, table } from "./markdown.ts";
 
-/** "1–100", "at least 1", "greater than 0, at most 100"; `unit` for the number of items of a list. */
-function range(min: number | undefined, max: number | undefined, above: number | undefined, unit = ""): string {
-  if (min !== undefined && max !== undefined) return `${min}–${max}${unit}`;
-  const low = above === undefined ? min === undefined ? [] : [`at least ${min}${unit}`] : [`greater than ${above}`];
-  return [...low, ...(max === undefined ? [] : [`at most ${max}${unit}`])].join(", ");
+/** "1–100", "at least 1", "greater than 0, at most 100". */
+function range(min: number | undefined, max: number | undefined, above: number | undefined): string {
+  if (min !== undefined && max !== undefined) return `${min}–${max}`;
+  const low = above === undefined ? min === undefined ? [] : [`at least ${min}`] : [`greater than ${above}`];
+  return [...low, ...(max === undefined ? [] : [`at most ${max}`])].join(", ");
+}
+
+/** The length of a list: "exactly 4 items", "at least 1 item", "1–50 items". */
+function itemCount(min: number | undefined, max: number | undefined): string {
+  if (min === undefined && max === undefined) return "";
+  const count = min === max ? `exactly ${min}` : range(min, max, undefined);
+  return `${count} ${(max ?? min) === 1 ? "item" : "items"}`;
 }
 
 function baseType(f: ToolFlag): string {
@@ -18,9 +25,10 @@ function baseType(f: ToolFlag): string {
 }
 
 function typeText(f: ToolFlag): string {
-  // an integer without a bound of its own can still carry the largest one there is: that says nothing
+  // an integer without a bound of its own can still carry the smallest and largest one there is: they say nothing
+  const min = f.min === Number.MIN_SAFE_INTEGER ? undefined : f.min;
   const max = f.max === Number.MAX_SAFE_INTEGER ? undefined : f.max;
-  return [baseType(f), range(f.min, max, f.above), range(f.minItems, f.maxItems, undefined, " items")].filter(Boolean).join(", ");
+  return [baseType(f), range(min, max, f.above), itemCount(f.minItems, f.maxItems)].filter(Boolean).join(", ");
 }
 
 function defaultText(f: ToolFlag): string {
@@ -54,14 +62,18 @@ function toolTable(tools: readonly ToolDef[]): string {
 
 // the command line reads `--flag true` as a flag and a stray word
 const SWITCH_OFF = "A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.";
+const LISTS = "Write a list with commas (`--<flag> a,b`) or repeat the flag.";
 
-function hasBoolean(tools: readonly ToolDef[]): boolean {
-  return tools.some((t) => toolFlags(t).some((f) => f.type === "boolean"));
+/** How to write the flag types of these tools that need explaining. */
+function flagNotes(tools: readonly ToolDef[]): string[] {
+  const types = new Set(tools.flatMap((t) => toolFlags(t).map((f) => f.type)));
+  const notes = [...(types.has("boolean") ? [SWITCH_OFF] : []), ...(types.has("array") ? [LISTS] : [])];
+  return notes.length ? [notes.join(" ")] : [];
 }
 
 /** `## Tools`: the table of them and a section each. */
 export function toolsBlock(tools: readonly ToolDef[], usage: (tool: ToolDef) => string): string {
-  return ["## Tools", toolTable(tools), ...(hasBoolean(tools) ? [SWITCH_OFF] : []), ...tools.map((t) => toolSection(t, usage(t)))].join("\n\n");
+  return ["## Tools", toolTable(tools), ...flagNotes(tools), ...tools.map((t) => toolSection(t, usage(t)))].join("\n\n");
 }
 
 export function sourceUsage(source: Source): (tool: ToolDef) => string {

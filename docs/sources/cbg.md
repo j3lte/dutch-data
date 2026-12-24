@@ -53,14 +53,14 @@ https://www.geneesmiddeleninformatiebank.nl/
 | [`cbg_search`](#cbg_search) | Search registered medicines |
 | [`cbg_medicine`](#cbg_medicine) | One registered medicine |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `cbg_search`
 
 Geneesmiddelen (medicijnen) registered in the Netherlands (CBG register): search by name, werkzame stof (active substance), ATC, firma (holder), zonder recept or op recept (prescription), form, hulpstoffen (excipients). Take lists of medicines from here, never from memory. Counts registrations. Not prices, shortages, use statistics or advice. Gives numbers for cbg_medicine.
 
 ```text
-dutch-data cbg search <tekst> [flags]
+dutch-data cbg search [<tekst>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

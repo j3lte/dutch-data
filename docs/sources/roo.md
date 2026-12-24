@@ -60,6 +60,8 @@ https://organisaties.overheid.nl/38122/Gemeente_Utrecht/
 | [`roo_search`](#roo_search) | List government organisations |
 | [`roo_changes`](#roo_changes) | Changes to government organisations |
 
+Write a list with commas (`--<flag> a,b`) or repeat the flag.
+
 ### `roo_organisation`
 
 Official record of one Dutch government body (gemeente, provincie, waterschap, ministerie, zbo, agency, joint body): status (exists or opgeheven, with date), responsible ministry, address, phone, general e-mail, website, KvK/OIN/RSIN and code, recent mergers or renames. onderdelen adds joint arrangements, Woo index, classifications (WNT, Woo) or web domains. No names of officials or staff (MPs: tk\_\*).
@@ -79,7 +81,7 @@ dutch-data roo organisation <organisatie> [flags]
 Which government bodies there are: list and count by type, words in the name, provincie (gemeenten) or legal class (under the Woo, the WNT). Current ones only unless status says otherwise. overig: agencies, committees, inspectorates, zbo clusters, Caribbean public bodies. One named body: roo_organisation. Gemeenten of a COROP, GGD or other region: cbs_region.
 
 ```text
-dutch-data roo search <zoek> [flags]
+dutch-data roo search [<zoek>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -96,7 +98,7 @@ dutch-data roo search <zoek> [flags]
 Mergers (herindeling), splits, renames, new and abolished government bodies, announced future ones too: before and after, date, legal basis. Use for "which gemeenten merge in 2027" or "what became of Weesp". Newest first.
 
 ```text
-dutch-data roo changes <organisatie> [flags]
+dutch-data roo changes [<organisatie>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

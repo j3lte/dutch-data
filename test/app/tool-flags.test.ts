@@ -56,6 +56,11 @@ describe("commandLine", () => {
     expect(commandLine(source, tool)).toBe("dutch-data fake find-things <query> [flags]");
   });
 
+  test("an optional positional stands in brackets", () => {
+    const optional = { ...tool, parameters: Schema.Struct({ query: Schema.optionalKey(Schema.String) }) };
+    expect(commandLine(source, optional)).toBe("dutch-data fake find-things [<query>] [flags]");
+  });
+
   test("without a source: the tool name", () => {
     expect(commandLine(undefined, tool)).toBe("dutch-data fake_find_things <query> [flags]");
   });

@@ -21,7 +21,7 @@ PDOK: addresses and buildings (BAG: bouwjaar, oppervlakte), kadastrale percelen,
 - Which cadastral parcels belong to Dam 1 in Amsterdam, and how big are they? (`pdok_parcel`)
 - In which gemeente (municipality), wijk and buurt (district and neighbourhood) does a coordinate lie?
   (`pdok_locate`)
-- Which buildings from before 1900 stand within 100 metres of the Dam? (`pdok_features`)
+- Which buildings from before 1900 stand within 100 metres of Dam 1 in Amsterdam? (`pdok_features`)
 
 ## Sample answers
 
@@ -64,7 +64,7 @@ map, CC BY 4.0.
 | [`pdok_parcel`](#pdok_parcel) | Kadastrale percelen at an address, point or aanduiding |
 | [`pdok_features`](#pdok_features) | Buildings, objects and parcels in a small area (BAG, kadaster) |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `pdok_address`
 
@@ -117,7 +117,7 @@ dutch-data pdok features [flags]
 | `collectie` | `--collectie` | one of `pand`, `verblijfsobject`, `ligplaats`, `standplaats`, `perceel` | required | What to list. |
 | `bij` | `--bij` | string |  | Centre: address with number ('Dam 1, Amsterdam'), 'lat,lon' or RD 'x,y'. Or bbox. |
 | `straalM` | `--straal-m` | integer, 1–250 | `50` | Radius in m around bij. |
-| `bbox` | `--bbox` | list of number, 4–4 items |  | [minLon, minLat, maxLon, maxLat] WGS84, sides at most 0.05°. Unsorted, may be incomplete. |
+| `bbox` | `--bbox` | list of number, exactly 4 items |  | [minLon, minLat, maxLon, maxLat] WGS84, sides at most 0.05°. Unsorted, may be incomplete. |
 | `bouwjaar` | `--bouwjaar` | string |  | pand only: '1990', '1900-1950', '\<1900', '>=2000'. |
 | `gebruiksdoel` | `--gebruiksdoel` | string |  | pand, verblijfsobject: one of woonfunctie, bijeenkomstfunctie, celfunctie, gezondheidszorgfunctie, industriefunctie, kantoorfunctie, logiesfunctie, onderwijsfunctie, sportfunctie, winkelfunctie, overige gebruiksfunctie. |
 | `minOppervlakte` | `--min-oppervlakte` | number, at least 0 |  | verblijfsobject only: minimum oppervlakte in m². |

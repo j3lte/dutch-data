@@ -99,14 +99,14 @@ Source: Tweede Kamer open data, composition on 2024-03-01 (first four fracties s
 | [`tk_changes`](#tk_changes) | What changed since |
 | [`tk_raw`](#tk_raw) | Raw OData query |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `tk_members`
 
 The 150 current members, optionally of one fractie, with fractie, functie, geslacht, woonplaats. A past date: tk_composition.
 
 ```text
-dutch-data tk members <party> [flags]
+dutch-data tk members [<party>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -144,7 +144,7 @@ dutch-data tk parties [flags]
 Active Kamercommissies; with committee or includeMembers also leden and plaatsvervangers with fractie. On a past date: tk_composition.
 
 ```text
-dutch-data tk committees <committee> [flags]
+dutch-data tk committees [<committee>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -157,7 +157,7 @@ dutch-data tk committees <committee> [flags]
 Seats per fractie (with fractievoorzitter) on a past date, or one fractie's or commissie's members then. Today: tk_members / tk_parties.
 
 ```text
-dutch-data tk composition <date> [flags]
+dutch-data tk composition [<date>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -218,7 +218,7 @@ dutch-data tk vote <reference> [flags]
 Everything voted on in a period (default: the last vote day), narrowed by kind, outcome or one fractie's vote. Max 5000 besluiten.
 
 ```text
-dutch-data tk votes <date> [flags]
+dutch-data tk votes [<date>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -391,7 +391,7 @@ dutch-data tk questions [flags]
 BODY TEXT search in Tweede/Eerste Kamer publications since 1995. Read a hit: tk_text with its `lezen`. Titles only: tk_search. Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant: bekendmakingen_search.
 
 ```text
-dutch-data tk fulltext-search <query> [flags]
+dutch-data tk fulltext-search [<query>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -475,7 +475,7 @@ dutch-data tk debate <query> [flags]
 What was said in a debate (stenogram), per speech, with woordenPerSpreker. No activity: lists vergaderingen with a verslag.
 
 ```text
-dutch-data tk transcript <activity> [flags]
+dutch-data tk transcript [<activity>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -527,7 +527,7 @@ dutch-data tk speaking-stats [flags]
 Watch and clip links for a debate: Debat Direct page and HLS URL (VLC, yt-dlp, ffmpeg). speaker: clips of one person's turns. No activity: a day's debates.
 
 ```text
-dutch-data tk video <activity> [flags]
+dutch-data tk video [<activity>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

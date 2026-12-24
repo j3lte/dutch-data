@@ -215,10 +215,12 @@ export function toolFlags(tool: ToolDef): ToolFlag[] {
   return Object.entries(schema.properties ?? {}).map(([name, raw]) => toolFlag(name, raw, required.has(name)));
 }
 
-/** `dutch-data <source> <command> <positionals> [flags]`; without a source, the tool name. */
+/** `dutch-data <source> <command> <required> [<optional>] [flags]`; without a source, the tool name. */
 export function commandLine(source: Source | undefined, tool: ToolDef): string {
   const command = source ? `${source.id} ${commandName(source, tool)}` : tool.name;
-  return `dutch-data ${command}${(tool.positional ?? []).map((p) => ` <${p}>`).join("")} [flags]`;
+  const required = new Set(jsonSchema(tool).required ?? []);
+  const positionals = (tool.positional ?? []).map((p) => (required.has(p) ? ` <${p}>` : ` [<${p}>]`));
+  return `dutch-data ${command}${positionals.join("")} [flags]`;
 }
 
 function flagLine(f: ToolFlag): string {

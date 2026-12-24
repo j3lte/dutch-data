@@ -66,7 +66,7 @@ https://algoritmes.overheid.nl/nl/algoritme/78451490
 Algorithms and AI systems that Dutch government bodies registered (Algoritmeregister), newest registered first. zoek is full text over every field: for one body use organisatie. Without an exact match it returns similar words, and notities says so. groepeerOp: counts per value instead of rows. Cite lars and url. One record: algoritmes_detail.
 
 ```text
-dutch-data algoritmes search <zoek> [flags]
+dutch-data algoritmes search [<zoek>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

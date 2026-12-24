@@ -101,7 +101,7 @@ dutch-data cbs table-info <table> [flags]
 Codes of a table dimension (id, title, group), or its measures with dimension `Measure`: find region, country, age, period or measure codes for cbs_query. Includes historical codes; levels mix.
 
 ```text
-dutch-data cbs codes <table> <dimension> <search> [flags]
+dutch-data cbs codes <table> <dimension> [<search>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -176,7 +176,7 @@ dutch-data cbs raw <path> [flags]
 Population on 1 January (03759ned, 1988-now) per region, year, sex, age band; bands get `pct` of the total. Rank with level + top. Herindelingen cause jumps in gemeente series.
 
 ```text
-dutch-data cbs population <regions> [flags]
+dutch-data cbs population [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -200,7 +200,7 @@ dutch-data cbs population <regions> [flags]
 Age pyramid (03759ned): men and women per age band with share of total, per region and period: `piramides[].groepen[]`.
 
 ```text
-dutch-data cbs age-pyramid <regions> [flags]
+dutch-data cbs age-pyramid [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -217,7 +217,7 @@ dutch-data cbs age-pyramid <regions> [flags]
 Population by herkomstland (85458NED, 2022-now) per region with `pct` of the total; top groups unless `detail`. Replaced migratieachtergrond in 2022: don't mix. Rows mix levels: never sum.
 
 ```text
-dutch-data cbs origin <regions> [flags]
+dutch-data cbs origin [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -240,7 +240,7 @@ dutch-data cbs origin <regions> [flags]
 Births, deaths, immigration, emigration, moves, growth and saldo's per region and year (37259ned, 1942-now). Emigration includes administrative corrections. By country: cbs_migration_by_country.
 
 ```text
-dutch-data cbs migration <regions> [flags]
+dutch-data cbs migration [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -260,7 +260,7 @@ dutch-data cbs migration <regions> [flags]
 Immigration, emigration, saldo by country of birth (85468NED, 2010-now) or nationality (85451NED) per region and year; continents unless `detail`. Rows mix levels: never sum.
 
 ```text
-dutch-data cbs migration-by-country <regions> [flags]
+dutch-data cbs migration-by-country [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -284,7 +284,7 @@ dutch-data cbs migration-by-country <regions> [flags]
 Kerncijfers wijken en buurten: profile of wijken/buurten (inwoners, age, herkomst, housing, WOZ, income), or list/rank those of a gemeente. Gaps in new tables come from older ones (`jaar` per column). Counts rounded to 5.
 
 ```text
-dutch-data cbs neighbourhood <areas> [flags]
+dutch-data cbs neighbourhood [<areas>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -304,7 +304,7 @@ dutch-data cbs neighbourhood <areas> [flags]
 Gebieden in Nederland: a gemeente's provincie, COROP, GGD, veiligheidsregio, politie-eenheid, arbeidsmarktregio, …; or a region's gemeenten and inwoners. No name: all gemeenten. Boundary map: dutch_data_map.
 
 ```text
-dutch-data cbs region <name> [flags]
+dutch-data cbs region [<name>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

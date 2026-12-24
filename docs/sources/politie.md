@@ -37,8 +37,8 @@ https://data.politie.nl/#/Politie/nl/dataset/47013NED/table
 ## Known limits
 
 - These are registered crimes, attempts included. Crime that nobody reported is not in the figures.
-- The tables are updated monthly, and the clearance table quarterly. Recent months can still be
-  revised, and the current year holds only the months so far.
+- The tables are updated monthly, and the clearance table quarterly. Recent months can still be revised, and the
+  current year holds only the months so far.
 - Compare areas per inhabitant. Where few people live, such as a shopping or nightlife area, such rates are unstable.
 - There is no population figure for a woonplaats (town or village), so no rate per inhabitant there.
 - Clearance figures (ophelderingen) exist only per police unit and for the whole country. They are hidden (empty, not
@@ -133,7 +133,7 @@ dutch-data politie find-region <query> [flags]
 Category codes: 59 crime types (0.0.0 total, 1.4 geweld) or 9 overlast types (E33 verward).
 
 ```text
-dutch-data politie crime-types <query> [flags]
+dutch-data politie crime-types [<query>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -171,7 +171,7 @@ dutch-data politie address <location> [flags]
 Registered crimes, aangiften, internetaangiften per region × type × period. Registered ≠ actual crime; null = unknown, not 0. perInhabitant true adds `inwoners` and a `_per_1000` column per count.
 
 ```text
-dutch-data politie crimes <regions> [flags]
+dutch-data politie crimes [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -188,7 +188,7 @@ dutch-data politie crimes <regions> [flags]
 Registered overlast meldingen (not crimes) per region × type × period, e.g. verward persoon (E33).
 
 ```text
-dutch-data politie nuisance <regions> [flags]
+dutch-data politie nuisance [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -205,7 +205,7 @@ dutch-data politie nuisance <regions> [flags]
 Ophelderingen and % per politie-eenheid and NL only, quarterly. Hidden since Oct 2024: null, not 0.
 
 ```text
-dutch-data politie clearance <regions> [flags]
+dutch-data politie clearance [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -220,7 +220,7 @@ dutch-data politie clearance <regions> [flags]
 Prio 1 response times per gemeente: meldingen, time buckets, % on site within 15 min.
 
 ```text
-dutch-data politie response-times <regions> [flags]
+dutch-data politie response-times [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -235,7 +235,7 @@ dutch-data politie response-times <regions> [flags]
 Yearly series with % change (default 10). Registered ≠ actual crime. The partial current year gets no %: politie_year_to_date. perMaand: mean per calendar month + seasonal index.
 
 ```text
-dutch-data politie trend <regions> [flags]
+dutch-data politie trend [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -257,7 +257,7 @@ dutch-data politie trend <regions> [flags]
 This year so far (or rolling 12 months) vs a year earlier. Counts only, no % topics.
 
 ```text
-dutch-data politie year-to-date <regions> [flags]
+dutch-data politie year-to-date [<regions>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -276,7 +276,7 @@ dutch-data politie year-to-date <regions> [flags]
 Each category of one region ranked by count, with aandeelPct, per period.
 
 ```text
-dutch-data politie breakdown <region> [flags]
+dutch-data politie breakdown [<region>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -397,7 +397,7 @@ dutch-data politie case <uuid> [flags]
 Police news, newest first: text search, date range, radius.
 
 ```text
-dutch-data politie news <query> [flags]
+dutch-data politie news [<query>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -453,7 +453,7 @@ Raw OData v3 GET on a Politie table. Keys are space-padded ('NL01 '); only eq/or
 A raw passthrough. Hidden with `RAW_TOOLS=false`.
 
 ```text
-dutch-data politie raw <table> <entity> [flags]
+dutch-data politie raw <table> [<entity>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

@@ -108,7 +108,7 @@ dutch-data dso zoning <locatie> [flags]
 Read an omgevingsplan, verordening or old plan: contents, one article or chapter, or a word search. Not for drafts.
 
 ```text
-dutch-data dso text <document> <onderdeel> [flags]
+dutch-data dso text <document> [<onderdeel>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

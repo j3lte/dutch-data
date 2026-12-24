@@ -32,8 +32,9 @@ dutch-data rdw fleet-count --dataset voertuigen --voertuigsoort Personenauto --g
 ```
 
 Answer on 2026-12-24: 610,070 passenger cars in the register, rising from 83,414 first registered in 2021 to 165,747
-in 2025. This counts cars with no engine capacity and no cylinder count (battery-electric and fuel cell). Source:
-RDW dataset m9d7-ebf2, https://opendata.rdw.nl/d/m9d7-ebf2
+in 2025. `--eerste-toelating-tot 2026` means before 2026, so 2025 is the last year. This counts cars with no engine
+capacity and no cylinder count (battery-electric and fuel cell). Source: RDW dataset m9d7-ebf2,
+https://opendata.rdw.nl/d/m9d7-ebf2
 
 ### Which parking garages does Utrecht register?
 
@@ -67,7 +68,7 @@ Source: RDW parking registry, https://opendata.rdw.nl/d/b3us-f26s
 | [`rdw_parking`](#rdw_parking) | Paid and permit parking zones, garages, P+R (RDW) |
 | [`rdw_parking_now`](#rdw_parking_now) | Free parking spaces now (RDW) |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `rdw_vehicle`
 

@@ -56,7 +56,7 @@ https://docs.ndw.nu/producten/situatieberichten-v3/actueel-beeld/
 | [`ndw_charging`](#ndw_charging) | EV charging points now |
 | [`ndw_raw`](#ndw_raw) | Raw NDW DATEX II situations |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `ndw_traffic_now`
 
@@ -119,7 +119,7 @@ dutch-data ndw charging [flags]
 | `gebied` | `--gebied` | string |  | Gemeente, woonplaats, wijk or buurt: inside its outline. |
 | `bij` | `--bij` | string |  | Place or address: within km, nearest first. |
 | `km` | `--km` | number, 0.1–25 |  | Radius with bij (default 1). |
-| `bbox` | `--bbox` | list of number, 4–4 items |  | [minLon, minLat, maxLon, maxLat] WGS84, at most 1 square degree. |
+| `bbox` | `--bbox` | list of number, exactly 4 items |  | [minLon, minLat, maxLon, maxLat] WGS84, at most 1 square degree. |
 | `minKw` | `--min-kw` | number, at least 0.1 |  | Only connectors of at least this power, e.g. 50 for fast charging. |
 | `alleenVrij` | `--alleen-vrij` | boolean | `false` | Only connectors free now. |
 | `limit` | `--limit` | integer, 1–100 | `20` | Max locations. |

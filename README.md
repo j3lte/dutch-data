@@ -92,8 +92,8 @@ Every MCP tool is a CLI command: `dutch-data <source> <tool name without prefix>
 - `--json` prints NDJSON, `--toon` prints TOON.
 - A tool with its own format (`politie_geojson`) prints JSON even with `--toon`.
 
-A few commands exist only in the CLI, for feeds too big for an MCP tool call (the page of the source lists them under
-"CLI only commands"). They stream the feed, cache the rows, and are meant to be written to a file:
+Some commands exist only in the CLI (the page of the source lists them under "CLI only commands"). Most are for feeds
+too big for an MCP tool call. Those stream the feed, cache the rows, and are meant to be written to a file:
 
 ```sh
 bunx --bun @j3lte/dutch-data ndw roadworks-planned --van 2027-01-09 --tot 2027-01-11 --weg A2 > werk.json

@@ -118,7 +118,7 @@ Three headings, in this order:
 
 - `## Example questions`: 2 to 4 bullets, real questions, each with the tool that answers it.
 - `## Sample answers`: 1 or 2, each a `###` heading with the question, one `sh` block with one command, and a line that
-  starts with `Answer on YYYY-MM-DD:`.
+  starts with `Answer on YYYY-MM-DD:` (live data: with the time, `Answer on YYYY-MM-DD at 15:05:`).
 - `## Known limits`: what the source does not hold, how current it is, what a figure does not mean.
 
 Short sentences, simple English, no marketing. The skill tells an agent how to use the source, the page tells a person

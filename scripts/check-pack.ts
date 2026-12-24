@@ -34,9 +34,9 @@ export const PACK_FILES: readonly string[] = [
 
 // 0.1.0 packs to ~740 kB, most of it dist/pdf.js; 12 sources (2026-12-21, #100) pack to ~1.0 MB as the bundle grows
 // with each source. 2026-12-22 (#134): 1.27 MB with cbg, whose list of assessed medicine ingredient names alone packs to
-// ~40 kB. 2026-12-24 (#146): 1.36 MB with dso, its client, document reader and four tools. Past 1.4 MB something got
-// bundled or shipped by accident.
-export const MAX_TARBALL_BYTES = 1_400_000;
+// ~40 kB. 2026-12-24 (#146): 1.36 MB with dso, its client, document reader and four tools. The same day (#170): 1.46 MB with docs/, so
+// that an installed package has a page per source. Past 1.55 MB something got bundled or shipped by accident.
+export const MAX_TARBALL_BYTES = 1_550_000;
 
 export interface PackFile {
   path: string;

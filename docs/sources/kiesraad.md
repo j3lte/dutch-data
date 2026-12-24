@@ -68,21 +68,21 @@ Kiesraad, https://www.verkiezingsuitslagen.nl/verkiezingen/detail/TK20251029
 | [`kiesraad_municipalities`](#kiesraad_municipalities) | Election result per gemeente |
 | [`kiesraad_polling_stations`](#kiesraad_polling_stations) | Votes per polling station |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `kiesraad_elections`
 
 Which elections and referendums there were since 1918 (Kiesraad): date, turnout history, herindeling elections, which have polling-station files. Only for such questions: not needed before the other kiesraad tools. Newest first.
 
 ```text
-dutch-data kiesraad elections <soort> [flags]
+dutch-data kiesraad elections [<soort>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
 |---|---|---|---|---|
 | `soort` | `--soort` | one of `TK`, `PS`, `GR`, `EP`, `EK`, `WS`, `NR`, `ER`, `KC` |  | TK, PS, GR (gemeenteraad), EP, EK, WS (waterschap), NR (referendum), ER, KC. |
-| `van` | `--van` | integer, at least -9007199254740991 |  | From year. |
-| `tot` | `--tot` | integer, at least -9007199254740991 |  | To year. |
+| `van` | `--van` | integer |  | From year. |
+| `tot` | `--tot` | integer |  | To year. |
 | `herindeling` | `--herindeling` | boolean |  | true: only herindeling/postponed/new GR elections; false: without them. |
 | `max` | `--max` | integer, 1–200 | `40` | Elections to return. |
 
@@ -91,7 +91,7 @@ dutch-data kiesraad elections <soort> [flags]
 Official result of one election for Nederland or one provincie, gemeente, waterschap or openbaar lichaam: turnout, votes, % and seats per list; referendum answers. Also candidates and their voorkeurstemmen (kandidaten). Seats in the Tweede Kamer today: tk_parties.
 
 ```text
-dutch-data kiesraad results <verkiezing> [flags]
+dutch-data kiesraad results [<verkiezing>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -109,7 +109,7 @@ dutch-data kiesraad results <verkiezing> [flags]
 One kind of election over the years for Nederland, a provincie, gemeente or openbaar lichaam: votes, % and seats per list, for given parties or the biggest 8. At most 15 elections per call. Joint lists are matched and named, never split.
 
 ```text
-dutch-data kiesraad trend <gemeente> [flags]
+dutch-data kiesraad trend [<gemeente>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -120,14 +120,14 @@ dutch-data kiesraad trend <gemeente> [flags]
 | `openbaarLichaam` | `--openbaar-lichaam` | string |  | Bonaire, Saba or Sint Eustatius; needed for ER and KC. |
 | `partijen` | `--partijen` | list of string |  | Parties, e.g. ['VVD','PvdA']. |
 | `van` | `--van` | integer, 1918–2100 | `2000` | From year. |
-| `tot` | `--tot` | integer, at least -9007199254740991 |  | To year. |
+| `tot` | `--tot` | integer |  | To year. |
 
 ### `kiesraad_municipalities`
 
 Compare all gemeenten in one election: with partij its share per gemeente, highest or lowest first; without, biggest list, turnout and a count per biggest list. Rows carry GM codes (dutch_data_map).
 
 ```text
-dutch-data kiesraad municipalities <verkiezing> [flags]
+dutch-data kiesraad municipalities [<verkiezing>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

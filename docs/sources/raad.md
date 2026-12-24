@@ -53,7 +53,8 @@ openbesluitvorming.nl.
 - Only about the first 40 pages of a long document are searchable and returned as text. The PDF link has all pages.
 - The date of an item is that of the meeting where it was (last) discussed. Search totals are estimates.
 - Transcripts of recordings are made by speech recognition and have no speaker names. They are not quotes.
-- The source allows 60 units a minute per client. The tool keeps itself to 50 requests a minute.
+- The source allows 60 units a minute per client. A small search is 1 unit, a quoted phrase up to 6. The tool stays
+  under 50 requests a minute, but heavy searches can still reach the limit.
 
 <!-- reference:start -->
 
@@ -72,7 +73,7 @@ A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
 Search documents of gemeenteraden, Provinciale Staten and waterschappen (OpenBesluitvorming): agendas, raadsvoorstellen, moties, minutes, what was said. Newest first; read a hit: raad_document. organisatie names one council (not every council takes part; its import status is in the answer). datum = the meeting where it was (last) discussed, not when written. totaal is an estimate; follow volgende while meer is true, slice long lists with van/tot. 'Which councils discussed X' gives a sample, not a list. Published raadsbesluiten/verordeningen: bekendmakingen_search; national parliament: tk\_\*.
 
 ```text
-dutch-data raad search <zoek> [flags]
+dutch-data raad search [<zoek>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -107,7 +108,7 @@ dutch-data raad document <id> [flags]
 Which councils take part in OpenBesluitvorming, since when (vanaf), their newest meeting held and how current the import is (status). For questions about coverage; not a first step for what a council discussed or decided: raad_search finds the council itself and reports its status. organisatie matches a name or GM code.
 
 ```text
-dutch-data raad sources <organisatie> [flags]
+dutch-data raad sources [<organisatie>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

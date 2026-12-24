@@ -68,7 +68,7 @@ http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2019:2006
 | [`rechtspraak_info`](#rechtspraak_info) | Rechtspraak open data: totals and limits |
 | [`rechtspraak_raw`](#rechtspraak_raw) | Raw XML from data.rechtspraak.nl |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `rechtspraak_search`
 
@@ -123,7 +123,7 @@ dutch-data rechtspraak ruling <ecli> [flags]
 
 | Parameter | CLI flag | Type | Default | Description |
 |---|---|---|---|---|
-| `ecli` | `--ecli` | list of string, at least 1 items | required | ECLI(s), e.g. ECLI:NL:HR:2024:1000; max 50. |
+| `ecli` | `--ecli` | list of string, at least 1 item | required | ECLI(s), e.g. ECLI:NL:HR:2024:1000; max 50. |
 | `metaOnly` | `--meta-only` | boolean | `false` | Metadata and summary only. |
 | `chars` | `--chars` | integer, at least 0 | `8000` | Text characters; 0 = all. |
 | `match` | `--match` | string |  | Words or phrases joined by \|, no regex: only matching paragraphs. |
@@ -176,7 +176,7 @@ dutch-data rechtspraak judge-rulings <judge> [flags]
 Value lists: courts (afkorting = ECLI code), areas (4 main + 28 sub), procedures (not a filter), relation types. For a court code or exact area name.
 
 ```text
-dutch-data rechtspraak values <list> <filter> [flags]
+dutch-data rechtspraak values <list> [<filter>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

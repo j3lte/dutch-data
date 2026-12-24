@@ -66,7 +66,7 @@ Rijksdienst voor het Cultureel Erfgoed, CC BY 4.0.
 Is this a rijksmonument (Dutch national monument)? Status, function, style, architect, description, complex, register page. rijksmonument null: nothing registered under that address or number, not a no. No gemeentelijke/provinciale monuments.
 
 ```text
-dutch-data rce monument <adres> [flags]
+dutch-data rce monument [<adres>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

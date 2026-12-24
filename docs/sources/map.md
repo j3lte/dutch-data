@@ -34,8 +34,9 @@ police figures. Source: https://cartomap.github.io/nl/wgs84/gemeente_2024.geojso
 
 ## Known limits
 
-- The tool gives a link to the file, not the file. There are 36 region types, such as gemeenten, provincies, wijken,
-  buurten, COROP, veiligheidsregio's and GGD regions. Not every type exists for every year.
+- The tool gives a link to the file, not the file. On the command line, `--download <file>` also saves it.
+- There are 36 region types, such as gemeenten, provincies, wijken, buurten, COROP, veiligheidsregio's and GGD regions.
+  Not every type exists for every year.
 - The maps are simplified, for maps of the whole country. They are not meant for zooming in.
 - Take the year of your figures: gemeenten and codes change after mergers.
 - Not every type has a `statcode` that joins to other figures. Postcode areas use `postcode`.

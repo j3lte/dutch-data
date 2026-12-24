@@ -82,7 +82,7 @@ dutch-data wetten search <query> [flags]
 Read a Dutch law as in force on a date: one artikel (lid, sub) or bijlage, those matching zoekterm, or the table of contents. Per artikel status, in force since, changed by, JCI url fixed to the version read. Cite it with versie and opgehaald_op (when last checked at the source). Ambiguous wet: kandidaten; missing artikel: suggesties.
 
 ```text
-dutch-data wetten text <wet> <artikel> [flags]
+dutch-data wetten text <wet> [<artikel>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

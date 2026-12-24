@@ -66,7 +66,7 @@ https://open.overheid.nl/documenten/oep-ob-c4d5ef7d39120cb2bce70c5d8b1a269f18c19
 Documents government bodies published on open.overheid.nl: Woo decisions, reports, advice, letters, also parliamentary papers and gazettes (prefer tk\_\*, wetten\_\*, bekendmakingen\_\* for those). zoek needs all words; no phrases. groepeerOp: counts per value instead of rows. Cite id and link. Text: woo_document.
 
 ```text
-dutch-data woo search <zoek> [flags]
+dutch-data woo search [<zoek>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

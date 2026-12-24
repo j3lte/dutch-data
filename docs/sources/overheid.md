@@ -65,7 +65,7 @@ https://api.pdok.nl/cbs/gebiedsindelingen/ogc/v1
 | [`overheid_get`](#overheid_get) | GET or POST a government API URL |
 | [`overheid_ckan`](#overheid_ckan) | Raw data.overheid.nl CKAN action |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `overheid_route`
 
@@ -94,7 +94,7 @@ dutch-data overheid route <question> [flags]
 Search the data.overheid.nl catalog (~21 000 datasets) by words and filters (theme, org, format, recency); a plain-language need goes to overheid_route. Words are ANDed; `zoekwijze` says how a miss was relaxed. Returns total, facets, datasets (naam, toegang, niet_open).
 
 ```text
-dutch-data overheid search-datasets <query> [flags]
+dutch-data overheid search-datasets [<query>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -129,7 +129,7 @@ dutch-data overheid dataset <id> [flags]
 The curated registry of Dutch government data APIs. No query: all sources with API type, key need, sibling tools. An id or topic: api.basis, docs, example, caveats (`let`). `geverifieerd: docs` = not checked live: say so.
 
 ```text
-dutch-data overheid sources <query> [flags]
+dutch-data overheid sources [<query>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -157,7 +157,7 @@ dutch-data overheid query <dataset> [flags]
 | `limit` | `--limit` | integer, 1–1000 | `25` | Rows to return. |
 | `offset` | `--offset` | integer, at least 0 |  | Rows to skip; OGC API: offset + limit ≤ 10 000. |
 | `count` | `--count` | boolean |  | Only count matches (`totaal`). |
-| `bbox` | `--bbox` | list of number, 4–4 items |  | [minLon, minLat, maxLon, maxLat], WGS84. |
+| `bbox` | `--bbox` | list of number, exactly 4 items |  | [minLon, minLat, maxLon, maxLat], WGS84. |
 | `geo` | `--geo` | boolean |  | GeoJSON with geometry; keep limit small. |
 | `gebied` | `--gebied` | string |  | Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS. |
 | `layer` | `--layer` | string |  | Layer / collection id or name. |
@@ -196,7 +196,7 @@ Any read-only CKAN action on data.overheid.nl (\*\_show, \*\_list, \*\_search, \
 A raw passthrough. Hidden with `RAW_TOOLS=false`.
 
 ```text
-dutch-data overheid ckan <action> <params> [flags]
+dutch-data overheid ckan <action> [<params>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

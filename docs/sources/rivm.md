@@ -47,8 +47,8 @@ Answer on 2026-12-24: 81.9 years, for men and women together. Source: StatLine t
   say they differ.
 - Health figures exist for 2012, 2016, 2020, 2022 and 2024, for some age groups only. Not every measure has every
   year.
-- Vaccination uptake is registered uptake. From 2022 anonymous registrations are missing (except for
-  maternal flu), so real uptake is higher.
+- Vaccination uptake is registered uptake. From 2022 anonymous registrations are missing (except for maternal flu), so
+  real uptake is higher.
 - Per gemeente, causes of death and life expectancy exist only for four-year periods.
 - Care cost rates of a wijk or buurt (neighbourhood) are not exactly comparable with those of a gemeente or the
   Netherlands. GGZ figures have a break in 2021.
@@ -72,7 +72,7 @@ A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
 Health, mental health, loneliness, smoking/drinking/weight/exercise, noise and money worries per gemeente, wijk or buurt (RIVM model estimates, %, only ages 18+, 18-65 or 65+). Profile next to the levels above, trend of one maat, or ranglijst. Not national CBS health tables (cbs\_\*) or air quality (lucht\_\*).
 
 ```text
-dutch-data rivm health <gebied> [flags]
+dutch-data rivm health [<gebied>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -80,7 +80,7 @@ dutch-data rivm health <gebied> [flags]
 | `gebied` | `--gebied` | string |  | Gemeente, wijk or buurt by name or CBS code; up to 5, comma-separated; 'Jordaan (Amsterdam)' picks within a gemeente. Default Nederland. |
 | `maat` | `--maat` | string |  | One measure, e.g. roken, eenzaam, obesitas, goed ervaren gezondheid. |
 | `thema` | `--thema` | one of `gezondheid`, `mentaal`, `eenzaamheid`, `leefstijl`, `omgeving`, `geld` |  | All measures of one theme. |
-| `jaar` | `--jaar` | integer, at least -9007199254740991 |  | 2012, 2016, 2020, 2022 or 2024; default newest. |
+| `jaar` | `--jaar` | integer |  | 2012, 2016, 2020, 2022 or 2024; default newest. |
 | `trend` | `--trend` | boolean | `false` | All years for one maat. |
 | `ranglijst` | `--ranglijst` | one of `gemeenten`, `wijken`, `buurten` |  | Rank areas on maat. |
 | `binnen` | `--binnen` | string |  | Gemeente to rank wijken or buurten in (required for buurten). |
@@ -94,14 +94,14 @@ dutch-data rivm health <gebied> [flags]
 Uptake (vaccinatiegraad) of the Rijksvaccinatieprogramma (BMR/measles, DKTP, HPV, MenACWY, …) for Nederland, GGD regions and gemeenten, 2006 on; trend or ranking of gemeenten. Registered uptake only.
 
 ```text
-dutch-data rivm vaccination <regio> [flags]
+dutch-data rivm vaccination [<regio>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
 |---|---|---|---|---|
 | `regio` | `--regio` | string |  | Nederland, gemeente, 'GGD \<name>' or GM/GG code; up to 5, comma-separated. Nederland is added. |
 | `vaccin` | `--vaccin` | string |  | Vaccine or words of it, e.g. BMR, HPV, DKTP; default all. |
-| `jaar` | `--jaar` | integer, at least -9007199254740991 |  | Report year; default newest. |
+| `jaar` | `--jaar` | integer |  | Report year; default newest. |
 | `trend` | `--trend` | boolean | `false` | All years for one vaccin. |
 | `ranglijst` | `--ranglijst` | boolean | `false` | Rank gemeenten on one vaccin. |
 | `top` | `--top` | integer, 1–50 | `10` | Ranked gemeenten to return. |
@@ -113,7 +113,7 @@ dutch-data rivm vaccination <regio> [flags]
 Deaths and death rates by cause, and life expectancy at 0 or 65, for Nederland, GGD regions and gemeenten, 1996 on. Gemeenten: four-year periods for causes and life expectancy.
 
 ```text
-dutch-data rivm mortality <regio> [flags]
+dutch-data rivm mortality [<regio>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -132,14 +132,14 @@ dutch-data rivm mortality <regio> [flags]
 Health care costs and patients under the basisverzekering (GGZ, huisarts, farmacie, ziekenhuis, …) per gemeente, wijk or buurt, in euro and per 10 000 inwoners; newest year with figures by default.
 
 ```text
-dutch-data rivm care-costs <gebied> [flags]
+dutch-data rivm care-costs [<gebied>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
 |---|---|---|---|---|
 | `gebied` | `--gebied` | string |  | Gemeente, wijk or buurt by name or CBS code; up to 5, comma-separated; 'Jordaan (Amsterdam)' picks within a gemeente. Default Nederland. |
 | `zorgsoort` | `--zorgsoort` | string |  | One type of care, e.g. totale zorg, ggz, huisarts, farmacie; default all. |
-| `jaar` | `--jaar` | integer, at least -9007199254740991 |  | Year; default newest with figures. |
+| `jaar` | `--jaar` | integer |  | Year; default newest with figures. |
 | `trend` | `--trend` | boolean | `false` | All years for one zorgsoort. |
 
 <!-- reference:end -->

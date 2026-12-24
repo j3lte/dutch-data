@@ -54,14 +54,14 @@ www.luchtmeetnet.nl
 | [`lucht_series`](#lucht_series) | Air quality series at a station (Luchtmeetnet) |
 | [`lucht_forecast`](#lucht_forecast) | Modelled air quality at a place (Luchtmeetnet) |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `lucht_stations`
 
 Find Luchtmeetnet stations by name, gemeente or number, near a place (bij; nearest first, afstandKm), or measuring a stof. Returns nummer, naam, gemeente, type, coordinates and stoffen; pass the numbers to lucht_now or lucht_series. totaal counts all matches.
 
 ```text
-dutch-data lucht stations <zoek> [flags]
+dutch-data lucht stations [<zoek>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
@@ -91,7 +91,7 @@ dutch-data lucht now [flags]
 One station's hourly values (µg/m³) and/or the LKI over up to 31 days; more than 2 days come as daily min/gem/max per stof. samenvatting and boven (count of hours above a threshold) give statistics. Unvalidated data; older or validated data: data.rivm.nl. Latest values only: lucht_now.
 
 ```text
-dutch-data lucht series <station> [flags]
+dutch-data lucht series [<station>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |

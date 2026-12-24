@@ -184,6 +184,7 @@ describe("reference", () => {
       limit: intDefault("Rows.", 20, { min: 1, max: 100 }),
       sort: oneOfDefault("Order.", ["date", "name"], "date"),
       from: optInt("Start.", { min: 0, max: Number.MAX_SAFE_INTEGER }),
+      year: optInt("Year.", { min: Number.MIN_SAFE_INTEGER, max: Number.MAX_SAFE_INTEGER }),
     }),
     readOnly: true,
     positional: ["query"],
@@ -207,11 +208,34 @@ describe("reference", () => {
     expect(text).not.toContain("--no-<flag>");
   });
 
+  test("a page with a list says once how to write one, and counts its items", () => {
+    const list = (min?: number, max?: number) => {
+      const checks = [...(min === undefined ? [] : [Schema.isMinLength(min)]), ...(max === undefined ? [] : [Schema.isMaxLength(max)])] as const;
+      const base = Schema.Array(Schema.String);
+      return checks.reduce((s, c) => s.check(c), base);
+    };
+    const lists = defineTool({
+      name: "fake_lists",
+      description: "Lists.",
+      parameters: Schema.Struct({ box: list(4, 4), one: list(1), few: list(1, 5), any: list() }),
+      readOnly: true,
+      handler: () => null as never,
+    });
+    const out = page(source({ tools: [lists] }));
+    expect(out).toContain("| `box` | `--box` | list of string, exactly 4 items | required |");
+    expect(out).toContain("| `one` | `--one` | list of string, at least 1 item | required |");
+    expect(out).toContain("| `few` | `--few` | list of string, 1–5 items | required |");
+    expect(out).toContain("| `any` | `--any` | list of string | required |");
+    expect(out.split("or repeat the flag")).toHaveLength(2);
+    expect(text).not.toContain("or repeat the flag");
+  });
+
   test.each([
     ["a row per tool", "| [`fake_find`](#fake_find) | Find |"],
     ["a section per tool", "### `fake_find`\n\nFind \\<things>.\n\n```text\ndutch-data fake find <query> [flags]\n```"],
     ["a required parameter", "| `query` | `--query` | string | required | What \\| to find. |"],
     ["a range and a default", "| `limit` | `--limit` | integer, 1–100 | `20` | Rows. |"],
+    ["no bounds where the schema has the smallest and largest integer", "| `year` | `--year` | integer |  | Year. |"],
     ["no upper bound where the schema has the largest integer", "| `from` | `--from` | integer, at least 0 |  | Start. |"],
     ["allowed values", "| `sort` | `--sort` | one of `date`, `name` | `date` | Order. |"],
     ["a raw tool", "Hidden with `RAW_TOOLS=false`."],

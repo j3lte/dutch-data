@@ -55,14 +55,14 @@ Source: TenderNed, https://www.tenderned.nl
 | [`tenderned_count`](#tenderned_count) | Count TenderNed publications |
 | [`tenderned_buyers`](#tenderned_buyers) | Find a TenderNed buyer |
 
-A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Write a list with commas (`--<flag> a,b`) or repeat the flag.
 
 ### `tenderned_search`
 
 Find Dutch public tenders (aanbestedingen) on TenderNed, newest first: by buyer, keyword, CPV, notice type, period or closing date. totaal is exact; rows carry publicatieId for tenderned_tender. Experimental unofficial API.
 
 ```text
-dutch-data tenderned search <zoek> [flags]
+dutch-data tenderned search [<zoek>] [flags]
 ```
 
 | Parameter | CLI flag | Type | Default | Description |
