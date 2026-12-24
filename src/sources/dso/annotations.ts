@@ -19,6 +19,8 @@ export interface RuleAnnotation {
   activiteit: Location[];
   /** Only when no own location contains the point: where the rule does apply. */
   buiten?: string[];
+  /** What the activities that hit the point are qualified as (vergunningplicht, verbod, …). */
+  kwalificaties?: string[];
 }
 
 export interface Norm {
@@ -26,6 +28,8 @@ export interface Norm {
   waarde: string;
   eenheid?: string;
   locaties: string[];
+  /** wIds of the rules that refer to the norm. */
+  regels: string[];
 }
 
 export interface Designation {
@@ -60,6 +64,13 @@ interface Rule {
   regeltekstRef?: string;
   locatieRefs?: unknown;
   activiteitLocatieaanduidingen?: unknown;
+  omgevingsnormRefs?: unknown;
+  omgevingswaardeRefs?: unknown;
+}
+
+interface ActiviteitLocatie {
+  locatieRefs?: unknown;
+  activiteitregelkwalificatie?: { waarde?: string };
 }
 
 interface Normwaarde {
@@ -70,6 +81,7 @@ interface Normwaarde {
 }
 
 interface Norm8 {
+  identificatie?: string;
   naam?: string;
   eenheid?: { waarde?: string };
   normwaarden?: unknown;
@@ -96,6 +108,8 @@ interface Reply {
 }
 
 const NAMELESS = "naamloze locatie";
+/** The qualification that says nothing: most activities carry it. */
+const UNQUALIFIED = "anders geduid";
 
 interface Lookup {
   hit: ReadonlySet<string>;
@@ -120,22 +134,61 @@ function hits(look: Lookup, refs: readonly string[]): Location[] {
   return refs.filter((ref) => look.hit.has(ref)).map((ref) => ({ naam: look.names.get(ref) ?? NAMELESS, heleGebied: look.whole.has(ref) }));
 }
 
-/** One entry per name; the whole area wins when two locations share one. */
+/** One entry per name and kind: a location of the whole area must not hide a smaller one of the same name. */
 function unique(locations: readonly Location[]): Location[] {
-  const out = new Map<string, Location>();
-  for (const l of locations) if (l.heleGebied || !out.has(l.naam)) out.set(l.naam, l);
-  return [...out.values()];
+  return [...new Map(locations.map((l) => [`${l.heleGebied} ${l.naam}`, l])).values()];
 }
 
 interface Collected {
   eigen: Location[];
   activiteit: Location[];
   alle: string[];
+  kwalificaties: string[];
 }
 
-function rulesOf(r: Reply, look: Lookup): { regels: RuleAnnotation[]; zonderTekst: number } {
+/** Add what one juridical rule says to what is known of its regeltekst. */
+function addRule(got: Collected, rule: Rule, look: Lookup): void {
+  const own = strings(rule.locatieRefs);
+  got.eigen.push(...hits(look, own));
+  got.alle.push(...own.map((ref) => look.names.get(ref) ?? NAMELESS));
+  for (const a of items<ActiviteitLocatie>(rule.activiteitLocatieaanduidingen)) {
+    const at = hits(look, strings(a.locatieRefs));
+    if (at.length === 0) continue;
+    got.activiteit.push(...at);
+    const waarde = str(a.activiteitregelkwalificatie?.waarde);
+    if (waarde !== "" && waarde !== UNQUALIFIED) got.kwalificaties.push(waarde);
+  }
+}
+
+function annotationOf([wId, c]: [string, Collected]): RuleAnnotation {
+  return {
+    wId,
+    eigen: unique(c.eigen),
+    activiteit: unique(c.activiteit),
+    ...(c.eigen.length === 0 ? { buiten: [...new Set(c.alle)] } : {}),
+    ...(c.kwalificaties.length ? { kwalificaties: [...new Set(c.kwalificaties)] } : {}),
+  };
+}
+
+interface Rules {
+  regels: RuleAnnotation[];
+  zonderTekst: number;
+  /** The wIds that refer to each norm. */
+  norms: Map<string, Set<string>>;
+}
+
+function addNorms(norms: Map<string, Set<string>>, rule: Rule, wId: string): void {
+  for (const ref of [...strings(rule.omgevingsnormRefs), ...strings(rule.omgevingswaardeRefs)]) {
+    const got = norms.get(ref);
+    if (got) got.add(wId);
+    else norms.set(ref, new Set([wId]));
+  }
+}
+
+function rulesOf(r: Reply, look: Lookup): Rules {
   const wIds = new Map(items<Ref>(r.regelteksten).map((t) => [str(t.identificatie), str(t.wId)]));
   const byWid = new Map<string, Collected>();
+  const norms = new Map<string, Set<string>>();
   let zonderTekst = 0;
   // instructieregels and omgevingswaarderegels are rules too: leaving them out would hide articles without a word
   for (const rule of [r.regelsVoorIedereen, r.instructieregels, r.omgevingswaarderegels].flatMap((list) => items<Rule>(list))) {
@@ -144,21 +197,12 @@ function rulesOf(r: Reply, look: Lookup): { regels: RuleAnnotation[]; zonderTeks
       zonderTekst++;
       continue;
     }
-    const own = strings(rule.locatieRefs);
-    const activity = items<{ locatieRefs?: unknown }>(rule.activiteitLocatieaanduidingen).flatMap((a) => strings(a.locatieRefs));
-    const got = byWid.get(wId) ?? { eigen: [], activiteit: [], alle: [] };
-    got.eigen.push(...hits(look, own));
-    got.activiteit.push(...hits(look, activity));
-    got.alle.push(...own.map((ref) => look.names.get(ref) ?? NAMELESS));
-    byWid.set(wId, got);
+    let got = byWid.get(wId);
+    if (!got) byWid.set(wId, (got = { eigen: [], activiteit: [], alle: [], kwalificaties: [] }));
+    addRule(got, rule, look);
+    addNorms(norms, rule, wId);
   }
-  const regels = [...byWid].map(([wId, c]) => ({
-    wId,
-    eigen: unique(c.eigen),
-    activiteit: unique(c.activiteit),
-    ...(c.eigen.length === 0 ? { buiten: [...new Set(c.alle)] } : {}),
-  }));
-  return { regels, zonderTekst };
+  return { regels: [...byWid].map(annotationOf), zonderTekst, norms };
 }
 
 function valueOf(v: Normwaarde): string {
@@ -166,19 +210,27 @@ function valueOf(v: Normwaarde): string {
   return value === undefined ? "zie de regeltekst" : String(value);
 }
 
-function normsOf(r: Reply, look: Lookup): Norm[] {
+function normsOf(r: Reply, look: Lookup, rules: Rules["norms"]): Norm[] {
   return [r.omgevingsnormen, r.omgevingswaarden]
     .flatMap((list) => items<Norm8>(list))
-    .flatMap((norm) =>
-      items<Normwaarde>(norm.normwaarden).flatMap((v) => {
-        const at = unique(hits(look, strings(v.locatieRefs)));
-        const eenheid = str(norm.eenheid?.waarde);
-        return at.length === 0 ? [] : [{ naam: str(norm.naam), waarde: valueOf(v), ...(eenheid ? { eenheid } : {}), locaties: at.map((l) => l.naam) }];
-      }),
-    );
+    .flatMap((norm) => {
+      const eenheid = str(norm.eenheid?.waarde);
+      const regels = [...(rules.get(str(norm.identificatie)) ?? [])];
+      return items<Normwaarde>(norm.normwaarden).flatMap((v) => {
+        const at = hits(look, strings(v.locatieRefs));
+        if (at.length === 0) return [];
+        const locaties = [...new Set(at.map((l) => l.naam))];
+        return [{ naam: str(norm.naam), waarde: valueOf(v), ...(eenheid ? { eenheid } : {}), locaties, regels }];
+      });
+    });
 }
 
+/**
+ * The API leaves out empty lists, so rules without `ponsen` mean there is no pons here. Without rules the reply says
+ * nothing.
+ */
 function inPonsOf(r: Reply, look: Lookup): InPons {
+  if (r.ponsen === undefined) return items(r.regelteksten).length > 0 ? "nee" : "onbekend";
   if (!Array.isArray(r.ponsen)) return "onbekend";
   return items<{ locatieRef?: string }>(r.ponsen).some((p) => look.hit.has(str(p.locatieRef))) ? "ja" : "nee";
 }
@@ -189,5 +241,6 @@ export function reduceAnnotations(json: unknown): Annotations {
   const aanwijzingen = items<Aanwijzing>(r.gebiedsaanwijzingen)
     .filter((a) => strings(a.locatieRefs).some((ref) => look.hit.has(ref)))
     .map((a) => ({ naam: str(a.naam), soort: str(a.type?.waarde) }));
-  return { ...rulesOf(r, look), normen: normsOf(r, look), aanwijzingen, inPons: inPonsOf(r, look) };
+  const { regels, zonderTekst, norms } = rulesOf(r, look);
+  return { regels, zonderTekst, normen: normsOf(r, look, norms), aanwijzingen, inPons: inPonsOf(r, look) };
 }
