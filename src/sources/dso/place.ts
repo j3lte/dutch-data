@@ -25,7 +25,8 @@ const MIN_QUOTA = 20;
 const COARSE_STEP = 5;
 const HINT = "Give an address with street + number + place ('Dam 1, Amsterdam'), a coordinate ('52.3731,4.8926' or RD '121000,487000') or a gemeente name ('gemeente Utrecht').";
 const ONLY_POINT = "only the address point was checked: another plan or bestemming can apply elsewhere on the parcel";
-const OFF_PARCEL = "the address point does not lie on its linked parcel";
+export const OFF_PARCEL = "the address point does not lie on its linked parcel";
+export const SWAPPED_NOTE = "read as lon,lat and swapped to lat,lon";
 const GEMEENTE_WORD = /^gemeente\s+/i;
 const DIGIT = /\d/;
 const DOTS = /\./g;
@@ -191,7 +192,7 @@ const addressPlace = Effect.fn("dso.addressPlace")(function* (input: string): Pl
 function pointPlace(naam: string, p: ParsedPoint): Effect.Effect<Place, ToolInputError> {
   if (!inNetherlands(p)) return Effect.fail(inputError(`"${naam}" lies outside the Netherlands`, HINT));
   const rd = p.kind === "rd" ? p : wgs84ToRd(p.lat, p.lon);
-  const notities = p.kind === "wgs84" && p.swapped ? ["read as lon,lat and swapped to lat,lon"] : [];
+  const notities = p.kind === "wgs84" && p.swapped ? [SWAPPED_NOTE] : [];
   return Effect.succeed({ naam, soort: "punt", punt: safePoint([rd.x, rd.y]), percelen: [], notities });
 }
 
