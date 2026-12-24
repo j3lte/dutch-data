@@ -67,8 +67,8 @@ describe("configFromEnv", () => {
     expect(c.outputFormat).toBe("json");
   });
 
-  test("SOURCE_ENV is RDW_APP_TOKEN: DUTCH_DATA_ prefix wins, unknown keys and blanks are ignored", async () => {
-    expect(SOURCE_ENV).toEqual(["RDW_APP_TOKEN"]);
+  test("SOURCE_ENV is the three source keys: DUTCH_DATA_ prefix wins, unknown keys and blanks are ignored", async () => {
+    expect(SOURCE_ENV).toEqual(["RDW_APP_TOKEN", "DSO_API_KEY", "DSO_PLANNEN_API_KEY"]);
     expect((await read({ EXAMPLE_KEY: "k", DUTCH_DATA_EXAMPLE_KEY: "p" })).sourceEnv).toEqual({});
     expect((await read({ RDW_APP_TOKEN: "plain" })).sourceEnv).toEqual({ RDW_APP_TOKEN: "plain" });
     expect((await read({ RDW_APP_TOKEN: "plain", DUTCH_DATA_RDW_APP_TOKEN: "prefixed" })).sourceEnv).toEqual({ RDW_APP_TOKEN: "prefixed" });

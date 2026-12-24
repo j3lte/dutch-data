@@ -16,7 +16,7 @@ import { isLogLevel, type LogLevel } from "./log.ts";
  * optional Socrata app token (a higher request limit) for the rdw tools. Each source describes its keys (header, hosts)
  * with `KeyInfo` (keys.ts).
  */
-export const SOURCE_ENV = ["RDW_APP_TOKEN"] as const satisfies readonly string[];
+export const SOURCE_ENV = ["RDW_APP_TOKEN", "DSO_API_KEY", "DSO_PLANNEN_API_KEY"] as const satisfies readonly string[];
 export type SourceEnvName = (typeof SOURCE_ENV)[number];
 
 /** The two variables a key is read from, the one that wins first. */
