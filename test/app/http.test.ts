@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { createServer, type Server } from "node:net";
-import { Cause, Data, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
-import { HttpRouter, HttpServerRequest } from "effect/http";
+import { Cause, Data, Effect, Exit, Fiber, Schema } from "effect";
 import { isLoopbackHost } from "../../src/app/http/guards.ts";
-import { checkServe, failureResponse, httpApp, runHttp } from "../../src/app/http/server.ts";
+import { checkServe, failureResponse, runHttp } from "../../src/app/http/server.ts";
 import { instructions } from "../../src/app/mcp/toolkit.ts";
 import { makeMetaSource } from "../../src/app/registry.ts";
-import { AppConfig, type Config } from "../../src/core/config.ts";
+import { AppConfig } from "../../src/core/config.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import { optOneOf, str } from "../../src/core/schema.ts";
 import { defineTool, type Source, type ToolServices } from "../../src/core/tool.ts";
 import { loadConfig } from "../../src/core/config.ts";
 import { runTest } from "../support/effect.ts";
+import { app, call, INIT, messages, post, session, status, TOKEN } from "../support/http-app.ts";
 
 const echo = defineTool({
   name: "fake_echo",
@@ -23,90 +23,6 @@ const echo = defineTool({
 
 const FAKE: Source = { id: "fake", name: "Fake", homepage: "https://example.org", description: "Fake.", defaultTtlSeconds: 60, tools: [echo] };
 const LIST: readonly Source[] = [makeMetaSource([FAKE]), FAKE];
-
-const INIT = {
-  jsonrpc: "2.0",
-  id: 1,
-  method: "initialize",
-  params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } },
-};
-
-const TOKEN = "0123456789abcdef-secret";
-
-type Send = (req: Request, ip?: string) => Effect.Effect<Response>;
-
-/** Puts the test's client address on the request, as the platform server does from the socket. */
-function withTestIp<E, R>(effect: Effect.Effect<import("effect/http").HttpServerResponse.HttpServerResponse, E, R>) {
-  return Effect.gen(function* () {
-    const req = yield* HttpServerRequest.HttpServerRequest;
-    const ip = req.headers["x-test-ip"] ?? "ip";
-    return yield* Effect.provideService(effect, HttpServerRequest.HttpServerRequest, req.modify({ remoteAddress: Option.some(ip) }));
-  });
-}
-
-/** `httpApp` for the test's AppConfig as a web handler; log lines go to `lines`. */
-function app(lines: string[] = []): Effect.Effect<{ send: Send; config: Config }, never, ToolServices | import("effect").Scope.Scope> {
-  return Effect.gen(function* () {
-    const config = yield* AppConfig;
-    const services = yield* Effect.context<ToolServices>();
-    // the logger is part of the app's context: requests run in the handler's own runtime, not in this fiber
-    const layer = Layer.merge(httpApp(config, LIST).pipe(Layer.provide(Layer.succeedContext(services))), loggerLayer("info", (l) => void lines.push(l)));
-    const web = HttpRouter.toWebHandler(layer, { disableLogger: true, middleware: withTestIp });
-    yield* Effect.addFinalizer(() => Effect.promise(() => web.dispose()));
-    const send: Send = (req, ip = "ip") => {
-      const headers = new Headers(req.headers);
-      headers.set("x-test-ip", ip);
-      return Effect.promise(() => web.handler(new Request(req, { headers })));
-    };
-    return { send, config };
-  });
-}
-
-function post(body: unknown, headers: Record<string, string> = {}, path = "/mcp"): Request {
-  return new Request(`http://localhost${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
-    body: JSON.stringify(body),
-  });
-}
-
-/** Read a JSON or SSE MCP response into the JSON-RPC messages it carries. */
-function messages(res: Response): Effect.Effect<Array<{ id?: number; result?: Record<string, unknown>; error?: { code: number; message: string } }>> {
-  return Effect.promise(async () => {
-    const body = await res.text();
-    if ((res.headers.get("content-type") ?? "").includes("text/event-stream")) {
-      return body
-        .split("\n")
-        .filter((l) => l.startsWith("data: "))
-        .map((l) => JSON.parse(l.slice(6)));
-    }
-    const parsed = JSON.parse(body);
-    return Array.isArray(parsed) ? parsed : [parsed];
-  });
-}
-
-/** initialize + notifications/initialized for a 2025-era revision: the session headers for later requests. */
-function session(send: Send, version: string, extra: Record<string, string> = {}, ip = "ip"): Effect.Effect<Record<string, string>> {
-  return Effect.gen(function* () {
-    const res = yield* send(post({ ...INIT, params: { ...INIT.params, protocolVersion: version } }, extra), ip);
-    expect(res.status).toBe(200);
-    yield* Effect.promise(() => res.text());
-    const id = res.headers.get("mcp-session-id");
-    expect(id).toBeTruthy();
-    const headers = { ...extra, "mcp-session-id": id ?? "", "mcp-protocol-version": version };
-    const ack = yield* send(post({ jsonrpc: "2.0", method: "notifications/initialized" }, headers), ip);
-    expect(ack.status).toBe(202);
-    return headers;
-  });
-}
-
-function status(send: Send, req: Request, ip?: string): Effect.Effect<number> {
-  return Effect.map(send(req, ip), (r) => r.status);
-}
-
-function call(id: number, name = "dutch_data_sources"): Record<string, unknown> {
-  return { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } };
-}
 
 describe("serve config", () => {
   test("serve accepts 16 or more characters, or no token", async () => {
@@ -198,7 +114,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("healthz without auth; GET and HEAD, other methods refused", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const res = yield* send(new Request("http://localhost/healthz"));
         expect(res.status).toBe(200);
         expect(yield* Effect.promise(() => res.text())).toBe("ok");
@@ -213,7 +129,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("404 on another path", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         expect(yield* status(send, post(INIT))).toBe(404);
         expect(yield* status(send, post(INIT, {}, "/secret-path"))).toBe(200);
       }),
@@ -223,7 +139,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("bearer auth", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const none = yield* send(post(INIT));
         expect(none.status).toBe(401);
         expect(none.headers.get("www-authenticate")).toContain("Bearer");
@@ -236,7 +152,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("origin allow-list (normalised); no Origin passes", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         expect(yield* status(send, post(INIT, { origin: "https://evil.example" }))).toBe(403);
         expect(yield* status(send, post(INIT, { origin: "https://claude.ai" }))).toBe(200);
         expect(yield* status(send, post(INIT, { origin: "https://claude.ai:443" }))).toBe(200);
@@ -248,7 +164,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("ALLOWED_ORIGINS=* allows any browser origin", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         expect(yield* status(send, post(INIT, { origin: "https://anything.example" }))).toBe(200);
       }),
       { env: { ALLOWED_ORIGINS: "*" } },
@@ -257,7 +173,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("rate limit per client IP", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         expect(yield* status(send, post(INIT), "a")).toBe(200);
         expect(yield* status(send, post(INIT), "a")).toBe(200);
         const limited = yield* send(post(INIT), "a");
@@ -271,7 +187,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("X-Forwarded-For only with TRUST_PROXY", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         expect(yield* status(send, post(INIT, { "x-forwarded-for": "9.9.9.9" }), "proxy")).toBe(200);
         expect(yield* status(send, post(INIT, { "x-forwarded-for": "8.8.8.8" }), "proxy")).toBe(200);
         expect(yield* status(send, post(INIT, { "x-forwarded-for": "8.8.8.8" }), "proxy")).toBe(429);
@@ -282,7 +198,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("without TRUST_PROXY, X-Forwarded-For is ignored", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         expect(yield* status(send, post(INIT, { "x-forwarded-for": "9.9.9.9" }), "proxy")).toBe(200);
         expect(yield* status(send, post(INIT, { "x-forwarded-for": "8.8.8.8" }), "proxy")).toBe(429);
       }),
@@ -292,7 +208,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("TRUST_PROXY keys on the rightmost X-Forwarded-For entry: spoofed leading entries share one bucket", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const statuses: number[] = [];
         for (let i = 0; i < 3; i++) statuses.push(yield* status(send, post(INIT, { "x-forwarded-for": `10.0.0.${i}, 203.0.113.7` }), "proxy"));
         expect(statuses).toEqual([200, 429, 429]);
@@ -304,7 +220,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("TRUSTED_PROXY_HOPS picks the Nth entry from the right", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         expect(yield* status(send, post(INIT, { "x-forwarded-for": "1.1.1.1, 203.0.113.7, 10.0.0.2" }), "proxy")).toBe(200);
         expect(yield* status(send, post(INIT, { "x-forwarded-for": "2.2.2.2, 203.0.113.7, 10.0.0.3" }), "proxy")).toBe(429);
         // fewer entries than hops: the leftmost entry was still written by a trusted proxy
@@ -316,7 +232,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("failed bearer attempts are rate limited per client", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const statuses: number[] = [];
         for (let i = 0; i < 11; i++) statuses.push(yield* status(send, post(INIT, { authorization: `Bearer guess-${i}` }), "attacker"));
         expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
@@ -330,7 +246,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("the right token passes during a lockout caused by bad tokens from the same client key", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         for (let i = 0; i < 12; i++) yield* send(post(INIT, { authorization: `Bearer guess-${i}` }), "proxy");
         expect(yield* status(send, post(INIT, { authorization: "Bearer wrong" }), "proxy")).toBe(429);
         expect(yield* status(send, post(INIT, { authorization: `Bearer ${TOKEN}` }), "proxy")).toBe(200);
@@ -342,7 +258,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("successful requests are not counted as failed attempts", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         for (let i = 0; i < 15; i++) yield* send(post(INIT, { authorization: `Bearer ${TOKEN}` }));
         expect(yield* status(send, post(INIT, { authorization: "Bearer wrong" }))).toBe(401);
       }),
@@ -352,7 +268,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("the origin check runs before auth, auth before the rate limit", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         expect(yield* status(send, post(INIT, { origin: "https://evil.example" }))).toBe(403);
         expect(yield* status(send, post(INIT))).toBe(401);
         // neither refusal took a request token
@@ -365,7 +281,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("413 for a body over 4 MiB, declared or streamed", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const declared = new Request("http://localhost/mcp", {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "content-length": String(5 * 1024 * 1024) },
@@ -392,7 +308,7 @@ describe("HTTP MCP app: routing and guards", () => {
   test("a body that is not JSON is answered as a JSON-RPC parse error", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const res = yield* send(
           new Request("http://localhost/mcp", {
             method: "POST",
@@ -413,7 +329,7 @@ describe("HTTP MCP app: batches", () => {
   test("a JSON-RPC batch is charged one token per tools/call", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const h = yield* session(send, V, {}, "a"); // initialize + initialized: 2 tokens
         const first = yield* send(post([call(1), call(2), call(3)], h), "a"); // 3 tokens
         expect(first.status).toBe(200);
@@ -431,7 +347,7 @@ describe("HTTP MCP app: batches", () => {
   test("a batch over the cap is refused with a JSON-RPC error", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const res = yield* send(post(Array.from({ length: 21 }, (_, i) => call(i + 1)), { "mcp-protocol-version": V }));
         expect(res.status).toBe(400);
         const body = (yield* Effect.promise(() => res.json())) as { jsonrpc: string; id: null; error: { code: number; message: string } };
@@ -446,7 +362,7 @@ describe("HTTP MCP app: batches", () => {
   test("a batch with more tool calls than the per-minute limit is refused outright, as non-retryable", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const res = yield* send(post([call(1), call(2), call(3)], { "mcp-protocol-version": V }), "a");
         expect(res.status).toBe(400);
         expect(res.headers.get("retry-after")).toBeNull();
@@ -465,7 +381,7 @@ describe("HTTP MCP app: MCP over HTTP", () => {
   test("2026-07-28: tools/list without a session", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const meta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
         const res = yield* send(post({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: meta } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list" }));
         expect(res.status).toBe(200);
@@ -478,7 +394,7 @@ describe("HTTP MCP app: MCP over HTTP", () => {
   test("a wrong enum value over HTTP carries the did-you-mean line (2025-06-18 error, 2025-11-25 tool result)", () =>
     runTest(
       Effect.gen(function* () {
-        const { send } = yield* app();
+        const { send } = yield* app(LIST);
         const h = yield* session(send, "2025-06-18");
         const bad = { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "fake_echo", arguments: { name: "a", level: "Gemeente" } } };
         const answered = (yield* messages(yield* send(post(bad, h))))[0];
@@ -494,7 +410,7 @@ describe("HTTP MCP app: MCP over HTTP", () => {
   test("2025-06-18: initialize → Mcp-Session-Id → tools/list and tools/call → DELETE 204 ends the session", () =>
     runTest(
       Effect.gen(function* () {
-        const { send, config } = yield* app();
+        const { send, config } = yield* app(LIST);
         const init = yield* send(post(INIT));
         const id = init.headers.get("mcp-session-id") ?? "";
         expect(id).not.toBe("");
@@ -518,7 +434,7 @@ describe("HTTP MCP app: request log", () => {
     runTest(
       Effect.gen(function* () {
         const lines: string[] = [];
-        const { send } = yield* app(lines);
+        const { send } = yield* app(LIST, lines);
         const auth = { authorization: `Bearer ${TOKEN}` };
         const h = yield* session(send, "2025-06-18", auth);
         yield* send(post(call(1, "evil\nINFO forged line"), h));

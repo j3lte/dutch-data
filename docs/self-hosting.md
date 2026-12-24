@@ -7,6 +7,7 @@ Endpoints:
 
 - `POST <MCP_PATH>` (default `/mcp`)
 - `GET /healthz` (no auth, returns `ok`)
+- `GET /download/<code>` (only with `PUBLIC_URL`; see [Download links](#download-links))
 
 Every request to the MCP path passes these checks in order. The first one that fails answers:
 
@@ -93,6 +94,8 @@ Put the server behind a TLS-terminating proxy (Caddy, nginx, Traefik, Cloudflare
 
 - **Buffering:** don't buffer responses on the MCP path: answers may stream as Server-Sent Events. In nginx use
   `proxy_buffering off;`, plus `proxy_read_timeout 300s;` for slow upstream calls.
+- **HTTP/1.1:** let the proxy speak HTTP/1.1 to the server. nginx before 1.29.7 uses 1.0 unless you set
+  `proxy_http_version 1.1;`.
 - **`TRUST_PROXY`:** set `TRUST_PROXY=true` only when a proxy you control sets `X-Forwarded-For`. Otherwise every
   client shares the proxy's rate-limit bucket.
 - **Client key:** it is the entry your proxy appended, counted from the right. Entries further left are whatever the
@@ -147,6 +150,133 @@ example in `deploy/.env`.
   nor is a value under 8 characters.
 - When a proxy between the server and the API adds the key, set `KEYS_FROM_PROXY=<NAME>`. The server then offers the
   tools without seeing the key.
+
+## Download links
+
+Some documents are larger than a tool answer can hold. When the source needs an API key, its own URL is no use to your
+users: they don't have the key. With `PUBLIC_URL` set, a tool that supports it answers with a temporary link instead:
+
+```
+https://mcp.example.org/dutch-data/download/<code>
+```
+
+The server fetches the document with its own key and streams it to whoever opens the link. The link and the answer do
+not hold the key. Only `serve` makes these links; with stdio or the CLI, `--full` gives the whole document.
+
+No tool makes these links yet: the setting is there for the sources that will.
+
+**Turn it on:** set `PUBLIC_URL` to the address your users reach the server at, with the path prefix if your proxy
+strips one (`https://mcp.example.org/dutch-data`). Leave `MCP_PATH` out: every link shows this address, so a secret path
+would leak. It must be `https` (`http` only for localhost). Unset (the default)
+there are no links: a tool then says that the whole document is not available here, and how to read it in parts.
+
+**What to know before you do:**
+
+- **The code is the credential.** Whoever has the link can open it, without your bearer token. The code is 32 random
+  bytes; it expires after 15 minutes. A wrong, expired or used-up code gets the same `404`.
+- **What a link can reach:** only the one document that a tool offered. The route takes no URL, host or path from the
+  visitor, and answers `GET` and `HEAD` only.
+- **Limits:** 5 downloads per link, 64 MiB per document, 20 requests per client and minute, 8 downloads at once (3 per
+  client), 5 minutes per download, 1 000 links at a time (a new one replaces the oldest). A link preview in a chat app can use one of the 5. Behind a proxy, set
+  [`TRUST_PROXY`](#reverse-proxy-and-tls): without it all clients count as one.
+- **Memory:** documents are streamed, not held. Eight slow downloads of 60 MiB at once took about 90 MB extra here.
+- **Cost:** every download is a new request to the source, with your key and within the source's own rate limit. Check
+  that the terms of your key allow passing documents on.
+- **Several replicas, restarts:** links live in the memory of the process that made them. Run one replica, or route
+  a client to the same one (sticky sessions). A restart ends all links.
+- **A key in the document:** when the source repeats your key in its answer, the server overwrites it with `*`. It does
+  not find a key inside a compressed document (zip, some PDFs) or in another encoding (base64).
+- **A download that breaks off** shows as failed, not as a shorter document. Ask the tool for a new link once the
+  five downloads are used.
+- **Who can open it:** a person, in a browser. Don't count on the assistant itself: Claude's API, for one, does not let
+  its web fetch open a URL that came only from its MCP connector.
+
+### Let only this path through without a token
+
+If your proxy checks the bearer token itself, it must let the download path pass: by the exact pattern, and only for
+`GET` and `HEAD`. Everything else keeps its check. Caddy, for a server under `/dutch-data`:
+
+```
+{
+  log {
+    # Caddy's own error lines carry the request path too
+    format filter {
+      wrap json
+      request>uri regexp /download/[A-Za-z0-9_-]+ /download/REDACTED
+      request>headers>Referer delete
+    }
+  }
+}
+
+mcp.example.org {
+  log {
+    format filter {
+      wrap json
+      request>uri regexp /download/[A-Za-z0-9_-]+ /download/REDACTED
+      request>headers>Referer delete
+    }
+  }
+
+  # download links: no bearer token, the random code is the credential
+  @download {
+    method GET HEAD
+    path_regexp ^/dutch-data/download/[A-Za-z0-9_-]{43}$
+  }
+  handle @download {
+    uri strip_prefix /dutch-data
+    reverse_proxy 127.0.0.1:3000 {
+      header_up -Authorization
+      flush_interval -1
+    }
+  }
+
+  # everything else needs the token
+  handle_path /dutch-data/* {
+    @denied not header Authorization "Bearer {$DUTCH_DATA_TOKEN}"
+    respond @denied "Unauthorized" 401
+    reverse_proxy 127.0.0.1:3000 {
+      flush_interval -1
+    }
+  }
+
+  handle {
+    respond "Not found" 404
+  }
+}
+```
+
+If the server checks the token (`AUTH_TOKEN`) and the proxy does not, no exception is needed.
+
+### Keep the code out of the logs
+
+The server logs these requests as `/download/<code>`, never with the code. **Your proxy logs the full path**, and so
+does anything in front of it (a CDN, a tunnel, a load balancer). For 15 minutes such a log line is a working link.
+
+- **Caddy:** the `format filter` blocks above. Don't leave Caddy's `debug` option on: its extra lines carry the path in
+  other fields.
+- **nginx:** switch the access log off for the path. The second `location` catches a mistyped link, which nginx would
+  else log with the code in it:
+
+  ```nginx
+  location ~ "^/dutch-data/download/[A-Za-z0-9_-]{43}$" {
+    limit_except GET { deny all; }   # also allows HEAD
+    access_log off;
+    error_log /dev/null crit;        # error lines quote the request
+    rewrite ^/dutch-data(/.*)$ $1 break;
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;          # over 1.0 a cut document can look complete; the server refuses some
+    proxy_set_header Authorization "";
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+  }
+  location ~ "/download/" {
+    access_log off;
+    error_log /dev/null crit;
+    return 404;
+  }
+  ```
+- **A CDN or tunnel:** check its request logs and who can read them.
+- **`Referer`:** the server tells browsers not to send the link on as `Referer` (`Referrer-Policy: no-referrer`).
 
 ## Origin check (not CORS)
 
@@ -213,7 +343,9 @@ docker exec dutch-data bun dutch-data.js cache clear cbs
     proxy resolves the rest, so only the check before the request guards them.
   - Still keep the server on a network where internal services require their own auth: the guard is one layer,
     egress filtering is the other.
-- Logs (stderr) contain method, path, status, duration and tool name — never tokens or request bodies.
+- Logs (stderr) contain method, path, status, duration and tool name — never tokens, request bodies or
+  the code of a download link. Your proxy does log that code: see
+  [Keep the code out of the logs](#keep-the-code-out-of-the-logs).
 
 ## Upgrades
 
@@ -223,4 +355,5 @@ docker compose pull && docker compose up -d     # within the pinned tag
 
 - The cache schema is created on first use, and recreated when a release changes its format.
 - Clearing the cache (`cache clear`) is always safe.
-- On `SIGTERM` (`docker stop`) the server stops at once: calls in flight are interrupted, not drained.
+- On `SIGTERM` (`docker stop`) the server stops at once: calls and downloads in flight are interrupted, not drained.
+  A client that stopped reading its answer can hold that up; the process then ends after 5 s.

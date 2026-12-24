@@ -15,10 +15,21 @@
  *   reach another origin, 303 (and 301/302 after POST) continue as GET without body, an invalid `Location` or a
  *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first and is pinned to the
  *   addresses it checked (`pinnedWire`: DNS rebinding cannot send the connection elsewhere).
- * - A spec's `secret` (an API key) is replaced by `***` in every error message and in every body read as text.
+ * - A spec's `secret` (an API key) is replaced by `***` in every error message and in every body read as text, and
+ *   overwritten with `*` in the body `open` streams (`secret.ts`).
  * - `json`, `text` and `bytes` stream the body within what is left of the attempt's budget, refusing more than
  *   `maxBytes` (a declared `content-length` over it before reading). A failing read (reset, timeout) retries the whole
  *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
+ * - `open` is `request` plus the body as a stream, read only as fast as the consumer pulls: one reader, one chunk in
+ *   hand, nothing buffered. It asks for an unencoded body (`accept-encoding: identity`) and refuses, before any chunk,
+ *   all but a whole document: a status other than 200, a `content-encoding` other than `identity` (the decoder hides a
+ *   cut), a declared `content-length` over `maxBytes`, or an HTTP/1 answer without `content-length` or chunked framing,
+ *   whose end looks like a cut connection. The stream fails past `maxBytes` bytes (`refused`), when no chunk arrives
+ *   within the route timeout while the consumer is pulling (`timeout`), on a reset (`network`), when it ends with other than the declared bytes (`network`) and
+ *   once the caller's `Scope` closed (`network`). It is read once: a failure stays, and a second run fails. No retry
+ *   once it is handed out. Two limits remain: an HTTP/1 answer over https without those headers and without
+ *   `connection` cannot be told from HTTP/2 (whose end is framed), and a body the source itself cut before framing it
+ *   looks whole.
  * - With `cache`, `json` and `text` go through `Cache.cached`, the whole exchange being the fetch.
  *
  * Refusals (invalid URL, SSRF, bad or too many redirects, oversized body, invalid JSON) fail `reason: "refused"` at
@@ -39,6 +50,7 @@ import { Cache, type CacheRoute } from "../cache/cache.ts";
 import { attemptBudget, fitsBudget } from "../deadline.ts";
 import { SourceUnavailable, UpstreamError, type UpstreamReason } from "../errors.ts";
 import { checkPublicUrl, completingChain, detectPinning, HostResolver, isNotPublicRefusal, pinnedWire, type Pinning, type Wire } from "./public-url.ts";
+import { byteMask, redact, redactCut, type ByteMask } from "./secret.ts";
 import { UpstreamSettings, type UpstreamSettingsShape } from "./settings.ts";
 import { throttleWait, type Slots, type ThrottleSpec, type Windows } from "./throttle.ts";
 
@@ -51,8 +63,11 @@ export interface RequestSpec {
   body?: string;
   /**
    * A value to keep out of what this call gives back (an API key, see keys.ts): replaced by `***` in every error
-   * message and in every body read as text (`json`, `text`, `read`, and so what the cache stores). `bytes` and `scan`
-   * do not touch the body. Not replaced under 8 characters: that would mangle ordinary text.
+   * message and in every body read as text (`json`, `text`, `read`, and so what the cache stores). `open` overwrites it
+   * in the streamed body with as many `*` as it has bytes. It looks at the bytes as they are: a key inside a compressed
+   * or encrypted body (a zip, some PDFs) is not found, and neither is a key in another encoding (base64, HTML
+   * entities). `bytes` and `scan` do not touch the body. Not replaced under 8 characters: that would mangle ordinary
+   * text.
    */
   secret?: string;
   /** Per attempt, before the deadline cap. Default `UpstreamSettings.timeoutMs`. */
@@ -91,6 +106,15 @@ export interface Scanned {
   over: boolean;
 }
 
+/** An accepted response whose body is read only as fast as the consumer pulls. */
+export interface Opened {
+  /** The upstream Content-Type, "" when absent. */
+  contentType: string;
+  /** Body size in bytes, only when the source declared it. */
+  length: number | undefined;
+  body: Stream.Stream<Uint8Array, UpstreamError>;
+}
+
 export interface HttpStats {
   calls: number;
   bytes: number;
@@ -119,6 +143,25 @@ export class Upstream extends Context.Service<
      * arrived. `push` must not throw (a thrown error is a defect).
      */
     scan(res: HttpClientResponse.HttpClientResponse, spec: RequestSpec, push: (chunk: Uint8Array) => boolean): Effect.Effect<Scanned, UpstreamError>;
+    /**
+     * `request()` with its body as a single-use stream, for a document passed on as it arrives. Sends
+     * `accept-encoding: identity` unless the spec sets that header. Fails `refused` before any chunk on a status other
+     * than 200 (`allowStatus` ones included), on a `content-encoding` other than empty or `identity` (a decoder hides
+     * a cut), on a `content-length` over `maxBytes` (spec, else settings; an `isTooLarge` one) and on an answer with no
+     * declared end (no `content-length`, and a `transfer-encoding` not ending in `chunked`, or none with `http:` or a
+     * `connection` header). The stream fails `refused` past `maxBytes` bytes, `timeout` when no chunk arrives within the route timeout
+     * (`spec.timeoutMs`, else settings) while the consumer is pulling, and `network` on a reset, on a body that ends
+     * with other than `length` bytes, when the scope closed (which cancels the fetch body) or on a second run. A
+     * failed or interrupted body stays failed. Not detectable: an HTTP/1 cut over https that shows none of those
+     * headers, and a body the source cut before framing it.
+     *
+     * The spec's `secret` is overwritten in the chunks with as many `*` as it has bytes, also where a chunk edge cuts
+     * it, so `length` stays true. To that end the end of a chunk that could be its start is held until the next one (at
+     * most its longest spelling less one byte); a failed body gives nothing more, that end included. `length`,
+     * `maxBytes` and the byte count are about what the source sent. A key inside a compressed or encrypted body (a zip,
+     * some PDFs) is not found, nor one in another encoding (base64, HTML entities). `contentType` has it as `***`.
+     */
+    open(spec: RequestSpec): Effect.Effect<Opened, Errors, Scope.Scope>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
     /**
      * Count `error` for the spec's breaker key as if an exchange had failed with it: for a failure seen outside one
@@ -188,35 +231,6 @@ function fail(spec: RequestSpec, reason: UpstreamReason, message: string, status
   return Effect.fail(new UpstreamError({ source: spec.source, status, message: redact(message, spec.secret), url: spec.url, reason }));
 }
 
-const MIN_SECRET = 8;
-
-/** The ways an echo may spell the secret: as it is, URL-encoded, and escaped in JSON (with or without `\/`). Longest first. */
-function spellings(secret: string): string[] {
-  const escaped = JSON.stringify(secret).slice(1, -1);
-  const all = [escaped.replaceAll("/", "\\/"), secret.replaceAll("/", "\\/"), escaped, encodeURIComponent(secret), secret];
-  return [...new Set(all)].sort((a, b) => b.length - a.length);
-}
-
-function redact(text: string, secret: string | undefined): string {
-  if (secret === undefined || secret.length < MIN_SECRET) return text;
-  let out = text;
-  for (const s of spellings(secret)) out = out.replaceAll(s, "***");
-  return out;
-}
-
-/** `redact` for a text that may have been cut: the start of the secret left at its end goes too. */
-function redactCut(text: string, secret: string | undefined): string {
-  const out = redact(text, secret);
-  if (secret === undefined || secret.length < MIN_SECRET) return out;
-  let cut = 0;
-  for (const s of spellings(secret)) {
-    let n = Math.min(s.length - 1, out.length);
-    while (n > cut && !out.endsWith(s.slice(0, n))) n--;
-    cut = Math.max(cut, n);
-  }
-  return out.slice(0, out.length - cut);
-}
-
 function statFor(stats: Map<string, HttpStats>, source: string): HttpStats {
   let s = stats.get(source);
   if (!s) {
@@ -249,7 +263,7 @@ function buildRequest(hop: Hop): HttpClientRequest.HttpClientRequest {
 }
 
 /** Headers that may follow a redirect to another origin; everything else (API keys, auth) is dropped. */
-const CROSS_ORIGIN_SAFE = new Set(["user-agent", "accept", "accept-language"]);
+const CROSS_ORIGIN_SAFE = new Set(["user-agent", "accept", "accept-encoding", "accept-language"]);
 
 function crossOriginHeaders(headers: Record<string, string>): Record<string, string> {
   const kept: Record<string, string> = {};
@@ -609,6 +623,24 @@ function bodyOf(res: HttpClientResponse.HttpClientResponse): ReadableStream<Uint
   return web ? web.body : Stream.toReadableStream(res.stream);
 }
 
+/** A response that is not read: released, then `refused`. */
+function refuseUnread(spec: RequestSpec, res: HttpClientResponse.HttpClientResponse, message: string): Effect.Effect<never, UpstreamError> {
+  return Effect.andThen(discard(res), fail(spec, "refused", message, res.status));
+}
+
+/** The declared body size; undefined when the source did not say. */
+function declaredLength(res: HttpClientResponse.HttpClientResponse): number | undefined {
+  const header = res.headers["content-length"];
+  return header !== undefined && /^\d+$/.test(header) ? Number(header) : undefined;
+}
+
+/** A declared size over `max` is refused before anything is read. */
+function refuseOversized(spec: RequestSpec, res: HttpClientResponse.HttpClientResponse, max: number): Effect.Effect<void, UpstreamError> {
+  const declared = declaredLength(res);
+  if (declared === undefined || declared <= max) return Effect.void;
+  return refuseUnread(spec, res, `response too large (${declared} bytes, limit ${max})`);
+}
+
 /**
  * The body of an accepted response, capped at `maxBytes` (a declared length over it is refused unread) and bounded by
  * what is left of the try's budget. A read the deadline cuts fails `deadline`; a reset or route timeout is a retryable
@@ -616,11 +648,7 @@ function bodyOf(res: HttpClientResponse.HttpClientResponse): ReadableStream<Uint
  */
 const readBody = Effect.fn("core.readBody")(function* (x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.fn.Return<Read<Uint8Array>, UpstreamError> {
   const max = x.spec.maxBytes ?? (yield* UpstreamSettings).maxBytes;
-  const declared = Number(res.headers["content-length"] ?? "0");
-  if (declared > max) {
-    yield* discard(res);
-    return yield* fail(x.spec, "refused", `response too large (${declared} bytes, limit ${max})`, res.status);
-  }
+  yield* refuseOversized(x.spec, res, max);
   const body = bodyOf(res);
   if (!body) return { _tag: "value", value: new Uint8Array(0) };
   const { ms, cut } = yield* readBudget(x);
@@ -704,6 +732,150 @@ const scanResponse = Effect.fn("core.scanResponse")(function* (
   return { bytes: d.bytes, stopped: d.stopped, over: d.over };
 });
 
+/** One opened body between its pulls. */
+interface Pulled {
+  spec: RequestSpec;
+  reader: ReturnType<typeof readerOf>;
+  length: number | undefined;
+  max: number;
+  /** Set when the spec has a secret to keep out of the chunks. */
+  mask: ByteMask | undefined;
+  /** How long one chunk may take. */
+  ms: number;
+  stats: HttpStats;
+  total: number;
+  /** The scope closed: `reader.cancel()` resolves a pending `read()` with `done`, which is not the document's end. */
+  closed: boolean;
+  /** A run of the body started. */
+  started: boolean;
+  /** The first thing that went wrong: every later pull gives it, so a broken body never ends normally. */
+  failure?: UpstreamError;
+}
+
+/** One `read()`, never rejecting; a `Failed` for a reset or for no answer within `ms`. */
+function readChunk(b: Pulled) {
+  const read = Effect.promise(() =>
+    b.reader.read().then(
+      (result) => ({ _tag: "read" as const, result }),
+      (error: unknown) => readFailure(error, b.spec.secret),
+    ),
+  );
+  return read.pipe(Effect.timeoutOrElse({ duration: b.ms, orElse: () => Effect.succeed<Failed>({ _tag: "failed", reason: "timeout", message: `timeout ${READ}` }) }));
+}
+
+/** The body's end: an error unless what arrived is what was declared. */
+function ended(b: Pulled): Effect.Effect<undefined, UpstreamError> {
+  if (b.length === undefined || b.total === b.length) return Effect.succeed(undefined);
+  return fail(b.spec, "network", `connection failed ${READ}: ended early`);
+}
+
+/** The source's next chunk, counted; undefined when the body is complete. */
+const nextChunk = Effect.fn("core.nextChunk")(function* (b: Pulled): Effect.fn.Return<Uint8Array | undefined, UpstreamError> {
+  const out = yield* readChunk(b);
+  // asked after the read: the scope may have closed while it was pending
+  if (b.closed) return yield* fail(b.spec, "network", `connection failed ${READ}: closed`);
+  if (out._tag === "failed") return yield* fail(b.spec, out.reason, out.message);
+  if (out.result.done) return yield* ended(b);
+  const chunk = out.result.value;
+  b.total += chunk.byteLength;
+  if (b.total > b.max) return yield* fail(b.spec, "refused", `response too large (over ${b.max} bytes)`);
+  b.stats.bytes += chunk.byteLength;
+  return chunk;
+});
+
+/** The next chunk as an `unfold` step, the secret masked; undefined ends the stream. */
+const readNext = Effect.fn("core.readNext")(function* (b: Pulled): Effect.fn.Return<readonly [Uint8Array, Pulled] | undefined, UpstreamError> {
+  for (;;) {
+    const chunk = yield* nextChunk(b);
+    if (!b.mask) return chunk && ([chunk, b] as const);
+    const out = chunk ? b.mask.push(chunk) : b.mask.end();
+    if (out.byteLength > 0) return [out, b] as const;
+    if (!chunk) return undefined;
+  }
+});
+
+/** Why the body broke off without the source saying so: kept like a failure of its own. */
+function brokenOff(b: Pulled, why: string): UpstreamError {
+  return new UpstreamError({ source: b.spec.source, status: 0, message: redact(`connection failed ${READ}: ${why}`, b.spec.secret), url: b.spec.url, reason: "network" });
+}
+
+function pullChunk(b: Pulled) {
+  return Effect.suspend(() => (b.failure ? Effect.fail(b.failure) : readNext(b))).pipe(
+    Effect.tapError((error) => Effect.sync(() => void (b.failure = error))),
+    // the chunk an interrupted read would have given is lost
+    Effect.onInterrupt(() => Effect.sync(() => void (b.failure ??= brokenOff(b, "interrupted")))),
+  );
+}
+
+/** The single run of the body: a second one would go on where the first stopped and look like a whole document. */
+function bodyStream(b: Pulled): Stream.Stream<Uint8Array, UpstreamError> {
+  return Stream.suspend(() => {
+    if (b.started) b.failure ??= brokenOff(b, "already read");
+    b.started = true;
+    return Stream.unfold(b, pullChunk);
+  });
+}
+
+/** Node's decoder can end a cut body as if it were whole, so only an unencoded one is opened. */
+function isEncoded(res: HttpClientResponse.HttpClientResponse): boolean {
+  return !["", "identity"].includes((res.headers["content-encoding"] ?? "").trim().toLowerCase());
+}
+
+/** A reader on the body, an ended one when there is none. Its type is inferred: Node's and the DOM's readers differ. */
+function readerOf(res: HttpClientResponse.HttpClientResponse) {
+  return (bodyOf(res) ?? new ReadableStream<Uint8Array>({ start: (c) => c.close() })).getReader();
+}
+
+const CHUNKED_LAST = /(^|,)\s*chunked\s*$/i;
+
+/**
+ * Whether a cut connection can be told from the body's end. HTTP/2 frames the end without any header; an answer is
+ * HTTP/1 for certain over `http:`, or with a `connection` header, which HTTP/2 forbids.
+ */
+function hasDeclaredEnd(res: HttpClientResponse.HttpClientResponse): boolean {
+  if (declaredLength(res) !== undefined) return true;
+  // only chunked as the last coding frames the end; any other value ends where the connection does (HTTP/2 forbids
+  // the header altogether)
+  const coding = res.headers["transfer-encoding"];
+  if (coding !== undefined) return CHUNKED_LAST.test(coding);
+  // the request of the last hop: where the answer really came from
+  return res.headers.connection === undefined && new URL(res.request.url).protocol !== "http:";
+}
+
+/** Only a whole document within the cap, with an end that can be trusted, is opened. */
+const checkDocument = Effect.fn("core.checkDocument")(function* (spec: RequestSpec, res: HttpClientResponse.HttpClientResponse, max: number): Effect.fn.Return<void, UpstreamError> {
+  if (res.status !== 200) return yield* refuseUnread(spec, res, `HTTP ${res.status} is not a whole document`);
+  if (isEncoded(res)) return yield* refuseUnread(spec, res, "response is content-encoded although identity was asked for");
+  yield* refuseOversized(spec, res, max);
+  if (!hasDeclaredEnd(res)) return yield* refuseUnread(spec, res, "response has no declared end (no content-length, not chunked)");
+});
+
+/** `accept-encoding: identity` unless the caller chose; an encoded answer is refused either way. */
+function unencoded(spec: RequestSpec): RequestSpec {
+  const chosen = Object.keys(spec.headers ?? {}).some((name) => name.toLowerCase() === "accept-encoding");
+  return chosen ? spec : { ...spec, headers: { ...spec.headers, "accept-encoding": "identity" } };
+}
+
+/** `open`: the response of `request()`, its body tied to the caller's scope. */
+const openBody = Effect.fn("core.openBody")(function* (ctx: Ctx, res: HttpClientResponse.HttpClientResponse, spec: RequestSpec): Effect.fn.Return<Opened, UpstreamError, Scope.Scope> {
+  const settings = yield* UpstreamSettings;
+  const max = spec.maxBytes ?? settings.maxBytes;
+  yield* checkDocument(spec, res, max);
+  const length = declaredLength(res);
+  const b = yield* Effect.acquireRelease(
+    Effect.sync((): Pulled => {
+      const reader = readerOf(res);
+      return { spec, reader, length, max, mask: byteMask(spec.secret), ms: spec.timeoutMs ?? settings.timeoutMs, stats: statFor(ctx.stats, spec.source), total: 0, closed: false, started: false };
+    }),
+    (open) =>
+      Effect.sync(() => {
+        open.closed = true;
+        open.reader.cancel().catch(() => undefined);
+      }),
+  );
+  return { contentType: redact(res.headers["content-type"] ?? "", spec.secret), length, body: bodyStream(b) };
+});
+
 function routed<A>(cache: Context.Service.Shape<typeof Cache>, spec: RequestSpec, route: CacheOption<A> | undefined, fetch: Effect.Effect<A, Errors>) {
   return route ? cache.cached({ ...route, source: spec.source }, fetch) : fetch;
 }
@@ -719,6 +891,10 @@ const make = Effect.gen(function* () {
   }
   return Upstream.of({
     request: (spec) => run(ctx, breaker, spec, keep),
+    open: (spec) => {
+      const asked = unencoded(spec);
+      return Effect.flatMap(run(ctx, breaker, asked, keep), (res) => openBody(ctx, res, asked));
+    },
     json: <A>(spec: RequestSpec & { cache?: CacheOption<A> }) => {
       const s = { ...spec, headers: { accept: "application/json", ...spec.headers } };
       return routed(cache, s, spec.cache, body(s, readJson<A>));

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
-import { AppConfig, checkServeConfig, configFromEnv, configLayer, isUnset, loadConfig, parseFormatFlags, readKeysFromProxy, readSourceEnv, SOURCE_ENV, withoutSecrets } from "../../src/core/config.ts";
+import { AppConfig, checkServeConfig, configFromEnv, configLayer, isUnset, loadConfig, parseFormatFlags, publicBase, readKeysFromProxy, readSourceEnv, SOURCE_ENV, withoutSecrets } from "../../src/core/config.ts";
 import { ConfigError } from "../../src/core/errors.ts";
 
 type Env = Record<string, string | undefined>;
@@ -273,5 +273,96 @@ describe("KEYS_FROM_PROXY", () => {
   test("loadConfig reads it; the hosted override applies", async () => {
     expect(loadConfig({ KEYS_FROM_PROXY: "rdw_app_token" }).keysFromProxy).toEqual(["RDW_APP_TOKEN"]);
     expect((await read({}, { hosted: true })).hosted).toBe(true);
+  });
+});
+
+describe("PUBLIC_URL", () => {
+  test.each([
+    [{}, undefined],
+    [{ PUBLIC_URL: "  " }, undefined],
+    [{ PUBLIC_URL: "${user_config.public_url}" }, undefined],
+    [{ PUBLIC_URL: " https://mcp.example.org/ " }, "https://mcp.example.org/"],
+    // another program's PUBLIC_URL: only `serve` judges it
+    [{ PUBLIC_URL: "." }, "."],
+  ])("loadConfig keeps %j as set", (env: Env, expected) => {
+    expect(loadConfig(env).publicUrl).toBe(expected);
+  });
+
+  test.each([
+    ["https://mcp.example.org", "https://mcp.example.org"],
+    ["https://mcp.example.org/", "https://mcp.example.org"],
+    ["https://mcp.example.org/dutch-data/", "https://mcp.example.org/dutch-data"],
+    ["https://mcp.example.org/dutch-data//", "https://mcp.example.org/dutch-data"],
+    ["https://mcp.example.org:8443/a", "https://mcp.example.org:8443/a"],
+    ["http://localhost:3000", "http://localhost:3000"],
+    ["http://127.0.0.1:3000/", "http://127.0.0.1:3000"],
+    ["http://127.9.8.7", "http://127.9.8.7"],
+    ["http://[::1]:3000", "http://[::1]:3000"],
+  ])("publicBase(%j)", (raw, expected) => {
+    expect(publicBase(raw)).toBe(expected);
+  });
+
+  test.each([
+    ".",
+    "mcp.example.org",
+    "ftp://x",
+    "http://mcp.example.org",
+    "http://127.0.0.1.example.org",
+    "http://localhost.example.org",
+    "https://u:p@example.org",
+    "https://u@example.org",
+    "https://example.org/?a=1",
+    "https://example.org/?",
+    "https://example.org/#x",
+    "https://example.org/#",
+  ])("publicBase refuses %j", (raw) => {
+    expect(() => publicBase(raw)).toThrow(ConfigError);
+    expect(() => publicBase(raw)).toThrow(/^PUBLIC_URL /);
+  });
+
+  test.each(["https://user:hunter2@example.org", "ftp://user:hunter2@example.org", "http://user:hunter2@[bad"])("never echoes credentials: %j", (raw) => {
+    expect(() => publicBase(raw)).toThrow(ConfigError);
+    expect(() => publicBase(raw)).not.toThrow(/hunter2/);
+  });
+
+  const TOKEN = "made-up-token-0123456789";
+
+  test.each([{}, { AUTH_TOKEN: TOKEN }])("checkServeConfig refuses a bad PUBLIC_URL with %j", (env: Env) => {
+    const config = loadConfig({ ...env, PUBLIC_URL: "." });
+    expect(() => checkServeConfig(config)).toThrow(ConfigError);
+    expect(() => checkServeConfig(config)).toThrow("PUBLIC_URL");
+  });
+
+  test.each(["/download", "/download/mcp"])("MCP_PATH %j is refused while PUBLIC_URL is set", (MCP_PATH) => {
+    const config = loadConfig({ MCP_PATH, PUBLIC_URL: "https://mcp.example.org" });
+    expect(() => checkServeConfig(config)).toThrow(ConfigError);
+    expect(() => checkServeConfig(config)).toThrow("MCP_PATH cannot be under /download while PUBLIC_URL is set");
+  });
+
+  test.each<[string, string]>([
+    ["/mcp", "https://mcp.example.org/mcp"],
+    ["/mcp", "https://mcp.example.org/mcp/"],
+    ["/mcp/", "https://mcp.example.org/mcp"],
+    ["/made-up-secret-path", "https://mcp.example.org/made-up-secret-path"],
+    ["/made-up-secret-path", "https://mcp.example.org/base/made-up-secret-path//"],
+    ["/a/made-up", "https://mcp.example.org/a/made-up"],
+    ["/made up", "https://mcp.example.org/made%20up"],
+  ])("MCP_PATH %j at the end of PUBLIC_URL %j is refused, without repeating either", (MCP_PATH, PUBLIC_URL) => {
+    const config = loadConfig({ MCP_PATH, PUBLIC_URL });
+    expect(() => checkServeConfig(config)).toThrow(ConfigError);
+    expect(() => checkServeConfig(config)).toThrow(/^PUBLIC_URL is the address in front of MCP_PATH: leave MCP_PATH out of it$/);
+  });
+
+  test.each<[Env]>([
+    [{ PUBLIC_URL: "https://mcp.example.org/mcp/base" }],
+    [{ PUBLIC_URL: "https://mcp.example.org/xmcp" }],
+    [{ PUBLIC_URL: "https://mcp.example.org/dutch-mcp" }],
+    [{ PUBLIC_URL: "https://mcp.example.org/a", MCP_PATH: "/b/a" }],
+    [{ PUBLIC_URL: "https://mcp.example.org", MCP_PATH: "/" }],
+    [{ MCP_PATH: "/download" }],
+    [{ MCP_PATH: "/downloads", PUBLIC_URL: "https://mcp.example.org" }],
+    [{ PUBLIC_URL: "https://mcp.example.org" }],
+  ])("checkServeConfig accepts %j", (env) => {
+    expect(() => checkServeConfig(loadConfig(env))).not.toThrow();
   });
 });

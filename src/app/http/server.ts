@@ -5,21 +5,27 @@
  * plus one per extra tools/call in a JSON-RPC batch) → body ≤ 4 MiB → batch ≤ 20 messages. One log line per request;
  * never tokens or bodies.
  *
+ * With `PUBLIC_URL`, `/download/<code>` (downloads.ts) is answered right after the path step: the code is its only key,
+ * so neither the Origin nor the bearer check applies to it, and nothing under it reaches the MCP server.
+ *
  * 2026-07-28 clients are served without a session. 2025-era clients get an in-memory session (`Mcp-Session-Id`),
  * at most 1 000 at once, which they may end with DELETE.
  */
 import { Cause, Clock, Data, Effect, Exit, Layer, Option, Runtime } from "effect";
-import type { Types } from "effect";
+import type { Scope, Types } from "effect";
 import * as ByteSize from "effect/ByteSize";
 import { McpServer } from "effect/ai";
 import { Headers, HttpIncomingMessage, HttpRouter, HttpServer, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { checkServeConfig, type Config } from "../../core/config.ts";
+import { checkServeConfig, publicBase, type Config } from "../../core/config.ts";
+import { Downloads, noLinks } from "../../core/downloads.ts";
 import { clientMessage, ConfigError } from "../../core/errors.ts";
+import { Upstream } from "../../core/http/upstream.ts";
 import type { Source, ToolServices } from "../../core/tool.ts";
 import { loadPlatform, runtimeName } from "../../runtime/index.ts";
 import { VERSION } from "../../version.ts";
 import { instructions, PROTOCOLS, toolRegistrations } from "../mcp/toolkit.ts";
 import { sources } from "../registry.ts";
+import { downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "./downloads.ts";
 import {
   AUTH_FAILURES_PER_MIN,
   authorized,
@@ -51,6 +57,8 @@ interface Gate {
   expectedToken: Buffer | undefined;
   requests: Buckets;
   authFailures: Buckets;
+  /** Set with PUBLIC_URL; without it `/download/` is an unknown path. */
+  downloads: DownloadServer | undefined;
 }
 
 /** Fields of the request log line that only routing knows. */
@@ -66,8 +74,13 @@ function jsonRpcError(status: number, code: number, message: string): Response {
   return HttpServerResponse.jsonUnsafe({ jsonrpc: "2.0", id: null, error: { code, message } }, { status });
 }
 
-function pathOf(req: Request): string {
-  return new URL(req.url, "http://localhost").pathname;
+/** The path, or undefined for a request target that does not parse (`//[`). */
+function pathOf(req: Request): string | undefined {
+  try {
+    return new URL(req.url, "http://localhost").pathname;
+  } catch {
+    return undefined;
+  }
 }
 
 function healthz(req: Request): Effect.Effect<Response> {
@@ -129,15 +142,21 @@ const refusePost = Effect.fn("app.refusePost")(function* (gate: Gate, req: Reque
   return refuseBatch(gate, key, calls.count, yield* Clock.currentTimeMillis);
 });
 
+function keyOf(gate: Gate, req: Request): string {
+  return clientKey(req.headers["x-forwarded-for"], Option.getOrElse(req.remoteAddress, () => "unknown"), gate.config);
+}
+
 /** The steps in the order of the module comment; each refusal short-circuits the rest. */
-const route = Effect.fn("app.route")(function* <E>(gate: Gate, next: Effect.Effect<Response, E>, info: RequestInfo): Effect.fn.Return<Response, E, Request> {
+const route = Effect.fn("app.route")(function* <E>(gate: Gate, next: Effect.Effect<Response, E>, info: RequestInfo): Effect.fn.Return<Response, E, Request | Scope.Scope> {
   const req = yield* HttpServerRequest.HttpServerRequest;
   const path = pathOf(req);
+  if (path === undefined) return text(400, "bad request");
   if (path === "/healthz") return yield* next;
+  if (gate.downloads && isDownloadPath(path)) return yield* gate.downloads.serve(req, path, keyOf(gate, req));
   if (path !== gate.config.mcpPath) return text(404, "not found");
   const origin = req.headers["origin"];
   if (origin !== undefined && !originAllowed(origin, gate.config.allowedOrigins)) return text(403, "origin not allowed");
-  const key = clientKey(req.headers["x-forwarded-for"], Option.getOrElse(req.remoteAddress, () => "unknown"), gate.config);
+  const key = keyOf(gate, req);
   const now = yield* Clock.currentTimeMillis;
   const refused = refuseAuth(gate, req.headers["authorization"], key, now) ?? refuseRate(gate, key, 1, now);
   if (refused) return refused;
@@ -155,11 +174,14 @@ export interface Redaction {
 
 const BEARER = /\b(Bearer)\s+[^\s"'`,;]+/gi;
 
-/** `text` with the MCP path as `<mcp>`, the AUTH_TOKEN value and every `Bearer <credential>` as `<redacted>`. */
+/**
+ * `text` with the MCP path as `<mcp>`, the AUTH_TOKEN value and every `Bearer <credential>` as `<redacted>`, and
+ * anything that could be a download code as `<code>`.
+ */
 export function redact(text: string, r: Redaction): string {
   let out = r.mcpPath.length > 1 ? text.split(r.mcpPath).join("<mcp>") : text;
   if (r.authToken) out = out.split(r.authToken).join("<redacted>");
-  return out.replace(BEARER, "$1 <redacted>");
+  return redactCodes(out.replace(BEARER, "$1 <redacted>"));
 }
 
 /** A failure as its tag, plus the client message of a tool error: never a library's own text (it may echo input). */
@@ -191,13 +213,18 @@ export const failureResponse = Effect.fn("app.failureResponse")(function* <E>(re
   return text(500, "internal error");
 });
 
+function logPath(path: string | undefined, mcpPath: string): string {
+  if (path === undefined) return "<invalid>";
+  return path === mcpPath ? "<mcp>" : redactCodes(path);
+}
+
 const logRequest = Effect.fn("app.logRequest")(function* (gate: Gate, req: Request, exit: Exit.Exit<Response, unknown>, started: number, info: RequestInfo): Effect.fn.Return<void> {
   const path = pathOf(req);
   const ms = (yield* Clock.currentTimeMillis) - started;
   yield* Effect.logInfo("http").pipe(
     Effect.annotateLogs({
       method: req.method,
-      path: path === gate.config.mcpPath ? "<mcp>" : path,
+      path: logPath(path, gate.config.mcpPath),
       // 499: the client went away before an answer
       status: Exit.isSuccess(exit) ? exit.value.status : 499,
       ms: Math.round(ms),
@@ -206,9 +233,10 @@ const logRequest = Effect.fn("app.logRequest")(function* (gate: Gate, req: Reque
   );
 });
 
-function makeGate(config: Config): Gate {
+function makeGate(config: Config, downloads: DownloadServer | undefined): Gate {
   return {
     config,
+    downloads,
     expectedToken: config.authToken ? digest(config.authToken) : undefined,
     requests: tokenBuckets(config.rateLimitPerMin),
     authFailures: tokenBuckets(AUTH_FAILURES_PER_MIN),
@@ -216,11 +244,11 @@ function makeGate(config: Config): Gate {
 }
 
 /** Global router middleware: the guards plus the request log line, around every route (unmatched ones included). */
-function guard(config: Config) {
+function guard(config: Config, downloads: DownloadServer | undefined) {
   return Effect.sync(() => {
-    const gate = makeGate(config);
+    const gate = makeGate(config, downloads);
     // the router requires `unhandled` in the error type; every failure is turned into a response below
-    return Effect.fn("app.guard")(function* (next: Effect.Effect<Response, Types.unhandled>): Effect.fn.Return<Response, Types.unhandled, Request> {
+    return Effect.fn("app.guard")(function* (next: Effect.Effect<Response, Types.unhandled>): Effect.fn.Return<Response, Types.unhandled, Request | Scope.Scope> {
       const req = yield* HttpServerRequest.HttpServerRequest;
       const started = yield* Clock.currentTimeMillis;
       const info: RequestInfo = {};
@@ -232,8 +260,8 @@ function guard(config: Config) {
   });
 }
 
-/** `/healthz` and the MCP path with their guards, on the surrounding `HttpRouter`. */
-export function httpApp(config: Config, list: readonly Source[] = sources): Layer.Layer<never, never, HttpRouter.HttpRouter | ToolServices> {
+/** `/healthz`, the MCP path and (with PUBLIC_URL) the downloads, with their guards, on the surrounding `HttpRouter`. */
+function routes(config: Config, list: readonly Source[], downloads: DownloadServer | undefined) {
   const mcp = McpServer.layerHttp({
     name: "dutch-data",
     version: VERSION,
@@ -243,14 +271,22 @@ export function httpApp(config: Config, list: readonly Source[] = sources): Laye
     allowedOrigins: config.allowedOrigins,
     maxSessions: 1000,
     allowSessionTermination: true,
-    registrations: toolRegistrations(config, list),
+    // the tools' Downloads is this app's, whatever the surrounding services offer
+    registrations: toolRegistrations(config, list).pipe(Layer.provide(Layer.succeed(Downloads, downloads?.downloads ?? noLinks))),
   }).pipe(Layer.orDie); // a bad protocol list or session limit is a bug, not a runtime condition
   const health = HttpRouter.add("*", "/healthz", healthz);
-  const middleware = HttpRouter.middleware(guard(config), { global: true });
+  const middleware = HttpRouter.middleware(guard(config, downloads), { global: true });
   return Layer.mergeAll(health, middleware).pipe(Layer.provide(mcp));
 }
 
-/** `AUTH_TOKEN` checks for `serve`, as at today's startup. Never puts the token itself in a message. */
+export function httpApp(config: Config, list: readonly Source[] = sources): Layer.Layer<never, never, HttpRouter.HttpRouter | ToolServices> {
+  const { publicUrl } = config;
+  return Layer.unwrap(
+    Effect.map(Upstream, (upstream) => routes(config, list, publicUrl === undefined ? undefined : downloadServer(publicBase(publicUrl), upstream))),
+  );
+}
+
+/** `AUTH_TOKEN` and `PUBLIC_URL` checks for `serve`. Never puts the token or a secret path in a message. */
 export function checkServe(config: Config): Effect.Effect<void, ConfigError> {
   return Effect.try({
     try: () => checkServeConfig(config),

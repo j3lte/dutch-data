@@ -55,10 +55,12 @@ src/app/cli.ts         argv router: mcp | serve | cache | sources | <source> <co
 src/app/registry.ts    source registry (DATA_SOURCES) + built-in meta tool `dutch_data_sources`
 src/app/mcp/           toolkit.ts: ToolDefs as an effect/ai Toolkit for McpServer; stdio.ts: the stdio server
 src/app/http/          server.ts: HTTP MCP server (McpServer.layerHttp, /healthz, router middleware);
-                       guards.ts: pure bearer, Origin, proxy, rate-limit and batch checks
+                       guards.ts: pure bearer, Origin, proxy, rate-limit and batch checks; downloads.ts: temporary
+                       download links (/download/<code>, only with PUBLIC_URL)
 src/core/config.ts     env parsing, `AppConfig` service (single source of truth for env vars; `CACHE_MAX_MB` overrides every
                        source's `cacheMaxMb`, applied in `registerLimits`, src/app/registry.ts)
 src/core/keys.ts       API keys: `KeyInfo`, key state, `withKey`, and every message about a key
+src/core/downloads.ts  `Downloads` service: a source offers a document too large for an answer as a link
 src/core/log.ts        Effect logger: stderr only, today's line format
 src/core/errors.ts     tagged errors (UpstreamError, ToolInputError, SourceUnavailable, ToolTimeout, ConfigError),
                        client messages, which failures count for the cutoff and the stale fallback
@@ -73,14 +75,15 @@ src/core/cache/        store.ts: per-source SQLite file <CACHE_DIR>/<source>.db 
                        stamp); cache.ts: `Cache` (TTL, shared in-flight fetch, stale fallback, read-only `peek`); stale.ts: limits, notes;
                        codec.ts: body codec (plain below 4 KB, else zstd or gzip, chosen by runtime feature)
 src/core/http/         upstream.ts: `Upstream` (UA, timeouts, retry/backoff, Retry-After, throttle, redirects, size cap,
-                       breaker, cache routing); public-url.ts: SSRF guard; throttle.ts; settings.ts; odata.ts (paging)
+                       breaker, cache routing); secret.ts: keeps an API key out of errors and bodies;
+                       public-url.ts: SSRF guard; throttle.ts; settings.ts; odata.ts (paging)
 src/core/memo.ts       short-lived in-memory values per process (parsed catalogs)
 src/core/db.ts         `SqliteFiles` service over src/db/
 src/core/pdf-text.ts   `PdfText` service tag (implementation: src/sources/tk/files.ts)
 src/db/                SqliteDb adapter: bun:sqlite (bun.ts) and node:sqlite (node.ts), loaded lazily
 src/runtime/           the ONLY place that checks globalThis.Bun; platform layers (stdio, HTTP server, runMain) for
                        Bun (bun.ts, @effect/platform-bun) and Node (node.ts, @effect/platform-node); teardown.ts:
-                       exit codes on SIGTERM/SIGINT (143/130)
+                       exit codes on SIGTERM/SIGINT (143/130), at the latest 5 s after the signal
 src/format.ts          result encoding: TOON, JSON, pretty, NDJSON
 src/sources/<id>/      one folder per data source; index.ts exports a `Source` (tools = ToolDef[], optional CLI `commands`,
                        `extraCacheFiles`); wetten also holds its local index (index-db.ts, indexer.ts, commands.ts);
