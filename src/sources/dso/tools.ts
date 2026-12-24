@@ -20,6 +20,7 @@ export const tools: ToolDef[] = [
     }),
     readOnly: true,
     requiresOneOf: ["DSO_API_KEY", "DSO_PLANNEN_API_KEY"],
+    positional: ["locatie"],
     handler: dsoDocuments,
   }),
   defineTool({
@@ -34,6 +35,7 @@ export const tools: ToolDef[] = [
     }),
     readOnly: true,
     requiresEnv: ["DSO_API_KEY"],
+    positional: ["locatie"],
     handler: dsoRules,
   }),
   defineTool({
@@ -43,6 +45,7 @@ export const tools: ToolDef[] = [
     parameters: Schema.Struct({ locatie, plan: optStr("One plan id (NL.IMRO...) from dso_documents.") }),
     readOnly: true,
     requiresEnv: ["DSO_PLANNEN_API_KEY"],
+    positional: ["locatie"],
     handler: dsoZoning,
   }),
   defineTool({
@@ -56,6 +59,7 @@ export const tools: ToolDef[] = [
     }),
     readOnly: true,
     requiresOneOf: ["DSO_API_KEY", "DSO_PLANNEN_API_KEY"],
+    positional: ["document", "onderdeel"],
     handler: dsoText,
   }),
 ];

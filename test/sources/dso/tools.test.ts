@@ -31,6 +31,15 @@ describe("the dso source", () => {
     expect(source.tools.every((t) => t.readOnly && !t.raw && t.deadlineSeconds === undefined)).toBe(true);
   });
 
+  test("the CLI takes the place or the document as bare arguments", () => {
+    expect(source.tools.map((t) => [t.name, t.positional])).toEqual([
+      ["dso_documents", ["locatie"]],
+      ["dso_rules", ["locatie"]],
+      ["dso_zoning", ["locatie"]],
+      ["dso_text", ["document", "onderdeel"]],
+    ]);
+  });
+
   test("its only method is the POST of the search", () => {
     const code = readdirSync(SRC).map((f) => readFileSync(join(SRC, f), "utf8")).join("\n");
     expect(code.match(/\bmethod:/g)).toHaveLength(1);
