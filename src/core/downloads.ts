@@ -12,10 +12,47 @@ import type { ThrottleSpec } from "./http/throttle.ts";
  * The GET a link stands for, key header included. No method and no body: a link can only read. `throttle` is required.
  * A key goes on with `withKey`/`withOptionalKey` (keys.ts), never by hand: they also set `secret`, which keeps the key
  * out of the errors and out of the streamed document (see `RequestSpec.secret` for what that cannot find).
+ * Any other field of a `RequestSpec` makes `offer` die: dropped, it would give a link to another request.
  */
 export interface DownloadRequest
-  extends Pick<RequestSpec, "source" | "url" | "headers" | "secret" | "timeoutMs" | "retries" | "intermediates" | "allowRedirect" | "breakerKey" | "maxBytes"> {
+  extends Pick<
+    RequestSpec,
+    "source" | "url" | "headers" | "secret" | "timeoutMs" | "retries" | "intermediates" | "publicOnly" | "allowRedirect" | "breakerKey" | "maxBytes"
+  > {
   throttle: ThrottleSpec;
+}
+
+/** The fields a link keeps. The type makes this every field of `DownloadRequest` and no other. */
+const REQUEST_FIELDS: Record<keyof DownloadRequest, true> = {
+  source: true,
+  url: true,
+  headers: true,
+  secret: true,
+  timeoutMs: true,
+  retries: true,
+  intermediates: true,
+  publicOnly: true,
+  allowRedirect: true,
+  breakerKey: true,
+  maxBytes: true,
+  throttle: true,
+};
+
+/** A copy of the named fields, undefined ones left out; what the caller changes later does not reach it. */
+export function copyRequest(r: DownloadRequest): DownloadRequest {
+  const kept = (Object.keys(REQUEST_FIELDS) as (keyof DownloadRequest)[]).filter((field) => r[field] !== undefined);
+  const copy = Object.fromEntries(kept.map((field) => [field, r[field]])) as unknown as DownloadRequest;
+  if (copy.headers) copy.headers = { ...copy.headers };
+  const { window } = copy.throttle;
+  copy.throttle = { ...copy.throttle, ...(window === undefined ? {} : { window: { ...window } }) };
+  return copy;
+}
+
+/** Dies on a field `copyRequest` would drop; the message names it and never its value. */
+export function checkRequest(r: DownloadRequest): Effect.Effect<void> {
+  const extra = Object.entries(r).find(([field, value]) => value !== undefined && !Object.hasOwn(REQUEST_FIELDS, field));
+  if (!extra) return Effect.void;
+  return Effect.die(new Error(`DownloadRequest has no field "${extra[0]}": a link cannot keep it (a bug in the source)`));
 }
 
 export interface Downloadable {
@@ -41,8 +78,16 @@ export class Downloads extends Context.Service<
   }
 >()("dutch-data/Downloads") {}
 
+/** A `Downloads` that makes no links. It checks the request all the same, so that a source's own tests find a mistake. */
+function withoutLinks(tag: "off" | "local"): Context.Service.Shape<typeof Downloads> {
+  return Downloads.of({ offer: (d) => Effect.as(checkRequest(d.request), { _tag: tag }) });
+}
+
+/** `serve` without PUBLIC_URL. */
+export const noLinks = withoutLinks("off");
+
 /** The default: no HTTP server, so no links. */
-export const downloadsLayer: Layer.Layer<Downloads> = Layer.succeed(Downloads, Downloads.of({ offer: () => Effect.succeed({ _tag: "local" }) }));
+export const downloadsLayer: Layer.Layer<Downloads> = Layer.succeed(Downloads, withoutLinks("local"));
 
 /** What the tool tells its caller about the whole document; put it in the answer under one field. */
 export function wholeDocument(offer: DownloadOffer, d: Pick<Downloadable, "licence">, hints: { parts: string; cli: string }): Record<string, string> {

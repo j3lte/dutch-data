@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Cause, Effect, Exit } from "effect";
 import type { AppConfig } from "../../src/core/config.ts";
-import { contentTypeFor, Downloads, headerText, safeFilename, wholeDocument, type Downloadable, type DownloadOffer, type DownloadRequest } from "../../src/core/downloads.ts";
+import { contentTypeFor, copyRequest, Downloads, headerText, noLinks, safeFilename, wholeDocument, type Downloadable, type DownloadOffer, type DownloadRequest } from "../../src/core/downloads.ts";
 import type { ToolInputError } from "../../src/core/errors.ts";
 import { withKey, withOptionalKey, type KeyInfo } from "../../src/core/keys.ts";
-import { runTest } from "../support/effect.ts";
+import { runTest, runTestExit } from "../support/effect.ts";
 
 const DOC: Downloadable = {
   request: { source: "test", url: "https://example.org/doc", headers: { "x-api-key": "made-up-key" }, throttle: { key: "test", perSecond: 10 } },
@@ -95,6 +95,35 @@ describe("downloadsLayer", () => {
       { processMode, env: { PUBLIC_URL: "https://mcp.example.org" } },
     );
     expect(offer).toEqual({ _tag: "local" });
+  });
+});
+
+/** `DOC` with what a source that passes on a whole RequestSpec would leave on its request. */
+const carrying = (extra: Record<string, unknown>): Downloadable => ({ ...DOC, request: { ...DOC.request, ...extra } });
+
+describe("a field a link cannot keep", () => {
+  test.each<[string, unknown]>([
+    ["method", "POST"],
+    ["body", "made-up-body"],
+    ["cache", { key: "made-up-body" }],
+    ["allowStatus", [404]],
+  ])("%s is a bug that is not dropped in silence, also without links", async (field, value) => {
+    for (const offer of [Downloads.use((d) => d.offer(carrying({ [field]: value }))), noLinks.offer(carrying({ [field]: value }))]) {
+      const exit = await runTestExit(offer);
+      if (!Exit.isFailure(exit)) throw new Error("expected a defect");
+      const reason = exit.cause.reasons[0];
+      if (reason?._tag !== "Die") throw new Error(Cause.pretty(exit.cause));
+      expect((reason.defect as Error).message).toBe(`DownloadRequest has no field "${field}": a link cannot keep it (a bug in the source)`);
+    }
+  });
+
+  test("an undefined one is fine", async () => {
+    expect(await runTest(noLinks.offer(carrying({ method: undefined, body: undefined })))).toEqual({ _tag: "off" });
+  });
+
+  test("publicOnly is one it keeps", async () => {
+    expect(copyRequest({ ...DOC.request, publicOnly: true }).publicOnly).toBe(true);
+    expect(await runTest(noLinks.offer(carrying({ publicOnly: true })))).toEqual({ _tag: "off" });
   });
 });
 

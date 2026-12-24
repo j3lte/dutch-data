@@ -17,7 +17,7 @@ import * as ByteSize from "effect/ByteSize";
 import { McpServer } from "effect/ai";
 import { Headers, HttpIncomingMessage, HttpRouter, HttpServer, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { checkServeConfig, publicBase, type Config } from "../../core/config.ts";
-import { Downloads } from "../../core/downloads.ts";
+import { Downloads, noLinks } from "../../core/downloads.ts";
 import { clientMessage, ConfigError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import type { Source, ToolServices } from "../../core/tool.ts";
@@ -249,9 +249,6 @@ function guard(config: Config, downloads: DownloadServer | undefined) {
   });
 }
 
-/** The tools' `Downloads` without PUBLIC_URL: `serve` makes no links. */
-const NO_LINKS = Downloads.of({ offer: () => Effect.succeed({ _tag: "off" }) });
-
 /** `/healthz`, the MCP path and (with PUBLIC_URL) the downloads, with their guards, on the surrounding `HttpRouter`. */
 function routes(config: Config, list: readonly Source[], downloads: DownloadServer | undefined) {
   const mcp = McpServer.layerHttp({
@@ -264,7 +261,7 @@ function routes(config: Config, list: readonly Source[], downloads: DownloadServ
     maxSessions: 1000,
     allowSessionTermination: true,
     // the tools' Downloads is this app's, whatever the surrounding services offer
-    registrations: toolRegistrations(config, list).pipe(Layer.provide(Layer.succeed(Downloads, downloads?.downloads ?? NO_LINKS))),
+    registrations: toolRegistrations(config, list).pipe(Layer.provide(Layer.succeed(Downloads, downloads?.downloads ?? noLinks))),
   }).pipe(Layer.orDie); // a bad protocol list or session limit is a bug, not a runtime condition
   const health = HttpRouter.add("*", "/healthz", healthz);
   const middleware = HttpRouter.middleware(guard(config, downloads), { global: true });

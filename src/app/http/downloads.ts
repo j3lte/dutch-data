@@ -15,7 +15,7 @@ import type { Context } from "effect";
 import { HttpServerError, HttpServerResponse } from "effect/http";
 import type { HttpServerRequest } from "effect/http";
 import { withDeadline } from "../../core/deadline.ts";
-import { contentTypeFor, headerText, safeFilename, type Downloadable, type DownloadRequest, type Downloads } from "../../core/downloads.ts";
+import { checkRequest, contentTypeFor, copyRequest, headerText, safeFilename, type Downloadable, type DownloadRequest, type Downloads } from "../../core/downloads.ts";
 import { isTooLarge, SourceUnavailable, ToolTimeout, UpstreamError } from "../../core/errors.ts";
 import type { Opened, RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { isBun } from "../../runtime/index.ts";
@@ -89,23 +89,6 @@ function hashOf(code: string): string {
   return digest(code).toString("base64");
 }
 
-/** The named fields only: whatever else the caller's object carries (a method, a body) is not kept. */
-function copyRequest(r: DownloadRequest): DownloadRequest {
-  return {
-    source: r.source,
-    url: r.url,
-    throttle: { ...r.throttle, ...(r.throttle.window === undefined ? {} : { window: { ...r.throttle.window } }) },
-    ...(r.headers === undefined ? {} : { headers: { ...r.headers } }),
-    ...(r.secret === undefined ? {} : { secret: r.secret }),
-    ...(r.timeoutMs === undefined ? {} : { timeoutMs: r.timeoutMs }),
-    ...(r.retries === undefined ? {} : { retries: r.retries }),
-    ...(r.intermediates === undefined ? {} : { intermediates: r.intermediates }),
-    ...(r.allowRedirect === undefined ? {} : { allowRedirect: r.allowRedirect }),
-    ...(r.breakerKey === undefined ? {} : { breakerKey: r.breakerKey }),
-    ...(r.maxBytes === undefined ? {} : { maxBytes: r.maxBytes }),
-  };
-}
-
 /** Make room: what expired goes, and past the limit the oldest. */
 function sweep(codes: Map<string, Entry>, now: number): void {
   for (const [hash, entry] of codes) {
@@ -115,6 +98,7 @@ function sweep(codes: Map<string, Entry>, now: number): void {
 }
 
 const offer = Effect.fn("app.downloads.offer")(function* (store: Store, d: Downloadable) {
+  yield* checkRequest(d.request);
   const code = yield* Effect.sync(() => randomBytes(32).toString("base64url"));
   const now = yield* Clock.currentTimeMillis;
   const expiresAt = now + DOWNLOAD.ttlMs;

@@ -3,7 +3,7 @@
  * token, so what it refuses and what it keeps to itself is tested as much as what it serves.
  */
 import { describe, expect, test } from "bun:test";
-import { Cause, Clock, Effect, Layer, Logger, Schema, Stream, References, type Context, type Scope } from "effect";
+import { Cause, Clock, Effect, Exit, Layer, Logger, Schema, Stream, References, type Context, type Scope } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { DOWNLOAD, downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "../../src/app/http/downloads.ts";
@@ -30,6 +30,8 @@ const doc = defineTool({
   parameters: Schema.Struct({
     path: str("Path of the document."),
     method: optStr("A method a handler has no business setting."),
+    publicOnly: boolDefault("Ask for public targets only.", false),
+    url: optStr("The whole URL instead of the path."),
     perSecond: intDefault("Throttle.", 1_000_000_000_000),
     crawl: boolDefault("One start per 1000 s.", false),
     timeoutMs: intDefault("Timeout.", 15_000),
@@ -43,7 +45,8 @@ const doc = defineTool({
       const downloads = yield* Downloads;
       const request = {
         source: "fake",
-        url: `https://api.example.org/${input.path}`,
+        url: input.url ?? `https://api.example.org/${input.path}`,
+        ...(input.publicOnly ? { publicOnly: true } : {}),
         headers: { "x-api-key": KEY },
         maxBytes: 10_240,
         ...(input.silentOnRetries ? {} : { retries: 0 }),
@@ -56,7 +59,7 @@ const doc = defineTool({
               },
             }
           : {}),
-        // a handler that casts its way around `DownloadRequest` still cannot make the link write anything
+        // a handler that casts its way around `DownloadRequest` gets no link
         ...(input.method === undefined ? {} : { method: input.method, body: "delete everything" }),
       };
       const byHand: DownloadRequest = { ...request, headers: {} };
@@ -135,6 +138,8 @@ interface Args {
   crawl?: boolean;
   keyed?: boolean;
   silentOnRetries?: boolean;
+  publicOnly?: boolean;
+  url?: string;
 }
 
 /** The app with a session on it: `link` calls the tool and gives the path this server sees (the proxy strips `/dutch-data`). */
@@ -249,23 +254,24 @@ describe("a download link", () => {
     );
   });
 
-  test.each(["POST", "DELETE"])("a request cast to carry %s and a body is still a GET without one", (method) => {
-    const seen: Array<[string, string | undefined]> = [];
-    const route = source();
-    return run(
+  test.each(["POST", "DELETE"])("a request cast to carry %s and a body gets no link", (method) =>
+    run(
+      Effect.gen(function* () {
+        const { answer } = yield* setup();
+        expect(yield* answer({ path: "doc", method })).not.toContain("/download/");
+        expect(world().calls).toEqual([]);
+      }),
+    ));
+
+  test("publicOnly is kept: a link to a loopback address asks nothing and is 502", () =>
+    run(
       Effect.gen(function* () {
         const { link, get } = yield* setup();
-        expect((yield* get(yield* link({ path: "doc", method }))).status).toBe(200);
-        expect(seen).toEqual([["GET", undefined]]);
+        const res = yield* get(yield* link({ path: "doc", publicOnly: true, url: "http://127.0.0.1:8123/doc" }));
+        expect([res.status, yield* bodyText(res)]).toEqual([502, "The source did not deliver the document."]);
+        expect(world().calls).toEqual([]);
       }),
-      {
-        route: (url, call) => {
-          seen.push([call.method, call.body]);
-          return route(url, call);
-        },
-      },
-    );
-  });
+    ));
 
   test("without PUBLIC_URL the tool says so and /download/ is the ordinary 404", () =>
     runTest(
@@ -862,6 +868,15 @@ describe("the route on a stub upstream", () => {
         // back before its expiry: only a code that is still stored would answer
         yield* TestClock.setTime(0);
         expect((yield* serve(server, old)).status).toBe(404);
+      }),
+    ));
+
+  test("offer dies on a field it would have to drop", () =>
+    stubRun(() =>
+      Effect.gen(function* () {
+        const extra = { ...d, request: { ...d.request, method: "POST", body: "x" } };
+        const exit = yield* Effect.exit(WHOLE.downloads.offer(extra));
+        expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
       }),
     ));
 
