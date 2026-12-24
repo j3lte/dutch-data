@@ -118,6 +118,10 @@ export function sentence(line: string): string {
   return STOPPED.test(capital) ? capital : `${capital}.`;
 }
 
+const NOT_CHECKED = /^Not checked/;
+
+/** The notes of an answer: what was not checked first, as nothing else in the answer says it. */
 export function sentences(lines: readonly string[]): string[] {
-  return lines.map(sentence);
+  const all = lines.map(sentence);
+  return [...all.filter((l) => NOT_CHECKED.test(l)), ...all.filter((l) => !NOT_CHECKED.test(l))];
 }

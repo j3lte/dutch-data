@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { Downloads, noLinks, type Downloadable } from "../../../src/core/downloads.ts";
 import { Upstream } from "../../../src/core/http/upstream.ts";
 import { drive, runTest } from "../../support/effect.ts";
-import { BOTH, callE, KEY_P, OUTSIDE, P_HOST, requests, route, UTRECHT_PLAN, type Fake, type Obj, type Request } from "./helpers.ts";
+import { atNow, BOTH, callE, KEY_P, OUTSIDE, P_HOST, requests, route, TODAY, UTRECHT_PLAN, type Fake, type Obj, type Request } from "./helpers.ts";
 
 const LICENCE = "Bron: DSO-LV (Kadaster), CC-BY 4.0";
 
@@ -27,7 +27,7 @@ function linking() {
 const text = (input: Obj) => callE("dso_text", { document: UTRECHT_PLAN, ...input });
 
 function run<A, E>(effect: Effect.Effect<A, E, Parameters<typeof runTest>[0] extends Effect.Effect<unknown, unknown, infer R> ? R : never>, fake: Fake = LONG) {
-  return runTest(drive(effect), { route: route(fake), env: BOTH, clock: "test" });
+  return runTest(drive(atNow(effect)), { route: route(fake), env: BOTH, clock: "test" });
 }
 
 describe("dso_text, the whole document", () => {
@@ -43,7 +43,7 @@ describe("dso_text, the whole document", () => {
     const { offered, service } = linking();
     const out = await run(Effect.provideService(text({}), Downloads, service));
     const request = offered[0]?.request;
-    expect(request?.url).toBe(`https://${P_HOST}/publiek/omgevingsdocumenten/api/presenteren/v8/regelingen/_akn_nl_act_gm0344_2020_omgevingsplan/documentstructuur`);
+    expect(request?.url).toBe(`https://${P_HOST}/publiek/omgevingsdocumenten/api/presenteren/v8/regelingen/_akn_nl_act_gm0344_2020_omgevingsplan/documentstructuur?${TODAY}`);
     expect(request?.throttle).toEqual({ key: "dso-presenteren-download", perSecond: 1, maxInFlight: 2 });
     expect(request?.breakerKey).toBe("dso-presenteren-download");
     expect(request?.headers?.["x-api-key"]).toBe(KEY_P);
@@ -56,7 +56,7 @@ describe("dso_text, the whole document", () => {
     const { offered, service } = linking();
     const p = (r: Request) => ofLength(9_000)(r) ?? (r.path.split("/").length === 3 ? { identificatie: "/akn/nl/act/x@y", expressionId: "e" } : undefined);
     await run(Effect.provideService(callE("dso_text", { document: "/akn/nl/act/x@y" }), Downloads, service), { p });
-    expect(offered[0]?.request.url).toEndWith("/regelingen/_akn_nl_act_x%40y/documentstructuur");
+    expect(offered[0]?.request.url).toEndWith(`/regelingen/_akn_nl_act_x%40y/documentstructuur?${TODAY}`);
   });
 
   test.each([
@@ -95,7 +95,7 @@ describe("dso_text, the whole document", () => {
     const [first, second] = await run(Effect.provideService(twice, Downloads, service));
     expect([first?.volledig_document.url, second?.volledig_document.url]).toEqual(["https://example.org/d/1", "https://example.org/d/2"]);
     // the text itself comes from the cache
-    expect(requests(P_HOST).filter((r) => r.endsWith("/documentstructuur"))).toHaveLength(1);
+    expect(requests(P_HOST).filter((r) => r.includes("/documentstructuur"))).toHaveLength(1);
   });
 
   test("two slow downloads that are still open do not hold up a tool call", async () => {

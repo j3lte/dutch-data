@@ -1,7 +1,7 @@
 /** dso_rules: which articles of one document apply at a place. */
 import { describe, expect, test } from "bun:test";
 import { fixture } from "./fixtures.ts";
-import { ADDRESS, call, documentList, fails, INSIDE, notes, ONLY_R, OUTSIDE, P_HOST, pdokDocs, requests, session, UTRECHT_PLAN, type Obj, type Request } from "./helpers.ts";
+import { ADDRESS, call, documentList, fails, INSIDE, notes, ONLY_R, OUTSIDE, P_HOST, pdokDocs, requests, session, TODAY, UTRECHT_PLAN, type Obj, type Request } from "./helpers.ts";
 
 const PLAN_URI = "_akn_nl_act_gm0344_2020_omgevingsplan";
 const ON = (name: string, structure?: string) => (r: Request) => {
@@ -34,8 +34,8 @@ describe("dso_rules", () => {
     expect(notes(out)).toContain("/akn/nl/act/gm0344/2026/Regelinga44d27cdbfa1498d847f11d6696e2cde");
     expect(requests(P_HOST)).toEqual([
       "POST /regelingen/_zoek?size=200&_expand=true",
-      `POST /regelingen/${PLAN_URI}/regeltekstannotaties/_zoek?locatieSelectie=primair`,
-      `GET /regelingen/${PLAN_URI}/documentstructuur`,
+      `POST /regelingen/${PLAN_URI}/regeltekstannotaties/_zoek?locatieSelectie=primair&${TODAY}`,
+      `GET /regelingen/${PLAN_URI}/documentstructuur?${TODAY}`,
     ]);
   });
 

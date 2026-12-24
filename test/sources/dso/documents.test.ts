@@ -238,7 +238,7 @@ describe("dso_documents soort=ontwerp", () => {
     expect(out.ontwerp[0]).toEqual({ id: "open", technischId: "_open", soort: "Omgevingsplan", titel: "Ontwerp open", van: "gemeente Utrecht", besluit: "Besluit open", begin: "2000-01-01", einde: "2099-01-01", staat: "ter inzage", publicatie: "https://identifier.overheid.nl/open" });
     expect(out.ontwerp_gesloten).toBe(4);
     expect(notes(out)).toContain("drafts of every kind");
-    expect(notes(out)).toContain("are in plannen_in_ontwikkeling");
+    expect(notes(out)).not.toContain("are in plannen_in_ontwikkeling");
     expect(requests(R_HOST)).toHaveLength(1);
     expect(requests(P_HOST).filter((r) => r.includes("ontwerp"))).toEqual(["POST /ontwerpregelingen/_zoek?size=200"]);
   });
@@ -289,10 +289,10 @@ describe("dso, a document that a decided version will take over", () => {
     ["dso_rules", { locatie: OUTSIDE }],
     ["dso_text", { document: rotterdam }],
     ["dso_text", { document: rotterdam, zoek: "bouwen" }],
-  ])("%s %j says that a newer version applies from that day", async (name, input) => {
+  ])("%s %j says until when the version counts", async (name, input) => {
     const out = await call(name, input, { p });
     expect(out.document.tot).toBe("2027-01-14");
-    expect(notes(out)).toContain("A newer version of this document applies from 2027-01-14");
+    expect(notes(out)).toContain("This version is valid until 2027-01-14.");
   });
 });
 
@@ -305,7 +305,8 @@ describe("dso_documents, what is decided but not in force yet", () => {
   test.each(["ontwerp", "alles"])("soort=%s lists the documents of two years ahead that today does not have", async (soort) => {
     const out = await call("dso_documents", { locatie: OUTSIDE, soort }, { p });
     expect(out.nog_niet_in_werking).toEqual([
-      { id: "/akn/nl/act/pv26/2026/2_68", soort: "Programma", titel: expect.any(String), van: "provincie Utrecht", versie: 1, vanaf: "2027-01-01" },
+      expect.objectContaining({ id: "/akn/nl/act/pv26/2022/omgevingsverordening", versie: 8, nieuwe_versie: true }),
+      { id: "/akn/nl/act/pv26/2026/2_68", soort: "Programma", titel: expect.any(String), van: "provincie Utrecht", versie: 1, vanaf: "2027-01-01", nieuwe_versie: null },
       expect.objectContaining({ id: "/akn/nl/act/pv26/2026/12_70_gm0344" }),
     ]);
     const day = `${Number(out.datum.slice(0, 4)) + 2}${out.datum.slice(4)}`.replace("-02-29", "-02-28");

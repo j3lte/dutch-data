@@ -5,7 +5,7 @@ import { dayAt } from "../../lib/dates.ts";
 import { uniformRows } from "../../lib/output.ts";
 import { approximate, header, LOCATION_HINT, NO_ADVICE, sentences } from "./answer.ts";
 import { documentsAt, geometryOf } from "./client.ts";
-import { annotationsAt, docFields, documentList, newerVersion, structureOf, type Doc, type DocList, type DsoFn } from "./data.ts";
+import { annotationsAt, docFields, documentList, structureOf, validUntil, type Doc, type DocList, type DsoFn } from "./data.ts";
 import { OFF_PARCEL, resolvePlace, SWAPPED_NOTE, type Place } from "./place.ts";
 import { selectRules, type ActivityRuleRow, type RuleRow, type Selection } from "./rules.ts";
 
@@ -34,6 +34,8 @@ const NOTES = {
   pons: "This point is in a pons: the omgevingsplan has replaced the old plans here.",
 } as const;
 
+const NOT_YET = "A document in nog_niet_in_werking is not in force yet: dso_rules does not answer for it, read it with dso_text.";
+
 function listed(docs: readonly Doc[]): string {
   return docs.map((d) => `${d.id} (${d.soort})`).join(", ") || "none";
 }
@@ -43,7 +45,8 @@ function choose(list: DocList, document: string) {
   const doc = list.docs.find((d) => (kind ? d.soort === kind : d.id === document));
   if (doc) return Effect.succeed(doc);
   const rest = list.compleet ? "" : " (not every document was read)";
-  const hint = list.docs.length ? `At this point there is: ${listed(list.docs)}${rest}.` : "Nothing at all was found at this point: check the place (at sea or outside the Netherlands there is often nothing).";
+  const there = list.docs.length ? `At this point there is: ${listed(list.docs)}${rest}.` : "Nothing at all was found at this point: check the place (at sea or outside the Netherlands there is often nothing).";
+  const hint = kind ? there : `${there} ${NOT_YET}`;
   return Effect.fail(inputError(`No ${kind ? document.toLowerCase() : `document ${document}`} was found at this point. That does not mean no rules apply.`, hint));
 }
 
@@ -54,13 +57,13 @@ const pointPlace = Effect.fn("dso.pointPlace")(function* (locatie: string) {
 });
 
 /** The document and what it says at the address point. */
-const read = Effect.fn("dso.readRules")(function* (place: Place, document: string): DsoFn<{ list: DocList; doc: Doc; selection: (o: { zoek?: string; max: number }) => Selection; annotations: Effect.Success<ReturnType<typeof annotationsAt>> }> {
+const read = Effect.fn("dso.readRules")(function* (place: Place, document: string, today: string): DsoFn<{ list: DocList; doc: Doc; selection: (o: { zoek?: string; max: number }) => Selection; annotations: Effect.Success<ReturnType<typeof annotationsAt>> }> {
   const point = geometryOf([place.punt]);
-  const list = yield* documentList(documentsAt(point));
+  const list = yield* documentList(documentsAt(point), today);
   const doc = yield* choose(list, document);
   const noArticles = inputError(`${doc.id} (${doc.soort}) has no articles.`, "Read its text with dso_text.");
-  const annotations = yield* annotationsAt(doc, point).pipe(Effect.catch((e) => Effect.fail(e.message.includes("ondersteunt geen Regeltekst") ? noArticles : e)));
-  const structure = yield* structureOf(doc);
+  const annotations = yield* annotationsAt(doc, point, today).pipe(Effect.catch((e) => Effect.fail(e.message.includes("ondersteunt geen Regeltekst") ? noArticles : e)));
+  const structure = yield* structureOf(doc, today);
   return { list, doc, annotations, selection: (options) => selectRules(annotations, structure, options) };
 });
 
@@ -143,7 +146,7 @@ export const dsoRules = Effect.fn("dso.rules")(function* (input: RulesInput): Ds
     return yield* Effect.fail(inputError(`${document} is an old plan: it has no articles that are tied to a point.`, "Use dso_zoning for what it allows at a place, or dso_text for its rules."));
   const place = yield* pointPlace(locatie);
   const datum = dayAt(yield* Clock.currentTimeMillis);
-  const { list, doc, annotations, selection } = yield* read(place, document);
+  const { list, doc, annotations, selection } = yield* read(place, document, datum);
   const selected = selection({ max, ...(zoek ? { zoek } : {}) });
   const isPlan = doc.soort === "Omgevingsplan";
   return {
@@ -154,7 +157,7 @@ export const dsoRules = Effect.fn("dso.rules")(function* (input: RulesInput): Ds
     ...rows("aanwijzingen", annotations.aanwijzingen),
     let_op: sentences([
       ...findings(selected, selected.gezochtOp !== undefined),
-      ...newerVersion(doc),
+      ...validUntil(doc),
       ...protecting(list, doc),
       annotations.inPons === "ja" && isPlan ? NOTES.pons : NOTES.oldPlans,
       ...pointNotes(place),

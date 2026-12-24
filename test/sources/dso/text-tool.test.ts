@@ -1,7 +1,7 @@
 /** dso_text: the text of one document or old plan. */
 import { describe, expect, test } from "bun:test";
 import { fixture } from "./fixtures.ts";
-import { call, fails, notes, ONLY_P, ONLY_R, P_HOST, plans, R_HOST, requests, UTRECHT_PLAN, type Obj, type Request } from "./helpers.ts";
+import { call, fails, notes, ONLY_P, ONLY_R, P_HOST, plans, R_HOST, requests, TODAY, UTRECHT_PLAN, type Obj, type Request } from "./helpers.ts";
 
 const WRO = "NL.IMRO.0344.BPSTADSKANTOVTERM-0601";
 const PDF = "NL.IMRO.03440000VIGBPH11-";
@@ -17,7 +17,7 @@ describe("dso_text of a document", () => {
     expect(out.inhoud[1]).toMatchObject({ onderdeel: "hoofdstuk 2", gereserveerd: true });
     expect(out.tekst).toBeUndefined();
     expect(notes(out)).toContain("No legal advice");
-    expect(requests(P_HOST)).toEqual([`GET /regelingen/${URI}`, `GET /regelingen/${URI}/documentstructuur`]);
+    expect(requests(P_HOST)).toEqual([`GET /regelingen/${URI}?${TODAY}`, `GET /regelingen/${URI}/documentstructuur?${TODAY}`]);
   });
 
   test("one article, with a hint to see which leden apply where", async () => {

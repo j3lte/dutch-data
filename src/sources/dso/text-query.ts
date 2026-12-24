@@ -9,7 +9,7 @@ import { uniformRows } from "../../lib/output.ts";
 import { findPassages, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { NO_ADVICE, sentences } from "./answer.ts";
-import { docFields, documentById, newerVersion, planById, planText, structureOf, uriOf, type Doc, type DsoFn } from "./data.ts";
+import { docFields, documentById, planById, planText, structureOf, uriOf, validUntil, type Doc, type DsoFn, type ReadDoc } from "./data.ts";
 import { structureDownload, type DsoError } from "./client.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 import { planRow } from "./old-plans.ts";
@@ -157,27 +157,40 @@ const needKey = Effect.fn("dso.needKey")(function* (key: KeyInfo, what: string) 
 });
 
 /** An id the API does not have is a wrong input, not an outage. */
-function known<A, R>(id: string, effect: Effect.Effect<A, DsoError, R>) {
-  return effect.pipe(Effect.catch((e) => Effect.fail(e instanceof UpstreamError && e.status === 404 ? inputError(`No document or plan ${id} exists.`, FROM_LIST) : e)));
+function known<A, R>(message: string, effect: Effect.Effect<A, DsoError, R>) {
+  return effect.pipe(Effect.catch((e) => Effect.fail(e instanceof UpstreamError && e.status === 404 ? inputError(message, FROM_LIST) : e)));
 }
 
+const unknownDocument = (id: string) => `No document ${id} was found: the id is unknown, or it is not published for today or the coming two years.`;
+
 /** For a document that no answer holds in full: a temporary link to the whole of it. Never cached. */
-const offerWhole = Effect.fn("dso.offerDocument")(function* (doc: Doc, structure: Structure) {
+const offerWhole = Effect.fn("dso.offerDocument")(function* ({ doc, peildag }: ReadDoc, structure: Structure) {
   const length = structure.delen.reduce((sum, d) => sum + d.tekst.length, 0);
   if (length <= MAX_CHARS) return {};
-  const file: Downloadable = { request: yield* structureDownload(uriOf(doc.id)), filename: safeFilename(`${doc.id}.json`), licence: LICENCE };
+  const file: Downloadable = { request: yield* structureDownload(uriOf(doc.id), peildag), filename: safeFilename(`${doc.id}.json`), licence: LICENCE };
   const offer = yield* (yield* Downloads).offer(file);
   return { volledig_document: wholeDocument(offer, file, OFFER_HINTS) };
 });
 
-const ofDocument = Effect.fn("dso.documentText")(function* ({ document, onderdeel, zoek, vanaf }: TextInput): DsoFn<{ head: object; body: Body }> {
+/** The document as an answer names it; one that is not in force yet has no `sinds`. */
+function documentHead(doc: Doc, komt: boolean): { fields: object; notes: string[] } {
+  const fields = docFields(doc);
+  if (!komt) return { fields, notes: validUntil(doc) };
+  const { sinds: _sinds, ...rest } = fields as typeof fields & { sinds?: string };
+  const from = doc.inwerking ? `: this version applies from ${doc.inwerking}` : ": it does not apply today";
+  return { fields: { ...rest, ...(doc.inwerking ? { vanaf: doc.inwerking } : {}) }, notes: [`Not in force yet${from}.`, ...validUntil(doc)] };
+}
+
+const ofDocument = Effect.fn("dso.documentText")(function* ({ document, onderdeel, zoek, vanaf }: TextInput, today: string): DsoFn<{ head: object; body: Body }> {
   yield* needKey(PRESENTEREN_KEY, "Reading this document");
-  const doc = yield* known(document, documentById(document));
-  const structure = yield* structureOf(doc);
-  const head = { document: docFields(doc), ...(doc.link ? { link: doc.link } : {}) };
+  const read = yield* known(unknownDocument(document), documentById(document, today));
+  const { doc, peildag } = read;
+  const structure = yield* structureOf(doc, peildag);
+  const named = documentHead(doc, peildag !== today);
+  const head = { document: named.fields, ...(doc.link ? { link: doc.link } : {}) };
   const body = onderdeel ? yield* onePart(structure, onderdeel, vanaf) : zoek ? yield* searchDocument(structure, zoek) : documentContents(structure);
-  const whole = onderdeel || zoek ? {} : yield* offerWhole(doc, structure);
-  return { head, body: { fields: { ...body.fields, ...whole }, notes: [...newerVersion(doc), ...body.notes] } };
+  const whole = onderdeel || zoek ? {} : yield* offerWhole(read, structure);
+  return { head, body: { fields: { ...body.fields, ...whole }, notes: [...named.notes, ...body.notes] } };
 });
 
 function planPart(text: PlanText, onderdeel: string, vanaf: number): Effect.Effect<Body, ToolInputError> {
@@ -220,7 +233,7 @@ function skipped({ overgeslagen }: PlanText): { overgeslagen?: string } {
 
 const ofPlan = Effect.fn("dso.planText")(function* ({ document, onderdeel, zoek, vanaf }: TextInput): DsoFn<{ head: object; body: Body }> {
   yield* needKey(PLANNEN_KEY, "Reading this plan");
-  const plan = yield* known(document, planById(document));
+  const plan = yield* known(`No document or plan ${document} exists.`, planById(document));
   const { alleen_pdf, ...row } = { alleen_pdf: undefined, ...planRow(plan) };
   const head = { document: row, ...(plan.link ? { link: plan.link } : {}) };
   if (alleen_pdf) return { head, body: { fields: {}, notes: [NOTES.pdf] } };
@@ -239,7 +252,7 @@ function check({ document, onderdeel, zoek }: TextInput): Effect.Effect<void, To
 
 export const dsoText = Effect.fn("dso.text")(function* (input: TextInput): DsoFn<object> {
   yield* check(input);
-  const { head, body } = yield* input.document.startsWith("/") ? ofDocument(input) : ofPlan(input);
   const datum = dayAt(yield* Clock.currentTimeMillis);
+  const { head, body } = yield* input.document.startsWith("/") ? ofDocument(input, datum) : ofPlan(input);
   return { ...head, datum, ...body.fields, let_op: sentences([...body.notes, NO_ADVICE]) };
 });

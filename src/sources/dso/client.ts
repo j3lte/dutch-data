@@ -147,8 +147,8 @@ export function searchPlannen(segments: readonly string[], body: PlannenBody, qu
 const DOWNLOAD: ThrottleSpec = { key: "dso-presenteren-download", perSecond: 1, maxInFlight: 2 };
 
 /** The GET that a download link stands for, key included. `uri`: a document's id as the path takes it. */
-export function structureDownload(uri: string) {
-  const url = urlOf(PRESENTEREN, ["regelingen", uri, "documentstructuur"], false, {});
+export function structureDownload(uri: string, day: string) {
+  const url = urlOf(PRESENTEREN, ["regelingen", uri, "documentstructuur"], false, { geldigOp: day, inWerkingOp: day });
   const spec: DownloadRequest = { source: SOURCE, url, headers: PRESENTEREN.headers, throttle: DOWNLOAD, breakerKey: DOWNLOAD.key };
   return withKey(spec, PRESENTEREN.key);
 }

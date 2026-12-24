@@ -26,6 +26,7 @@ const HOUR = 3_600;
 const DAY = 24 * HOUR;
 export const TTL = { atPoint: 6 * HOUR, drafts: HOUR, annotations: DAY, regeling: DAY, structure: 30 * DAY, objects: 7 * DAY, texts: 30 * DAY } as const;
 
+const PATH_SIGNS = /[/-]/g;
 const MAX_PAGES = 5;
 const MAX_TEXT_PAGES = 30;
 /** Named in the error of a reply that can not be read; the request's own URL holds nothing the reader needs. */
@@ -77,7 +78,9 @@ export interface Doc {
   van: string;
   versie?: number;
   sinds?: string;
-  /** The day on which a newer version, already decided, takes over. */
+  /** The day this version comes into force. */
+  inwerking?: string;
+  /** The day this version ends: often a newer one takes over then, but it can also just lapse. */
   tot?: string;
   expressionId: string;
   link?: string;
@@ -89,8 +92,13 @@ export function docFields({ id, soort, titel, versie, sinds, tot }: Doc) {
 }
 
 /** For the tools that show the content of one version. */
-export function newerVersion({ tot }: Doc): string[] {
-  return tot ? [`A newer version of this document applies from ${tot}: what is shown here is the version until that day.`] : [];
+export function validUntil({ tot }: Doc): string[] {
+  return tot ? [`This version is valid until ${tot}.`] : [];
+}
+
+/** Which version of a document this is: the key of its text in the cache. */
+export function versionOf({ id, expressionId, versie, sinds }: Doc): string {
+  return expressionId || `${id}@${versie ?? ""}@${sinds ?? ""}`;
 }
 
 export interface DocList {
@@ -107,12 +115,13 @@ interface Regeling {
   opschrift?: string;
   officieleTitel?: string;
   aangeleverdDoorEen?: { naam?: string };
-  geregistreerdMet?: { versie?: number; beginGeldigheid?: string; eindGeldigheid?: string };
+  geregistreerdMet?: { versie?: number; beginGeldigheid?: string; eindGeldigheid?: string; beginInwerking?: string };
   publicatieID?: string;
 }
 
 function toDoc(r: Regeling): Doc {
-  const { versie, beginGeldigheid, eindGeldigheid } = r.geregistreerdMet ?? {};
+  const { versie, beginGeldigheid, eindGeldigheid, beginInwerking } = r.geregistreerdMet ?? {};
+  const inwerking = beginInwerking || beginGeldigheid;
   const link = str(r.publicatieID);
   return {
     id: str(r.identificatie),
@@ -121,6 +130,7 @@ function toDoc(r: Regeling): Doc {
     van: str(r.aangeleverdDoorEen?.naam),
     ...(versie === undefined ? {} : { versie }),
     ...(beginGeldigheid ? { sinds: beginGeldigheid } : {}),
+    ...(inwerking ? { inwerking } : {}),
     ...(eindGeldigheid ? { tot: eindGeldigheid } : {}),
     expressionId: str(r.expressionId),
     ...(link.startsWith("https://") ? { link } : {}),
@@ -128,7 +138,7 @@ function toDoc(r: Regeling): Doc {
 }
 
 /** The documents at a place, or of a bevoegd gezag, with the boxes around any pons of them. */
-export function documentList(body: PresenterenBody) {
+export function documentList(body: PresenterenBody, today: string) {
   const fetch = Effect.map(presenterenPages("regelingen", "regelingen", body, { size: "200", _expand: "true" }), ({ pages, compleet }): DocList => {
     const boxes = pages.map(ponsBoxes);
     return {
@@ -137,7 +147,7 @@ export function documentList(body: PresenterenBody) {
       compleet,
     };
   });
-  return cached("documents", body, TTL.atPoint, fetch);
+  return cached("documents", [body, today], TTL.atPoint, fetch);
 }
 
 /** The same day two years on; 29 February becomes the 28th, which every year has. */
@@ -148,7 +158,7 @@ function twoYearsOn(today: string): string {
 /** The documents as they will be two years ahead: what is decided and not in force yet is among them. */
 export function laterList(body: PresenterenBody, today: string) {
   const day = twoYearsOn(today);
-  const query = { size: "200", geldigOp: day, inWerkingOp: day };
+  const query = { size: "200", ...onDay(day) };
   const fetch = Effect.map(presenterenPages("regelingen", "regelingen", body, query), ({ pages, compleet }): Listed<Doc> => ({
     rows: pages.flatMap((p) => (listOfPage(p, "regelingen") ?? []) as Regeling[]).map(toDoc),
     compleet,
@@ -164,34 +174,56 @@ export function draftList(body: PresenterenBody, today: string) {
   return cached("drafts", [body, today], TTL.drafts, fetch);
 }
 
-/** A document's id as the path of Presenteren takes it. */
+/** A document's id as the path of Presenteren takes it: `_` for each slash and each hyphen. */
 export function uriOf(id: string): string {
-  return id.replaceAll("/", "_");
+  return id.replace(PATH_SIGNS, "_");
 }
 
-export function documentById(id: string) {
-  const fetch = Effect.flatMap(getPresenteren(["regelingen", uriOf(id)]), (reply) => {
-    const doc = toDoc((reply ?? {}) as Regeling);
-    return doc.id && doc.expressionId ? Effect.succeed(doc) : Effect.fail(outage(P_URL, "the API answered without the document"));
-  });
-  return cached("document", id, TTL.regeling, fetch);
+/** The version in force and in effect on `day`. */
+function onDay(day: string): { geldigOp: string; inWerkingOp: string } {
+  return { geldigOp: day, inWerkingOp: day };
 }
 
-export function annotationsAt(doc: Doc, geometry: Geometry) {
-  const search = searchPresenteren(["regelingen", uriOf(doc.id), "regeltekstannotaties"], { geometrie: geometry }, { locatieSelectie: "primair" });
+export interface ReadDoc {
+  doc: Doc;
+  /** The day it was found on, which its text is asked for too: today, or two years ahead. */
+  peildag: string;
+}
+
+const docOn = Effect.fn("dso.documentOn")(function* (id: string, day: string): Fetched<ReadDoc> {
+  const reply = yield* getPresenteren(["regelingen", uriOf(id)], onDay(day));
+  const doc = toDoc((reply ?? {}) as Regeling);
+  if (!doc.id || !doc.expressionId) return yield* Effect.fail(outage(P_URL, "the API answered without the document"));
+  return { doc, peildag: day };
+});
+
+/** A document that is not found today can be one that is decided and not in force yet: asked once more, ahead. */
+export function documentById(id: string, today: string) {
+  const fetch = docOn(id, today).pipe(
+    Effect.catchIf(
+      (e) => e instanceof UpstreamError && e.status === 404,
+      () => docOn(id, twoYearsOn(today)),
+    ),
+  );
+  return cached("document", [id, today], TTL.regeling, fetch);
+}
+
+export function annotationsAt(doc: Doc, geometry: Geometry, day: string) {
+  const search = searchPresenteren(["regelingen", uriOf(doc.id), "regeltekstannotaties"], { geometrie: geometry }, { locatieSelectie: "primair", ...onDay(day) });
   const fetch = Effect.flatMap(search, (reply): Effect.Effect<Annotations, UpstreamError> => {
     const got = reply as { _links?: unknown; geselecteerdeLocatieRefs?: unknown } | undefined;
     return got?._links || Array.isArray(got?.geselecteerdeLocatieRefs) ? Effect.succeed(reduceAnnotations(reply)) : Effect.fail(outage(P_URL, "the API answered without annotations"));
   });
-  return cached("annotations", [doc.expressionId, geometry], TTL.annotations, fetch);
+  return cached("annotations", [versionOf(doc), geometry, day], TTL.annotations, fetch);
 }
 
-export function structureOf(doc: Doc) {
-  const fetch = Effect.flatMap(getPresenteren(["regelingen", uriOf(doc.id), "documentstructuur"]), (reply): Effect.Effect<Structure, UpstreamError> => {
+/** The text of one version: kept long, as a version does not change. */
+export function structureOf(doc: Doc, day: string) {
+  const fetch = Effect.flatMap(getPresenteren(["regelingen", uriOf(doc.id), "documentstructuur"], onDay(day)), (reply): Effect.Effect<Structure, UpstreamError> => {
     const structure = reduceStructure(reply);
     return structure.delen.length ? Effect.succeed(structure) : Effect.fail(outage(P_URL, "the API answered without the text of the document"));
   });
-  return cached("structure", doc.expressionId, TTL.structure, fetch);
+  return cached("structure", versionOf(doc), TTL.structure, fetch);
 }
 
 interface RPage {

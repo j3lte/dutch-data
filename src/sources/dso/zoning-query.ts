@@ -16,7 +16,6 @@ const MAX_PLANS = 15;
 const PARAPLU = /paraplu/i;
 
 const NOTES = {
-  precedence: "A rule in the omgevingsplan can take precedence over these old plans: see dso_rules.",
   none: "No old plan was found here. That does not mean that anything may be built: the omgevingsplan and verordeningen apply (dso_rules, dso_documents).",
   noneInForce: "No old plan in force was found here. That does not mean that anything may be built: the omgevingsplan and verordeningen apply (dso_rules, dso_documents).",
   morePlans: "More old plans than were read: the list is not complete.",
@@ -142,13 +141,12 @@ function completeness(plans: Listed<Plan>, documentsComplete: boolean): string[]
 }
 
 /**
- * The pons and precedence notes are about old plans that apply here. A plan that was asked for and is not one of them
- * (in development, policy, replaced or elsewhere) has its own note, which they would contradict.
+ * The pons notes are about old plans that apply here. A plan that was asked for and is not one of them (in development,
+ * policy, replaced or elsewhere) has its own note, which they would contradict.
  */
-function besides(asked: string | undefined, chosen: Chosen, old: OldPlans): { pons: string[]; precedence: string[] } {
-  if (asked === undefined) return { pons: old.notes, precedence: chosen.plans.length ? [NOTES.precedence] : [] };
-  if (!old.gelden.some((p) => p.id === asked)) return { pons: [], precedence: [] };
-  return { pons: ponsNotesForOne(old), precedence: [NOTES.precedence] };
+function besides(asked: string | undefined, old: OldPlans): string[] {
+  if (asked === undefined) return old.notes;
+  return old.gelden.some((p) => p.id === asked) ? ponsNotesForOne(old) : [];
 }
 
 export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: string; plan?: string }): DsoFn<object> {
@@ -157,14 +155,14 @@ export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: st
   const now = yield* Clock.currentTimeMillis;
   const geometry = geometryOf(place.vlak ?? [place.punt]);
   const [plans, documents] = yield* Effect.all(
-    [planList(geometry), part(PRESENTEREN_KEY, "the omgevingsplan", documentList(documentsAt(geometry)))],
+    [planList(geometry), part(PRESENTEREN_KEY, "the omgevingsplan", documentList(documentsAt(geometry), dayAt(now)))],
     { concurrency: 2 },
   );
   const groups = planGroups(plans.rows);
   const old = yield* splitByPons(place, { rows: groups.oud, compleet: plans.compleet }, documents, now);
   const chosen = input.plan ? yield* named(input.plan, old, groups) : capped(old);
   const read = yield* readAll(chosen.plans, place, now);
-  const { pons, precedence } = besides(input.plan || undefined, chosen, old);
+  const pons = besides(input.plan || undefined, old);
   return {
     ...header(place, dayAt(now)),
     ...(read.rows.length ? { plannen: read.rows } : {}),
@@ -176,7 +174,6 @@ export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: st
       ...(input.plan ? [] : inDevelopment(groups)),
       ...pons,
       ...completeness(plans, !documents.ok || documents.value.compleet),
-      ...precedence,
       ...approximate(place),
       ...place.notities,
       NO_ADVICE,

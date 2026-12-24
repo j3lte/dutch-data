@@ -6,7 +6,7 @@ import { AppConfig } from "../../core/config.ts";
 import { keyNeeded, keyUsable } from "../../core/keys.ts";
 import { approximate, gapsOf, geometryAt, header, NO_ADVICE, part, sentences, unlessAllFailed, type Part } from "./answer.ts";
 import { documentsAt, documentsOf } from "./client.ts";
-import { documentList, draftList, laterList, planList, type Doc, type DocList, type DsoFn, type Listed } from "./data.ts";
+import { documentList, draftList, laterList, planList, versionOf, type Doc, type DocList, type DsoFn, type Listed } from "./data.ts";
 import type { Draft } from "./drafts.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
 import { planRow, policyRow, splitByPons, type OldPlans } from "./old-plans.ts";
@@ -55,6 +55,12 @@ const NOTES = {
   wro: "Old-style (Wro) plans that are not in force yet are in plannen_in_ontwikkeling.",
   moreLater: "More documents that are not in force yet than were read: the list is not complete.",
   wroGemeente: "Old-style (Wro) draft plans are searched per address only.",
+  noPublication: "A draft without publicatie gives no usable link.",
+  parcel: "Checked on the whole parcel: a listed document or plan can cover only a part of it (dso_zoning says where for old plans; dso_rules checks the address point).",
+  horizon: "Looked two years ahead for nog_niet_in_werking.",
+  newVersion: "Looked two years ahead for nog_niet_in_werking; nieuwe_versie there marks a new version of a document that is in force now (a tot on that document is this same change).",
+  notLooked: "Documents that are decided but not in force yet are not in this answer: soort=ontwerp looks two years ahead for them.",
+  cutToday: "Not every document in force today was read, so a row in nog_niet_in_werking can be a new version without nieuwe_versie.",
 } as const;
 
 function docRow({ id, soort, titel, van, versie, sinds, tot }: Doc) {
@@ -76,7 +82,8 @@ function documentFields(soort: Soort, list: DocList): { fields: Record<string, u
   const policy = list.docs.filter((d) => POLICY.test(d.soort));
   const other = list.docs.filter((d) => !RULES.test(d.soort) && !POLICY.test(d.soort));
   const shown = { regels: soort === "regels" || soort === "alles" ? rules : [], beleid: soort === "beleid" || soort === "alles" ? policy : [], overig: soort === "alles" ? other : [] };
-  const hidden = soort === "alles" ? [] : list.docs.filter((d) => !shown.regels.includes(d) && !shown.beleid.includes(d));
+  const listed = new Set([...shown.regels, ...shown.beleid]);
+  const hidden = soort === "alles" ? [] : list.docs.filter((d) => !listed.has(d));
   return {
     fields: { ...rowsIf("regels", shown.regels.map(docRow)), ...rowsIf("beleid", shown.beleid.map(docRow)), ...rowsIf("overig", shown.overig.map(docRow)) },
     hidden: hidden.length ? [counted(hidden)] : [],
@@ -89,39 +96,60 @@ function draftRow({ id, technischId, soort, titel, eigenaar, besluitTitel, begin
 
 const ORDER = ["ter inzage", "nog niet begonnen", "termijn onbekend"] as const;
 
-/** Open drafts first, then those that can not be judged; of the closed ones the latest. */
-function draftFields(drafts: Listed<Draft>, place: Place, datum: string) {
-  const wro = place.soort === "gemeente" ? NOTES.wroGemeente : NOTES.wro;
+/** Whether any draft is open today; said only of a whole list, and a term that is unknown is not a closed one. */
+function openNotes({ rows, compleet }: Listed<Draft>, datum: string): string[] {
+  if (!compleet || !rows.length || rows.some((d) => d.staat === "ter inzage")) return [];
+  const unknown = rows.filter((d) => d.staat === "termijn onbekend").length;
+  return [unknown ? `No draft is known to be open for inzage on ${datum}; for ${unknown} the term is unknown.` : `No draft is open for inzage on ${datum}.`];
+}
+
+/** Open drafts first, then those that can not be judged; of the closed ones the latest. `wro`: the note on old-style drafts. */
+function draftFields(drafts: Listed<Draft>, place: Place, datum: string, wro: readonly string[]) {
   const open = ORDER.flatMap((staat) => drafts.rows.filter((d) => d.staat === staat));
   const closed = drafts.rows.filter((d) => d.staat === "gesloten").sort((a, b) => (b.einde ?? "").localeCompare(a.einde ?? ""));
+  const shown = [...open, ...closed.slice(0, CLOSED_SHOWN)];
   const notes = [
     place.soort === "gemeente" ? NOTES.searchedGemeente : NOTES.searched,
-    ...(open.some((d) => d.staat === "ter inzage") ? [] : [`No draft is open for inzage on ${datum}.`]),
+    ...openNotes(drafts, datum),
+    ...(shown.some((d) => !d.publicatie) ? [NOTES.noPublication] : []),
     ...(drafts.compleet ? [] : [NOTES.moreDrafts]),
-    wro,
+    ...wro,
   ];
-  const fields = { ...rowsIf("ontwerp", [...open, ...closed.slice(0, CLOSED_SHOWN)].map(draftRow)), ...(closed.length ? { ontwerp_gesloten: closed.length } : {}) };
+  const fields = { ...rowsIf("ontwerp", shown.map(draftRow)), ...(closed.length ? { ontwerp_gesloten: closed.length } : {}) };
   return { fields, notes };
+}
+
+/** Old-style drafts are pointed at only when they are in the answer. */
+function wroNotes(place: Place, plans: Parts["plans"]): string[] {
+  if (place.soort === "gemeente") return [NOTES.wroGemeente];
+  return plans?.ok && planGroups(plans.value.rows).ontwikkeling.length ? [NOTES.wro] : [];
 }
 
 interface Parts {
   documents?: Part<DocList>;
   plans?: Part<Listed<Plan>>;
   drafts?: Part<Listed<Draft>>;
-  later?: Part<Listed<Doc>>;
+  later?: Part<Listed<Coming>>;
 }
 
 function search(place: Place) {
   return place.soort === "gemeente" && place.gemeente ? documentsOf(place.gemeente.code) : documentsAt(geometryAt(place));
 }
 
-/** Documents that the list of today does not hold; without that list none of them can be told apart. */
-function notToday(later: Part<Listed<Doc>> | undefined, documents: Part<DocList> | undefined): Part<Listed<Doc>> | undefined {
+type Coming = Doc & { nieuweVersie?: boolean };
+
+/**
+ * The documents of later that are not in force today: those of today's list in another version, and those it does not
+ * hold. Without that list none of them can be told apart.
+ */
+function notToday(later: Part<Listed<Doc>> | undefined, documents: Part<DocList> | undefined, datum: string): Part<Listed<Coming>> | undefined {
   if (!later || !documents) return undefined;
-  if (!documents.ok) return { ...documents, name: LATER, why: "" };
+  if (!documents.ok) return { ...documents, name: LATER };
   if (!later.ok) return later;
-  const now = new Set(documents.value.docs.map((d) => d.id));
-  return { ok: true, value: { ...later.value, rows: later.value.rows.filter((d) => !now.has(d.id)) } };
+  const now = new Map(documents.value.docs.map((d) => [d.id, versionOf(d)]));
+  // a row that started before today is in force already: today's list was cut, or the reply is of an earlier day
+  const rows = later.value.rows.filter((d) => !(d.sinds && d.sinds <= datum) && now.get(d.id) !== versionOf(d));
+  return { ok: true, value: { ...later.value, rows: rows.map((d) => (now.has(d.id) ? { ...d, nieuweVersie: true } : d)) } };
 }
 
 const parts = Effect.fn("dso.documentParts")(function* (place: Place, soort: Soort, datum: string) {
@@ -129,27 +157,36 @@ const parts = Effect.fn("dso.documentParts")(function* (place: Place, soort: Soo
   const upcoming = soort === "ontwerp" || soort === "alles";
   // the list of today tells the pons of the old plans, and which documents of later are new
   const asked = {
-    documents: part(PRESENTEREN_KEY, soort === "ontwerp" ? LATER : NAMES[soort], documentList(search(place))),
+    documents: part(PRESENTEREN_KEY, soort === "ontwerp" ? LATER : NAMES[soort], documentList(search(place), datum)),
     plans: address ? part(PLANNEN_KEY, PLAN_NAMES[soort], planList(geometryAt(place))) : Effect.succeed(undefined),
     drafts: upcoming ? part(PRESENTEREN_KEY, NAMES.ontwerp, draftList(search(place), datum)) : Effect.succeed(undefined),
     later: upcoming ? part(PRESENTEREN_KEY, LATER, laterList(search(place), datum)) : Effect.succeed(undefined),
   };
   const got = yield* Effect.all(asked, { concurrency: 4 });
-  return { ...got, later: notToday(got.later, got.documents) };
+  return { ...got, later: notToday(got.later, got.documents, datum) };
 });
 
-function laterFields(later: Parts["later"]): { fields: Record<string, unknown>; notes: string[] } {
+function comingRow(d: Coming) {
+  const { sinds, tot: _tot, ...row } = docRow(d) as ReturnType<typeof docRow> & { sinds?: string; tot?: string };
+  return { ...row, ...(sinds ? { vanaf: sinds } : {}), ...(d.nieuweVersie ? { nieuwe_versie: true } : {}) };
+}
+
+function laterFields({ later }: Parts): { fields: Record<string, unknown>; notes: string[] } {
   if (!later?.ok) return { fields: {}, notes: [] };
-  const rows = later.value.rows.map((d) => {
-    const { sinds, tot: _tot, ...row } = docRow(d) as ReturnType<typeof docRow> & { sinds?: string; tot?: string };
-    return { ...row, ...(sinds ? { vanaf: sinds } : {}) };
-  });
-  return { fields: rowsIf("nog_niet_in_werking", rows), notes: later.value.compleet ? [] : [NOTES.moreLater] };
+  const { rows, compleet } = later.value;
+  const horizon = rows.some((d) => d.nieuweVersie) ? NOTES.newVersion : NOTES.horizon;
+  return { fields: rowsIf("nog_niet_in_werking", rows.map(comingRow)), notes: [horizon, ...(compleet ? [] : [NOTES.moreLater])] };
+}
+
+/** What the answer says about the documents that are not in force yet, beside their rows. */
+function comingNotes(soort: Soort, { documents }: Parts): string[] {
+  if (soort === "regels" || soort === "beleid") return documents?.ok ? [NOTES.notLooked] : [];
+  return soort === "ontwerp" && documents?.ok && !documents.value.compleet ? [NOTES.cutToday] : [];
 }
 
 function placeNotes(place: Place, soort: Soort): string[] {
   const gemeente = place.soort === "gemeente" && soort !== "ontwerp" ? [NOTES.gemeente, NOTES.gemeentePlans] : [];
-  return [...approximate(place), ...gemeente, ...place.notities];
+  return [...approximate(place), ...gemeente, ...(place.vlak ? [NOTES.parcel] : []), ...place.notities];
 }
 
 /** The answer names the gap of the documents itself: the pons note does not repeat why. */
@@ -179,11 +216,44 @@ function incomplete({ documents, plans }: Parts): string[] {
   return [...(documents?.ok && !documents.value.compleet ? [NOTES.moreDocuments] : []), ...(plans?.ok && !plans.value.compleet ? [NOTES.morePlans] : [])];
 }
 
+/** Whether a part answered with its whole list, and that list is empty. */
+function none(part: Part<Listed<unknown>> | undefined): boolean {
+  return part?.ok === true && part.value.compleet && part.value.rows.length === 0;
+}
+
 /** Whether no part that answered holds anything; a part that failed has its own note. */
-function foundNothing({ documents, plans }: Parts): boolean {
+function foundNothing({ documents, plans, drafts, later }: Parts): boolean {
   if (!documents) return false;
-  const empty = (p: Parts["documents"] | Parts["plans"]) => !p || !p.ok || ("docs" in p.value ? p.value.docs : p.value.rows).length === 0;
-  return empty(documents) && empty(plans);
+  const empty = (p: Part<Listed<unknown>> | undefined) => !p || !p.ok || p.value.rows.length === 0;
+  return (!documents.ok || documents.value.docs.length === 0) && [plans, drafts, later].every(empty);
+}
+
+function emptyDocuments(soort: Soort, documents: Parts["documents"]): string[] {
+  if (!documents?.ok || !documents.value.compleet) return [];
+  const { docs } = documents.value;
+  const rules = soort === "regels" || soort === "alles";
+  const policy = soort === "beleid" || soort === "alles";
+  const searched: Array<[string, boolean, (d: Doc) => boolean]> = [
+    ["omgevingsplan", rules, (d) => d.soort === "Omgevingsplan"],
+    ["regels", rules, (d) => RULES.test(d.soort)],
+    ["beleid", policy, (d) => POLICY.test(d.soort)],
+  ];
+  return searched.filter(([, asked, is]) => asked && !docs.some(is)).map(([name]) => name);
+}
+
+function emptyPlans(soort: Soort, plans: Parts["plans"]): string[] {
+  if (!plans?.ok || !plans.value.compleet) return [];
+  const { oud, ontwikkeling, beleid } = planGroups(plans.value.rows);
+  const found: Record<Group, readonly Plan[]> = { oude_plannen: oud, plannen_in_ontwikkeling: ontwikkeling, oud_beleid: beleid };
+  return LISTED[soort].filter((g) => found[g].length === 0);
+}
+
+/** One note that names every group that was searched and holds nothing. */
+function emptyNotes(soort: Soort, got: Parts, listed: Parts["documents"]): string[] {
+  if (foundNothing({ ...got, documents: listed })) return [NOTES.nothing];
+  const today = got.documents?.ok === true && got.documents.value.compleet;
+  const names = [...emptyDocuments(soort, listed), ...emptyPlans(soort, got.plans), ...(none(got.drafts) ? ["ontwerp"] : []), ...(today && none(got.later) ? ["nog_niet_in_werking"] : [])];
+  return names.length ? [`Searched and nothing found: ${names.join(", ")}.`] : [];
 }
 
 /** With neither key nothing can be asked: say which keys, rather than the first part's gap. */
@@ -206,8 +276,8 @@ export const dsoDocuments = Effect.fn("dso.documents")(function* (input: { locat
   yield* unlessAllFailed([listed, got.plans, got.drafts]);
   const documents = listed?.ok ? documentFields(soort, listed.value) : undefined;
   const plans = yield* planFields(soort, place, got, now);
-  const drafts = got.drafts?.ok ? draftFields(got.drafts.value, place, datum) : undefined;
-  const later = laterFields(got.later);
+  const drafts = got.drafts?.ok ? draftFields(got.drafts.value, place, datum, wroNotes(place, got.plans)) : undefined;
+  const later = laterFields(got);
   const hidden = [...(documents?.hidden ?? []), ...plans.hidden];
   return {
     ...header(place, datum),
@@ -218,10 +288,11 @@ export const dsoDocuments = Effect.fn("dso.documents")(function* (input: { locat
     ...drafts?.fields,
     let_op: sentences([
       ...gapsOf([listed, got.plans, got.drafts, got.later]),
-      ...(foundNothing({ documents: listed, plans: got.plans }) ? [NOTES.nothing] : []),
+      ...emptyNotes(soort, got, listed),
       ...plans.notes,
       ...incomplete({ documents: listed, plans: got.plans }),
       ...later.notes,
+      ...comingNotes(soort, got),
       ...(drafts?.notes ?? []),
       ...placeNotes(place, soort),
       NO_ADVICE,

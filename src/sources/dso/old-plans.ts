@@ -4,6 +4,7 @@
  * place and, when a parcel is partly in it, the address point. Anything that can not be told keeps every plan listed.
  */
 import { Effect } from "effect";
+import { dayAt } from "../../lib/dates.ts";
 import { pointsOf, geometryAt, why, type Part } from "./answer.ts";
 import { geometryOf, type DsoError } from "./client.ts";
 import { annotationsAt, planList, type Doc, type DocList, type DsoFn, type Listed } from "./data.ts";
@@ -19,40 +20,66 @@ export interface OldPlans {
   notes: string[];
 }
 
+const PRECEDENCE = "A rule in the omgevingsplan can take precedence over these old plans: see dso_rules.";
+const CAN_APPLY = "The old plans listed can apply here next to the omgevingsplan (no pons at this place), but a rule in it can take precedence: see dso_rules.";
 const PONS_NOTE: Record<Exclude<Pons, "niet gecontroleerd">, string> = {
   ja: "This point is in a pons: the plans in vervangen_plannen no longer count here, the omgevingsplan has replaced them.",
-  nee: "The old plans listed apply here next to the omgevingsplan (no pons at this place).",
+  nee: CAN_APPLY,
   "elders op het perceel": "Part of the parcel is in a pons, the address point is not: all plans are listed, and on that part some of them no longer count.",
   onbekend: "It could not be told whether the omgevingsplan has replaced any of these old plans here (pons): all are listed.",
 };
 /** The same for one plan that was asked for and applies here: there is no list of plans to point at. */
 const PONS_NOTE_ONE: Record<Exclude<Pons, "niet gecontroleerd">, string> = {
   ja: "This point is in a pons: the omgevingsplan has replaced some old plans here, but not this one.",
-  nee: "This old plan applies here next to the omgevingsplan (no pons at this place).",
+  nee: "This old plan can apply here next to the omgevingsplan (no pons at this place), but a rule in it can take precedence: see dso_rules.",
   "elders op het perceel": "Part of the parcel is in a pons, the address point is not: on that part this plan may no longer count.",
   onbekend: "It could not be told whether the omgevingsplan has replaced this old plan here (pons).",
 };
+const NONE_REPLACED = "This point is in a pons, which replaces none of the old plans listed here.";
+const IN_PONS = "This point is in a pons.";
+const CUT_REPLACED = "Not every replaced plan was read (pons): a plan listed as applying can be replaced.";
 const PARCEL_NOTE = "On another part of the parcel a plan in vervangen_plannen can still count.";
 
-const inPons = Effect.fn("dso.inPons")(function* (plans: readonly Doc[], points: ReadonlyArray<readonly [number, number]>): DsoFn<"ja" | "nee" | "onbekend"> {
-  const answers = yield* Effect.forEach(plans, (doc) => Effect.map(annotationsAt(doc, geometryOf(points)), (a) => a.inPons), { concurrency: 2 });
+const inPons = Effect.fn("dso.inPons")(function* (plans: readonly Doc[], points: ReadonlyArray<readonly [number, number]>, day: string): DsoFn<"ja" | "nee" | "onbekend"> {
+  const answers = yield* Effect.forEach(plans, (doc) => Effect.map(annotationsAt(doc, geometryOf(points), day), (a) => a.inPons), { concurrency: 2 });
   if (answers.includes("ja")) return "ja";
   return answers.includes("onbekend") || answers.length === 0 ? "onbekend" : "nee";
 });
 
-const ponsAt = Effect.fn("dso.pons")(function* (place: Place, list: DocList): DsoFn<Exclude<Pons, "niet gecontroleerd">> {
+const ponsAt = Effect.fn("dso.pons")(function* (place: Place, list: DocList, day: string): DsoFn<Exclude<Pons, "niet gecontroleerd">> {
   const points = pointsOf(place);
   if (inPonsBox(points, list.pons) === "nee") return "nee";
   const plans = list.docs.filter((d) => d.soort === "Omgevingsplan");
-  const anywhere = yield* inPons(plans, points);
+  const anywhere = yield* inPons(plans, points, day);
   if (anywhere !== "ja" || !place.vlak) return anywhere;
-  const atPoint = yield* inPons(plans, [place.punt]);
+  const atPoint = yield* inPons(plans, [place.punt], day);
   return atPoint === "nee" ? "elders op het perceel" : atPoint;
 });
 
-function all(rows: Plan[], pons: Pons, note: string): OldPlans {
-  return { gelden: rows, vervangen: [], pons, notes: rows.length && note ? [note] : [] };
+/** Plans that are listed as applying come with the precedence of the omgevingsplan, said once. */
+function withPrecedence(notes: string[], gelden: readonly Plan[]): string[] {
+  return !gelden.length || notes.includes(CAN_APPLY) ? notes : [...notes, PRECEDENCE];
 }
+
+function all(rows: Plan[], pons: Pons, note: string): OldPlans {
+  return { gelden: rows, vervangen: [], pons, notes: withPrecedence(rows.length && note ? [note] : [], rows) };
+}
+
+/** "No pons" rests on every document having been read, the omgevingsplan among them. */
+function ponsNote(pons: Exclude<Pons, "niet gecontroleerd">, list: DocList): string {
+  const told = list.compleet && list.docs.some((d) => d.soort === "Omgevingsplan");
+  return pons === "nee" && !told ? "" : PONS_NOTE[pons];
+}
+
+/** In a pons: the plans it has replaced apart from those that still count. */
+const replacedAt = Effect.fn("dso.replaced")(function* (place: Place, rows: Plan[]): DsoFn<OldPlans> {
+  const replaced = yield* planList(geometryAt(place), true);
+  const split = replacedByPons(rows, replaced.rows.map((p) => p.id));
+  const cut = replaced.compleet ? [] : [CUT_REPLACED];
+  const none = replaced.compleet ? NONE_REPLACED : IN_PONS;
+  const said = split.vervangen.length ? [PONS_NOTE.ja, ...(place.vlak ? [PARCEL_NOTE] : [])] : [none];
+  return { ...split, pons: "ja", notes: withPrecedence([...said, ...cut], split.gelden) };
+});
 
 /** The pons decision for the plans found: `documents` are those at the same place. */
 export const splitByPons = Effect.fn("dso.splitByPons")(function* (place: Place, plans: Listed<Plan>, documents: Part<DocList>, now: number): Effect.fn.Return<OldPlans, never, Effect.Services<ReturnType<typeof ponsAt>>> {
@@ -63,17 +90,16 @@ export const splitByPons = Effect.fn("dso.splitByPons")(function* (place: Place,
   if (!documents.ok) return unchecked(documents.why);
   const failed = (error: DsoError) => Effect.succeed(unchecked(why(error, now)));
   return yield* Effect.gen(function* () {
-    const pons = yield* ponsAt(place, documents.value);
-    if (pons !== "ja") return all(rows, pons, PONS_NOTE[pons]);
-    const replaced = yield* planList(geometryAt(place), true);
-    const split = replacedByPons(rows, replaced.rows.map((p) => p.id));
-    const note = place.vlak && split.vervangen.length ? [PARCEL_NOTE] : [];
-    return { ...split, pons, notes: [PONS_NOTE.ja, ...note] };
+    const pons = yield* ponsAt(place, documents.value, dayAt(now));
+    return pons === "ja" ? yield* replacedAt(place, rows) : all(rows, pons, ponsNote(pons, documents.value));
   }).pipe(Effect.catch(failed));
 });
 
-export function ponsNotesForOne({ pons, notes }: OldPlans): string[] {
-  return pons === "niet gecontroleerd" ? notes : [PONS_NOTE_ONE[pons]];
+export function ponsNotesForOne({ pons, notes, vervangen }: OldPlans): string[] {
+  if (pons === "niet gecontroleerd") return notes;
+  if (pons === "nee") return notes.includes(CAN_APPLY) ? [PONS_NOTE_ONE.nee] : [PRECEDENCE];
+  const none = pons === "ja" && !vervangen.length;
+  return [none ? "This point is in a pons, which does not replace this plan." : PONS_NOTE_ONE[pons], PRECEDENCE];
 }
 
 export function planRow(p: Plan) {

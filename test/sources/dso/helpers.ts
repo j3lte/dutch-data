@@ -3,7 +3,9 @@
  * every request it saw: only GETs and `_zoek` searches, and each key to its own host.
  */
 import { expect } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
+import { TestClock } from "effect/testing";
+import { uriOf } from "../../../src/sources/dso/data.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { tools } from "../../../src/sources/dso/tools.ts";
 import { mergeObjects } from "../../../src/sources/dso/zoning.ts";
@@ -44,6 +46,13 @@ export function ponsAround([x, y]: readonly [number, number], reply: Obj = docum
   return reply;
 }
 
+/** The day of the saved replies: 24 December 2026, 07:00 in Amsterdam. The fixtures hold dates around it. */
+export const NOW = Date.UTC(2026, 11, 24, 6);
+export const TODAY = "geldigOp=2026-12-24&inWerkingOp=2026-12-24";
+
+/** An effect run at `NOW` on the test clock. Inside `drive`, which first moves the clock to the real time. */
+export const atNow = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.andThen(TestClock.setTime(NOW), effect);
+
 export interface Request {
   url: URL;
   path: string;
@@ -68,8 +77,8 @@ function pdok(u: URL): unknown {
 }
 
 function regeling(path: string): unknown {
-  const id = decodeURIComponent(path.split("/")[2] ?? "").replaceAll("_", "/");
-  return regelingen(documents()).find((r) => r.identificatie.replaceAll("_", "/") === id) ?? new Response("{}", { status: 404 });
+  const uri = decodeURIComponent(path.split("/")[2] ?? "");
+  return regelingen(documents()).find((r) => uriOf(r.identificatie) === uri) ?? new Response("{}", { status: 404 });
 }
 
 function presenteren({ path }: Request): unknown {
@@ -142,7 +151,7 @@ export function callE(name: string, input: Obj): Effect.Effect<Obj, unknown, Too
 }
 
 export async function call(name: string, input: Obj, fake: Fake = {}, env: Record<string, string> = BOTH): Promise<Obj> {
-  const out = await runTest(drive(callE(name, input)), { route: route(fake), env, clock: "test" });
+  const out = await runTest(drive(atNow(callE(name, input))), { route: route(fake), env, clock: "test" });
   checkWire();
   checkNotes(out);
   return out;
@@ -156,17 +165,29 @@ export interface Failure {
 }
 
 export async function fails(name: string, input: Obj, fake: Fake = {}, env: Record<string, string> = BOTH): Promise<Failure> {
-  const out = await runTest(Effect.flip(drive(callE(name, input))), { route: route(fake), env, clock: "test" });
+  const out = await runTest(Effect.flip(drive(atNow(callE(name, input)))), { route: route(fake), env, clock: "test" });
   checkWire();
   return out as Failure;
 }
 
 export function session(fake: Fake = {}, env: Record<string, string> = BOTH) {
   const s = testSession({ route: route(fake), env, clock: "test" });
+  let started = false;
   return {
-    call: (name: string, input: Obj) => s.run(drive(callE(name, input))),
+    /** The first call starts at `NOW`, unless the test has set the clock itself. */
+    call: async (name: string, input: Obj) => {
+      if (!started) await s.run(TestClock.setTime(NOW));
+      started = true;
+      // `drive` moves a clock that lags behind the real one: set it back inside
+      const time = await s.run(Clock.currentTimeMillis);
+      return s.run(drive(Effect.andThen(TestClock.setTime(time), callE(name, input))));
+    },
     world: s.world,
     run: s.run,
+    at: (ms: number) => {
+      started = true;
+      return s.run(TestClock.setTime(ms));
+    },
     dispose: () => {
       checkWire(s.world.calls);
       return s.dispose();
