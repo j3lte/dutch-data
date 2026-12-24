@@ -5,11 +5,22 @@
  */
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
+import { sources } from "../src/app/registry.ts";
+import { dataSources } from "./docs/pages.ts";
 
 const root = join(import.meta.dirname, "..");
 
+const ASSETS = ["banner", "evals", "http-request", "overview", "release", "tool-call"];
+
+// the docs for people ship too: an installed package is often what an agent reads. The pages follow the registry.
+const DOCS: readonly string[] = [
+  ...["adding-a-source", "cache", "clients", "releasing", "self-hosting"].map((name) => `docs/${name}.md`),
+  ...ASSETS.flatMap((name) => [`docs/assets/${name}-dark.svg`, `docs/assets/${name}-light.svg`]),
+  ...["README", "map", ...dataSources(sources).map((s) => s.id)].map((id) => `docs/sources/${id}.md`),
+];
+
 // `files` in package.json decides what ships; this list makes every change to it a deliberate one. The bundle, the
-// lazily loaded PDF reader and its licences, plus what the registry page and npm itself need.
+// lazily loaded PDF reader and its licences, the docs, plus what the registry page and npm itself need.
 export const PACK_FILES: readonly string[] = [
   "CHANGELOG.md",
   "LICENSE",
@@ -17,6 +28,7 @@ export const PACK_FILES: readonly string[] = [
   "dist/dutch-data.js",
   "dist/pdf.js",
   "dist/pdf.js.LICENSES.txt",
+  ...DOCS,
   "package.json",
 ];
 

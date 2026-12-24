@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { formatBytes, PACK_FILES, packProblems, parsePackOutput, type PackReport } from "../scripts/check-pack.ts";
+import { sources } from "../src/app/registry.ts";
+import { dataSources } from "../scripts/docs/pages.ts";
 
 function report(paths: readonly string[], size = 500_000): PackReport {
   return { filename: "pkg-1.0.0.tgz", size, unpackedSize: size * 3, files: paths.map((path) => ({ path, size: 100 })) };
@@ -41,6 +44,20 @@ describe("packProblems", () => {
     expect(PACK_FILES).toContain("dist/pdf.js.LICENSES.txt");
     expect(PACK_FILES).toContain("CHANGELOG.md");
     expect(PACK_FILES.some((p) => p.startsWith("src/") || p.startsWith("test/"))).toBe(false);
+  });
+});
+
+describe("PACK_FILES and the docs", () => {
+  test("every file under docs/ ships, so an installed package can read them; each is named", () => {
+    const root = join(import.meta.dirname, "..");
+    const onDisk = [...new Bun.Glob("docs/**/*").scanSync({ cwd: root })].toSorted();
+    expect(PACK_FILES.filter((p) => p.startsWith("docs/")).toSorted()).toEqual(onDisk);
+  });
+
+  test("a new source's page is on the list without an edit here", () => {
+    for (const s of dataSources(sources)) expect(PACK_FILES).toContain(`docs/sources/${s.id}.md`);
+    expect(PACK_FILES).toContain("docs/sources/map.md");
+    expect(PACK_FILES).toContain("docs/sources/README.md");
   });
 });
 
