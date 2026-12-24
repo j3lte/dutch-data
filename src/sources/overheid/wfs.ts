@@ -152,7 +152,7 @@ function layerNotes(onbekend: readonly string[], elders: readonly string[]): str
   const notes: string[] = [];
   if (onbekend.length === 1) notes.push(`de dataset noemt laag ${few(onbekend)}, die niet in deze service staat`);
   if (onbekend.length > 1) notes.push(`de dataset noemt lagen ${few(onbekend)}, die niet in deze service staan`);
-  if (elders.length) notes.push(`de dataset heeft ook WFS-lagen op een andere service (${few(elders)}): kies die met \`resource\``);
+  if (elders.length) notes.push(`de dataset heeft ook WFS-lagen op een andere service: kies die met \`resource\` (${few(elders)})`);
   return notes;
 }
 
@@ -216,14 +216,13 @@ function neededProperties(s: Spec): string | undefined {
   return names.some((n) => n.includes(",")) ? undefined : [...new Set(names)].join(",");
 }
 
-function pageUrl(q: WfsQuery, s: Spec, page: number, start: number, lean: boolean): string {
+function pageUrl(q: WfsQuery, s: Spec, page: number, start: number | undefined, lean: boolean): string {
   const props = lean ? neededProperties(s) : undefined;
   return `${q.base}?${new URLSearchParams({
     ...q.common,
     outputFormat: "application/json",
     count: String(page),
-    // 0 is the default, and GeoServer refuses any startIndex on a layer without a primary key
-    ...(start ? { startIndex: String(start) } : {}),
+    ...(start === undefined ? {} : { startIndex: String(start) }),
     ...(props ? { propertyName: props } : {}),
     ...(s.geo ? { srsName: "EPSG:4326" } : {}),
   })}`;
@@ -279,12 +278,17 @@ function rejectedProperties(err: unknown): boolean {
 /**
  * The first page. A server that refuses `propertyName` (an unknown field name) gets the plain request instead, so a
  * wrong field ends in our "unknown field" hint with the field list; `lean` says which request was used.
+ *
+ * startIndex is sent when it is 0 too: GeoServer orders by primary key only when it is there, and a first page in
+ * another order than the next ones repeats rows and misses others. A layer without a primary key refuses any startIndex
+ * (several data.rivm.nl maps): its first page is asked without, and a next page fails.
  */
 const firstPage = Effect.fn("overheid.firstPage")(function* (q: WfsQuery, s: Spec, page: number, from: number): Effect.fn.Return<{ j: Page; url: string; lean: boolean }, ToolFailure, Upstream> {
-  const fetch = (lean: boolean) => {
-    const url = pageUrl(q, s, page, from, lean);
+  const ask = (lean: boolean, start: number | undefined) => {
+    const url = pageUrl(q, s, page, start, lean);
     return Effect.map(getJson<Page>(url, { timeoutMs: TIMEOUT_MS }), (j) => ({ j, url, lean }));
   };
+  const fetch = (lean: boolean) => ask(lean, from).pipe(Effect.catchIf((e) => from === 0 && e instanceof UpstreamError && e.status === 400, () => ask(lean, undefined)));
   if (neededProperties(s) === undefined) return yield* fetch(false);
   const head = yield* fetch(true).pipe(Effect.catchIf(rejectedProperties, () => fetch(false)));
   const got = head.j.features ?? [];
@@ -358,7 +362,7 @@ const fullFields = Effect.fn("overheid.wfsFullFields")(function* (q: WfsQuery, s
   const names = st.lean ? (neededProperties(s)?.split(",") ?? []) : [];
   const missing = names.some((n) => n !== "id" && !st.feats.some((f) => Object.hasOwn((f.properties as Row | undefined) ?? {}, n)));
   if (!missing || !st.feats.length) return undefined;
-  const j = yield* getJson<Page>(pageUrl(q, s, 1, 0, false), { timeoutMs: TIMEOUT_MS });
+  const j = yield* getJson<Page>(pageUrl(q, s, 1, undefined, false), { timeoutMs: TIMEOUT_MS });
   const f = j.features?.[0];
   return f ? Object.keys(featureRow(f)) : undefined;
 });

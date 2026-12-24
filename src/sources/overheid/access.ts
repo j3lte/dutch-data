@@ -237,7 +237,7 @@ export function classify(d: CkanPackage): Toegang {
 export interface WfsNames {
   /** Layer names given for the queried service, in record order. */
   namen: string[];
-  /** Names of the resources on other WFS services (for `resource`). */
+  /** The resources on other WFS services as "3=name", for `resource`: one name is often used on both services. */
   elders: string[];
 }
 
@@ -269,17 +269,16 @@ function urlTypeNames(url: string): string[] {
 export function wfsNames(d: CkanPackage, endpoint: string): WfsNames {
   const service = serviceKey(endpoint);
   const namen = new Set<string>();
-  const elders = new Set<string>();
-  for (const x of resourcesOf(d)) {
+  const elders: string[] = [];
+  for (const [i, x] of resourcesOf(d).entries()) {
     if (!x.url || !hasFormat(x, "WFS", WFS)) continue;
     if (serviceKey(x.url) !== service) {
-      elders.add(x.name);
+      elders.push(`${i + 1}=${x.name}`);
       continue;
     }
     const asked = urlTypeNames(x.url);
     for (const n of asked.length ? asked : [x.name]) namen.add(n);
   }
   namen.delete("");
-  elders.delete("");
-  return { namen: [...namen], elders: [...elders] };
+  return { namen: [...namen], elders };
 }

@@ -74,7 +74,8 @@ describe("WFS group scan: propertyName", () => {
     const e = await runTest(Effect.flip(callE({ ...base0, group: ["naam"] })), { route: refusing });
     expect(e).toBeInstanceOf(UpstreamError);
     expect((e as UpstreamError).status).toBe(400);
-    expect(featureCalls().map((u) => u.searchParams.has("propertyName"))).toEqual([true, false]);
+    // each once with and once without startIndex, which GeoServer may refuse too
+    expect(featureCalls().map((u) => u.searchParams.has("propertyName"))).toEqual([true, true, false, false]);
   });
   test("a 200 XML exception for the lean request falls back to the plain one (unknown-field note)", async () => {
     const xml: Route = (u) => {
@@ -111,7 +112,7 @@ describe("WFS paging", () => {
     expect(flight.max).toBe(3);
     expect((r.rijen as Obj[]).map((x) => x.n)).toEqual(Array.from({ length: 1000 }, (_, i) => 5200 + i));
     expect(r.totaal).toBe(6500);
-    expect(featureCalls().map((u) => u.searchParams.get("startIndex"))).toEqual([null, "1000", "2000", "3000", "4000", "5000", "6000"]);
+    expect(featureCalls().map((u) => u.searchParams.get("startIndex"))).toEqual(["0", "1000", "2000", "3000", "4000", "5000", "6000"]);
   });
   test("a limit-only query is one request; a scan fetches exactly the pages the matches fill", async () => {
     await run({ dataset: WFS, type: "wfs", layer: "gemeentegebied", limit: 1000 }, pagedWfs(9000, { now: 0, max: 0 }));
@@ -143,7 +144,7 @@ describe("WFS paging", () => {
     };
     const r = await run({ dataset: WFS, type: "wfs", layer: "gemeentegebied", group: ["n"], limit: 1000 }, route);
     expect(r.totaal).toBe(2400);
-    expect(featureCalls().map((u) => u.searchParams.get("startIndex"))).toEqual([null, "1000", "2000"]);
+    expect(featureCalls().map((u) => u.searchParams.get("startIndex"))).toEqual(["0", "1000", "2000"]);
   });
   test("a short page in the middle ends the scan; later pages are dropped and the count is a lower bound", async () => {
     const route: Route = (u) => {

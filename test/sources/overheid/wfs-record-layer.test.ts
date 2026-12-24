@@ -96,7 +96,7 @@ describe("wfsNames", () => {
     ["ows and wfs outside GeoServer", "https://h.nl/a/ows", "https://h.nl/a/wfs"],
     ["path case", "https://h.nl/A/wfs", "https://h.nl/a/wfs"],
   ])("other service: %s", (_name, a, b) => {
-    expect(names([res("l", a)], b)).toEqual({ namen: [], elders: ["l"] });
+    expect(names([res("l", a)], b)).toEqual({ namen: [], elders: ["1=l"] });
   });
 });
 
@@ -143,13 +143,20 @@ describe("overheid_query: the record's layer", () => {
   test("the layer of the queried service, with a note about the other one", async () => {
     const r = await call(rows, route(elsewhere, both));
     expect(r.laag).toBe("ns:een");
-    expect(r.let).toEqual(["de dataset heeft ook WFS-lagen op een andere service (twee): kies die met `resource`"]);
+    expect(r.let).toEqual(["de dataset heeft ook WFS-lagen op een andere service: kies die met `resource` (2=twee)"]);
   });
 
   test.each(["2", "twee"])("`resource` %s picks the second service", async (resource) => {
     const r = await call({ ...rows, resource }, route(elsewhere, both));
     expect(r).toMatchObject({ endpoint: `${OTHER}`, laag: "ns:twee" });
     expect(r.let).toBeUndefined();
+  });
+
+  test("the same name on two services: the note gives the number, which picks the other one", async () => {
+    const rs = [res("een"), res("een", `${PUBLIC}/geo/wms`, "WMS"), res("een", OTHER)];
+    const r = await call(rows, route(rs, both));
+    expect(r.let).toEqual(["de dataset heeft ook WFS-lagen op een andere service: kies die met `resource` (3=een)"]);
+    expect(await call({ ...rows, resource: "3" }, route(rs, both))).toMatchObject({ endpoint: OTHER, laag: "ns:een" });
   });
 
   test("`resource` picks a layer of the same service", async () => {

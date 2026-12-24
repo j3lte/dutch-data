@@ -1,5 +1,6 @@
 // A WFS whose page cap is below ours: the scan pages on by the rows received, or says that it is cut.
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { wfs } from "../../../src/sources/overheid/wfs.ts";
 import type { Spec } from "../../../src/sources/overheid/spec.ts";
 import { json, runTest, text, world, type Route } from "../../support/effect.ts";
@@ -169,11 +170,65 @@ test("a server that ignores count does not return more rows than asked", async (
   expect(r.totaal).toBe(3000);
 });
 
-// GeoServer on a view without a primary key (several data.rivm.nl maps) refuses any startIndex, 0 included
-test("the first page is asked without startIndex", async () => {
-  const route: Route = (u) =>
-    capabilities(u) ??
-    (u.searchParams.has("startIndex") ? text("Cannot do natural order without a primary key", 400) : json({ features: [{ id: 1, properties: { n: 1 } }], numberMatched: 342 }));
-  const r = await runTest(wfs(WFS, spec({ limit: 1 })), { route });
-  expect(r.rijen).toHaveLength(1);
+/** GeoServer on a view without a primary key (several data.rivm.nl maps): any startIndex is a 400, 0 included. */
+function keyless(total: number): Route {
+  return (u, c) => {
+    if (u.searchParams.has("startIndex")) return text("Cannot do natural order without a primary key", 400);
+    return odd({ total, id: (i) => i })(u, c);
+  };
+}
+
+/** GeoServer on a table: in table order without startIndex (here reversed), by primary key with it, 0 included. */
+function keyed(total: number): Route {
+  return async (u, c) => {
+    const page = (await odd({ total, id: (i) => i })(u, c)) as Response;
+    if (u.searchParams.get("request") === "GetCapabilities" || u.searchParams.has("startIndex")) return page;
+    const n = Number(u.searchParams.get("count"));
+    return json({ features: Array.from({ length: Math.min(n, total) }, (_, i) => ({ id: total - 1 - i, properties: { n: 1, k: total - 1 - i } })), numberMatched: total });
+  };
+}
+
+describe("WFS row order", () => {
+  test("the first page has the order of the next ones: every row once", async () => {
+    const r = await runTest(wfs(WFS, spec({ agg: { fn: "sum", veld: "k" } })), { route: keyed(2500) });
+    expect(r.rijen).toEqual([{ sum_k: (2500 * 2499) / 2 }]);
+    expect(r.totaal).toBe(2500);
+  });
+
+  test("rows from 0 and rows from an offset join up", async () => {
+    const at = async (offset: number): Promise<unknown[]> => (await runTest(wfs(WFS, spec({ limit: 3, offset })), { route: keyed(10) })).rijen.map((x) => x.id);
+    expect([...(await at(0)), ...(await at(3))]).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+});
+
+describe("WFS that refuses startIndex", () => {
+  test.each([
+    ["rows", spec({ limit: 5 }), 5],
+    ["a sum over one page", SUM, 1],
+  ])("%s: asked again without it", async (_name, s, n) => {
+    const r = await runTest(wfs(WFS, s), { route: keyless(342) });
+    expect(r.rijen).toHaveLength(n);
+    expect(r.totaal).toBe(342);
+    expect(pages()).toBe(2);
+  });
+
+  test("a misspelled group field still gets the field list", async () => {
+    const lean: Route = (u, c) => (u.searchParams.has("propertyName") ? text("Requested property is not available", 400) : keyless(3)(u, c));
+    const r = await runTest(wfs(WFS, spec({ group: ["nn"] })), { route: lean });
+    expect(r.let?.join(" ")).toContain("velden: id, n, k");
+  });
+
+  test("a server that ignores the misspelled field: the same field list", async () => {
+    const ignoring: Route = (u, c) => (u.searchParams.has("propertyName") && !u.searchParams.has("startIndex") ? json({ features: [{ id: 0, properties: {} }] }) : keyless(3)(u, c));
+    const r = await runTest(wfs(WFS, spec({ group: ["nn"] })), { route: ignoring });
+    expect(r.let?.join(" ")).toContain("velden: id, n, k");
+  });
+
+  test.each([
+    ["more than one page", SUM],
+    ["an offset", spec({ offset: 10 })],
+  ])("%s fails: there is no order to page by", async (_name, s) => {
+    const e = await runTest(Effect.flip(wfs(WFS, s)), { route: keyless(2500) });
+    expect(e).toMatchObject({ _tag: "UpstreamError", status: 400 });
+  });
 });
