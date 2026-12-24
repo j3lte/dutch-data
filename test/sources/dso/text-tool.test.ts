@@ -31,7 +31,7 @@ describe("dso_text of a document", () => {
   test("a part that is not there shows the one above it, and says so", async () => {
     const out = await call("dso_text", { document: UTRECHT_PLAN, onderdeel: "artikel 4.9 lid 77" });
     expect(out.onderdeel).toStartWith("artikel 4.9 ");
-    expect(notes(out)).toContain("artikel 4.9 lid 77 is not in this document: shown is the part above it");
+    expect(notes(out)).toContain("Artikel 4.9 lid 77 is not in this document: shown is the part above it");
     const e = await fails("dso_text", { document: UTRECHT_PLAN, onderdeel: "artikel 999" });
     expect(e.hint).toContain("leave onderdeel out");
   });
@@ -107,7 +107,7 @@ describe("dso_text of an old plan", () => {
   test("a sub part that is not there shows the one above it", async () => {
     const out = await call("dso_text", { document: WRO, onderdeel: "artikel 4.2.9" });
     expect(out.onderdeel).toStartWith("4.2");
-    expect(notes(out)).toContain("artikel 4.2.9 is not in this document: shown is the part above it");
+    expect(notes(out)).toContain("Artikel 4.2.9 is not in this document: shown is the part above it");
   });
 
   test("a chapter is found by its heading; an article without text says so", async () => {

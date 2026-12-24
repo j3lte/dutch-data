@@ -7,7 +7,7 @@ import { dayAt } from "../../lib/dates.ts";
 import { uniformRows } from "../../lib/output.ts";
 import { findPassages, queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
-import { NO_ADVICE } from "./answer.ts";
+import { NO_ADVICE, sentences } from "./answer.ts";
 import { docFields, documentById, newerVersion, planById, planText, structureOf, type DsoFn } from "./data.ts";
 import type { DsoError } from "./client.ts";
 import { PLANNEN_KEY, PRESENTEREN_KEY } from "./keys.ts";
@@ -146,7 +146,11 @@ function documentContents(structure: Structure): Body {
 
 const needKey = Effect.fn("dso.needKey")(function* (key: KeyInfo, what: string) {
   const config = yield* AppConfig;
-  if (!keyUsable(config, key.name)) return yield* Effect.fail(keyNeeded(config, [key], what));
+  if (keyUsable(config, key.name)) return;
+  // without either key, name both: which one is needed depends on what is read
+  const other = key === PRESENTEREN_KEY ? PLANNEN_KEY : PRESENTEREN_KEY;
+  const both = `Reading a document or an old plan (a document needs ${PRESENTEREN_KEY.name}, an old plan ${PLANNEN_KEY.name})`;
+  return yield* Effect.fail(keyUsable(config, other.name) ? keyNeeded(config, [key], what) : keyNeeded(config, [PRESENTEREN_KEY, PLANNEN_KEY], both));
 });
 
 /** An id the API does not have is a wrong input, not an outage. */
@@ -224,5 +228,5 @@ export const dsoText = Effect.fn("dso.text")(function* (input: TextInput): DsoFn
   yield* check(input);
   const { head, body } = yield* input.document.startsWith("/") ? ofDocument(input) : ofPlan(input);
   const datum = dayAt(yield* Clock.currentTimeMillis);
-  return { ...head, datum, ...body.fields, let_op: [...body.notes, NO_ADVICE] };
+  return { ...head, datum, ...body.fields, let_op: sentences([...body.notes, NO_ADVICE]) };
 });

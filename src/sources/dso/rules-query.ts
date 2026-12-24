@@ -3,7 +3,7 @@ import { Clock, Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { uniformRows } from "../../lib/output.ts";
-import { approximate, header, LOCATION_HINT, NO_ADVICE } from "./answer.ts";
+import { approximate, header, LOCATION_HINT, NO_ADVICE, sentences } from "./answer.ts";
 import { documentsAt, geometryOf } from "./client.ts";
 import { annotationsAt, docFields, documentList, newerVersion, structureOf, type Doc, type DocList, type DsoFn } from "./data.ts";
 import { OFF_PARCEL, resolvePlace, SWAPPED_NOTE, type Place } from "./place.ts";
@@ -152,13 +152,13 @@ export const dsoRules = Effect.fn("dso.rules")(function* (input: RulesInput): Ds
     ...(isPlan ? { pons: annotations.inPons } : {}),
     ...selectionFields(selected),
     ...rows("aanwijzingen", annotations.aanwijzingen),
-    let_op: [
+    let_op: sentences([
       ...findings(selected, selected.gezochtOp !== undefined),
       ...newerVersion(doc),
       ...protecting(list, doc),
       annotations.inPons === "ja" && isPlan ? NOTES.pons : NOTES.oldPlans,
       ...pointNotes(place),
       NO_ADVICE,
-    ],
+    ]),
   };
 });

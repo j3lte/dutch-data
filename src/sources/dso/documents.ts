@@ -2,7 +2,9 @@
 import { Clock, Effect } from "effect";
 import { dayAt } from "../../lib/dates.ts";
 import { uniformRows } from "../../lib/output.ts";
-import { approximate, gapsOf, geometryAt, header, NO_ADVICE, part, unlessAllFailed, type Part } from "./answer.ts";
+import { AppConfig } from "../../core/config.ts";
+import { keyNeeded, keyUsable } from "../../core/keys.ts";
+import { approximate, gapsOf, geometryAt, header, NO_ADVICE, part, sentences, unlessAllFailed, type Part } from "./answer.ts";
 import { documentsAt, documentsOf } from "./client.ts";
 import { documentList, draftList, laterList, planList, type Doc, type DocList, type DsoFn, type Listed } from "./data.ts";
 import type { Draft } from "./drafts.ts";
@@ -116,7 +118,7 @@ function search(place: Place) {
 /** Documents that the list of today does not hold; without that list none of them can be told apart. */
 function laterPart(place: Place, datum: string, documents: Part<DocList> | undefined) {
   if (!documents) return Effect.succeed(undefined);
-  if (!documents.ok) return Effect.succeed<Part<Listed<Doc>>>({ ok: false, note: `Not checked: ${LATER}.`, error: documents.error });
+  if (!documents.ok) return Effect.succeed<Part<Listed<Doc>>>({ ...documents, name: LATER, why: "" });
   const now = new Set(documents.value.docs.map((d) => d.id));
   const later = Effect.map(laterList(search(place), datum), ({ rows, compleet }) => ({ rows: rows.filter((d) => !now.has(d.id)), compleet }));
   return part(PRESENTEREN_KEY, LATER, later);
@@ -150,13 +152,18 @@ function placeNotes(place: Place, soort: Soort): string[] {
   return [...approximate(place), ...gemeente, ...place.notities];
 }
 
+/** The answer names the gap of the documents itself: the pons note does not repeat why. */
+function told(documents: Part<DocList>): Part<DocList> {
+  return documents.ok ? documents : { ...documents, why: "" };
+}
+
 /** The pons only matters for the plans that are listed as applying. */
 const planFields = Effect.fn("dso.planFields")(function* (soort: Soort, place: Place, got: Parts, now: number) {
   if (!got.plans?.ok) return { fields: {}, hidden: [], notes: [] };
   const groups: PlanGroups = planGroups(got.plans.value.rows);
   const listed = LISTED[soort];
   const old: OldPlans | undefined =
-    listed.includes("oude_plannen") && got.documents ? yield* splitByPons(place, { rows: groups.oud, compleet: got.plans.value.compleet }, got.documents, now) : undefined;
+    listed.includes("oude_plannen") && got.documents ? yield* splitByPons(place, { rows: groups.oud, compleet: got.plans.value.compleet }, told(got.documents), now) : undefined;
   const all = { oude_plannen: groups.oud, plannen_in_ontwikkeling: groups.ontwikkeling, oud_beleid: groups.beleid };
   const hidden = (Object.keys(all) as Group[]).filter((g) => !listed.includes(g) && all[g].length).map((g) => `${g} ${all[g].length}`);
   const fields = {
@@ -180,9 +187,17 @@ function foundNothing({ documents, plans }: Parts): boolean {
 }
 
 /** With neither key nothing can be asked: say which keys, rather than the first part's gap. */
+const needKeys = Effect.fn("dso.needKeys")(function* (place: Place) {
+  const config = yield* AppConfig;
+  // the old plans are listed per address, so for a gemeente only the key of the documents helps
+  const keys = place.soort === "gemeente" ? [PRESENTEREN_KEY] : [PRESENTEREN_KEY, PLANNEN_KEY];
+  if (!keys.some((k) => keyUsable(config, k.name))) return yield* Effect.fail(keyNeeded(config, keys, "This question", "one"));
+});
+
 export const dsoDocuments = Effect.fn("dso.documents")(function* (input: { locatie: string; soort: Soort }): DsoFn<object> {
   const { soort } = input;
   const place = yield* resolvePlace(input.locatie);
+  yield* needKeys(place);
   const now = yield* Clock.currentTimeMillis;
   const datum = dayAt(now);
   const got = yield* parts(place, soort, datum);
@@ -201,7 +216,7 @@ export const dsoDocuments = Effect.fn("dso.documents")(function* (input: { locat
     ...(hidden.length ? { niet_getoond: hidden.join(", ") } : {}),
     ...later.fields,
     ...drafts?.fields,
-    let_op: [
+    let_op: sentences([
       ...gapsOf([listed, got.plans, got.drafts, got.later]),
       ...(foundNothing({ documents: listed, plans: got.plans }) ? [NOTES.nothing] : []),
       ...plans.notes,
@@ -210,6 +225,6 @@ export const dsoDocuments = Effect.fn("dso.documents")(function* (input: { locat
       ...(drafts?.notes ?? []),
       ...placeNotes(place, soort),
       NO_ADVICE,
-    ],
+    ]),
   };
 });

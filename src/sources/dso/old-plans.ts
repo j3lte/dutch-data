@@ -50,9 +50,10 @@ function all(rows: Plan[], pons: Pons, note: string): OldPlans {
 /** The pons decision for the plans found: `documents` are those at the same place. */
 export const splitByPons = Effect.fn("dso.splitByPons")(function* (place: Place, plans: Listed<Plan>, documents: Part<DocList>, now: number): Effect.fn.Return<OldPlans, never, Effect.Services<ReturnType<typeof ponsAt>>> {
   const { rows } = plans;
-  const unchecked = (reason: string): OldPlans => all(rows, "niet gecontroleerd", `Not checked: the pons was not checked, so the omgevingsplan may have replaced some of these old plans. ${reason}`);
+  const unchecked = (reason: string): OldPlans =>
+    all(rows, "niet gecontroleerd", `Not checked: the pons, so the omgevingsplan may have replaced some of these old plans. ${reason}`.trimEnd());
   if (!rows.length) return all(rows, "niet gecontroleerd", "");
-  if (!documents.ok) return unchecked(documents.note);
+  if (!documents.ok) return unchecked(documents.why);
   const failed = (error: DsoError) => Effect.succeed(unchecked(why(error, now)));
   return yield* Effect.gen(function* () {
     const pons = yield* ponsAt(place, documents.value);

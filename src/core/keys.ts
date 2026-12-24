@@ -132,10 +132,15 @@ export function keyNeeded(config: Config, keys: readonly KeyInfo[], what: string
   return new ToolInputError({ message: `${what} needs an API key${which}: ${keys.map((k) => missing(k)).join(" ")}`, hint: howToSetKey(config) });
 }
 
+/** Why a part that needs `key` is left out, and how to set it; empty when the key is there. */
+export function keyGapReason(config: Config, key: KeyInfo): string {
+  return keyState(config, key.name) === "not set" ? `${missing(key)} ${howToSetKey(config)}` : "";
+}
+
 /** The note in a partial answer on the `part` left out for want of `key`. Why and how to set it only for a key that is not set. */
 export function keyGap(config: Config, key: KeyInfo, part: string): string {
-  const gap = `Not checked: ${part}.`;
-  return keyState(config, key.name) === "not set" ? `${gap} ${missing(key)} ${howToSetKey(config)}` : gap;
+  const reason = keyGapReason(config, key);
+  return reason ? `Not checked: ${part}. ${reason}` : `Not checked: ${part}.`;
 }
 
 /**

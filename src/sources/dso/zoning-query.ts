@@ -3,7 +3,7 @@ import { Clock, Effect, Result } from "effect";
 import { inputError, UpstreamError } from "../../core/errors.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { uniformRows } from "../../lib/output.ts";
-import { approximate, header, LOCATION_HINT, NO_ADVICE, part, why } from "./answer.ts";
+import { approximate, header, LOCATION_HINT, NO_ADVICE, part, sentences, why } from "./answer.ts";
 import { documentsAt, geometryOf, type DsoError } from "./client.ts";
 import { documentList, planById, planList, planObjects, type DsoFn, type Listed } from "./data.ts";
 import { PRESENTEREN_KEY } from "./keys.ts";
@@ -69,7 +69,7 @@ const readPlan = Effect.fn("dso.readPlan")(function* (plan: Plan, place: Place, 
     maten: uniformRows(measures(maten)),
     aanduidingen: uniformRows(aanduidingen),
     besluitvlakken: uniformRows(besluitvlakken),
-    opmerking: [...remarks(plan, zoning, place), ...notes],
+    opmerking: sentences([...remarks(plan, zoning, place), ...notes]),
   };
 });
 
@@ -158,7 +158,7 @@ export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: st
     ...header(place, dayAt(now)),
     ...(read.rows.length ? { plannen: read.rows } : {}),
     ...(!input.plan && old.vervangen.length ? { vervangen_plannen: uniformRows(old.vervangen.map(planRow)) } : {}),
-    let_op: [
+    let_op: sentences([
       ...read.notes,
       ...chosen.notes,
       ...noPlans(chosen, old, groups),
@@ -169,6 +169,6 @@ export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: st
       ...approximate(place),
       ...place.notities,
       NO_ADVICE,
-    ],
+    ]),
   };
 });

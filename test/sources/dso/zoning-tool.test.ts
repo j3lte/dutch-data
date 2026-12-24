@@ -130,7 +130,7 @@ describe("dso_zoning", () => {
   ])("%s the pons is not checked, and it says so", async (_label, env, fake, why) => {
     const out = await call("dso_zoning", { locatie: ADDRESS }, fake, env);
     expect(out.plannen).toHaveLength(5);
-    expect(notes(out)).toContain("the pons was not checked");
+    expect(notes(out)).toContain("Not checked: the pons, so");
     expect(notes(out)).toContain(why);
   });
 

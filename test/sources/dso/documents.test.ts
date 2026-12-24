@@ -129,7 +129,7 @@ describe("dso_documents", () => {
     expect(ids(out.oude_plannen)).toEqual(ALL_PLANS);
     expect(notes(out)).toContain("Not checked: the omgevingsplan, verordeningen");
     expect(notes(out)).toContain("DSO_API_KEY is not set here");
-    expect(notes(out)).toContain("the pons was not checked");
+    expect(notes(out)).toContain("Not checked: the pons, so");
     expect(notes(out)).not.toContain("next to the omgevingsplan");
   });
 
@@ -208,7 +208,7 @@ describe("dso_documents", () => {
     const pdok = (u: URL) => ((u.searchParams.get("fq") ?? "").startsWith("type:perceel") ? pdokDocs() : undefined);
     const out = await call("dso_documents", { locatie: ADDRESS }, { pdok });
     expect(out.plaats.perceel).toBeUndefined();
-    expect(notes(out)).toContain("only the address point was checked");
+    expect(notes(out)).toContain("Only the address point was checked");
   });
 
   test("an input that is no place has a usable hint", async () => {
@@ -332,5 +332,54 @@ describe("dso_documents, what is decided but not in force yet", () => {
     expect(out.ontwerp.length).toBeGreaterThan(0);
     expect(notes(out)).toContain("Not checked: documents that are decided but not in force yet.");
     expect(requests(P_HOST).filter((r) => r.includes("inWerkingOp"))).toEqual([]);
+  });
+});
+
+describe("dso, what is said about missing and refused keys", () => {
+  const address = { locatie: ADDRESS };
+  const refusing = () => new Response("{}", { status: 401 });
+  const times = (text: string, piece: string) => text.split(piece).length - 1;
+
+  test.each(["regels", "beleid", "ontwerp", "alles"])("soort=%s with no key names both keys, once", async (soort) => {
+    const e = await fails("dso_documents", { ...address, soort }, {}, {});
+    expect(e.message).toContain("one of these is enough");
+    expect(e.message).toContain("DSO_API_KEY is not set here");
+    expect(e.message).toContain("DSO_PLANNEN_API_KEY is not set here");
+    expect(requests(P_HOST).concat(requests(R_HOST))).toEqual([]);
+  });
+
+  test("a gemeente with no key names only the key that lists its documents", async () => {
+    const e = await fails("dso_documents", { locatie: "gemeente Utrecht" }, {}, {});
+    expect(e.message).toContain("DSO_API_KEY is not set here");
+    expect(e.message).not.toContain("DSO_PLANNEN_API_KEY");
+  });
+
+  test.each([UTRECHT_PLAN, "NL.IMRO.0344.BPVOGELENBUURT-VA01"])("dso_text %s with no key names both keys", async (document) => {
+    const e = await fails("dso_text", { document }, {}, {});
+    expect(e.message).toContain("DSO_API_KEY is not set here");
+    expect(e.message).toContain("DSO_PLANNEN_API_KEY is not set here");
+  });
+
+  test("both keys refused: both named, the long explanation once", async () => {
+    const e = await fails("dso_documents", address, { p: refusing, r: refusing });
+    expect(e.message).toContain("DSO_API_KEY");
+    expect(e.message).toContain("DSO_PLANNEN_API_KEY");
+    expect(times(e.message, "request a new one")).toBe(1);
+    expect(times(e.message, "(HTTP 401)")).toBe(1);
+  });
+
+  test("one missing key is explained once in an answer, later gaps only name it", async () => {
+    const out = await call("dso_documents", { ...address, soort: "alles" }, {}, ONLY_R);
+    const all = notes(out);
+    expect(times(all, "It unlocks")).toBe(1);
+    expect(times(all, "DSO_API_KEY is not set here")).toBeGreaterThan(1);
+    expect(all).toContain("Not checked: the pons, so the omgevingsplan may have replaced some of these old plans.");
+    expect(times(all, "Not checked: the pons was")).toBe(0);
+  });
+
+  test("a refused key is explained once in an answer", async () => {
+    const out = await call("dso_documents", { ...address, soort: "alles" }, { p: refusing });
+    expect(times(notes(out), "request a new one")).toBe(1);
+    expect(times(notes(out), "For the same reason as above.")).toBeGreaterThan(0);
   });
 });

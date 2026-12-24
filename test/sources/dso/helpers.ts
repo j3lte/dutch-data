@@ -144,6 +144,7 @@ export function callE(name: string, input: Obj): Effect.Effect<Obj, unknown, Too
 export async function call(name: string, input: Obj, fake: Fake = {}, env: Record<string, string> = BOTH): Promise<Obj> {
   const out = await runTest(drive(callE(name, input)), { route: route(fake), env, clock: "test" });
   checkWire();
+  checkNotes(out);
   return out;
 }
 
@@ -189,4 +190,10 @@ export function objectsArtikelen(): string[] {
   const replies = places.flatMap((p) => ["any", "all", "address"].map((n) => fixture(`objects-${p}-${n}`)));
   const zonings = [...replies, fixture("objects-eindhoven-tam")].map((any) => mergeObjects({ any }));
   return [...new Set(zonings.flatMap((z) => [...z.bestemmingen, ...z.aanduidingen].flatMap((o) => o.artikel ?? [])))];
+}
+
+/** Every note line is a sentence: it does not start with a small letter and it ends with a stop. */
+function checkNotes(out: Obj): void {
+  const lines: string[] = [...(out.let_op ?? []), ...(out.plannen ?? []).flatMap((p: Obj) => p.opmerking ?? [])];
+  for (const line of lines) expect(line).toMatch(/^[^a-z][\s\S]*[.!?]$/);
 }
