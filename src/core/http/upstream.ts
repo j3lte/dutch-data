@@ -19,6 +19,11 @@
  * - `json`, `text` and `bytes` stream the body within what is left of the attempt's budget, refusing more than
  *   `maxBytes` (a declared `content-length` over it before reading). A failing read (reset, timeout) retries the whole
  *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
+ * - `open` is `request` plus the body as a stream, read only as fast as the consumer pulls: one reader, one chunk in
+ *   hand, nothing buffered. A declared `content-length` over `maxBytes` is refused before any chunk. The stream fails
+ *   past `maxBytes` decoded bytes (`refused`), when no chunk arrives within the route timeout while the consumer is
+ *   pulling (`timeout`), on a reset (`network`), when it ends with other than the declared bytes (`network`: a cut
+ *   document never looks complete) and once the caller's `Scope` closed (`network`). No retry once it is handed out.
  * - With `cache`, `json` and `text` go through `Cache.cached`, the whole exchange being the fetch.
  *
  * Refusals (invalid URL, SSRF, bad or too many redirects, oversized body, invalid JSON) fail `reason: "refused"` at
@@ -91,6 +96,16 @@ export interface Scanned {
   over: boolean;
 }
 
+/** An accepted response whose body is read only as fast as the consumer pulls. */
+export interface Opened {
+  status: number;
+  /** The upstream Content-Type, "" when absent. */
+  contentType: string;
+  /** Body size in bytes, only when the source declared it and the body is not content-encoded. */
+  length: number | undefined;
+  body: Stream.Stream<Uint8Array, UpstreamError>;
+}
+
 export interface HttpStats {
   calls: number;
   bytes: number;
@@ -119,6 +134,15 @@ export class Upstream extends Context.Service<
      * arrived. `push` must not throw (a thrown error is a defect).
      */
     scan(res: HttpClientResponse.HttpClientResponse, spec: RequestSpec, push: (chunk: Uint8Array) => boolean): Effect.Effect<Scanned, UpstreamError>;
+    /**
+     * `request()` with its body as a single-use stream, for a document passed on as it arrives. `content-length` over
+     * `maxBytes` (spec, else settings) fails `refused` before any chunk (`isTooLarge`), a content-encoded one too,
+     * although it gives no `length`. The stream fails `refused` past `maxBytes` decoded bytes, `timeout` when no chunk
+     * arrives within the route timeout (`spec.timeoutMs`, else settings) while the consumer is pulling, and `network`
+     * on a reset, on a body that ends with other than `length` bytes, or when the scope closed (which cancels the
+     * fetch body): it never ends normally on a cut document.
+     */
+    open(spec: RequestSpec): Effect.Effect<Opened, Errors, Scope.Scope>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
     /**
      * Count `error` for the spec's breaker key as if an exchange had failed with it: for a failure seen outside one
@@ -704,6 +728,87 @@ const scanResponse = Effect.fn("core.scanResponse")(function* (
   return { bytes: d.bytes, stopped: d.stopped, over: d.over };
 });
 
+/** One opened body between its pulls. */
+interface Pulled {
+  spec: RequestSpec;
+  status: number;
+  reader: ReturnType<typeof readerOf>;
+  length: number | undefined;
+  max: number;
+  /** How long one chunk may take. */
+  ms: number;
+  stats: HttpStats;
+  total: number;
+  /** The scope closed: `reader.cancel()` resolves a pending `read()` with `done`, which is not the document's end. */
+  closed: boolean;
+}
+
+/** One `read()`, never rejecting; a `Failed` for a reset or for no answer within `ms`. */
+function readChunk(b: Pulled) {
+  const read = Effect.promise(() => b.reader.read().then((result) => ({ _tag: "read" as const, result }), readFailure));
+  return read.pipe(Effect.timeoutOrElse({ duration: b.ms, orElse: () => Effect.succeed<Failed>({ _tag: "failed", reason: "timeout", message: `timeout ${READ}` }) }));
+}
+
+/** The body's end: an error unless what arrived is what was declared. */
+function ended(b: Pulled): Effect.Effect<undefined, UpstreamError> {
+  if (b.length === undefined || b.total === b.length) return Effect.succeed(undefined);
+  return fail(b.spec, "network", `connection failed ${READ}: ended early`, b.status);
+}
+
+/** The next chunk as an `unfold` step; undefined ends the stream. */
+const pullChunk = Effect.fn("core.pullChunk")(function* (b: Pulled): Effect.fn.Return<readonly [Uint8Array, Pulled] | undefined, UpstreamError> {
+  const out = yield* readChunk(b);
+  // asked after the read: the scope may have closed while it was pending
+  if (b.closed) return yield* fail(b.spec, "network", `connection failed ${READ}: closed`, b.status);
+  if (out._tag === "failed") return yield* fail(b.spec, out.reason, out.message, b.status);
+  if (out.result.done) return yield* ended(b);
+  const chunk = out.result.value;
+  b.total += chunk.byteLength;
+  if (b.total > b.max) return yield* fail(b.spec, "refused", `response too large (over ${b.max} bytes)`, b.status);
+  b.stats.bytes += chunk.byteLength;
+  return [chunk, b] as const;
+});
+
+/** The declared body size; undefined when the source did not say. */
+function declaredLength(res: HttpClientResponse.HttpClientResponse): number | undefined {
+  const header = res.headers["content-length"];
+  return header !== undefined && /^\d+$/.test(header) ? Number(header) : undefined;
+}
+
+/** A content-encoded body is decoded on the way in, so the declared size is not the size of what is streamed. */
+function isEncoded(res: HttpClientResponse.HttpClientResponse): boolean {
+  return (res.headers["content-encoding"] ?? "identity").toLowerCase() !== "identity";
+}
+
+/** A reader on the body, an ended one when there is none. Its type is inferred: Node's and the DOM's readers differ. */
+function readerOf(res: HttpClientResponse.HttpClientResponse) {
+  return (bodyOf(res) ?? new ReadableStream<Uint8Array>({ start: (c) => c.close() })).getReader();
+}
+
+/** `open`: the response of `request()`, its body tied to the caller's scope. */
+const openBody = Effect.fn("core.openBody")(function* (ctx: Ctx, res: HttpClientResponse.HttpClientResponse, spec: RequestSpec): Effect.fn.Return<Opened, UpstreamError, Scope.Scope> {
+  const settings = yield* UpstreamSettings;
+  const max = spec.maxBytes ?? settings.maxBytes;
+  const declared = declaredLength(res);
+  if (declared !== undefined && declared > max) {
+    yield* discard(res);
+    return yield* fail(spec, "refused", `response too large (${declared} bytes, limit ${max})`, res.status);
+  }
+  const length = isEncoded(res) ? undefined : declared;
+  const b = yield* Effect.acquireRelease(
+    Effect.sync((): Pulled => {
+      const reader = readerOf(res);
+      return { spec, status: res.status, reader, length, max, ms: spec.timeoutMs ?? settings.timeoutMs, stats: statFor(ctx.stats, spec.source), total: 0, closed: false };
+    }),
+    (open) =>
+      Effect.sync(() => {
+        open.closed = true;
+        open.reader.cancel().catch(() => undefined);
+      }),
+  );
+  return { status: res.status, contentType: res.headers["content-type"] ?? "", length, body: Stream.unfold(b, pullChunk) };
+});
+
 function routed<A>(cache: Context.Service.Shape<typeof Cache>, spec: RequestSpec, route: CacheOption<A> | undefined, fetch: Effect.Effect<A, Errors>) {
   return route ? cache.cached({ ...route, source: spec.source }, fetch) : fetch;
 }
@@ -719,6 +824,7 @@ const make = Effect.gen(function* () {
   }
   return Upstream.of({
     request: (spec) => run(ctx, breaker, spec, keep),
+    open: (spec) => Effect.flatMap(run(ctx, breaker, spec, keep), (res) => openBody(ctx, res, spec)),
     json: <A>(spec: RequestSpec & { cache?: CacheOption<A> }) => {
       const s = { ...spec, headers: { accept: "application/json", ...spec.headers } };
       return routed(cache, s, spec.cache, body(s, readJson<A>));
