@@ -255,6 +255,20 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "query wfs: the record's layer",
+    async run() {
+      const r = obj(await callTool("overheid_query", { dataset: "83500-geluidhinder-door-bedrijven-en-industrie", limit: 2 }));
+      assert(String(r.laag).startsWith("alo:"), `laag ${String(r.laag)}`);
+      assert(arr(r.rijen).length === 2, "not two rows");
+    },
+  },
+  {
+    name: "query wfs: several layers in the record",
+    async run() {
+      await rejects(callTool("overheid_query", { dataset: "84238-geluidhinder-treinen-2024" }), /names several layers/);
+    },
+  },
+  {
     name: "query csv",
     async run() {
       const r = obj(

@@ -168,3 +168,12 @@ test("a server that ignores count does not return more rows than asked", async (
   expect(r.rijen).toHaveLength(5);
   expect(r.totaal).toBe(3000);
 });
+
+// GeoServer on a view without a primary key (several data.rivm.nl maps) refuses any startIndex, 0 included
+test("the first page is asked without startIndex", async () => {
+  const route: Route = (u) =>
+    capabilities(u) ??
+    (u.searchParams.has("startIndex") ? text("Cannot do natural order without a primary key", 400) : json({ features: [{ id: 1, properties: { n: 1 } }], numberMatched: 342 }));
+  const r = await runTest(wfs(WFS, spec({ limit: 1 })), { route });
+  expect(r.rijen).toHaveLength(1);
+});

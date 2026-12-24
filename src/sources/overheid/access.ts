@@ -81,6 +81,7 @@ const FILE_FORMAT = /^(CSV|XLSX|XLS|ODS|JSON|GEOJSON|GPKG|SHP|ZIP|XML|GML|KML|TA
 const HTML_URL = /\.html?($|\?)/;
 
 interface Res {
+  name: string;
   format: string;
   url: string;
 }
@@ -95,10 +96,10 @@ interface Rec {
 }
 
 function resourcesOf(d: CkanPackage): Res[] {
-  if (Array.isArray(d.resources)) return d.resources.map((r) => ({ format: fmt(r.format), url: r.url ?? "" }));
+  if (Array.isArray(d.resources)) return d.resources.map((r) => ({ name: (r.name ?? "").trim(), format: fmt(r.format), url: r.url ?? "" }));
   const fs = Array.isArray(d.res_format) ? d.res_format : [];
   const us = Array.isArray(d.res_url) ? d.res_url : [];
-  return us.map((url, i) => ({ format: fmt(fs[i]), url }));
+  return us.map((url, i) => ({ name: "", format: fmt(fs[i]), url }));
 }
 
 function record(d: CkanPackage): Rec {
@@ -119,9 +120,13 @@ function find(r: Rec, re: RegExp): string | undefined {
   return undefined;
 }
 
+function hasFormat(x: Res, f: string, re: RegExp): boolean {
+  return x.format === f || re.test(x.url);
+}
+
 /** First resource of format `f` or with a URL matching `re`. */
 function byFormat(r: Rec, f: string, re: RegExp): Res | undefined {
-  for (const x of r.res) if (x.format === f || re.test(x.url)) return x;
+  for (const x of r.res) if (hasFormat(x, f, re)) return x;
   return undefined;
 }
 
@@ -226,4 +231,55 @@ export function classify(d: CkanPackage): Toegang {
   }
   const page = r.res[0]?.url || r.id;
   return page ? toegang("webpagina", page) : toegang("onbekend");
+}
+
+/** What a record says about the layers of its WFS resources. */
+export interface WfsNames {
+  /** Layer names given for the queried service, in record order. */
+  namen: string[];
+  /** Names of the resources on other WFS services (for `resource`). */
+  elders: string[];
+}
+
+const URL_PARTS = /^(?:[a-z][a-z0-9+.-]*:\/\/)?([^/?#]*)([^?#]*)/i;
+const TRAILING_SLASH = /(?<!\/)\/+$/;
+/** GeoServer answers one workspace at these paths alike. */
+const GEOSERVER_ENDING = /\/(?:ows|wfs|wms)$/i;
+const TYPE_PARAM = /^typenames?$/i;
+
+/** Equal for two URLs of one service: host and path, without scheme, query and trailing slash. */
+function serviceKey(url: string): string {
+  const [, host = "", raw = ""] = URL_PARTS.exec(url) ?? [];
+  const path = raw.replace(TRAILING_SLASH, "");
+  return host.toLowerCase() + (path.includes("/geoserver/") ? path.replace(GEOSERVER_ENDING, "/ows") : path);
+}
+
+/** The layers a GetFeature link asks for. URLSearchParams decodes, and keeps a malformed escape as it is. */
+function urlTypeNames(url: string): string[] {
+  const query = url.split("#", 1)[0]?.split("?").slice(1).join("?");
+  const out: string[] = [];
+  for (const [k, v] of new URLSearchParams(query)) if (TYPE_PARAM.test(k)) out.push(...v.split(","));
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+/**
+ * The layers a record names for the WFS service at `endpoint`: the typeName in a resource's URL, else the resource's
+ * name (which may be a mere title: the capabilities decide). Pure.
+ */
+export function wfsNames(d: CkanPackage, endpoint: string): WfsNames {
+  const service = serviceKey(endpoint);
+  const namen = new Set<string>();
+  const elders = new Set<string>();
+  for (const x of resourcesOf(d)) {
+    if (!x.url || !hasFormat(x, "WFS", WFS)) continue;
+    if (serviceKey(x.url) !== service) {
+      elders.add(x.name);
+      continue;
+    }
+    const asked = urlTypeNames(x.url);
+    for (const n of asked.length ? asked : [x.name]) namen.add(n);
+  }
+  namen.delete("");
+  elders.delete("");
+  return { namen: [...namen], elders: [...elders] };
 }
