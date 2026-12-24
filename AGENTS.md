@@ -55,10 +55,12 @@ src/app/cli.ts         argv router: mcp | serve | cache | sources | <source> <co
 src/app/registry.ts    source registry (DATA_SOURCES) + built-in meta tool `dutch_data_sources`
 src/app/mcp/           toolkit.ts: ToolDefs as an effect/ai Toolkit for McpServer; stdio.ts: the stdio server
 src/app/http/          server.ts: HTTP MCP server (McpServer.layerHttp, /healthz, router middleware);
-                       guards.ts: pure bearer, Origin, proxy, rate-limit and batch checks
+                       guards.ts: pure bearer, Origin, proxy, rate-limit and batch checks; downloads.ts: temporary
+                       download links (/download/<code>, only with PUBLIC_URL)
 src/core/config.ts     env parsing, `AppConfig` service (single source of truth for env vars; `CACHE_MAX_MB` overrides every
                        source's `cacheMaxMb`, applied in `registerLimits`, src/app/registry.ts)
 src/core/keys.ts       API keys: `KeyInfo`, key state, `withKey`, and every message about a key
+src/core/downloads.ts  `Downloads` service: a source offers a document too large for an answer as a link
 src/core/log.ts        Effect logger: stderr only, today's line format
 src/core/errors.ts     tagged errors (UpstreamError, ToolInputError, SourceUnavailable, ToolTimeout, ConfigError),
                        client messages, which failures count for the cutoff and the stale fallback

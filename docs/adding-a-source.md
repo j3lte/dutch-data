@@ -148,6 +148,32 @@ A `requiresOneOf` tool that has only some of its keys says what it did not check
 that note: the part, the variable, what it unlocks, the request page and how to set it. Call it only for a key that is
 not set (`keyState`).
 
+### Offer a document that does not fit
+
+For a document that is too large for an answer and whose own URL needs an API key, a handler can ask for a temporary
+download link (`src/core/downloads.ts`). Only offer one when the document does not fit, and only when the source's
+licence allows passing the document on. A source whose documents are public gives their own URL instead.
+
+```ts
+const document: Downloadable = {
+  request: yield* withKey({ source: "example", url, throttle: THROTTLE }, EXAMPLE_KEY),
+  filename: `regeling-${id}.json`, // the extension decides the Content-Type
+  licence: "Bron: Example, CC-BY 4.0",
+};
+const offer = yield* (yield* Downloads).offer(document);
+return { ...summary, volledig_document: wholeDocument(offer, document, { parts: "Read one article with artikel=…", cli: "Run it with --full." }) };
+```
+
+- A link is always a `GET` without a body: a source cannot offer any other request.
+- `offer._tag` is `link` (a server with `PUBLIC_URL`), `off` (a server without it) or `local` (stdio and CLI).
+  `wholeDocument` words all three.
+- The server sends the request again for each download, with the headers you gave, through the same throttle and
+  breaker. The key stays on the server. Add it with `withKey`, never by hand: a document that repeats the key then
+  gets `*` in its place. A key inside a compressed document (zip, some PDFs) is not found.
+- A redirect to another origin is refused unless the request sets `allowRedirect`. `maxBytes` can lower the limit of
+  64 MiB, never raise it.
+- The source must answer 200 with a `content-length` or chunked: anything else could hide a cut-off document.
+
 ## ToolDef fields
 
 Fields of `defineTool({ … })` (step 4).

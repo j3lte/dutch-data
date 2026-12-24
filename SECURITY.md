@@ -19,6 +19,8 @@ Only the latest release gets fixes. Update before you report.
   checked addresses: on Node through a connect-time lookup that re-checks them, on Bun by connecting to the checked
   address with the original `Host`, SNI and certificate check.
 - Bypassing bearer-token auth, the `Origin` allow-list or the rate limit of the HTTP server.
+- A download link (`/download/<code>`, `src/app/http/downloads.ts`) that reaches anything but the document it was made
+  for, works after it expired, or shows its code in our logs.
 - A tool input that makes the server use unbounded memory, CPU or upstream requests.
 - Reading or writing files outside `CACHE_DIR`, or touching a cache file the server did not create.
 - Leaking tokens, keys or request bodies into logs or tool output.

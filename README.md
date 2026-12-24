@@ -496,6 +496,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | `RATE_LIMIT_PER_MIN` | `60` | Per client IP, HTTP mode; `0` disables |
 | `TRUST_PROXY` | `false` | Use `X-Forwarded-For` for the client IP |
 | `TRUSTED_PROXY_HOPS` | `1` | With `TRUST_PROXY`: number of proxies in front of the server; the client IP is the Nth `X-Forwarded-For` entry from the right (1–10) |
+| `PUBLIC_URL` | unset | HTTP mode: the `https` address users reach the server at. Set it to allow [temporary download links](docs/self-hosting.md#download-links) for documents too large for an answer |
 
 ### Output format
 
