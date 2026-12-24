@@ -1,52 +1,112 @@
-/** dso's article list and article text of an old plan. */
+/** dso's index of the parts of an old plan and the text of an article. */
 import { describe, expect, test } from "bun:test";
-import { articleList, articleText, findArticle } from "../../../src/sources/dso/plan-text.ts";
+import { articleText, findArticle, reduceTexts } from "../../../src/sources/dso/plan-text.ts";
 import { fixture } from "./fixtures.ts";
 
-const utrecht = articleList(fixture("articles-utrecht"));
+const pages = [fixture("texts-actualisering-1"), fixture("texts-actualisering-2")];
+const plan = reduceTexts(pages);
 
-describe("articleList", () => {
-  test("keeps the articles of the rules, not the toelichting", () => {
-    expect(utrecht.map((a) => a.nummer)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"]);
-    expect(utrecht[2]).toEqual({ id: "NL.IMRO.PT.regels.s2410", nummer: "3", titel: "Kantoor", hoofdstuk: "hoofdstuk 2 Bestemmingsregels" });
-    expect(articleList(fixture("articles-giethoorn"))).toHaveLength(22);
+/** A page of made-up parts: [title, title of the top part, inhoud]. */
+function page(parts: [titel: string, top?: string, inhoud?: string][], links: object = {}): unknown {
+  const teksten = parts.map(([titel, top, inhoud], i) => ({ id: titel, titel, volgnummer: i + 2, kruimelpad: top ? [{ id: top, titel: top }] : [], inhoud }));
+  return { _embedded: { teksten }, _links: links };
+}
+
+function ids(nummer: string, index = plan): string[] {
+  return findArticle(index, nummer).gevonden.map((p) => p.titel);
+}
+
+describe("reduceTexts", () => {
+  test("holds the rules and their bijlagen in order, and counts the toelichting", () => {
+    expect(plan.compleet).toBe(true);
+    expect(plan.delen).toHaveLength(57);
+    expect(plan.delen[0]?.kop).toBe("Regels");
+    expect(plan.delen.at(-1)?.kop).toBe("Bijlage 6 Lijst van Horeca-activiteiten");
+    expect(plan.overgeslagen).toEqual({ Toelichting: 7, "Bijlagen bij toelichting": 1 });
   });
 
-  test("keeps only titles that start with an article number", () => {
-    const tekst = (titel: string, top: string) => ({ id: titel, titel, kruimelpad: [{ titel: top }] });
-    const json = { _embedded: { teksten: [tekst("Artikel 4 Groen", "Regels"), tekst("Bijlage 1", "Regels"), tekst("artikel 9 Uitleg", "Toelichting")] } };
-    expect(articleList(json).map((a) => a.nummer)).toEqual(["4"]);
-    expect(articleList(undefined)).toEqual([]);
+  test("orders by volgnummer, whatever the order of the pages", () => {
+    expect(reduceTexts(pages.toReversed()).delen.map((d) => d.id)).toEqual(plan.delen.map((d) => d.id));
+  });
+
+  test("says when a page is left unread", () => {
+    expect(reduceTexts(pages.slice(0, 1)).compleet).toBe(false);
+  });
+
+  test.each<[string, unknown[]]>([
+    ["no page", []],
+    ["a page without a list", [{ _links: {} }]],
+    ["no first page", [page([["a", "Regels"]], { prev: { href: "p1" } })]],
+    ["a page too many after the last", [page([]), page([])]],
+  ])("is not complete with %s", (_name, list) => {
+    expect(reduceTexts(list).compleet).toBe(false);
+  });
+
+  test("takes other titles that hold rules, and counts unknown ones by name", () => {
+    const got = reduceTexts([
+      page([["REGELS"], ["Voorschriften"], ["Bijlage bij de voorschriften"], ["Artikel 1 A", "voorschriften"], ["Artikel 2 B", "Verbeelding"], ["Verbeelding"]]),
+    ]);
+    expect(got.delen.map((d) => d.kop)).toEqual(["REGELS", "Voorschriften", "Bijlage bij de voorschriften", "Artikel 1 A"]);
+    expect(got.overgeslagen).toEqual({ Verbeelding: 2 });
+  });
+
+  test("reads an article number and its title however they are joined", () => {
+    const titles = ["Artikel 3: Kantoor", "Artikel 4. Wonen", "Artikel 5 - Groen", "Artikel 7 Groen - 1", "artikel 18.5 Slot", "3.1. Gebouwen"];
+    const got = reduceTexts([page(titles.map((t) => [t, "Regels"]))]);
+    expect(got.delen.map((d) => [d.nummer, d.titel])).toEqual([
+      ["3", "Kantoor"],
+      ["4", "Wonen"],
+      ["5", "Groen"],
+      ["7", "Groen - 1"],
+      ["18.5", "Slot"],
+      ["3.1", "Gebouwen"],
+    ]);
+  });
+
+  test("gives no numbers to the parts of a bijlage", () => {
+    const got = reduceTexts([page([["1.1 Horeca", "Bijlagen bij regels"], ["Hoofdstuk 1 Inleidende regels", "Regels"]])]);
+    expect(got.delen.map((d) => d.nummer)).toEqual(["", ""]);
   });
 });
 
 describe("findArticle", () => {
-  test.each(["8", "artikel 8", "Artikel  8"])("finds %s", (q) => {
-    expect(findArticle(utrecht, q).map((a) => a.titel)).toEqual(["Waarde - Archeologie"]);
+  test.each(["4", "artikel 4", "Artikel  4."])("finds %s", (q) => {
+    expect(ids(q)).toEqual(["Centrum"]);
   });
 
-  test("gives nothing for a number that is not there, and all of a repeated one", () => {
-    expect(findArticle(utrecht, "18.5")).toEqual([]);
-    expect(findArticle([...utrecht, { id: "x", nummer: "8", titel: "Nog een" }], "8")).toHaveLength(2);
+  test("finds a part of an article, and all of a repeated number", () => {
+    expect(ids("4.2.1")).toEqual(["Gebouwen"]);
+    expect(ids("2", reduceTexts([page([["Artikel 2 A", "Regels"], ["Artikel 2 B", "Regels"]])]))).toEqual(["A", "B"]);
+  });
+
+  test("gives the part above a number that is not there", () => {
+    const got = findArticle(plan, "4.2.9");
+    expect(got.gevonden).toEqual([]);
+    expect(got.bovenliggend?.map((p) => p.nummer)).toEqual(["4.2"]);
+    expect(findArticle(plan, "99.1")).toEqual({ gevonden: [] });
   });
 });
 
 describe("articleText", () => {
-  test("gives the parts of an article in order as plain text", () => {
-    const text = articleText(fixture("text-utrecht-3")) ?? "";
-    expect(text.startsWith("3.1 Bestemmingsomschrijving\nDe voor Kantoor aangewezen gronden zijn bestemd voor:\n- a. kantoren;\n- b. ter plaatse van de aanduiding")).toBe(true);
-    expect(text.indexOf("3.2 Bouwregels")).toBeLessThan(text.indexOf("3.3 Ontheffing van de gebruiksregels"));
-    expect(text).toContain("- er geen onevenredig nadelige gevolgen");
+  const textOf = (nummer: string): string => articleText(plan, findArticle(plan, nummer).gevonden[0]?.id ?? "") ?? "";
+
+  test("gives an article with everything under it, the building rules included", () => {
+    const text = textOf("4");
+    expect(text.startsWith("Artikel 4 Centrum\n\n4.1 Bestemmingsomschrijving\nDe voor Centrum aangewezen gronden zijn bestemd voor:")).toBe(true);
+    expect(text).toContain("4.2.1 Gebouwen\n- a. de hoofdgebouwen dienen in het bouwvlak te worden gebouwd;");
+    const headings = ["4.2 Bouwregels", "4.2.1", "4.2.2", "4.2.3", "4.3 Dakterrassen", "4.5.2", "4.6 Afwijken"].map((h) => text.indexOf(`\n${h}`));
+    expect(headings.every((at, i) => at > (headings[i - 1] ?? 0))).toBe(true);
     expect(text).not.toContain("<");
+    expect(text).not.toContain("Artikel 5");
   });
 
-  test("orders by volgnummer", () => {
-    const json = { _embedded: { teksten: [{ titel: "b", inhoud: "<p>twee</p>", volgnummer: 2 }, { titel: "a", inhoud: "<p>een</p>", volgnummer: 1 }] } };
-    expect(articleText(json)).toBe("a\neen\n\nb\ntwee");
+  test("gives the link of a bijlage, which has no text", () => {
+    const bijlage = plan.delen.find((d) => d.kop.startsWith("Bijlage 1 "));
+    expect(articleText(plan, bijlage?.id ?? "")).toContain("_rb1.pdf");
   });
 
-  test("gives nothing, not an empty text, when the reply has no text", () => {
-    expect(articleText({ _embedded: { teksten: [{ titel: "3.1" }] } })).toBeUndefined();
-    expect(articleText(undefined)).toBeUndefined();
+  test("gives nothing, not an empty text, when there is no text", () => {
+    expect(articleText(reduceTexts([page([["Artikel 1 A", "Regels"]])]), "Artikel 1 A")).toBeUndefined();
+    expect(articleText(plan, "nope")).toBeUndefined();
   });
 });
