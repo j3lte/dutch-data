@@ -23,7 +23,8 @@ export interface Downloadable {
 }
 
 export type DownloadOffer =
-  | { readonly _tag: "link"; readonly url: string; readonly expiresAt: number }
+  /** `downloads`: how often the link may be used. */
+  | { readonly _tag: "link"; readonly url: string; readonly expiresAt: number; readonly downloads: number }
   /** `serve` without PUBLIC_URL. */
   | { readonly _tag: "off" }
   /** stdio and CLI: no HTTP server. */
@@ -46,7 +47,7 @@ export function wholeDocument(offer: DownloadOffer, d: Pick<Downloadable, "licen
       url: offer.url,
       geldigTot: new Date(offer.expiresAt).toISOString(),
       licentie: d.licence,
-      let_op: "Temporary link: give it to the user as it is. Anyone who has it can download the document until it expires, at most 5 times.",
+      let_op: `Temporary link: give it to the user as it is. Anyone who has it can download the document until it expires, at most ${offer.downloads} times.`,
     };
   if (offer._tag === "off") return { let_op: `The whole document is not available on this server (its owner has not turned on download links). ${hints.parts}` };
   return { let_op: `${hints.cli} ${hints.parts}` };
@@ -58,24 +59,27 @@ function unaccented(s: string): string {
 }
 
 const MAX_NAME = 100;
-/** A longer "extension" is no extension: it is cut like the rest of the name. */
-const MAX_EXTENSION = 20;
 
 /** The lookbehinds keep a long run of dots or dashes from being scanned once per character. */
 function trimmed(s: string): string {
   return s.replace(/^[.-]+|(?<![.-])[.-]+$/g, "");
 }
 
-/** At most MAX_NAME characters, the extension kept. */
-function shortened(name: string): string {
-  if (name.length <= MAX_NAME) return name;
-  const dot = name.lastIndexOf(".");
-  const extension = dot > 0 && name.length - dot <= MAX_EXTENSION ? name.slice(dot) : "";
-  return trimmed(name.slice(0, MAX_NAME - extension.length)) + extension;
-}
+/** A dot and the letters or digits after it: at most MAX_EXTENSION characters, or it is cut like the rest. */
+const EXTENSION = /\.[A-Za-z0-9_]{1,19}$/;
 
+/**
+ * At most 100 characters of `[A-Za-z0-9._-]`, the extension kept. A name with nothing before its extension (all of it
+ * non-Latin, or a dot file) is `document.<extension>`.
+ */
 export function safeFilename(name: string): string {
-  return shortened(trimmed(unaccented(name).replace(/[^A-Za-z0-9._-]+/g, "-"))) || "document";
+  const clean = unaccented(name)
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/(?<![.-])[.-]+$/, "");
+  const extension = EXTENSION.exec(clean)?.[0] ?? "";
+  // trimmed again after the cut, which may end on a dot or dash
+  const stem = trimmed(trimmed(clean.slice(0, clean.length - extension.length)).slice(0, MAX_NAME - extension.length));
+  return `${stem || "document"}${extension}`;
 }
 
 // only types a browser does not run as a page of our origin: html and svg are served as bytes

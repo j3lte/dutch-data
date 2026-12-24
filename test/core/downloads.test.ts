@@ -13,12 +13,12 @@ const HINTS = { parts: "Ask for one part with deel=2.", cli: "Save it with dutch
 describe("wholeDocument", () => {
   test.each<[DownloadOffer, Record<string, string>]>([
     [
-      { _tag: "link", url: "https://mcp.example.org/download/abc", expiresAt: Date.UTC(2026, 11, 24, 12, 15) },
+      { _tag: "link", url: "https://mcp.example.org/download/abc", expiresAt: Date.UTC(2026, 11, 24, 12, 15), downloads: 3 },
       {
         url: "https://mcp.example.org/download/abc",
         geldigTot: "2026-12-24T12:15:00.000Z",
         licentie: "Bron: Voorbeeld, CC0 1.0",
-        let_op: "Temporary link: give it to the user as it is. Anyone who has it can download the document until it expires, at most 5 times.",
+        let_op: "Temporary link: give it to the user as it is. Anyone who has it can download the document until it expires, at most 3 times.",
       },
     ],
     [{ _tag: "off" }, { let_op: "The whole document is not available on this server (its owner has not turned on download links). Ask for one part with deel=2." }],
@@ -34,7 +34,12 @@ describe("safeFilename", () => {
     ["../../etc/passwd", "etc-passwd"],
     ['a"b\r\nc.json', "a-b-c.json"],
     ["Gemeente Súdwest-Fryslân.json", "Gemeente-Sudwest-Fryslan.json"],
-    ["..hidden.", "hidden"],
+    // an empty stem gets the default, whatever the extension: a dot file is an extension without a stem
+    ["..hidden.", "document.hidden"],
+    [".gitignore", "document.gitignore"],
+    ["漢字.json", "document.json"],
+    ["???.json", "document.json"],
+    [".json", "document.json"],
     ["-a-", "a"],
     ["a_b-c.1.xml", "a_b-c.1.xml"],
     ["", "document"],
