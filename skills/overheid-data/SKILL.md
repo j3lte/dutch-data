@@ -27,7 +27,8 @@ Schools, exam results and pupil and student numbers (DUO) go to the `duo` skill 
 
 RIVM health figures (health per neighbourhood, vaccination uptake, causes of death, life expectancy, care costs) go
 to the `rivm` skill (`rivm_health`, `rivm_vaccination`, `rivm_mortality`, `rivm_care_costs`). RIVM downloads and map
-layers (data.rivm.nl) stay here.
+layers (data.rivm.nl) stay here: search them with author `"Rijksinstituut voor Volksgezondheid en Milieu"` (`"RIVM"`
+gives 0 hits).
 
 Officiële bekendmakingen (Gemeenteblad, Provinciaal blad, Waterschapsblad, Staatscourant, Staatsblad; permits such as
 omgevingsvergunningen and evenementenvergunningen; verkeersbesluiten) go to the `bekendmakingen` skill
@@ -108,6 +109,11 @@ boundary come back, and the server is asked for 4 × `limit` rows in the surroun
 that many were checked, add a `filter` (e.g. on a gemeente or woonplaats column) or raise `limit`. A `count` counts
 inside the boundary by fetching the features (max 10 000): past that the answer is `totaalMinimaal`, a lower bound, not
 `totaal`.
+
+For a WFS dataset the layer the record names is used, from the resource name or the `typeName` in its URL: `laag` in
+the answer (`featuretype` with `schema`) says which. When the record names several, the error lists them. Read `let`: it
+says when the record names a layer the service does not have, or has layers on another service. An explicit `layer` wins;
+a bare name that fits several layers is an error that lists their full names.
 
 | Type | Server-side | Client-side |
 |---|---|---|

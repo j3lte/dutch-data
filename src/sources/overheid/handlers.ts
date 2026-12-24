@@ -19,6 +19,7 @@ import { groupBy, notesOf, parseAgg, parseFilters, parseOrder, type Result, type
 import { fmt, label, licentie, terms } from "./text.ts";
 import { areaCountNotes, areaLabel, areaNotes, areaSpec, assertGebied, OVERHEID_PDOK, plainRow, withinArea } from "./gebied.ts";
 import { locateArea, type Area } from "../shared/pdok.ts";
+import { recordLayer } from "./wfs.ts";
 
 /** `get`: largest body read; JSON beyond this is refused, text is cut. */
 export const MAX_GET_BYTES = 512 * 1024;
@@ -275,7 +276,7 @@ function toSpec(i: QueryInput): Spec {
 }
 
 function queryNotes(r: Result, i: QueryInput, type: string, t?: Target): string[] {
-  const notes = [...(r.let ?? [])];
+  const notes = [...(r.let ?? []), ...(t?.notes ?? [])];
   if (t?.rdwTools) notes.push(`RDW-dataset: gebruik eerst ${t.rdwTools}; overheid_query alleen voor wat die niet bieden`);
   if (i.where && !NATIVE_WHERE.has(type)) notes.push(`where genegeerd: alleen socrata en arcgis kennen een native where (gebruik filter)`);
   return notes;
@@ -346,11 +347,19 @@ const areaQuery = Effect.fn("overheid.areaQuery")(function* (t: Target, i: Query
   return i.geo ? geoOutput(head, shaped, notes) : rowOutput(head, shaped, notes);
 });
 
-export const queryDataset = Effect.fn("overheid.queryDataset")(function* (i: QueryInput): OutFn {
-  const t = yield* resolveTarget(i.dataset, i.type, i.resource);
-  yield* fromPure(() => assertQueryable(t, i.dataset));
+/** Without `layer`, the one the dataset record names, so every shape of answer (and its cache key) uses the same. */
+const withRecordLayer = Effect.fn("overheid.withRecordLayer")(function* (t: Target, i: QueryInput): Effect.fn.Return<{ t: Target; i: QueryInput }, ToolFailure, Upstream | Cache> {
+  if (!t.wfs || i.layer) return { t, i };
+  const r = yield* recordLayer(t.endpoint, t.wfs);
+  return { t: { ...t, notes: r.let }, i: r.laag ? { ...i, layer: r.laag } : i };
+});
+
+export const queryDataset = Effect.fn("overheid.queryDataset")(function* (input: QueryInput): OutFn {
+  const resolved = yield* resolveTarget(input.dataset, input.type, input.resource);
+  yield* fromPure(() => assertQueryable(resolved, input.dataset));
+  const { t, i } = yield* withRecordLayer(resolved, input);
   const head = targetHead(t);
-  if (i.schema) return { ...head, ...(yield* schema(t.type, t.endpoint, i.layer)) };
+  if (i.schema) return { ...head, ...(yield* schema(t.type, t.endpoint, i.layer)), ...notesOf(t.notes ?? []) };
   if (i.gebied) return yield* areaQuery(t, i, i.gebied);
   const spec = yield* fromPure(() => toSpec(i));
   const r = yield* query(t.type, t.endpoint, spec);

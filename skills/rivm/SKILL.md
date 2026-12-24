@@ -38,6 +38,7 @@ Connect the server:
 - Vaccination uptake → `rivm_vaccination`
 - Causes of death, mortality rates, life expectancy → `rivm_mortality`
 - Care costs and patients under the basisverzekering → `rivm_care_costs`
+- Environment maps (noise, soil, nitrogen, drinking water, green space) → see "Environment maps" below
 - Not this source: national CBS health surveys, hospital admissions, population → `cbs-data`; air quality →
   `luchtmeetnet`; police reports of nuisance → `politie-data`
 
@@ -99,6 +100,20 @@ There is no raw tool: use `cbs_query` or `cbs_raw` on the table id.
   names another area the same name could have meant.
 - Care costs often stop some years before the table title says: the answer gives the newest year with figures.
 
+## Environment maps (not in the rivm_* tools)
+
+RIVM's environment maps (noise, soil, nitrogen, drinking water, green space, Atlas Leefomgeving) are datasets on
+data.overheid.nl with their data on `data.rivm.nl`. Query them like this (skill `overheid-data`):
+
+1. `overheid_search_datasets` query `"geluid"` (one Dutch word), author
+   `"Rijksinstituut voor Volksgezondheid en Milieu"` (the full name: `"RIVM"` gives 0 hits), formats `["WFS"]`.
+2. `overheid_dataset` on the hit.
+3. `overheid_query` dataset `"<naam>"`, schema true, then rows.
+
+The layer comes from the record. A record may name several (gemeente, wijk, buurt; years): the error lists them and
+you pass `layer`. Some layers refuse `offset` and reading more than 1 000 features (HTTP 400): narrow with `filter`.
+State the layer and the dataset URL in the answer. A WMS-only map is a picture: it has no rows.
+
 ## Direct API fallback
 
 Only when the tools are unavailable (see "Data access" above). Base `https://dataderden.cbs.nl/ODataApi/OData`,
@@ -111,6 +126,7 @@ JSON, no key, no published rate limit: keep to a few requests per second.
 | Wijk codes of one gemeente | `https://dataderden.cbs.nl/ODataApi/OData/50150NED/WijkenEnBuurten?$format=json&$filter=startswith(Key,%27WK0153%27)` |
 | Health rows of one gemeente | `https://dataderden.cbs.nl/ODataApi/OData/50150NED/TypedDataSet?$format=json&$filter=startswith(WijkenEnBuurten,%27GM0153%27)%20and%20Leeftijd%20eq%20%2720300%27%20and%20Marges%20eq%20%27MW00000%27%20and%20Perioden%20eq%20%272024JJ00%27` |
 | Vaccine codes | `https://dataderden.cbs.nl/ODataApi/OData/50151NED/Vaccinaties?$format=json` |
+| Features of an environment map | `https://data.rivm.nl/geo/alo/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=alo:rivm_20251201_geluidhinder_gem_industrie_2024&outputFormat=application/json&count=10` |
 
 - **`eq` on a dimension needs the key with its padding** (`'GM0153    '`, 10 wide in `WijkenEnBuurten`, 6 in
   `RegioS`); without it you get HTTP 200 and no rows. `startswith` works without padding.

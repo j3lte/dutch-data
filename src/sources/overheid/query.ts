@@ -7,7 +7,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
-import { classify, type CkanPackage, type CkanResource, type Toegang } from "./access.ts";
+import { classify, type CkanPackage, type CkanResource, type Toegang, type WfsNames, wfsNames } from "./access.ts";
 import { arcgis, arcgisSchema } from "./arcgis.ts";
 import { ckan } from "./catalog.ts";
 import { csv, csvSchema } from "./csv.ts";
@@ -54,6 +54,10 @@ export interface Target {
   resources?: string[];
   /** rdw_* tools that take precedence over a pinned RDW dataset, whether reached by 4x4 id, endpoint URL or catalog name */
   rdwTools?: string;
+  /** A catalog dataset queried as WFS: the layers its record names. */
+  wfs?: WfsNames;
+  /** Notes for `let` from resolving the target. */
+  notes?: string[];
 }
 
 /** data.overheid.nl dataset URL or name → CKAN id. */
@@ -92,20 +96,22 @@ export function pickResource(rs: readonly CkanResource[], resource: string): Cka
   return rs.find((x) => x.name?.toLowerCase().includes(want));
 }
 
-/** Access of the whole dataset, or of the one resource asked for (`list` names the resources in the error). */
-function access(d: CkanPackage, rs: readonly CkanResource[], resource: string | undefined, list: readonly string[]): Toegang {
-  if (!resource) return classify(d);
+/** The whole dataset, or only the one resource asked for (`list` names the resources in the error). */
+function scope(d: CkanPackage, rs: readonly CkanResource[], resource: string | undefined, list: readonly string[]): CkanPackage {
+  if (!resource) return d;
   const r = pickResource(rs, resource);
   if (!r) throw inputError(`resource '${resource}' not found in ${d.name}`, `Resources: ${list.join(" · ")}`);
-  return classify({ ...d, identifier: undefined, resources: [r] } as CkanPackage);
+  return { ...d, identifier: undefined, resources: [r] } as CkanPackage;
 }
 
 const datasetTarget = Effect.fn("overheid.datasetTarget")(function* (a: string, type: string | undefined, resource: string | undefined): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
   const d = yield* ckan<CkanPackage>("package_show", { id: datasetId(a) }, DAY);
   const rs = Array.isArray(d.resources) ? d.resources : [];
   const list = rs.slice(0, 30).map((r, i) => `${i + 1}=${r.name ?? "?"} (${fmt(r.format)})`);
-  const t = yield* fromPure(() => access(d, rs, resource, list));
-  return targetOf(d, t, type, list);
+  const scoped = yield* fromPure(() => scope(d, rs, resource, list));
+  const t = classify(scoped);
+  const target = targetOf(d, t, type, list);
+  return target.type === "wfs" && t.type === "wfs" ? { ...target, wfs: wfsNames(scoped, target.endpoint) } : target;
 });
 
 function targetOf(d: CkanPackage, t: Toegang, type: string | undefined, list: string[]): Target {

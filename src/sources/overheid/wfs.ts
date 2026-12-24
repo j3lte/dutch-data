@@ -4,16 +4,22 @@
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
-import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
+import { closest } from "../../lib/closest.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
+import type { WfsNames } from "./access.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson, getText } from "./http.ts";
 import { groupBy, needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
-const FEATURE_TYPE = /<(?:wfs:)?FeatureType\b[\s\S]*?<(?:wfs:)?Name>([^<]+)<\/(?:wfs:)?Name>/g;
+// deegree (haleconnect) puts namespace attributes on Name
+const FEATURE_TYPE = /<(?:wfs:)?FeatureType\b[\s\S]*?<(?:wfs:)?Name(?:\s[^>]*)?>([^<]+)<\/(?:wfs:)?Name>/g;
+const SPACE = /\s/;
+/** Names listed in a note or looked up for "closest". */
+const FEW = 5;
 const NUMBER_MATCHED = /numberMatched="(\d+)"/;
 const TIMEOUT_MS = 60_000;
 const PAGE = 1000;
@@ -66,17 +72,118 @@ function typeNames(caps: string): string[] {
 
 const featureTypes = Effect.fn("overheid.featureTypes")(function* (base: string): Effect.fn.Return<string[], ToolFailure, Upstream | Cache> {
   const url = `${base}?service=WFS&version=2.0.0&request=GetCapabilities`;
-  const types = yield* cachedFor("wfs-types", url, DAY, Effect.map(getText(url, { timeoutMs: TIMEOUT_MS }), typeNames));
+  // an empty list is not stored: the next call asks the server again
+  const types = yield* cachedFor("wfs-types", url, DAY, Effect.map(getText(url, { timeoutMs: TIMEOUT_MS }), typeNames), undefined, (t) => t.length > 0);
   if (!types.length) return yield* inputError(`no FeatureTypes in ${url}`, "Is this a WFS endpoint? Check the dataset's resources with overheid_dataset.");
-  return types;
+  return [...new Set(types)];
 });
+
+/** The part of a feature type name after its prefix. */
+function localName(name: string): string {
+  return name.slice(name.lastIndexOf(":") + 1);
+}
+
+function byLocalName(types: readonly string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const t of types) {
+    const local = localName(t);
+    const same = out.get(local);
+    if (same) same.push(t);
+    else out.set(local, [t]);
+  }
+  return out;
+}
+
+/** The types one name means: exactly that, else the local part when only one of the two has a prefix. */
+function typesNamed(name: string, types: ReadonlySet<string>, locals: ReadonlyMap<string, string[]>): string[] {
+  if (types.has(name)) return [name];
+  const local = localName(name);
+  if (local !== name) return types.has(local) ? [local] : [];
+  return locals.get(name) ?? [];
+}
+
+/**
+ * Names from a catalog record against the service's feature types, case-sensitive. `onbekend`: the names that matched
+ * nothing, except resource names with a space (titles such as "BAG Geo webservices"); one of `uitUrl` is no title.
+ */
+export function matchLayers(namen: readonly string[], types: readonly string[], uitUrl: readonly string[] = []): { lagen: string[]; onbekend: string[] } {
+  const all = new Set(types);
+  const locals = byLocalName(types);
+  const sure = new Set(uitUrl);
+  const lagen = new Set<string>();
+  const onbekend: string[] = [];
+  for (const name of namen) {
+    const found = typesNamed(name, all, locals);
+    for (const t of found) lagen.add(t);
+    if (!found.length && (sure.has(name) || !SPACE.test(name))) onbekend.push(name);
+  }
+  return { lagen: [...lagen], onbekend };
+}
+
+function upTo100(names: readonly string[]): string {
+  return `${names.slice(0, 100).join(", ")}${names.length > 100 ? ", …" : ""}`;
+}
+
+/** The record's WFS resources on other services, for the hint of a layer error; "" without any. */
+function otherServices(elders: readonly string[]): string {
+  return elders.length ? `. Other services: pass the number as \`resource\`: ${few(elders)}` : "";
+}
+
+/** No feature type settled: list them, the ones nearest to the wanted names first. */
+function chooseType(types: readonly string[], wanted: readonly string[], elders: readonly string[] = []): ToolInputError {
+  const locals = byLocalName(types);
+  const keys = [...locals.keys()];
+  const near = new Set(wanted.slice(0, FEW).flatMap((w) => closest(localName(w), keys).flatMap((k) => locals.get(k) ?? [])));
+  const first = near.size ? `Closest: ${[...near].slice(0, FEW).join(", ")}. ` : "";
+  return inputError("choose a feature type with `layer`", `${first}Feature types: ${upTo100(types)}${otherServices(elders)}`);
+}
+
+/** The types `laag` can mean: its exact name, else its local name, else that in any case. Without one: every type. */
+function pickTypes(types: readonly string[], laag: string | undefined): readonly string[] {
+  if (!laag) return types;
+  if (types.includes(laag)) return [laag];
+  const same = types.filter((x) => localName(x) === laag);
+  if (same.length) return same;
+  const want = laag.toLowerCase();
+  return types.filter((x) => localName(x).toLowerCase() === want);
+}
 
 const wfsType = Effect.fn("overheid.wfsType")(function* (base: string, laag?: string): Effect.fn.Return<string, ToolFailure, Upstream | Cache> {
   const types = yield* featureTypes(base);
-  const want = laag?.toLowerCase();
-  const t = want ? types.find((x) => x === laag || x.split(":").pop()?.toLowerCase() === want) : types.length === 1 ? types[0] : undefined;
-  if (!t) return yield* inputError("choose a feature type with `layer`", `Feature types: ${types.slice(0, 100).join(", ")}${types.length > 100 ? ", …" : ""}`);
+  const found = pickTypes(types, laag);
+  // one name in two workspaces: taking the first would be a guess
+  if (laag && found.length > 1) return yield* inputError(`\`layer\` '${laag}' matches several feature types: pass the full name`, `Layers: ${upTo100(found)}`);
+  const t = found[0];
+  if (!t || found.length > 1) return yield* chooseType(types, laag ? [laag] : []);
   return t;
+});
+
+function few(names: readonly string[]): string {
+  return `${names.slice(0, FEW).join(", ")}${names.length > FEW ? ", …" : ""}`;
+}
+
+/** `let` of a record's layer: names that are not in the service, and layers it has on other services. */
+function layerNotes(onbekend: readonly string[], elders: readonly string[]): string[] {
+  const notes: string[] = [];
+  if (onbekend.length === 1) notes.push(`de dataset noemt laag ${few(onbekend)}, die niet in deze service staat`);
+  if (onbekend.length > 1) notes.push(`de dataset noemt lagen ${few(onbekend)}, die niet in deze service staan`);
+  if (elders.length) notes.push(`de dataset heeft ook WFS-lagen op een andere service: kies die met \`resource\` (${few(elders)})`);
+  return notes;
+}
+
+/**
+ * The layer a catalog record names, for a call without `layer`. No `laag` when the record names none of the service's
+ * types and there is only one to take; several named, or none of several, is an input error.
+ */
+export const recordLayer = Effect.fn("overheid.recordLayer")(function* (endpoint: string, names: WfsNames): Effect.fn.Return<{ laag?: string; let: string[] }, ToolFailure, Upstream | Cache> {
+  const types = yield* featureTypes(endpoint.split("?")[0] as string);
+  const { lagen, onbekend } = matchLayers(names.namen, types, names.uitUrl);
+  if (lagen.length > 1)
+    return yield* inputError("the dataset record names several layers: choose one with `layer`", `Layers: ${upTo100(lagen)}${otherServices(names.elders)}`);
+  const laag = lagen[0];
+  if (laag) return { laag, let: layerNotes(onbekend, names.elders) };
+  if (types.length > 1) return yield* chooseType(types, names.namen, names.elders);
+  return { let: layerNotes(onbekend, []) };
 });
 
 /** One GetFeature target: endpoint, feature type and the parameters every request shares. */
@@ -124,13 +231,13 @@ function neededProperties(s: Spec): string | undefined {
   return names.some((n) => n.includes(",")) ? undefined : [...new Set(names)].join(",");
 }
 
-function pageUrl(q: WfsQuery, s: Spec, page: number, start: number, lean: boolean): string {
+function pageUrl(q: WfsQuery, s: Spec, page: number, start: number | undefined, lean: boolean): string {
   const props = lean ? neededProperties(s) : undefined;
   return `${q.base}?${new URLSearchParams({
     ...q.common,
     outputFormat: "application/json",
     count: String(page),
-    startIndex: String(start),
+    ...(start === undefined ? {} : { startIndex: String(start) }),
     ...(props ? { propertyName: props } : {}),
     ...(s.geo ? { srsName: "EPSG:4326" } : {}),
   })}`;
@@ -186,12 +293,17 @@ function rejectedProperties(err: unknown): boolean {
 /**
  * The first page. A server that refuses `propertyName` (an unknown field name) gets the plain request instead, so a
  * wrong field ends in our "unknown field" hint with the field list; `lean` says which request was used.
+ *
+ * startIndex is sent when it is 0 too: GeoServer orders by primary key only when it is there, and a first page in
+ * another order than the next ones repeats rows and misses others. A layer without a primary key refuses any startIndex
+ * (several data.rivm.nl maps): its first page is asked without, and a next page fails.
  */
 const firstPage = Effect.fn("overheid.firstPage")(function* (q: WfsQuery, s: Spec, page: number, from: number): Effect.fn.Return<{ j: Page; url: string; lean: boolean }, ToolFailure, Upstream> {
-  const fetch = (lean: boolean) => {
-    const url = pageUrl(q, s, page, from, lean);
+  const ask = (lean: boolean, start: number | undefined) => {
+    const url = pageUrl(q, s, page, start, lean);
     return Effect.map(getJson<Page>(url, { timeoutMs: TIMEOUT_MS }), (j) => ({ j, url, lean }));
   };
+  const fetch = (lean: boolean) => ask(lean, from).pipe(Effect.catchIf((e) => from === 0 && e instanceof UpstreamError && e.status === 400, () => ask(lean, undefined)));
   if (neededProperties(s) === undefined) return yield* fetch(false);
   const head = yield* fetch(true).pipe(Effect.catchIf(rejectedProperties, () => fetch(false)));
   const got = head.j.features ?? [];
@@ -265,7 +377,7 @@ const fullFields = Effect.fn("overheid.wfsFullFields")(function* (q: WfsQuery, s
   const names = st.lean ? (neededProperties(s)?.split(",") ?? []) : [];
   const missing = names.some((n) => n !== "id" && !st.feats.some((f) => Object.hasOwn((f.properties as Row | undefined) ?? {}, n)));
   if (!missing || !st.feats.length) return undefined;
-  const j = yield* getJson<Page>(pageUrl(q, s, 1, 0, false), { timeoutMs: TIMEOUT_MS });
+  const j = yield* getJson<Page>(pageUrl(q, s, 1, undefined, false), { timeoutMs: TIMEOUT_MS });
   const f = j.features?.[0];
   return f ? Object.keys(featureRow(f)) : undefined;
 });

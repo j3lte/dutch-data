@@ -74,7 +74,8 @@ describe("WFS group scan: propertyName", () => {
     const e = await runTest(Effect.flip(callE({ ...base0, group: ["naam"] })), { route: refusing });
     expect(e).toBeInstanceOf(UpstreamError);
     expect((e as UpstreamError).status).toBe(400);
-    expect(featureCalls().map((u) => u.searchParams.has("propertyName"))).toEqual([true, false]);
+    // each once with and once without startIndex, which GeoServer may refuse too
+    expect(featureCalls().map((u) => u.searchParams.has("propertyName"))).toEqual([true, true, false, false]);
   });
   test("a 200 XML exception for the lean request falls back to the plain one (unknown-field note)", async () => {
     const xml: Route = (u) => {
