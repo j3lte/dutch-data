@@ -9,7 +9,8 @@ import { TestClock } from "effect/testing";
 import { DOWNLOAD, downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "../../src/app/http/downloads.ts";
 import { ToolTimeout } from "../../src/core/errors.ts";
 import type { Opened, Upstream } from "../../src/core/http/upstream.ts";
-import { Downloads, wholeDocument, type Downloadable } from "../../src/core/downloads.ts";
+import { Downloads, wholeDocument, type Downloadable, type DownloadRequest } from "../../src/core/downloads.ts";
+import { withKey, type KeyInfo } from "../../src/core/keys.ts";
 import { boolDefault, intDefault, optStr, str } from "../../src/core/schema.ts";
 import { defineTool, type Source } from "../../src/core/tool.ts";
 import { drive, runTest, text, world, type Route, type TestOptions, type TestServices } from "../support/effect.ts";
@@ -21,6 +22,8 @@ const DOC = '{"hello":"world"}';
 const GONE = "This download link is not valid or has expired. Ask for a new one.";
 const NO_CODE = "A".repeat(43);
 
+const KEY_INFO: KeyInfo = { name: "RDW_APP_TOKEN", header: "x-api-key", hosts: ["api.example.org"], unlocks: "nothing", request: "https://example.org/key" };
+
 const doc = defineTool({
   name: "fake_doc",
   description: "Fake.",
@@ -31,6 +34,7 @@ const doc = defineTool({
     crawl: boolDefault("One start per 1000 s.", false),
     timeoutMs: intDefault("Timeout.", 15_000),
     crash: boolDefault("Make the redirect check throw.", false),
+    keyed: boolDefault("Put the key on with `withKey`.", false),
   }),
   readOnly: true,
   handler: (input) =>
@@ -54,7 +58,8 @@ const doc = defineTool({
         // a handler that casts its way around `DownloadRequest` still cannot make the link write anything
         ...(input.method === undefined ? {} : { method: input.method, body: "delete everything" }),
       };
-      const d: Downloadable = { request, filename: "Gemeente Zoetermeer â.json", licence: "Bron: Fake, CC0 — ©" };
+      const byHand: DownloadRequest = { ...request, headers: {} };
+      const d: Downloadable = { request: input.keyed ? yield* withKey(byHand, KEY_INFO) : request, filename: "Gemeente Zoetermeer â.json", licence: "Bron: Fake, CC0 — ©" };
       return wholeDocument(yield* downloads.offer(d), d, { parts: "Read parts with fake_part.", cli: "Use the CLI." });
     }),
 });
@@ -126,6 +131,7 @@ interface Args {
   timeoutMs?: number;
   crash?: boolean;
   crawl?: boolean;
+  keyed?: boolean;
 }
 
 /** The app with a session on it: `link` calls the tool and gives the path this server sees (the proxy strips `/dutch-data`). */
@@ -606,6 +612,44 @@ describe("what never leaves the server", () => {
         expect(log).toContain("path=/DownLoad/<code>");
       }),
       { clock: "test" },
+    );
+  });
+});
+
+describe("a source that echoes the key it was sent", () => {
+  const seen: string[] = [];
+  /** 200 with the request's own headers, as an echo or debug route does; 401 with them for `/refused`. */
+  const echo: Route = (url, call) => {
+    seen.push(call.headers["x-api-key"] ?? "");
+    return text(JSON.stringify({ headers: call.headers }), url.pathname === "/refused" ? 401 : 200, "application/json");
+  };
+
+  const keyedRun = <A, E>(effect: Effect.Effect<A, E, TestServices>) => run(effect, { route: echo, env: { RDW_APP_TOKEN: KEY, LOG_LEVEL: "debug" } });
+
+  test("in a 200 body the downloader gets * in place of the key", () => {
+    seen.length = 0;
+    return keyedRun(
+      Effect.gen(function* () {
+        const { link, get } = yield* setup();
+        const body = yield* bodyText(yield* get(yield* link({ path: "echo", keyed: true })));
+        expect(seen).toEqual([KEY]);
+        expect(body).not.toContain(KEY);
+        expect(JSON.parse(body).headers["x-api-key"]).toBe("*".repeat(KEY.length));
+      }),
+    );
+  });
+
+  test("in a 401 body: 502, and no key in the answer or the log", () => {
+    seen.length = 0;
+    return keyedRun(
+      Effect.gen(function* () {
+        const { link, get, lines, downloadLines } = yield* setup({ level: "debug" });
+        const res = yield* get(yield* link({ path: "refused", keyed: true }));
+        expect([res.status, yield* bodyText(res)]).toEqual([502, "The source did not deliver the document."]);
+        expect(seen).toEqual([KEY]);
+        yield* settled(() => downloadLines().length === 1);
+        expect(lines.join("\n")).not.toContain(KEY);
+      }),
     );
   });
 });

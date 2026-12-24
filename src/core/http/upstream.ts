@@ -15,7 +15,8 @@
  *   reach another origin, 303 (and 301/302 after POST) continue as GET without body, an invalid `Location` or a
  *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first and is pinned to the
  *   addresses it checked (`pinnedWire`: DNS rebinding cannot send the connection elsewhere).
- * - A spec's `secret` (an API key) is replaced by `***` in every error message and in every body read as text.
+ * - A spec's `secret` (an API key) is replaced by `***` in every error message and in every body read as text, and
+ *   overwritten with `*` in the body `open` streams (`secret.ts`).
  * - `json`, `text` and `bytes` stream the body within what is left of the attempt's budget, refusing more than
  *   `maxBytes` (a declared `content-length` over it before reading). A failing read (reset, timeout) retries the whole
  *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
@@ -49,6 +50,7 @@ import { Cache, type CacheRoute } from "../cache/cache.ts";
 import { attemptBudget, fitsBudget } from "../deadline.ts";
 import { SourceUnavailable, UpstreamError, type UpstreamReason } from "../errors.ts";
 import { checkPublicUrl, completingChain, detectPinning, HostResolver, isNotPublicRefusal, pinnedWire, type Pinning, type Wire } from "./public-url.ts";
+import { byteMask, redact, redactCut, type ByteMask } from "./secret.ts";
 import { UpstreamSettings, type UpstreamSettingsShape } from "./settings.ts";
 import { throttleWait, type Slots, type ThrottleSpec, type Windows } from "./throttle.ts";
 
@@ -61,8 +63,10 @@ export interface RequestSpec {
   body?: string;
   /**
    * A value to keep out of what this call gives back (an API key, see keys.ts): replaced by `***` in every error
-   * message and in every body read as text (`json`, `text`, `read`, and so what the cache stores). `bytes` and `scan`
-   * do not touch the body. Not replaced under 8 characters: that would mangle ordinary text.
+   * message and in every body read as text (`json`, `text`, `read`, and so what the cache stores). `open` overwrites it
+   * in the streamed body with as many `*` as it has bytes. It looks at the bytes as they are: a key inside a compressed
+   * or encrypted body (a zip, some PDFs) is not found. `bytes` and `scan` do not touch the body. Not replaced under 8
+   * characters: that would mangle ordinary text.
    */
   secret?: string;
   /** Per attempt, before the deadline cap. Default `UpstreamSettings.timeoutMs`. */
@@ -149,6 +153,12 @@ export class Upstream extends Context.Service<
      * with other than `length` bytes, when the scope closed (which cancels the fetch body) or on a second run. A
      * failed or interrupted body stays failed. Not detectable: an HTTP/1 cut over https that shows none of those
      * headers, and a body the source cut before framing or compressing it.
+     *
+     * The spec's `secret` is overwritten in the chunks with as many `*` as it has bytes, also where a chunk edge cuts
+     * it, so `length` stays true. To that end the end of a chunk that could be its start is held until the next one (at
+     * most its longest spelling less one byte); a failed body gives nothing more, that end included. `length`,
+     * `maxBytes` and the byte count are about what the source sent. A key inside a compressed or encrypted body (a zip,
+     * some PDFs) is not found.
      */
     open(spec: RequestSpec): Effect.Effect<Opened, Errors, Scope.Scope>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
@@ -218,35 +228,6 @@ type Consume<A> = (x: Exchange, res: HttpClientResponse.HttpClientResponse) => E
 
 function fail(spec: RequestSpec, reason: UpstreamReason, message: string, status = 0): Effect.Effect<never, UpstreamError> {
   return Effect.fail(new UpstreamError({ source: spec.source, status, message: redact(message, spec.secret), url: spec.url, reason }));
-}
-
-const MIN_SECRET = 8;
-
-/** The ways an echo may spell the secret: as it is, URL-encoded, and escaped in JSON (with or without `\/`). Longest first. */
-function spellings(secret: string): string[] {
-  const escaped = JSON.stringify(secret).slice(1, -1);
-  const all = [escaped.replaceAll("/", "\\/"), secret.replaceAll("/", "\\/"), escaped, encodeURIComponent(secret), secret];
-  return [...new Set(all)].sort((a, b) => b.length - a.length);
-}
-
-function redact(text: string, secret: string | undefined): string {
-  if (secret === undefined || secret.length < MIN_SECRET) return text;
-  let out = text;
-  for (const s of spellings(secret)) out = out.replaceAll(s, "***");
-  return out;
-}
-
-/** `redact` for a text that may have been cut: the start of the secret left at its end goes too. */
-function redactCut(text: string, secret: string | undefined): string {
-  const out = redact(text, secret);
-  if (secret === undefined || secret.length < MIN_SECRET) return out;
-  let cut = 0;
-  for (const s of spellings(secret)) {
-    let n = Math.min(s.length - 1, out.length);
-    while (n > cut && !out.endsWith(s.slice(0, n))) n--;
-    cut = Math.max(cut, n);
-  }
-  return out.slice(0, out.length - cut);
 }
 
 function statFor(stats: Map<string, HttpStats>, source: string): HttpStats {
@@ -756,6 +737,8 @@ interface Pulled {
   reader: ReturnType<typeof readerOf>;
   length: number | undefined;
   max: number;
+  /** Set when the spec has a secret to keep out of the chunks. */
+  mask: ByteMask | undefined;
   /** How long one chunk may take. */
   ms: number;
   stats: HttpStats;
@@ -770,7 +753,12 @@ interface Pulled {
 
 /** One `read()`, never rejecting; a `Failed` for a reset or for no answer within `ms`. */
 function readChunk(b: Pulled) {
-  const read = Effect.promise(() => b.reader.read().then((result) => ({ _tag: "read" as const, result }), readFailure));
+  const read = Effect.promise(() =>
+    b.reader.read().then(
+      (result) => ({ _tag: "read" as const, result }),
+      (error: unknown) => readFailure(error, b.spec.secret),
+    ),
+  );
   return read.pipe(Effect.timeoutOrElse({ duration: b.ms, orElse: () => Effect.succeed<Failed>({ _tag: "failed", reason: "timeout", message: `timeout ${READ}` }) }));
 }
 
@@ -780,8 +768,8 @@ function ended(b: Pulled): Effect.Effect<undefined, UpstreamError> {
   return fail(b.spec, "network", `connection failed ${READ}: ended early`);
 }
 
-/** The next chunk as an `unfold` step; undefined ends the stream. */
-const readNext = Effect.fn("core.readNext")(function* (b: Pulled): Effect.fn.Return<readonly [Uint8Array, Pulled] | undefined, UpstreamError> {
+/** The source's next chunk, counted; undefined when the body is complete. */
+const nextChunk = Effect.fn("core.nextChunk")(function* (b: Pulled): Effect.fn.Return<Uint8Array | undefined, UpstreamError> {
   const out = yield* readChunk(b);
   // asked after the read: the scope may have closed while it was pending
   if (b.closed) return yield* fail(b.spec, "network", `connection failed ${READ}: closed`);
@@ -791,12 +779,23 @@ const readNext = Effect.fn("core.readNext")(function* (b: Pulled): Effect.fn.Ret
   b.total += chunk.byteLength;
   if (b.total > b.max) return yield* fail(b.spec, "refused", `response too large (over ${b.max} bytes)`);
   b.stats.bytes += chunk.byteLength;
-  return [chunk, b] as const;
+  return chunk;
+});
+
+/** The next chunk as an `unfold` step, the secret masked; undefined ends the stream. */
+const readNext = Effect.fn("core.readNext")(function* (b: Pulled): Effect.fn.Return<readonly [Uint8Array, Pulled] | undefined, UpstreamError> {
+  for (;;) {
+    const chunk = yield* nextChunk(b);
+    if (!b.mask) return chunk && ([chunk, b] as const);
+    const out = chunk ? b.mask.push(chunk) : b.mask.end();
+    if (out.byteLength > 0) return [out, b] as const;
+    if (!chunk) return undefined;
+  }
 });
 
 /** Why the body broke off without the source saying so: kept like a failure of its own. */
 function brokenOff(b: Pulled, why: string): UpstreamError {
-  return new UpstreamError({ source: b.spec.source, status: 0, message: `connection failed ${READ}: ${why}`, url: b.spec.url, reason: "network" });
+  return new UpstreamError({ source: b.spec.source, status: 0, message: redact(`connection failed ${READ}: ${why}`, b.spec.secret), url: b.spec.url, reason: "network" });
 }
 
 function pullChunk(b: Pulled) {
@@ -864,7 +863,7 @@ const openBody = Effect.fn("core.openBody")(function* (ctx: Ctx, res: HttpClient
   const b = yield* Effect.acquireRelease(
     Effect.sync((): Pulled => {
       const reader = readerOf(res);
-      return { spec, reader, length, max, ms: spec.timeoutMs ?? settings.timeoutMs, stats: statFor(ctx.stats, spec.source), total: 0, closed: false, started: false };
+      return { spec, reader, length, max, mask: byteMask(spec.secret), ms: spec.timeoutMs ?? settings.timeoutMs, stats: statFor(ctx.stats, spec.source), total: 0, closed: false, started: false };
     }),
     (open) =>
       Effect.sync(() => {

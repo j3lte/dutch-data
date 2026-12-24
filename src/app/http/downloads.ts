@@ -92,6 +92,7 @@ function copyRequest(r: DownloadRequest): DownloadRequest {
     url: r.url,
     throttle: { ...r.throttle, ...(r.throttle.window === undefined ? {} : { window: { ...r.throttle.window } }) },
     ...(r.headers === undefined ? {} : { headers: { ...r.headers } }),
+    ...(r.secret === undefined ? {} : { secret: r.secret }),
     ...(r.timeoutMs === undefined ? {} : { timeoutMs: r.timeoutMs }),
     ...(r.retries === undefined ? {} : { retries: r.retries }),
     ...(r.intermediates === undefined ? {} : { intermediates: r.intermediates }),

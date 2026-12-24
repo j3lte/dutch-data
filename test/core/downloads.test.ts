@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { contentTypeFor, Downloads, headerText, safeFilename, wholeDocument, type Downloadable, type DownloadOffer } from "../../src/core/downloads.ts";
+import type { AppConfig } from "../../src/core/config.ts";
+import { contentTypeFor, Downloads, headerText, safeFilename, wholeDocument, type Downloadable, type DownloadOffer, type DownloadRequest } from "../../src/core/downloads.ts";
+import type { ToolInputError } from "../../src/core/errors.ts";
+import { withKey, withOptionalKey, type KeyInfo } from "../../src/core/keys.ts";
 import { runTest } from "../support/effect.ts";
 
 const DOC: Downloadable = {
@@ -92,5 +95,18 @@ describe("downloadsLayer", () => {
       { processMode, env: { PUBLIC_URL: "https://mcp.example.org" } },
     );
     expect(offer).toEqual({ _tag: "local" });
+  });
+});
+
+describe("a key on a DownloadRequest", () => {
+  const info: KeyInfo = { name: "RDW_APP_TOKEN", header: "x-api-key", hosts: ["example.org"], unlocks: "nothing", request: "https://example.org/key" };
+  const key = "made-up-key-0123456789";
+
+  test("withKey and withOptionalKey take one and give one back, with the header and the secret", async () => {
+    // the annotations are the compile-time check: what comes back can be offered as it is
+    const required: Effect.Effect<DownloadRequest, ToolInputError, AppConfig> = withKey(DOC.request, info);
+    const optional: Effect.Effect<DownloadRequest, never, AppConfig> = withOptionalKey(DOC.request, info);
+    const got = await runTest(Effect.all([required, optional]), { env: { RDW_APP_TOKEN: key } });
+    for (const request of got) expect(request).toEqual({ ...DOC.request, headers: { "x-api-key": key }, secret: key });
   });
 });

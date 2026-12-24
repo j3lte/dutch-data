@@ -8,9 +8,13 @@ import { Context, Effect, Layer } from "effect";
 import type { RequestSpec } from "./http/upstream.ts";
 import type { ThrottleSpec } from "./http/throttle.ts";
 
-/** The GET a link stands for, key header included. No method and no body: a link can only read. `throttle` is required. */
+/**
+ * The GET a link stands for, key header included. No method and no body: a link can only read. `throttle` is required.
+ * A key goes on with `withKey`/`withOptionalKey` (keys.ts), never by hand: they also set `secret`, which keeps the key
+ * out of the errors and out of the streamed document (see `RequestSpec.secret` for what that cannot find).
+ */
 export interface DownloadRequest
-  extends Pick<RequestSpec, "source" | "url" | "headers" | "timeoutMs" | "retries" | "intermediates" | "allowRedirect" | "breakerKey" | "maxBytes"> {
+  extends Pick<RequestSpec, "source" | "url" | "headers" | "secret" | "timeoutMs" | "retries" | "intermediates" | "allowRedirect" | "breakerKey" | "maxBytes"> {
   throttle: ThrottleSpec;
 }
 
