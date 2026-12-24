@@ -56,6 +56,8 @@ export interface Entry extends AreaRef {
   /** The usage id; several are joined ("BETAALDP, GPK"). */
   usage: string | null;
   name: string | null;
+  /** The NPR ids of its rows, lowercase: an area can have several. */
+  uuids: string[];
 }
 
 export interface Joined {
@@ -77,8 +79,9 @@ export function rowPair(r: Row): string {
   return `${String(r.areamanagerid ?? "")}|${String(r.areaid ?? "")}`;
 }
 
-function addUsage(e: Entry, usage: string | null, name: string | null): void {
+function addRow(e: Entry, usage: string | null, name: string | null, uuid: string | null): void {
   e.name ??= name;
+  if (uuid !== null && !e.uuids.includes(uuid)) e.uuids.push(uuid);
   if (usage !== null && usage !== e.usage) e.usage = e.usage === null ? usage : `${e.usage}, ${usage}`;
 }
 
@@ -89,9 +92,10 @@ export function entriesOf(areas: readonly Row[]): Map<string, Entry> {
     const key = rowPair(r);
     const usage = textOrNull(r.usageid);
     const name = textOrNull(r.areaname);
+    const uuid = textOrNull(r.uuid)?.toLowerCase() ?? null;
     const known = m.get(key);
-    if (known) addUsage(known, usage, name);
-    else m.set(key, { manager: String(r.areamanagerid), areaId: String(r.areaid), usage, name });
+    if (known) addRow(known, usage, name, uuid);
+    else m.set(key, { manager: String(r.areamanagerid), areaId: String(r.areaid), usage, name, uuids: uuid === null ? [] : [uuid] });
   }
   return m;
 }

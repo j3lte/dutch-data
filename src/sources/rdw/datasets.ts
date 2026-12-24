@@ -74,7 +74,7 @@ export const DATASETS = {
   },
   parkeergebied: {
     id: "mz4f-59fw",
-    kolommen: ["areamanagerid", "areaid", "usageid", "areaname"],
+    kolommen: ["areamanagerid", "areaid", "usageid", "areaname", "uuid"],
   },
   gebied: {
     id: "adw6-9hsg",

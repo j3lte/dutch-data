@@ -44,7 +44,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // 2026-12-22 (#142): ndw_charging 1 138 bytes (9 parameters)
   ndw: 4_900, // 4 419
   // rdw_fleet_count carries the fuel x make refusal, the electric proxy and the hybrid gotchas in its description (3 012)
-  rdw: 6_300, // 5 717
+  // 2026-12-24 (#151): rdw_parking_now (927 bytes)
+  rdw: 7_100, // 7 059
   // 2026-12-21 (#101): pdok_features carries the bouwjaar, gebruiksdoel and bbox rules (2 015 bytes), the three other tools
   // 720 to 845 each (pdok_locate says what its percelen are)
   pdok: 4_600, // 4 385

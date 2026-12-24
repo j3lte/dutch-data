@@ -5,6 +5,7 @@ import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { apkLookup } from "./apk.ts";
 import { MAX_TOP } from "./fleet-query.ts";
 import { fleetCount } from "./fleet.ts";
+import { parkingNow } from "./parking-now.ts";
 import { parkingLookup, SOORTEN } from "./parking.ts";
 import { vehicleLookup } from "./vehicle.ts";
 
@@ -89,7 +90,7 @@ const parkingTool = defineTool({
     "P+R of one gemeente, from RDW's parking registry: capacity, charging points, max height, operator and lat/lon (garage " +
     "entrance or a point inside a zone; see `locatie`). Gemeente by name as RDW lists it (Utrecht) or areamanagerid; a " +
     "wrong name returns close matches. Double registrations are merged, unclear names listed apart, ended areas left out. " +
-    "No tariffs, hours or free spaces.",
+    "No tariffs or hours; free spaces now: rdw_parking_now.",
   parameters: Schema.Struct({
     gemeente: str("Gemeente name, e.g. Utrecht, or the numeric areamanagerid.", { min: 1, trim: true }),
     soort: oneOfDefault("garage (incl. general parking and operators'), parkride, betaald (paid street parking), vergunning (permit), alle (nothing merged).", SOORTEN, "garage"),
@@ -103,4 +104,22 @@ const parkingTool = defineTool({
   handler: (input) => parkingLookup(input),
 });
 
-export const tools: readonly ToolDef[] = [vehicleTool, apkTool, fleetTool, parkingTool];
+const parkingNowTool = defineTool({
+  name: "rdw_parking_now",
+  title: "Free parking spaces now (RDW)",
+  description:
+    "Free spaces and occupancy right now (live) in the parking garages, P+R and lots of one gemeente: vrije plaatsen, " +
+    "bezetting, hoe druk is het. Totals per kind and per facility, each with the time it was measured; old or implausible " +
+    "readings are kept apart. Not every facility publishes: garages and P+R without a public reading are in zonderLive, " +
+    "which says nothing about how full they are. From RDW's parking register (NPR). Gemeente by name (Utrecht) or " +
+    "areamanagerid. Location, height and zones: rdw_parking.",
+  parameters: Schema.Struct({
+    gemeente: str("Gemeente name, e.g. Rotterdam, or the numeric areamanagerid.", { min: 1, trim: true }),
+    zoek: optStr("Only facilities with this area id or this in their name.", { trim: true }),
+  }),
+  positional: ["gemeente"],
+  readOnly: true,
+  handler: (input) => parkingNow(input),
+});
+
+export const tools: readonly ToolDef[] = [vehicleTool, apkTool, fleetTool, parkingTool, parkingNowTool];
