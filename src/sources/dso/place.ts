@@ -7,7 +7,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { inPoly, parseWktParts, wktPoint, type Geometry } from "../../lib/geo.ts";
-import { gridInside } from "../../lib/grid.ts";
+import { areaOf, gridInside, type Grid } from "../../lib/grid.ts";
 import { round } from "../../lib/numbers.ts";
 import { inNetherlands, parsePoint, wgs84ToRd, type ParsedPoint } from "../../lib/rd.ts";
 import { normQuotes, placeAlias } from "../../lib/text.ts";
@@ -21,11 +21,16 @@ const MARGIN = 1;
 /** For a parcel so narrow that MARGIN leaves fewer than MIN_POINTS. */
 const NARROW_MARGIN = 0.3;
 const MIN_POINTS = 5;
+/** Points every parcel gets whatever its size: a garage next to a field must not be skipped. */
+const MIN_QUOTA = 20;
+/** Metres between points above which the answer says that something smaller can be missed. */
+const COARSE_STEP = 5;
 const HINT = "Give an address with street + number + place ('Dam 1, Amsterdam'), a coordinate ('52.3731,4.8926' or RD '121000,487000') or a gemeente name ('gemeente Utrecht').";
 const ONLY_POINT = "only the address point was checked: another plan or bestemming can apply elsewhere on the parcel";
 const OFF_PARCEL = "the address point does not lie on its linked parcel";
 const GEMEENTE_WORD = /^gemeente\s+/i;
 const DIGIT = /\d/;
+const DOTS = /\./g;
 
 type Xy = [number, number];
 
@@ -37,6 +42,8 @@ export interface Place {
   punt: Xy;
   /** Points spread over the parcels of an address, the address point included when it lies on one. */
   vlak?: Xy[];
+  /** The widest spacing of the points on a parcel, in metres. */
+  rasterM?: number;
   percelen: { id: string; grootteM2: number | null }[];
   /** `code` as the Omgevingswet APIs write a bevoegd gezag: gm0344. */
   gemeente?: { code: string; naam: string };
@@ -77,27 +84,75 @@ function rdOf(d: PlaceDoc, naam: string): Effect.Effect<Xy, ToolInputError> {
   return p ? Effect.succeed(p) : Effect.fail(inputError(`PDOK returned no coordinate for ${naam}`, HINT));
 }
 
-/** The grid over the parcels, closer to their border when they are narrow. */
-function gridOver(parts: readonly Geometry[]): Xy[] {
-  const points = gridInside(parts, { max: MAX_POINTS, margin: MARGIN });
-  return points.length < MIN_POINTS ? gridInside(parts, { max: MAX_POINTS, margin: NARROW_MARGIN }) : points;
+/** The grid over one parcel, closer to its border when it is narrow. */
+function gridOver(parts: readonly Geometry[], max: number): Grid {
+  const grid = gridInside(parts, { max, margin: MARGIN });
+  return grid.points.length < MIN_POINTS ? gridInside(parts, { max, margin: NARROW_MARGIN }) : grid;
 }
 
 function onAny(parts: readonly Geometry[], [x, y]: Xy): boolean {
   return parts.some((g) => inPoly(x, y, g));
 }
 
-/** What the parcels of an address add: the points to check and what the reader must know about them. */
-function sampled(r: LinkedParcels<Address, PerceelDoc>, punt: Xy): { vlak?: Xy[]; notities: string[] } {
-  const parts = r.parcels.flatMap((p) => parseWktParts(p.geometrie_rd ?? ""));
-  const points = gridOver(parts);
-  const onParcel = onAny(parts, punt);
-  const notities = parts.length && !onParcel ? [OFF_PARCEL] : [];
-  if (!points.length) return { notities: [...notities, ONLY_POINT] };
+interface Outline {
+  id: string;
+  parts: Geometry[];
+  area: number;
+}
+
+function outlineOf(p: PerceelDoc): Outline {
+  const parts = parseWktParts(p.geometrie_rd ?? "");
+  return { id: p.identificatie ?? "", parts, area: parts.reduce((sum, g) => sum + areaOf(g), 0) };
+}
+
+interface Sample {
+  points: Xy[];
+  step: number;
+  /** Parcels that got no point. */
+  missed: string[];
+}
+
+/** A grid per parcel, at most MAX_POINTS in all: each its minimum, the rest by area. */
+function sample(outlines: readonly Outline[]): Sample {
+  const usable = outlines.filter((o) => o.area > 0);
+  const total = usable.reduce((sum, o) => sum + o.area, 0);
+  const rest = MAX_POINTS - MIN_QUOTA * usable.length;
+  const points = new Map<string, Xy>();
+  const sampled = new Set<Outline>();
+  let step = 0;
+  for (const outline of usable) {
+    const grid = gridOver(outline.parts, MIN_QUOTA + Math.floor((rest * outline.area) / total));
+    if (grid.points.length) sampled.add(outline);
+    for (const p of grid.points) points.set(p.join(" "), p);
+    step = Math.max(step, grid.step);
+  }
+  return { points: [...points.values()], step: round(step, 1), missed: outlines.filter((o) => !sampled.has(o)).map((o) => o.id) };
+}
+
+function noPointNote(missed: readonly string[]): string[] {
+  return missed.length ? [`no point checked on parcel ${missed.join(", ")} (no usable outline, or too narrow): another plan or bestemming can apply there`] : [];
+}
+
+function uncheckedNote(r: LinkedParcels<Address, PerceelDoc>): string[] {
   const unchecked = r.linked - r.parcels.length;
-  if (unchecked > 0) notities.push(`${unchecked} of ${r.linked} linked parcels not checked`);
+  return r.parcels.length && unchecked > 0 ? [`${unchecked} of ${r.linked} linked parcels not checked`] : [];
+}
+
+function stepNote(step: number): string[] {
+  return step > COARSE_STEP ? [`the points on the parcel are up to ${step} m apart: something smaller between them can be missed`] : [];
+}
+
+/** What the parcels of an address add: the points to check and what the reader must know about them. */
+function sampled(r: LinkedParcels<Address, PerceelDoc>, punt: Xy): { vlak?: Xy[]; rasterM?: number; notities: string[] } {
+  const outlines = r.parcels.map(outlineOf);
+  const parts = outlines.flatMap((o) => o.parts);
+  const { points, step, missed } = sample(outlines);
+  const onParcel = onAny(parts, punt);
+  const offParcel = parts.length && !onParcel ? [OFF_PARCEL] : [];
+  const gaps = [...noPointNote(missed), ...uncheckedNote(r)];
+  if (!points.length) return { notities: [...offParcel, ONLY_POINT, ...gaps] };
   if (onParcel) points.push(punt);
-  return { vlak: points.map(safePoint), notities };
+  return { vlak: points.map(safePoint), rasterM: step, notities: [...offParcel, ...gaps, ...stepNote(step)] };
 }
 
 const addressPlace = Effect.fn("dso.addressPlace")(function* (input: string): PlaceFn<Place> {
@@ -127,16 +182,22 @@ function pointPlace(naam: string, p: ParsedPoint): Effect.Effect<Place, ToolInpu
   return Effect.succeed({ naam, soort: "punt", punt: safePoint([rd.x, rd.y]), percelen: [], notities });
 }
 
-/** The gemeente called `name` exactly; "Bergen" is two ("Bergen (L.)", "Bergen (NH.)") and is asked back. */
+/** Gemeente names without diacritics and dots: "Sudwest-Fryslan" is "Súdwest-Fryslân", "Bergen (NH.)" is "Bergen (NH)". */
+function gemeenteKey(name: string): string {
+  return normQuotes(name).replace(DOTS, "");
+}
+
+/** The one gemeente called `name`; "Bergen" is none of "Bergen (L)" and "Bergen (NH)" and is asked back. */
 const gemeentePlace = Effect.fn("dso.gemeentePlace")(function* (input: string): PlaceFn<Place> {
   const typed = input.replace(GEMEENTE_WORD, "");
   const alias = placeAlias(typed);
   const name = alias ?? typed;
   const { docs } = yield* searchFree<PlaceDoc>(CALLER, { q: "*:*", fq: `type:gemeente AND gemeentenaam:"${quote(name)}"`, fl: "weergavenaam,gemeentenaam,gemeentecode,centroide_rd", rows: MAX_PARCELS });
-  const asked = normQuotes(name);
+  const asked = gemeenteKey(name);
+  const exact = docs.filter((d) => gemeenteKey(d.gemeentenaam ?? "") === asked);
   // an alias can be written unlike the official name (no article): a single answer to it is the one meant
-  const doc = docs.find((d) => normQuotes(d.gemeentenaam ?? "") === asked) ?? (alias && docs.length === 1 ? docs[0] : undefined);
-  const gemeente = doc && gemeenteOf(doc);
+  const [doc, second] = exact.length === 0 && alias && docs.length === 1 ? docs : exact;
+  const gemeente = doc && !second ? gemeenteOf(doc) : undefined;
   if (!doc || !gemeente) {
     const near = docs.map((d) => d.gemeentenaam).join(", ");
     return yield* inputError(`"${input}" is no address and no gemeente`, near ? `Gemeenten with that name: ${near}. ${HINT}` : HINT);

@@ -34,6 +34,23 @@ const ADDRESS = "Wolvenhoek 1, 's-Hertogenbosch";
 const ONLY_POINT = "only the address point was checked: another plan or bestemming can apply elsewhere on the parcel";
 const OFF_PARCEL = "the address point does not lie on its linked parcel";
 
+function noPoint(...ids: string[]): string {
+  return `no point checked on parcel ${ids.join(", ")} (no usable outline, or too narrow): another plan or bestemming can apply there`;
+}
+
+function apart(metres: number): string {
+  return `the points on the parcel are up to ${metres} m apart: something smaller between them can be missed`;
+}
+
+/** An address whose parcels are these, one per id. */
+function linked(...parcels: Doc[]): { address: Doc; parcels: Doc[] } {
+  return { address: { ...adres, centroide_rd: "POINT(149300 410900)", gekoppeld_perceel: parcels.map((p) => p.identificatie) }, parcels };
+}
+
+function parcel(identificatie: string, geometrie_rd?: string): Doc {
+  return { identificatie, kadastrale_grootte: 1, ...(geometrie_rd ? { geometrie_rd } : {}) };
+}
+
 async function inputFailure(locatie: string, route: Route): Promise<ToolInputError> {
   const exit = await runTestExit(resolvePlace(locatie), { route });
   if (exit._tag !== "Failure") throw new Error("expected a failure");
@@ -106,8 +123,55 @@ describe("resolvePlace: an address", () => {
     const sliver = { ...perceel, geometrie_rd: square(149100, 410900, 100, 0.5) };
     const r = await runTest(resolvePlace(ADDRESS), { route: server({ ...adres, centroide_rd: "POINT(149150 410900.25)" }, [sliver]) });
     expect(r.vlak).toBeUndefined();
-    expect(r.notities).toEqual([ONLY_POINT]);
+    expect(r.notities).toEqual([ONLY_POINT, noPoint("HTG00-G-8576")]);
     expect(r.percelen).toHaveLength(1);
+  });
+
+  test("a small parcel next to a large one is sampled too", async () => {
+    const two = linked(parcel("P1", square(149000, 410800, 316)), parcel("P2", square(149600, 410900, 6)), parcel("P3", square(149700, 410900, 100, 1.8)));
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(two.address, two.parcels) });
+    const vlak = r.vlak ?? [];
+    expect(vlak.filter(([x]) => x >= 149600 && x <= 149606).length).toBeGreaterThanOrEqual(5);
+    // the narrow one gets its own narrower margin
+    expect(vlak.filter(([x]) => x >= 149700).length).toBeGreaterThanOrEqual(5);
+    expect(vlak.length).toBeLessThanOrEqual(400);
+    expect(r.rasterM).toBeGreaterThan(5);
+    expect(r.notities).toEqual([apart(r.rasterM as number)]);
+  });
+
+  test("names the parcels that got no point", async () => {
+    const some = linked(parcel("P1", square(149000, 410800, 20)), parcel("P2"), parcel("P3", "CURVEPOLYGON((1 2))"), parcel("P4", square(149700, 410900, 100, 0.5)));
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(some.address, some.parcels) });
+    expect(r.notities).toEqual([OFF_PARCEL, noPoint("P2", "P3", "P4")]);
+  });
+
+  test("gives the step of the grid, and warns above 5 m", async () => {
+    const small = await runTest(resolvePlace(ADDRESS), { route: server(adres) });
+    expect(small.rasterM).toBeGreaterThan(1);
+    expect(small.rasterM).toBeLessThanOrEqual(5);
+    const big = linked(parcel("P1", square(149000, 410000, 1000)));
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(big.address, big.parcels) });
+    expect(r.rasterM).toBe(50);
+    expect(r.notities).toEqual([apart(50)]);
+  });
+
+  test("says how many parcels above the maximum of 10 were not checked", async () => {
+    const many = linked(...Array.from({ length: 12 }, (_, i) => parcel(`P${i}`, square(149000 + i * 30, 410900, 20))));
+    // the Locatieserver answers with the 10 that were asked
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(many.address, many.parcels.slice(0, 10)) });
+    expect(r.notities).toEqual([OFF_PARCEL, "2 of 12 linked parcels not checked"]);
+    expect(r.vlak?.length).toBeLessThanOrEqual(400);
+  });
+
+  test("marks a fuzzy address match", async () => {
+    // nothing for the exact street + number query, the same address for the fuzzy one
+    const route: Route = (u) => {
+      const fq = u.searchParams.getAll("fq").join(" ");
+      if (fq.includes("type:perceel")) return docs(perceel);
+      return fq.includes("straatnaam") ? docs() : docs(adres);
+    };
+    const r = await runTest(resolvePlace(ADDRESS), { route });
+    expect(r.benadering).toBe(true);
   });
 
   test("no point handed out has a y the upstream APIs choke on", async () => {
@@ -183,6 +247,26 @@ describe("resolvePlace: a gemeente", () => {
     const denHaag = { weergavenaam: "Gemeente 's-Gravenhage", gemeentenaam: "'s-Gravenhage", gemeentecode: "0518", centroide_rd: "POINT(80000 454000)" };
     const r = await runTest(resolvePlace("Den Haag"), { route: server(adres, [], [denHaag]) });
     expect(r.gemeente?.code).toBe("gm0518");
+  });
+
+  test.each([
+    ["Sudwest-Fryslan", "Súdwest-Fryslân"],
+    ["Bergen (NH.)", "Bergen (NH)"],
+  ])("%s is the official %s", async (typed, official) => {
+    const doc = { ...utrecht, weergavenaam: `Gemeente ${official}`, gemeentenaam: official };
+    const r = await runTest(resolvePlace(`gemeente ${typed}`), { route: server(adres, [], [doc]) });
+    expect(r.naam).toBe(`Gemeente ${official}`);
+  });
+
+  test("one gemeente under another name is not taken", async () => {
+    const e = await inputFailure("Utrech", server(adres, [], [utrecht]));
+    expect(e.hint).toContain("Utrecht");
+  });
+
+  test("two gemeenten with exactly that name are asked back", async () => {
+    const two = ["0001", "0002"].map((gemeentecode) => ({ ...utrecht, gemeentenaam: "Bergen", weergavenaam: `Gemeente Bergen ${gemeentecode}`, gemeentecode }));
+    const e = await inputFailure("gemeente Bergen", server(adres, [], two));
+    expect(e.hint).toContain("Bergen, Bergen");
   });
 
   test("two gemeenten of the same name: an error that lists them", async () => {
