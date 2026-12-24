@@ -1,0 +1,675 @@
+{
+ "_embedded": {
+  "regelingen": [
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2020/regOW01",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2020-08-01",
+     "beginGeldigheid": "2020-08-01",
+     "tijdstipRegistratie": "2021-11-17T13:43:15.981086Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingswet",
+    "opschrift": "Omgevingswet",
+    "expressionId": "/akn/nl/act/mnre1034/2020/regOW01/nld@2020-02-05;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2020/regOW01/nld@2020-02-05;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2021/OOWATRXX1",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2021-12-01",
+     "beginGeldigheid": "2021-12-01",
+     "tijdstipRegistratie": "2021-12-02T12:41:34.775823Z",
+     "versie": 1
+    },
+    "citeerTitel": "Aansluitdocument Rijk",
+    "opschrift": "Aansluitdocument Rijk",
+    "expressionId": "/akn/nl/act/mnre1034/2021/OOWATRXX1/nld@2021-10-01;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2021/OOWATRXX1/nld@2021-10-01;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2023/NOVI011",
+    "type": {
+     "code": "/join/id/stop/regelingtype_006",
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2021-02-23",
+     "beginGeldigheid": "2021-02-23",
+     "tijdstipRegistratie": "2023-03-03T13:02:09.58066Z",
+     "versie": 1
+    },
+    "citeerTitel": "Nationale Omgevingsvisie: Duurzaam perspectief voor onze leefomgeving",
+    "opschrift": "Nationale Omgevingsvisie",
+    "expressionId": "/akn/nl/act/mnre1034/2023/NOVI011/nld@2023-01-31;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2023/NOVI011/nld@2023-01-31;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv24/2023/12_31_gm0995",
+    "type": {
+     "code": "/join/id/stop/regelingtype_009",
+     "waarde": "Voorbeschermingsregels"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Flevoland",
+     "bestuurslaag": "provincie",
+     "code": "pv24"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-01-01",
+     "beginGeldigheid": "2024-01-01",
+     "tijdstipRegistratie": "2023-12-14T12:36:59.711071Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbereidingsbesluit grondwaterkwaliteit Flevoland - gemeente Lelystad",
+    "opschrift": "Voorbereidingsbesluit grondwaterkwaliteit Flevoland - gemeente Lelystad",
+    "expressionId": "/akn/nl/act/pv24/2023/12_31_gm0995/nld@60",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv24/2023/12_31_gm0995/nld@60"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0995",
+    "type": {
+     "code": "/join/id/stop/regelingtype_015",
+     "waarde": "Voorbeschermingsregels Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-01-01",
+     "beginGeldigheid": "2024-01-01",
+     "tijdstipRegistratie": "2023-12-21T17:00:38.523473Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbeschermingsregels hyperscale datacentra",
+    "opschrift": "Voorbeschermingsregels hyperscale datacentra",
+    "expressionId": "/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0995/nld@2023-01-01;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0995/nld@2023-01-01;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0995/2024/Regeling3cdb453d998246238f947ee8637f60f9",
+    "type": {
+     "code": "/join/id/stop/regelingtype_015",
+     "waarde": "Voorbeschermingsregels Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Lelystad",
+     "bestuurslaag": "gemeente",
+     "code": "gm0995"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-04-26",
+     "beginGeldigheid": "2024-04-26",
+     "tijdstipRegistratie": "2024-04-26T10:44:45.9583Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbereidingsbesluit bodem gemeente Lelystad",
+    "opschrift": "Voorbereidingsbesluit bodem gemeente Lelystad",
+    "expressionId": "/akn/nl/act/gm0995/2024/Regeling3cdb453d998246238f947ee8637f60f9/nld@2024-04-25;06240805",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0995/2024/Regeling3cdb453d998246238f947ee8637f60f9/nld@2024-04-25;06240805"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1045/2024/PEH",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Economische Zaken",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1045"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-02-20",
+     "beginGeldigheid": "2025-02-20",
+     "tijdstipRegistratie": "2025-02-19T17:22:07.541778Z",
+     "versie": 2
+    },
+    "citeerTitel": "Programma Energiehoofdstructuur",
+    "opschrift": "Programma Energiehoofdstructuur",
+    "expressionId": "/akn/nl/act/mnre1045/2024/PEH/nld@2025-01-21;2",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1045/2024/PEH/nld@2025-01-21;2"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv24/2025/2_39A",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Flevoland",
+     "bestuurslaag": "provincie",
+     "code": "pv24"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-02-19",
+     "beginGeldigheid": "2025-02-19",
+     "tijdstipRegistratie": "2025-02-19T17:22:14.920426Z",
+     "versie": 1
+    },
+    "citeerTitel": "Partiële Herziening Omgevingsprogramma Flevoland i.v.m. actualisatie wegcategorisering provinciale wegen 2040",
+    "opschrift": "Partiële Herziening Omgevingsprogramma Flevoland i.v.m. actualisatie wegcategorisering provinciale wegen 2040",
+    "expressionId": "/akn/nl/act/pv24/2025/2_39A/nld@99",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv24/2025/2_39A/nld@99"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2024/Ontwerp_IRM",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-04-10",
+     "beginGeldigheid": "2025-04-10",
+     "tijdstipRegistratie": "2025-04-10T11:25:37.948251Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Integraal Riviermanagement",
+    "opschrift": "Programma Integraal Riviermanagement",
+    "expressionId": "/akn/nl/act/mnre1130/2024/Ontwerp_IRM/nld@2025-04-09",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1130/2024/Ontwerp_IRM/nld@2025-04-09"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv24/2025/2_43",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Flevoland",
+     "bestuurslaag": "provincie",
+     "code": "pv24"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-09-02",
+     "beginGeldigheid": "2025-09-02",
+     "tijdstipRegistratie": "2025-09-01T07:10:58.222442Z",
+     "versie": 1
+    },
+    "citeerTitel": "Natuurbeheerplan Flevoland",
+    "opschrift": "Natuurbeheerplan Flevoland",
+    "expressionId": "/akn/nl/act/pv24/2025/2_43/nld@104",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv24/2025/2_43/nld@104"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1018/2025/000007",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Defensie",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1018"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-01-14",
+     "beginGeldigheid": "2026-01-14",
+     "tijdstipRegistratie": "2026-01-14T08:25:49.258497Z",
+     "versie": 1
+    },
+    "citeerTitel": "Nationaal Programma Ruimte voor Defensie",
+    "opschrift": "Nationaal Programma Ruimte voor Defensie",
+    "expressionId": "/akn/nl/act/mnre1018/2025/000007/nld@2026-01-14",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1018/2025/000007/nld@2026-01-14"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0995/2025/Regeling65614b47efab4c70949cfefb1661899e",
+    "type": {
+     "code": "/join/id/stop/regelingtype_006",
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Lelystad",
+     "bestuurslaag": "gemeente",
+     "code": "gm0995"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-02-19",
+     "beginGeldigheid": "2026-02-19",
+     "tijdstipRegistratie": "2026-02-19T08:29:13.832051Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingsvisie Lelystad 2050",
+    "opschrift": "Omgevingsvisie Lelystad 2050",
+    "expressionId": "/akn/nl/act/gm0995/2025/Regeling65614b47efab4c70949cfefb1661899e/nld@2026-02-18;08533167",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0995/2025/Regeling65614b47efab4c70949cfefb1661899e/nld@2026-02-18;08533167"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv24/2026/2_46",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Flevoland",
+     "bestuurslaag": "provincie",
+     "code": "pv24"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-04-22",
+     "beginGeldigheid": "2026-04-22",
+     "tijdstipRegistratie": "2026-04-21T08:11:53.478551Z",
+     "versie": 1
+    },
+    "citeerTitel": "Partiële herziening Omgevingsprogramma Flevoland t.b.v. grootschalige energieopslagsystemen (batterijen)",
+    "opschrift": "Partiële herziening Omgevingsprogramma Flevoland t.b.v. grootschalige energieopslagsystemen (batterijen)",
+    "expressionId": "/akn/nl/act/pv24/2026/2_46/nld@112",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv24/2026/2_46/nld@112"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2026/000028",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-07-01",
+     "beginGeldigheid": "2026-07-01",
+     "tijdstipRegistratie": "2026-07-01T08:08:07.354646Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Mariene Strategie Deel 1",
+    "opschrift": "Programma Mariene Strategie Deel\n                                1",
+    "expressionId": "/akn/nl/act/mnre1130/2026/000028/nld@2026-07-01",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1130/2026/000028/nld@2026-07-01"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0995/2020/omgevingsplan",
+    "type": {
+     "code": "/join/id/stop/regelingtype_003",
+     "waarde": "Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Lelystad",
+     "bestuurslaag": "gemeente",
+     "code": "gm0995"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-08-26",
+     "beginGeldigheid": "2026-08-26",
+     "tijdstipRegistratie": "2026-07-15T07:48:37.311342Z",
+     "versie": 12
+    },
+    "citeerTitel": "Omgevingsplan gemeente Lelystad",
+    "opschrift": "Omgevingsplan gemeente Lelystad",
+    "expressionId": "/akn/nl/act/gm0995/2020/omgevingsplan/nld@2026-07-14;07535212",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0995/2020/omgevingsplan/nld@2026-07-14;07535212",
+    "_embedded": {
+     "pons": {
+      "_embedded": {
+       "omvat": [
+        {
+         "boundingBox": {
+          "minX": 161248.356,
+          "minY": 499243.452,
+          "maxX": 164690.072,
+          "maxY": 502685.995
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 161110.858,
+          "minY": 502501.942,
+          "maxX": 163395.816,
+          "maxY": 504512.782
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 158804.678,
+          "minY": 500336.848,
+          "maxX": 160851.576,
+          "maxY": 502159
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 155599.081,
+          "minY": 499692.292,
+          "maxX": 158077.038,
+          "maxY": 502038.811
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 157955.642,
+          "minY": 502017.694,
+          "maxX": 160791.848,
+          "maxY": 504324.007
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 161171.163,
+          "minY": 499995.886,
+          "maxX": 161689.66,
+          "maxY": 500542.117
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 157340,
+          "minY": 498435.801,
+          "maxX": 158793.326,
+          "maxY": 499517.606
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 160952.532,
+          "minY": 500654.415,
+          "maxX": 161405.652,
+          "maxY": 501180.675
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 158265.55,
+          "minY": 501385.407,
+          "maxX": 164882.315,
+          "maxY": 507640.27
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 158371.37,
+          "minY": 499532.949,
+          "maxX": 160432.512,
+          "maxY": 500752.988
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 156500.04,
+          "minY": 495161.27,
+          "maxX": 160519.457,
+          "maxY": 500095.428
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 158067.301,
+          "minY": 499483.986,
+          "maxX": 161339.63,
+          "maxY": 500976.821
+         },
+         "locatieType": "Gebied"
+        }
+       ]
+      },
+      "boundingBox": {
+       "minX": 155599.082,
+       "minY": 495161.272,
+       "maxX": 164882.314,
+       "maxY": 507640.269
+      },
+      "locatieType": "Gebiedengroep"
+     }
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2015/BWBR0036490",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-01-14",
+     "beginGeldigheid": "2026-01-14",
+     "tijdstipRegistratie": "2026-08-17T07:43:16.007352Z",
+     "versie": 1
+    },
+    "citeerTitel": "Luchthavenbesluit Lelystad",
+    "opschrift": "Luchthavenbesluit Lelystad",
+    "expressionId": "/akn/nl/act/mnre1130/2015/BWBR0036490/nld@2026-01-14;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1130/2015/BWBR0036490/nld@2026-01-14;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0995/2025/Regeling61b225b4ec5c4eeaa72622d1d9bd57a0",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Lelystad",
+     "bestuurslaag": "gemeente",
+     "code": "gm0995"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-09-15",
+     "beginGeldigheid": "2026-09-15",
+     "tijdstipRegistratie": "2026-09-14T07:08:34.885162Z",
+     "versie": 1
+    },
+    "citeerTitel": "Warmteprogramma gemeente Lelystad",
+    "opschrift": "Warmteprogramma gemeente Lelystad 2026-2050: Op weg naar nieuwe energie",
+    "expressionId": "/akn/nl/act/gm0995/2025/Regeling61b225b4ec5c4eeaa72622d1d9bd57a0/nld@2026-09-09;07425302",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0995/2025/Regeling61b225b4ec5c4eeaa72622d1d9bd57a0/nld@2026-09-09;07425302"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv24/2022/omgevingsverordening",
+    "type": {
+     "code": "/join/id/stop/regelingtype_004",
+     "waarde": "Omgevingsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Flevoland",
+     "bestuurslaag": "provincie",
+     "code": "pv24"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-12-01",
+     "beginGeldigheid": "2026-12-01",
+     "tijdstipRegistratie": "2026-11-05T13:04:21.748907Z",
+     "versie": 3
+    },
+    "citeerTitel": "Omgevingsverordening provincie Flevoland",
+    "opschrift": "Tweede herziening Omgevingsverordening provincie Flevoland",
+    "expressionId": "/akn/nl/act/pv24/2022/omgevingsverordening/nld@115",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv24/2022/omgevingsverordening/nld@115"
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0650/2022/waterschapsverordening",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "waterschap Zuiderzeeland",
+     "bestuurslaag": "waterschap",
+     "code": "ws0650"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-11-05",
+     "beginGeldigheid": "2025-11-05",
+     "tijdstipRegistratie": "2025-11-05T08:25:26.6788Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-11-05T13:16:51.208073Z",
+     "versie": 3
+    },
+    "citeerTitel": "2e wijziging Waterschapsverordening Waterschap Zuiderzeeland",
+    "opschrift": "Waterschapsverordening  ",
+    "expressionId": "/akn/nl/act/ws0650/2022/waterschapsverordening/nld@1048",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/ws0650/2022/waterschapsverordening/nld@1048"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2019/reg0001",
+    "type": {
+     "code": "/join/id/stop/regelingtype_002",
+     "waarde": "Ministeriële Regeling"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 13
+    },
+    "citeerTitel": "Omgevingsregeling",
+    "opschrift": "Regeling van de Minister voor Milieu en Wonen, de Staatssecretaris van Defensie, de Minister van Economische Zaken en Klimaat, de Minister van Infrastructuur en Waterstaat, de Minister van Landbouw, Natuur en Voedselkwaliteit en de Minister van Onderwijs, Cultuur en Wetenschap van 21 november 2019, houdende regels over het beschermen en benutten van de fysieke leefomgeving (Omgevingsregeling)",
+    "expressionId": "/akn/nl/act/mnre1034/2019/reg0001/nld@12-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2019/reg0001/nld@12-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041278",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Omgevingsbesluit",
+    "opschrift": "Besluit van 3 juli 2018, houdende procedurele regels en regels over algemene onderwerpen over het beschermen en benutten van de fysieke leefomgeving (Omgevingsbesluit)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041278/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041278/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041330",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit activiteiten leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over activiteiten in de fysieke leefomgeving (Besluit activiteiten leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041330/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041330/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041313",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit kwaliteit leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over de kwaliteit van de fysieke leefomgeving en de uitoefening van taken en bevoegdheden (Besluit kwaliteit leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041313/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041313/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041297",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit bouwwerken leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over bouwwerken in de fysieke leefomgeving (Besluit bouwwerken leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041297/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041297/nld@11-0"
+   }
+  ]
+ },
+ "page": {
+  "number": 1,
+  "size": 200,
+  "totalElements": 24,
+  "totalPages": 1
+ }
+}

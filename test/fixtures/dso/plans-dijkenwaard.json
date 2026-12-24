@@ -1,0 +1,844 @@
+{
+ "_embedded": {
+  "plannen": [
+   {
+    "id": "NL.IMRO.1980.BP96ACTUALISATIE5-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Actualisatieplan Heerhugowaard",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2024-04-23"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.1980.BP96ACTUALISATIE5",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BP96ACTUALISATIE5-VA01/vb_NL.IMRO.1980.BP96ACTUALISATIE5-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BP96ACTUALISATIE5-VA01/pt_NL.IMRO.1980.BP96ACTUALISATIE5-VA01.xml#NL.IMRO.PT.sd13deaa7-3181-4315-b090-3d488c9d3f02"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting 4"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BP96ACTUALISATIE5-VA01/pt_NL.IMRO.1980.BP96ACTUALISATIE5-VA01.xml#NL.IMRO.PT.sf3da09ec-ac3e-425b-a1d4-3047245c35be"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels 3"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BP96ACTUALISATIE5-VA01/pt_NL.IMRO.1980.BP96ACTUALISATIE5-VA01.xml#NL.IMRO.PT.sfcd9e84b-0e6a-4a17-8369-12dc5294eca3"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting 1"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 6 Uitvoerbaarheid"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 5 Juridische vormgeving"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 3 Toelichting op de wijzigingen"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 2 Toetsingskader"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 1 Inleiding"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BP96ACTUALISATIE5-VA01/pt_NL.IMRO.1980.BP96ACTUALISATIE5-VA01.xml#NL.IMRO.PT.sfd16cf16-a40d-4656-b4da-9771e23353c9"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.1980.BPDATACENTERS-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Paraplubestemmingsplan Datacenters Dijk en Waard",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2024-04-23"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.1980.BPDATACENTERS",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BPDATACENTERS-VA01/vb_NL.IMRO.1980.BPDATACENTERS-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BPDATACENTERS-VA01/pt_NL.IMRO.1980.BPDATACENTERS-VA01.xml#NL.IMRO.PT.sae086577-f3e0-422d-9acc-dcaf11b10864"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting 4"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BPDATACENTERS-VA01/pt_NL.IMRO.1980.BPDATACENTERS-VA01.xml#NL.IMRO.PT.se2cb83ed-ff21-49b7-a675-b43f40129950"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels 3"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BPDATACENTERS-VA01/pt_NL.IMRO.1980.BPDATACENTERS-VA01.xml#NL.IMRO.PT.s044787c4-8d26-49b4-b708-a8587e9cc104"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting 1"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 4 Uitvoerbaarheid"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 3 Beleidskader"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 2 Planopzet"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 1 Inleiding"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.BPDATACENTERS-VA01/pt_NL.IMRO.1980.BPDATACENTERS-VA01.xml#NL.IMRO.PT.s8f839277-e405-40ad-8095-0bd1c713f662"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.1980.VeegplanHHW2023-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Veegplan Heerhugowaard 2023",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2024-04-23"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.1980.VeegplanHHW2023",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.VeegplanHHW2023-VA01/vb_NL.IMRO.1980.VeegplanHHW2023-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.VeegplanHHW2023-VA01/pt_NL.IMRO.1980.VeegplanHHW2023-VA01.xml#NL.IMRO.PT.sd461a66b-9142-49fd-b0fc-a01b53386c77"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting 4"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.VeegplanHHW2023-VA01/pt_NL.IMRO.1980.VeegplanHHW2023-VA01.xml#NL.IMRO.PT.s216efb0b-27ed-448b-8865-b1840b8b7f1a"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels 2"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.VeegplanHHW2023-VA01/pt_NL.IMRO.1980.VeegplanHHW2023-VA01.xml#NL.IMRO.PT.s19ba05b8-350d-4e8d-9ce3-162529ea1a98"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting 1"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 5 Uitvoerbaarheid"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 4 Juridische vormgeving"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 3 Toelichting op de wijzigingen"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 2 Toetsingskader"
+       },
+       {
+        "type": "toelichting",
+        "titel": "Hoofdstuk 1 Inleiding"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.VeegplanHHW2023-VA01/pt_NL.IMRO.1980.VeegplanHHW2023-VA01.xml#NL.IMRO.PT.s059452b3-3714-4b2f-974a-988231c463f8"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.1980.VBDATACENTERS-VA01",
+    "type": "voorbereidingsbesluit",
+    "naam": "Voorbereidingsbesluit Datacenters Dijk en Waard",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2023-12-19"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.1980.VBDATACENTERS",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.VBDATACENTERS-VA01/vb_NL.IMRO.1980.VBDATACENTERS-VA01.pdf",
+    "beroepEnBezwaar": "Niet van toepassing",
+    "heeftOnderdelen": [
+     {
+      "type": "besluitdocument",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.1980.VBDATACENTERS-VA01/d_NL.IMRO.1980.VBDATACENTERS-VA01.pdf"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP83WONENPARKEREN-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Wonen en parkeren",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2021-02-16"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP83WONENPARKEREN",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP83WONENPARKEREN-VA01/vb_NL.IMRO.0398.BP83WONENPARKEREN-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP83WONENPARKEREN-VA01/pt_NL.IMRO.0398.BP83WONENPARKEREN-VA01.xml#NL.IMRO.PT.sb464721c-359e-4438-aa7a-5ca0f2a34ee0"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting 3"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP83WONENPARKEREN-VA01/pt_NL.IMRO.0398.BP83WONENPARKEREN-VA01.xml#NL.IMRO.PT.s3d834b34-6803-4251-a169-7c7ad9416646"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "2 Toelichting"
+       },
+       {
+        "type": "toelichting",
+        "titel": "2.3 Procedure"
+       },
+       {
+        "type": "toelichting",
+        "titel": "2.2 Juridische opzet"
+       },
+       {
+        "type": "toelichting",
+        "titel": "2.1 Inleiding"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP83WONENPARKEREN-VA01/pt_NL.IMRO.0398.BP83WONENPARKEREN-VA01.xml#NL.IMRO.PT.s7bd64874-89cc-45cb-a38d-ba3a934f68fb"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP70ACTUALISATIE4-GU01",
+    "type": "gerechtelijke uitspraak",
+    "naam": "Gerechtelijke uitspraak Actualisatieplan Heerhugowaard 2017",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2019-05-29"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP70ACTUALISATIE4",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-GU01/vb_NL.IMRO.0398.BP70ACTUALISATIE4-GU01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "besluitdocument",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-GU01/d_NL.IMRO.0398.BP70ACTUALISATIE4-GU01.pdf"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP70ACTUALISATIE4-VA02",
+    "type": "bestemmingsplan",
+    "naam": "Actualisatieplan Heerhugowaard 2017",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2019-05-29"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP70ACTUALISATIE4",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA02/vb_NL.IMRO.0398.BP70ACTUALISATIE4-VA02.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA02/pt_NL.IMRO.0398.BP70ACTUALISATIE4-VA02.xml#NL.IMRO.PT.s950"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA02/pt_NL.IMRO.0398.BP70ACTUALISATIE4-VA02.xml#NL.IMRO.PT.s795"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "bijlage bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA02/pt_NL.IMRO.0398.BP70ACTUALISATIE4-VA02.xml#NL.IMRO.PT.s1"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA02/pt_NL.IMRO.0398.BP70ACTUALISATIE4-VA02.xml#NL.IMRO.PT.s139"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Planregels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP48ACTUALISATIE2-GU02",
+    "type": "gerechtelijke uitspraak",
+    "naam": "Gerechtelijke uitspraak Actualisatieplan Heerhugowaard 2015",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2018-09-19"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP48ACTUALISATIE2",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP48ACTUALISATIE2-GU02/vb_NL.IMRO.0398.BP48ACTUALISATIE2-GU02.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "besluitdocument",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP48ACTUALISATIE2-GU02/d_NL.IMRO.0398.BP48ACTUALISATIE2-GU02.pdf"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP70ACTUALISATIE4-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Actualisatieplan Heerhugowaard 2017",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2018-05-08"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP70ACTUALISATIE4",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA01/vb_NL.IMRO.0398.BP70ACTUALISATIE4-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA01/pt_NL.IMRO.0398.BP70ACTUALISATIE4-VA01.xml#NL.IMRO.PT.s950"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA01/pt_NL.IMRO.0398.BP70ACTUALISATIE4-VA01.xml#NL.IMRO.PT.s795"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "bijlage bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA01/pt_NL.IMRO.0398.BP70ACTUALISATIE4-VA01.xml#NL.IMRO.PT.s1"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP70ACTUALISATIE4-VA01/pt_NL.IMRO.0398.BP70ACTUALISATIE4-VA01.xml#NL.IMRO.PT.s139"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Planregels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP48ACTUALISATIE2-VA02",
+    "type": "bestemmingsplan",
+    "naam": "Actualisatieplan Heerhugowaard 2015",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2017-11-28"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP48ACTUALISATIE2",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP48ACTUALISATIE2-VA02/vb_NL.IMRO.0398.BP48ACTUALISATIE2-VA02.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP48ACTUALISATIE2-VA02/pt_NL.IMRO.0398.BP48ACTUALISATIE2-VA02.xml#NL.IMRO.PT.s1900"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP48ACTUALISATIE2-VA02/pt_NL.IMRO.0398.BP48ACTUALISATIE2-VA02.xml#NL.IMRO.PT.s1899"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP48ACTUALISATIE2-VA02/pt_NL.IMRO.0398.BP48ACTUALISATIE2-VA02.xml#NL.IMRO.PT.s493"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting bestemmingsplan"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP48ACTUALISATIE2-VA02/pt_NL.IMRO.0398.BP48ACTUALISATIE2-VA02.xml#NL.IMRO.PT.s724"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Planregels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP59ACTUALISATIE3-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Actualisatieplan Heerhugowaard 2016",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2017-04-13"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP59ACTUALISATIE3",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP59ACTUALISATIE3-VA01/vb_NL.IMRO.0398.BP59ACTUALISATIE3-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP59ACTUALISATIE3-VA01/pt_NL.IMRO.0398.BP59ACTUALISATIE3-VA01.xml#NL.IMRO.PT.s513"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP59ACTUALISATIE3-VA01/pt_NL.IMRO.0398.BP59ACTUALISATIE3-VA01.xml#NL.IMRO.PT.s516"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP59ACTUALISATIE3-VA01/pt_NL.IMRO.0398.BP59ACTUALISATIE3-VA01.xml#NL.IMRO.PT.s1"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Planregels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP47VEEGPLAN2014-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Actualisatieplan Heerhugowaard 2014",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2014-09-23"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP47VEEGPLAN2014",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP47VEEGPLAN2014-VA01/vb_NL.IMRO.0398.BP47VEEGPLAN2014-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP47VEEGPLAN2014-VA01/r_NL.IMRO.0398.BP47VEEGPLAN2014-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP47VEEGPLAN2014-VA01/t_NL.IMRO.0398.BP47VEEGPLAN2014-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0398.BP09STADSHART00-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Bestemmingsplan Stadshart",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2013-01-22"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "1980",
+     "naam": "Gemeente Dijk en Waard"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0398.BP09STADSHART00",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP09STADSHART00-VA01/vb_NL.IMRO.0398.BP09STADSHART00-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP09STADSHART00-VA01/r_NL.IMRO.0398.BP09STADSHART00-VA01_Index.html"
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0398.BP09STADSHART00-VA01/t_NL.IMRO.0398.BP09STADSHART00-VA01.pdf"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "_links": {
+  "self": {
+   "href": "x"
+  }
+ }
+}

@@ -1,0 +1,2195 @@
+{
+ "_embedded": {
+  "ontwerpregelingen": [
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/000005Ontwerp",
+    "technischId": "_akn_nl_act_ws0636_2023_000005Ontwerp_akn_nl_bill_ws0636_2023_000005",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "citeerTitel": "Ontwerp Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "opschrift": "Hoogheemraadschap De Stichtse Rijnlanden - ONTWERP Waterschapsverordening",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/ws0636/2023/000005",
+    "expressionId": "/akn/nl/act/ws0636/2023/000005Ontwerp/nld@2023-08-29",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2023-08-29T09:27:31.706954Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/ws0636/2023/000005",
+    "procedureverloop": {
+     "bekendOp": "2023-08-31",
+     "ontvangenOp": "2023-08-31",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2023-08-22"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2023-08-22"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2023-08-29"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2023-08-31"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2023-10-10"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1153/2023/NPLG",
+    "technischId": "_akn_nl_act_mnre1153_2023_NPLG_akn_nl_bill_mnre1153_2024_e4ccdd4594b6432c8de1c8bba11063c5",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Landbouw, Natuur en Voedselkwaliteit",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1153"
+    },
+    "citeerTitel": "Nationaal Programma Landelijk Gebied",
+    "opschrift": "Nationaal Programma Landelijk Gebied",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1153/2024/e4ccdd4594b6432c8de1c8bba11063c5",
+    "expressionId": "/akn/nl/act/mnre1153/2023/NPLG/nld@2023-12-15;1",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2024-01-11T12:20:01.720194Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1153/2024/e4ccdd4594b6432c8de1c8bba11063c5",
+    "procedureverloop": {
+     "bekendOp": "2024-01-12",
+     "ontvangenOp": "2024-01-12",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2023-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2023-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2024-01-11"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2024-01-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2024-02-26"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2024/Ontwerp_IRM",
+    "technischId": "_akn_nl_act_mnre1130_2024_Ontwerp_IRM_akn_nl_bill_mnre1130_2024_Ontwerp_IRM",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "citeerTitel": "Ontwerp Programma Integraal Riviermanagement",
+    "opschrift": "Ontwerp Programma Integraal Riviermanagement",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1130/2024/Ontwerp_IRM",
+    "expressionId": "/akn/nl/act/mnre1130/2024/Ontwerp_IRM/nld@2024-01-31",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2024-01-31T14:37:44.475595Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1130/2024/Ontwerp_IRM",
+    "procedureverloop": {
+     "bekendOp": "2024-01-31",
+     "ontvangenOp": "2024-01-31",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2023-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2023-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2024-01-31"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0344/2020/omgevingsplan",
+    "technischId": "_akn_nl_act_gm0344_2020_omgevingsplan_akn_nl_bill_gm0344_2024_besluit894be85337a1482ba81e41f3dda58ded",
+    "type": {
+     "code": "/join/id/stop/regelingtype_003",
+     "waarde": "Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Utrecht",
+     "bestuurslaag": "gemeente",
+     "code": "gm0344"
+    },
+    "opschrift": "Omgevingsplan gemeente Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/gm0344/2024/besluit894be85337a1482ba81e41f3dda58ded",
+    "expressionId": "/akn/nl/act/gm0344/2020/omgevingsplan/nld@2024-02-06;3",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2024-02-07T13:41:51.38964Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/gm0344/2024/besluit894be85337a1482ba81e41f3dda58ded",
+    "procedureverloop": {
+     "bekendOp": "2024-02-08",
+     "ontvangenOp": "2024-02-08",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2024-01-30"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2024-01-30"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2024-02-07"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2024-02-09"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2024-03-21"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/HDSRWSV",
+    "technischId": "_akn_nl_act_ws0636_2023_HDSRWSV_akn_nl_bill_ws0636_2023_ontwerpWijziging2wsvHDSR",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "citeerTitel": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "opschrift": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/ws0636/2023/ontwerpWijziging2wsvHDSR",
+    "expressionId": "/akn/nl/act/ws0636/2023/HDSRWSV/nld@2024-10-17;V2",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2024-10-17T13:23:01.475297Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/ws0636/2023/ontwerpWijziging2wsvHDSR",
+    "procedureverloop": {
+     "bekendOp": "2024-10-18",
+     "ontvangenOp": "2024-10-18",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2024-10-09"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2024-10-09"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2024-10-17"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2024-10-18"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2024-11-28"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2024/2_37_1074",
+    "technischId": "_akn_nl_act_pv26_2024_2_37_1074_akn_nl_bill_pv26_2024_2_1074",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Ontwerp Provinciaal Programma Wonen en Werken",
+    "opschrift": "Ontwerp Provinciaal Programma Wonen en Werken 2025 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2024/2_1074",
+    "expressionId": "/akn/nl/act/pv26/2024/2_37_1074/nld@1074",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2024-12-12T14:19:23.7082Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2024/2_1074",
+    "procedureverloop": {
+     "bekendOp": "2024-12-16",
+     "ontvangenOp": "2024-12-16",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2024-12-10"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2024-12-10"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2024-12-12"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2024-12-17"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2025-01-27"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2022/omgevingsverordening",
+    "technischId": "_akn_nl_act_pv26_2022_omgevingsverordening_akn_nl_bill_pv26_2025_3_1076",
+    "type": {
+     "code": "/join/id/stop/regelingtype_004",
+     "waarde": "Omgevingsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Omgevingsverordening provincie Utrecht",
+    "opschrift": "Omgevingsverordening provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2025/3_1076",
+    "expressionId": "/akn/nl/act/pv26/2022/omgevingsverordening/nld@1076",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-03-20T09:49:47.741181Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2025/3_1076",
+    "procedureverloop": {
+     "bekendOp": "2025-03-21",
+     "ontvangenOp": "2025-03-21",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-03-18"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-03-18"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-03-20"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2025-03-25"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2025-05-05"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1171/2025/000001",
+    "technischId": "_akn_nl_act_mnre1171_2025_000001_akn_nl_bill_mnre1171_2025_000001",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Volkshuisvesting en Ruimtelijke Ordening",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1171"
+    },
+    "citeerTitel": "Ontwerp Programma Overgedragen Milieuregels Omgevingswet",
+    "opschrift": "Ontwerp Programma Overgedragen Milieuregels Omgevingswet",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1171/2025/000001",
+    "expressionId": "/akn/nl/act/mnre1171/2025/000001/nld@2025-03-28",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-03-31T11:53:58.172878Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1171/2025/000001",
+    "procedureverloop": {
+     "bekendOp": "2025-03-31",
+     "ontvangenOp": "2025-03-31",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-03-24"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-03-31"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/HDSRWSV",
+    "technischId": "_akn_nl_act_ws0636_2023_HDSRWSV_akn_nl_bill_ws0636_2025_ontwerpwijzing000022",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "citeerTitel": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "opschrift": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/ws0636/2025/ontwerpwijzing000022",
+    "expressionId": "/akn/nl/act/ws0636/2023/HDSRWSV/nld@2025-04-19;V5",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-05-14T08:13:22.787493Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/ws0636/2025/ontwerpwijzing000022",
+    "procedureverloop": {
+     "bekendOp": "2025-05-21",
+     "ontvangenOp": "2025-05-21",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-05-13"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-05-14"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2025-05-21"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2025-07-01"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/HDSRWSV",
+    "technischId": "_akn_nl_act_ws0636_2023_HDSRWSV_akn_nl_bill_ws0636_2025_ontwerpwijzing000021",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "citeerTitel": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "opschrift": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/ws0636/2025/ontwerpwijzing000021",
+    "expressionId": "/akn/nl/act/ws0636/2023/HDSRWSV/nld@2025-04-18;V4",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-05-14T08:17:05.467594Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/ws0636/2025/ontwerpwijzing000021",
+    "procedureverloop": {
+     "bekendOp": "2025-05-21",
+     "ontvangenOp": "2025-05-21",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-05-13"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-05-14"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2025-05-21"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2025-07-01"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1018/2025/000007",
+    "technischId": "_akn_nl_act_mnre1018_2025_000007_akn_nl_bill_mnre1018_2025_000007",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Defensie",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1018"
+    },
+    "citeerTitel": "Ontwerp Nationaal Programma Ruimte voor Defensie",
+    "opschrift": "Ontwerp Nationaal Programma Ruimte voor Defensie",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1018/2025/000007",
+    "expressionId": "/akn/nl/act/mnre1018/2025/000007/nld@2025-05-25",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-05-26T07:49:07.466639Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1018/2025/000007",
+    "procedureverloop": {
+     "bekendOp": "2025-05-27",
+     "ontvangenOp": "2025-05-27",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-05-23"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-05-23"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-05-26"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2025-05-28"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2025-07-10"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2025/2_42",
+    "technischId": "_akn_nl_act_pv26_2025_2_42_akn_nl_bill_pv26_2025_2_1083",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beleidsprogramma Recreatie, Toerisme, Sport en Bewegen 2026-2029",
+    "opschrift": "Beleidsprogramma Recreatie, Toerisme, Sport en Bewegen 2026-2029 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2025/2_1083",
+    "expressionId": "/akn/nl/act/pv26/2025/2_42/nld@1083",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-08-27T07:09:20.832167Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2025/2_1083",
+    "procedureverloop": {
+     "bekendOp": "2025-08-28",
+     "ontvangenOp": "2025-08-28",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-07-08"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-07-08"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-08-27"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2025-09-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2025-10-13"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2025/2_44_1087",
+    "technischId": "_akn_nl_act_pv26_2025_2_44_1087_akn_nl_bill_pv26_2025_2_1087",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beleidsprogramma Energietransitie 2026-2030 Provincie Utrecht",
+    "opschrift": "Beleidsprogramma Energietransitie 2026-2030 Provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2025/2_1087",
+    "expressionId": "/akn/nl/act/pv26/2025/2_44_1087/nld@1087",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-09-22T07:12:36.831745Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2025/2_1087",
+    "procedureverloop": {
+     "bekendOp": "2025-09-23",
+     "ontvangenOp": "2025-09-23",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-09-09"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-09-09"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-09-22"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2025-09-24"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2025-11-04"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1171/2025/000003",
+    "technischId": "_akn_nl_act_mnre1171_2025_000003_akn_nl_bill_mnre1171_2025_000003",
+    "type": {
+     "code": "/join/id/stop/regelingtype_006",
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Volkshuisvesting en Ruimtelijke Ordening",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1171"
+    },
+    "citeerTitel": "Ontwerp Nota Ruimte",
+    "opschrift": "Ontwerp Nota Ruimte",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1171/2025/000003",
+    "expressionId": "/akn/nl/act/mnre1171/2025/000003/nld@2025-10-04",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-10-06T07:15:41.382996Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1171/2025/000003",
+    "procedureverloop": {
+     "bekendOp": "2025-10-06",
+     "ontvangenOp": "2025-10-06",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-09-26"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-09-26"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-10-06"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0344/2020/omgevingsplan",
+    "technischId": "_akn_nl_act_gm0344_2020_omgevingsplan_akn_nl_bill_gm0344_2025_besluita5ffcbcf212d40da883a1b31a859527a",
+    "type": {
+     "code": "/join/id/stop/regelingtype_003",
+     "waarde": "Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Utrecht",
+     "bestuurslaag": "gemeente",
+     "code": "gm0344"
+    },
+    "citeerTitel": "Omgevingsplan gemeente Utrecht",
+    "opschrift": "Omgevingsplan gemeente Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/gm0344/2025/besluita5ffcbcf212d40da883a1b31a859527a",
+    "expressionId": "/akn/nl/act/gm0344/2020/omgevingsplan/nld@2025-12-09;12345653",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-12-18T08:14:46.801781Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/gm0344/2025/besluita5ffcbcf212d40da883a1b31a859527a",
+    "procedureverloop": {
+     "bekendOp": "2025-12-19",
+     "ontvangenOp": "2025-12-19",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-12-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-12-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-12-18"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2025-12-20"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-01-30"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2022/omgevingsverordening",
+    "technischId": "_akn_nl_act_pv26_2022_omgevingsverordening_akn_nl_bill_pv26_2025_3_1091",
+    "type": {
+     "code": "/join/id/stop/regelingtype_004",
+     "waarde": "Omgevingsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Omgevingsverordening provincie Utrecht",
+    "opschrift": "Omgevingsverordening provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2025/3_1091",
+    "expressionId": "/akn/nl/act/pv26/2022/omgevingsverordening/nld@1091",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-12-18T08:33:56.258087Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2025/3_1091",
+    "procedureverloop": {
+     "bekendOp": "2026-01-05",
+     "ontvangenOp": "2026-01-05",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-12-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-12-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-12-18"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-01-06"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-02-16"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2023/omgevingsvisie",
+    "technischId": "_akn_nl_act_pv26_2023_omgevingsvisie_akn_nl_bill_pv26_2025_1_1093",
+    "type": {
+     "code": "/join/id/stop/regelingtype_006",
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Omgevingsvisie provincie Utrecht",
+    "opschrift": "Omgevingsvisie provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2025/1_1093",
+    "expressionId": "/akn/nl/act/pv26/2023/omgevingsvisie/nld@1093",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-12-18T11:39:31.645869Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2025/1_1093",
+    "procedureverloop": {
+     "bekendOp": "2026-01-05",
+     "ontvangenOp": "2026-01-05",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-12-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-12-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-12-18"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-01-06"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-02-16"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/HDSRWSV",
+    "technischId": "_akn_nl_act_ws0636_2023_HDSRWSV_akn_nl_bill_ws0636_2025_ontwerpwijzing000030",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "citeerTitel": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "opschrift": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden 2024",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/ws0636/2025/ontwerpwijzing000030",
+    "expressionId": "/akn/nl/act/ws0636/2023/HDSRWSV/nld@2025-11-04;V6",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2025-12-23T08:27:43.368181Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/ws0636/2025/ontwerpwijzing000030",
+    "procedureverloop": {
+     "bekendOp": "2025-12-24",
+     "ontvangenOp": "2025-12-24",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-12-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2025-12-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2025-12-23"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-01-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-02-13"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1018/2025/000007",
+    "technischId": "_akn_nl_act_mnre1018_2025_000007_akn_nl_bill_mnre1018_2026_ontwerpwijzing000012",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Defensie",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1018"
+    },
+    "citeerTitel": "Nationaal Programma Ruimte voor Defensie",
+    "opschrift": "Nationaal Programma Ruimte voor Defensie",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1018/2026/ontwerpwijzing000012",
+    "expressionId": "/akn/nl/act/mnre1018/2025/000007/nld@2026-01-15;V1",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-01-16T08:18:45.544348Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1018/2026/ontwerpwijzing000012",
+    "procedureverloop": {
+     "bekendOp": "2026-01-19",
+     "ontvangenOp": "2026-01-19",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2025-12-19"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2026-01-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-01-19"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-03-02"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0344/2026/Regelingf30063b6af59436d9592ddb988eb8352",
+    "technischId": "_akn_nl_act_gm0344_2026_Regelingf30063b6af59436d9592ddb988eb8352_akn_nl_bill_gm0344_2026_besluitd8c1f5ca74714117af633734b620513a",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Utrecht",
+     "bestuurslaag": "gemeente",
+     "code": "gm0344"
+    },
+    "citeerTitel": "Actieplan Geluid en Trillingen gemeente Utrecht",
+    "opschrift": "Actieplan Geluid en Trillingen gemeente Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/gm0344/2026/besluitd8c1f5ca74714117af633734b620513a",
+    "expressionId": "/akn/nl/act/gm0344/2026/Regelingf30063b6af59436d9592ddb988eb8352/nld@2026-03-12;11463438",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-03-17T08:26:43.298196Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/gm0344/2026/besluitd8c1f5ca74714117af633734b620513a",
+    "procedureverloop": {
+     "bekendOp": "2026-03-19",
+     "ontvangenOp": "2026-03-19",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-03-10"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-03-10"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2026-03-17"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-03-20"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-04-30"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1045/2026/000008",
+    "technischId": "_akn_nl_act_mnre1045_2026_000008_akn_nl_bill_mnre1045_2026_000008",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Economische Zaken",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1045"
+    },
+    "citeerTitel": "Ontwerp Programma Verbindingen Aanlanding Wind op Zee",
+    "opschrift": "Ontwerp Programma Verbindingen Aanlanding Wind op Zee",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1045/2026/000008",
+    "expressionId": "/akn/nl/act/mnre1045/2026/000008/nld@2026-05-22",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-05-22T08:33:00.930467Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1045/2026/000008",
+    "procedureverloop": {
+     "bekendOp": "2026-05-22",
+     "ontvangenOp": "2026-05-22",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-05-13"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-05-13"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2026-05-22"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2025/2_49_1098",
+    "technischId": "_akn_nl_act_pv26_2025_2_49_1098_akn_nl_bill_pv26_2026_2_1098",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beleidsprogramma Economie 2027 - 2032 provincie Utrecht",
+    "opschrift": "Beleidsprogramma Economie 2027 - 2032 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1098",
+    "expressionId": "/akn/nl/act/pv26/2025/2_49_1098/nld@1098",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-06-05T08:05:09.048484Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1098",
+    "procedureverloop": {
+     "bekendOp": "2026-06-09",
+     "ontvangenOp": "2026-06-09",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-05-26"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-05-26"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2026-06-05"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-06-10"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-07-21"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/HDSRWSV",
+    "technischId": "_akn_nl_act_ws0636_2023_HDSRWSV_akn_nl_bill_ws0636_2026_ontwerpwijzing000036",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "citeerTitel": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden",
+    "opschrift": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/ws0636/2026/ontwerpwijzing000036",
+    "expressionId": "/akn/nl/act/ws0636/2023/HDSRWSV/nld@2026-05-13;V7",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-06-05T09:21:27.39097Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/ws0636/2026/ontwerpwijzing000036",
+    "procedureverloop": {
+     "bekendOp": "2026-06-08",
+     "ontvangenOp": "2026-06-08",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-06-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-06-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2026-06-05"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-06-08"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-07-19"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_57",
+    "technischId": "_akn_nl_act_pv26_2026_2_57_akn_nl_bill_pv26_2026_2_1108",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beleidsprogramma Provinciaal Programma Wonen en Werken 2026 provincie Utrecht ",
+    "opschrift": "Beleidsprogramma Provinciaal Programma Wonen en Werken 2026 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1108",
+    "expressionId": "/akn/nl/act/pv26/2026/2_57/nld@1108",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-08-28T07:46:53.217785Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1108",
+    "procedureverloop": {
+     "bekendOp": "2026-08-28",
+     "ontvangenOp": "2026-08-28",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-07-07"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-07-07"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2026-08-28"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_60",
+    "technischId": "_akn_nl_act_pv26_2026_2_60_akn_nl_bill_pv26_2026_2_1116",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beleidsprogramma Gezonde en Veilige Leefomgeving 2027 - 2032 provincie Utrecht",
+    "opschrift": "Beleidsprogramma Gezonde en Veilige Leefomgeving 2027 - 2032 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1116",
+    "expressionId": "/akn/nl/act/pv26/2026/2_60/nld@1116",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-11-10T10:57:16.410098Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1116",
+    "procedureverloop": {
+     "bekendOp": "2026-11-13",
+     "ontvangenOp": "2026-11-13",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_004",
+        "waarde": "Publicatie"
+       },
+       "voltooidOp": "2026-11-10"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-11-16"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2026-12-27"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_52",
+    "technischId": "_akn_nl_act_pv26_2026_2_52_akn_nl_bill_pv26_2026_2_1102",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beheerplan Natura-2000 gebied Binnenveld 2027 - 2033 provincie Utrecht",
+    "opschrift": "Beheerplan Natura-2000 gebied Binnenveld 2027 - 2033 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1102",
+    "expressionId": "/akn/nl/act/pv26/2026/2_52/nld@1102",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-11-27T08:23:53.220852Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1102",
+    "procedureverloop": {
+     "bekendOp": "2026-12-01",
+     "ontvangenOp": "2026-11-27",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-01-13"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_53",
+    "technischId": "_akn_nl_act_pv26_2026_2_53_akn_nl_bill_pv26_2026_2_1103",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beheerplan Natura-2000 gebied Kolland en Overlangbroek 2027-  2033 provincie Utrecht",
+    "opschrift": "Beheerplan Natura-2000 gebied Kolland en Overlangbroek 2027 - 2033 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1103",
+    "expressionId": "/akn/nl/act/pv26/2026/2_53/nld@1103",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-11-27T08:23:53.296741Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1103",
+    "procedureverloop": {
+     "bekendOp": "2026-12-01",
+     "ontvangenOp": "2026-11-27",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-01-13"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_54",
+    "technischId": "_akn_nl_act_pv26_2026_2_54_akn_nl_bill_pv26_2026_2_1104",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beheerplan Natura-2000 gebied Uiterwaarden Lek 2027 - 2033 provincie Utrecht",
+    "opschrift": "Beheerplan Natura-2000 gebied Uiterwaarden Lek 2027- 2033 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1104",
+    "expressionId": "/akn/nl/act/pv26/2026/2_54/nld@1104",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-11-27T08:25:36.569014Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1104",
+    "procedureverloop": {
+     "bekendOp": "2026-12-01",
+     "ontvangenOp": "2026-11-27",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-01-13"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_55",
+    "technischId": "_akn_nl_act_pv26_2026_2_55_akn_nl_bill_pv26_2026_2_1105",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beheerplan Natura-2000 gebied Botshol 2027 - 2033 provincie Utrecht",
+    "opschrift": "Beheerplan Natura-2000 gebied Botshol 2027 - 2033 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1105",
+    "expressionId": "/akn/nl/act/pv26/2026/2_55/nld@1105",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-11-27T08:26:07.585243Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1105",
+    "procedureverloop": {
+     "bekendOp": "2026-12-01",
+     "ontvangenOp": "2026-11-27",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-01-13"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_51",
+    "technischId": "_akn_nl_act_pv26_2026_2_51_akn_nl_bill_pv26_2026_2_1101",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beheerplan Natura-2000 gebied Zouweboezem 2027 - 2033 provincie Utrecht",
+    "opschrift": "Beheerplan Natura-2000 gebied Zouweboezem 2027-2033 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1101",
+    "expressionId": "/akn/nl/act/pv26/2026/2_51/nld@1101",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-11-27T08:26:14.595396Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1101",
+    "procedureverloop": {
+     "bekendOp": "2026-12-01",
+     "ontvangenOp": "2026-11-27",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-11-03"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-02"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-01-13"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_72",
+    "technischId": "_akn_nl_act_pv26_2026_2_72_akn_nl_bill_pv26_2026_2_1152",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Volkshuisvestingsprogramma 2027 - 2030 provincie Utrecht",
+    "opschrift": "Volkshuisvestingsprogramma 2027-2030 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1152",
+    "expressionId": "/akn/nl/act/pv26/2026/2_72/nld@1152",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-12-15T08:24:13.535856Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1152",
+    "procedureverloop": {
+     "bekendOp": "2026-12-17",
+     "ontvangenOp": "2026-12-16",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-12-01"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-12-01"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2027-01-05"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-02-16"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0344/2026/Regeling6974cff95ff347c3971d61c6e74e2218",
+    "technischId": "_akn_nl_act_gm0344_2026_Regeling6974cff95ff347c3971d61c6e74e2218_akn_nl_bill_gm0344_2026_besluit6efcf906c35b44a5bbed3aa9aadcd0e5",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Utrecht",
+     "bestuurslaag": "gemeente",
+     "code": "gm0344"
+    },
+    "citeerTitel": "Warmteprogramma gemeente Utrecht",
+    "opschrift": "Warmteprogramma gemeente Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/gm0344/2026/besluit6efcf906c35b44a5bbed3aa9aadcd0e5",
+    "expressionId": "/akn/nl/act/gm0344/2026/Regeling6974cff95ff347c3971d61c6e74e2218/nld@2026-12-15;14022543",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-12-16T08:31:31.652419Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/gm0344/2026/besluit6efcf906c35b44a5bbed3aa9aadcd0e5",
+    "procedureverloop": {
+     "bekendOp": "2026-12-17",
+     "ontvangenOp": "2026-12-16",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-18"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-01-28"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/HDSRWSV",
+    "technischId": "_akn_nl_act_ws0636_2023_HDSRWSV_akn_nl_bill_ws0636_2026_ontwerpwijzing000051",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "citeerTitel": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden",
+    "opschrift": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/ws0636/2026/ontwerpwijzing000051",
+    "expressionId": "/akn/nl/act/ws0636/2023/HDSRWSV/nld@2026-12-15;V8",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-12-16T08:33:50.754999Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/ws0636/2026/ontwerpwijzing000051",
+    "procedureverloop": {
+     "bekendOp": "2026-12-18",
+     "ontvangenOp": "2026-12-17",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-21"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-02-01"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_59",
+    "technischId": "_akn_nl_act_pv26_2026_2_59_akn_nl_bill_pv26_2026_2_1115",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "citeerTitel": "Beleidsprogramma Bodem en Water 2028 - 2033 provincie Utrecht",
+    "opschrift": "Beleidsprogramma Bodem en Water 2028-2033 provincie Utrecht",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/pv26/2026/2_1115",
+    "expressionId": "/akn/nl/act/pv26/2026/2_59/nld@1115",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-12-16T08:44:14.199705Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/pv26/2026/2_1115",
+    "procedureverloop": {
+     "bekendOp": "2026-12-17",
+     "ontvangenOp": "2026-12-16",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2027-01-25"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-03-07"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/HDSRWSV",
+    "technischId": "_akn_nl_act_ws0636_2023_HDSRWSV_akn_nl_bill_ws0636_2026_ontwerpwijzing000039",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "citeerTitel": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden",
+    "opschrift": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/ws0636/2026/ontwerpwijzing000039",
+    "expressionId": "/akn/nl/act/ws0636/2023/HDSRWSV/nld@2026-12-15;V10",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-12-16T08:45:22.553589Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/ws0636/2026/ontwerpwijzing000039",
+    "procedureverloop": {
+     "bekendOp": "2026-12-18",
+     "ontvangenOp": "2026-12-17",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_003",
+        "waarde": "Ondertekening"
+       },
+       "voltooidOp": "2026-12-15"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-21"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-02-01"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2026/000054",
+    "technischId": "_akn_nl_act_mnre1130_2026_000054_akn_nl_bill_mnre1130_2026_000054",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "citeerTitel": "Ontwerp-Overstromingsrisicobeheerplan 2028-2033",
+    "opschrift": "Ontwerp-Overstromingsrisicobeheerplan 2028-2033",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1130/2026/000054",
+    "expressionId": "/akn/nl/act/mnre1130/2026/000054/nld@2026-12-18",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-12-18T08:33:31.838885Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1130/2026/000054",
+    "procedureverloop": {
+     "bekendOp": "2026-12-21",
+     "ontvangenOp": "2026-12-18",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-12-04"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-21"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-06-21"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2026/000052",
+    "technischId": "_akn_nl_act_mnre1130_2026_000052_akn_nl_bill_mnre1130_2026_000052",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "citeerTitel": "Ontwerp-Nationaal Waterprogramma 2028-2033",
+    "opschrift": "Ontwerp-Nationaal Waterprogramma 2028-2033",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1130/2026/000052",
+    "expressionId": "/akn/nl/act/mnre1130/2026/000052/nld@2026-12-18",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-12-18T08:43:18.028605Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1130/2026/000052",
+    "procedureverloop": {
+     "bekendOp": "2026-12-21",
+     "ontvangenOp": "2026-12-18",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-12-04"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-21"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-06-21"
+      }
+     ]
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2026/000053",
+    "technischId": "_akn_nl_act_mnre1130_2026_000053_akn_nl_bill_mnre1130_2026_000053",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "citeerTitel": "Ontwerp-Stroomgebiedbeheerplannen 2028-2033",
+    "opschrift": "Ontwerp-Stroomgebiedbeheerplannen 2028-2033",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/bill/mnre1130/2026/000053",
+    "expressionId": "/akn/nl/act/mnre1130/2026/000053/nld@2026-12-18",
+    "geregistreerdMet": {
+     "versie": 1,
+     "tijdstipRegistratie": "2026-12-18T08:43:18.133995Z"
+    },
+    "ontwerpbesluitIdentificatie": "/akn/nl/bill/mnre1130/2026/000053",
+    "procedureverloop": {
+     "bekendOp": "2026-12-21",
+     "ontvangenOp": "2026-12-18",
+     "procedurestappen": [
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_002",
+        "waarde": "Vaststelling"
+       },
+       "voltooidOp": "2026-12-04"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_014",
+        "waarde": "Begin inzagetermijn"
+       },
+       "voltooidOp": "2026-12-21"
+      },
+      {
+       "soortStap": {
+        "code": "/join/id/stop/procedure/stap_005",
+        "waarde": "Einde inzagetermijn"
+       },
+       "voltooidOp": "2027-06-21"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "page": {
+  "number": 1,
+  "size": 200,
+  "totalElements": 38,
+  "totalPages": 1
+ }
+}

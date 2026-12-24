@@ -1,0 +1,271 @@
+{
+ "_embedded": {
+  "plannen": [
+   {
+    "id": "NL.IMRO.0995.BP00072-VG01",
+    "type": "bestemmingsplan",
+    "naam": "Parapluplan parkeren Lelystad",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2023-11-21"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0995",
+     "naam": "gemeente Lelystad"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0995.BP00072",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00072-VG01/vb_NL.IMRO.0995.BP00072-VG01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00072-VG01/r_NL.IMRO.0995.BP00072-VG01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       },
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00072-VG01/t_NL.IMRO.0995.BP00072-VG01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0995.BP00084-VG01",
+    "type": "bestemmingsplan",
+    "naam": "Parapluplan Algemene regels tankstations Lelystad",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2021-01-26"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0995",
+     "naam": "gemeente Lelystad"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0995.BP00084",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00084-VG01/vb_NL.IMRO.0995.BP00084-VG01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00084-VG01/r_NL.IMRO.0995.BP00084-VG01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00084-VG01/t_NL.IMRO.0995.BP00084-VG01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       },
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlage 1"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0995.BP00081-VG01",
+    "type": "bestemmingsplan",
+    "naam": "Parapluplan Algemene regels woningsplitsing en kamerbewoning Lelystad",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2020-09-22"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0995",
+     "naam": "gemeente Lelystad"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0995.BP00081",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00081-VG01/vb_NL.IMRO.0995.BP00081-VG01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00081-VG01/r_NL.IMRO.0995.BP00081-VG01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00081-VG01/t_NL.IMRO.0995.BP00081-VG01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       },
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0995.BHV03-VG01",
+    "type": "beheersverordening",
+    "naam": "Beheersverordening Stadshart",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2016-07-05"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0995",
+     "naam": "gemeente Lelystad"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0995.BHV03",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BHV03-VG01/vb_NL.IMRO.0995.BHV03-VG01.pdf",
+    "beroepEnBezwaar": "Niet van toepassing",
+    "heeftOnderdelen": [
+     {
+      "type": "voorschriften/regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BHV03-VG01/r_NL.IMRO.0995.BHV03-VG01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       },
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BHV03-VG01/t_NL.IMRO.0995.BHV03-VG01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.09950000BPPP17-",
+    "type": "gemeentelijk plan; bestemmingsplan artikel 10",
+    "naam": "Stadshart (pdf)",
+    "planstatusInfo": {
+     "planstatus": "onherroepelijk",
+     "datum": "2006-02-27"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0995",
+     "naam": "gemeente Lelystad"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "voorschriften/regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.09950000BPPP17-/v_NL.IMRO.09950000BPPP17-.pdf"
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.09950000BPPP17-/t_NL.IMRO.09950000BPPP17-.pdf"
+      ]
+     },
+     {
+      "type": "plankaart",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.09950000BPPP17-/p_NL.IMRO.09950000BPPP17-.pdf"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "_links": {
+  "self": {
+   "href": "x"
+  }
+ }
+}

@@ -1,0 +1,703 @@
+{
+ "_embedded": {
+  "regelingen": [
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2020/regOW01",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2020-08-01",
+     "beginGeldigheid": "2020-08-01",
+     "tijdstipRegistratie": "2021-11-17T13:43:15.981086Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingswet",
+    "opschrift": "Omgevingswet",
+    "expressionId": "/akn/nl/act/mnre1034/2020/regOW01/nld@2020-02-05;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2020/regOW01/nld@2020-02-05;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2021/OOWATRXX1",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2021-12-01",
+     "beginGeldigheid": "2021-12-01",
+     "tijdstipRegistratie": "2021-12-02T12:41:34.775823Z",
+     "versie": 1
+    },
+    "citeerTitel": "Aansluitdocument Rijk",
+    "opschrift": "Aansluitdocument Rijk",
+    "expressionId": "/akn/nl/act/mnre1034/2021/OOWATRXX1/nld@2021-10-01;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2021/OOWATRXX1/nld@2021-10-01;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2023/NOVI011",
+    "type": {
+     "code": "/join/id/stop/regelingtype_006",
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2021-02-23",
+     "beginGeldigheid": "2021-02-23",
+     "tijdstipRegistratie": "2023-03-03T13:02:09.58066Z",
+     "versie": 1
+    },
+    "citeerTitel": "Nationale Omgevingsvisie: Duurzaam perspectief voor onze leefomgeving",
+    "opschrift": "Nationale Omgevingsvisie",
+    "expressionId": "/akn/nl/act/mnre1034/2023/NOVI011/nld@2023-01-31;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2023/NOVI011/nld@2023-01-31;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0344",
+    "type": {
+     "code": "/join/id/stop/regelingtype_015",
+     "waarde": "Voorbeschermingsregels Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-01-01",
+     "beginGeldigheid": "2024-01-01",
+     "tijdstipRegistratie": "2023-12-21T17:00:38.523473Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbeschermingsregels hyperscale datacentra",
+    "opschrift": "Voorbeschermingsregels hyperscale datacentra",
+    "expressionId": "/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0344/nld@2023-01-01;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0344/nld@2023-01-01;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2023/12_18_gm0344",
+    "type": {
+     "code": "/join/id/stop/regelingtype_009",
+     "waarde": "Voorbeschermingsregels"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-01-01",
+     "beginGeldigheid": "2024-01-01",
+     "tijdstipRegistratie": "2023-12-28T16:29:26.274803Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbereidingsbesluit provincie Utrecht 2023 - gemeente Utrecht",
+    "opschrift": "Voorbereidingsbesluit provincie Utrecht 2023 - gemeente Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2023/12_18_gm0344/nld@1050",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2023/12_18_gm0344/nld@1050"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2024/2_35",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-11-18",
+     "beginGeldigheid": "2024-11-18",
+     "tijdstipRegistratie": "2024-11-14T16:11:52.805512Z",
+     "versie": 1
+    },
+    "citeerTitel": "Bereikbaarheidsprogramma 2024-2029",
+    "opschrift": "Bereikbaarheidsprogramma 2024-2029 provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2024/2_35/nld@1070",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2024/2_35/nld@1070"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2024/2_32",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-12-27",
+     "beginGeldigheid": "2024-12-27",
+     "tijdstipRegistratie": "2024-12-19T14:40:46.177395Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingswetprogramma Cultuur en Erfgoed 2025-2028 provincie Utrecht ",
+    "opschrift": "Omgevingswetprogramma Cultuur en Erfgoed 2025-2028 provincie Utrecht ",
+    "expressionId": "/akn/nl/act/pv26/2024/2_32/nld@1067",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2024/2_32/nld@1067"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2024/2_34",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-02-09",
+     "beginGeldigheid": "2025-02-09",
+     "tijdstipRegistratie": "2025-02-07T13:26:01.478009Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingsprogramma Faunabeleid en Monitoring",
+    "opschrift": "Omgevingsprogramma Faunabeleid en Monitoring",
+    "expressionId": "/akn/nl/act/pv26/2024/2_34/nld@1069",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2024/2_34/nld@1069"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1045/2024/PEH",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Economische Zaken",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1045"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-02-20",
+     "beginGeldigheid": "2025-02-20",
+     "tijdstipRegistratie": "2025-02-19T17:22:07.541778Z",
+     "versie": 2
+    },
+    "citeerTitel": "Programma Energiehoofdstructuur",
+    "opschrift": "Programma Energiehoofdstructuur",
+    "expressionId": "/akn/nl/act/mnre1045/2024/PEH/nld@2025-01-21;2",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1045/2024/PEH/nld@2025-01-21;2"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2024/Ontwerp_IRM",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-04-10",
+     "beginGeldigheid": "2025-04-10",
+     "tijdstipRegistratie": "2025-04-10T11:25:37.948251Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Integraal Riviermanagement",
+    "opschrift": "Programma Integraal Riviermanagement",
+    "expressionId": "/akn/nl/act/mnre1130/2024/Ontwerp_IRM/nld@2025-04-09",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1130/2024/Ontwerp_IRM/nld@2025-04-09"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2025/2_37",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-05-07",
+     "beginGeldigheid": "2025-05-07",
+     "tijdstipRegistratie": "2025-05-06T08:22:52.129074Z",
+     "versie": 1
+    },
+    "citeerTitel": "Provinciaal Programma Wonen en Werken 2025",
+    "opschrift": "Programma Provinciaal Programma Wonen en Werken 2025 provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2025/2_37/nld@1081",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2025/2_37/nld@1081"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2025/2_44",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-01-05",
+     "beginGeldigheid": "2026-01-05",
+     "tijdstipRegistratie": "2025-12-29T08:05:31.565276Z",
+     "versie": 1
+    },
+    "citeerTitel": "Beleidsprogramma Energietransitie 2026-2030 provincie Utrecht",
+    "opschrift": "Beleidsprogramma Energietransitie 2026-2030 provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2025/2_44/nld@1095",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2025/2_44/nld@1095"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2025/2_42",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-01-05",
+     "beginGeldigheid": "2026-01-05",
+     "tijdstipRegistratie": "2025-12-29T08:06:02.713128Z",
+     "versie": 1
+    },
+    "citeerTitel": "Beleidsprogramma Recreatie, Toerisme, Sport en Bewegen 2026-2029 provincie Utrecht",
+    "opschrift": "Beleidsprogramma Recreatie, Toerisme, Sport en Bewegen 2026-2029 provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2025/2_42/nld@1097",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2025/2_42/nld@1097"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1018/2025/000007",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Defensie",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1018"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-01-14",
+     "beginGeldigheid": "2026-01-14",
+     "tijdstipRegistratie": "2026-01-14T08:25:49.258497Z",
+     "versie": 1
+    },
+    "citeerTitel": "Nationaal Programma Ruimte voor Defensie",
+    "opschrift": "Nationaal Programma Ruimte voor Defensie",
+    "expressionId": "/akn/nl/act/mnre1018/2025/000007/nld@2026-01-14",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1018/2025/000007/nld@2026-01-14"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0344/2026/Regelingf30063b6af59436d9592ddb988eb8352",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Utrecht",
+     "bestuurslaag": "gemeente",
+     "code": "gm0344"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-06-24",
+     "beginGeldigheid": "2026-06-24",
+     "tijdstipRegistratie": "2026-06-23T07:30:03.148977Z",
+     "versie": 1
+    },
+    "citeerTitel": "Actieplan Geluid en Trillingen gemeente Utrecht",
+    "opschrift": "Actieplan Geluid en Trillingen gemeente Utrecht",
+    "expressionId": "/akn/nl/act/gm0344/2026/Regelingf30063b6af59436d9592ddb988eb8352/nld@2026-06-17;09321338",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0344/2026/Regelingf30063b6af59436d9592ddb988eb8352/nld@2026-06-17;09321338"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2026/000028",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-07-01",
+     "beginGeldigheid": "2026-07-01",
+     "tijdstipRegistratie": "2026-07-01T08:08:07.354646Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Mariene Strategie Deel 1",
+    "opschrift": "Programma Mariene Strategie Deel\n                                1",
+    "expressionId": "/akn/nl/act/mnre1130/2026/000028/nld@2026-07-01",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1130/2026/000028/nld@2026-07-01"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0344/2020/omgevingsplan",
+    "type": {
+     "code": "/join/id/stop/regelingtype_003",
+     "waarde": "Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Utrecht",
+     "bestuurslaag": "gemeente",
+     "code": "gm0344"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-09-18",
+     "beginGeldigheid": "2026-09-18",
+     "tijdstipRegistratie": "2026-08-20T07:54:10.3269Z",
+     "versie": 5
+    },
+    "citeerTitel": "Omgevingsplan gemeente Utrecht",
+    "opschrift": "Omgevingsplan gemeente Utrecht",
+    "expressionId": "/akn/nl/act/gm0344/2020/omgevingsplan/nld@2026-08-19;09031012",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0344/2020/omgevingsplan/nld@2026-08-19;09031012",
+    "_embedded": {
+     "pons": {
+      "_embedded": {
+       "omvat": [
+        {
+         "boundingBox": {
+          "minX": 136155.442,
+          "minY": 457514.131,
+          "maxX": 136331.767,
+          "maxY": 457656.964
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 135530.156,
+          "minY": 456181.793,
+          "maxX": 137395.113,
+          "maxY": 457557.381
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 136005.193,
+          "minY": 456654.283,
+          "maxX": 136083.914,
+          "maxY": 456720.603
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 136118.893,
+          "minY": 456880.262,
+          "maxX": 136174.004,
+          "maxY": 456977.658
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 136115.327,
+          "minY": 457164.861,
+          "maxX": 136268.766,
+          "maxY": 457292.841
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 135986.86,
+          "minY": 456708.812,
+          "maxX": 136238.606,
+          "maxY": 456979.643
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 136411.316,
+          "minY": 456991.02,
+          "maxX": 136546.543,
+          "maxY": 457565.537
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 136147.02,
+          "minY": 456688.432,
+          "maxX": 136246.374,
+          "maxY": 456755.163
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 136029.742,
+          "minY": 456729.063,
+          "maxX": 136114.695,
+          "maxY": 456805.103
+         },
+         "locatieType": "Gebied"
+        },
+        {
+         "boundingBox": {
+          "minX": 136198.116,
+          "minY": 457262.123,
+          "maxX": 136268.005,
+          "maxY": 457327.366
+         },
+         "locatieType": "Gebied"
+        }
+       ]
+      },
+      "boundingBox": {
+       "minX": 135530.158,
+       "minY": 456181.794,
+       "maxX": 137395.112,
+       "maxY": 457656.962
+      },
+      "locatieType": "Gebiedengroep"
+     }
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0636/2023/HDSRWSV",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "Hoogheemraadschap De Stichtse Rijnlanden",
+     "bestuurslaag": "waterschap",
+     "code": "ws0636"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-07",
+     "beginGeldigheid": "2026-10-07",
+     "tijdstipRegistratie": "2026-09-29T07:25:16.918738Z",
+     "versie": 8
+    },
+    "citeerTitel": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden",
+    "opschrift": "Waterschapsverordening Hoogheemraadschap De Stichtse Rijnlanden",
+    "expressionId": "/akn/nl/act/ws0636/2023/HDSRWSV/nld@2026-09-01;V7",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/ws0636/2023/HDSRWSV/nld@2026-09-01;V7"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0344/2026/Regelinga44d27cdbfa1498d847f11d6696e2cde",
+    "type": {
+     "code": "/join/id/stop/regelingtype_015",
+     "waarde": "Voorbeschermingsregels Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Utrecht",
+     "bestuurslaag": "gemeente",
+     "code": "gm0344"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-03",
+     "beginGeldigheid": "2026-10-03",
+     "tijdstipRegistratie": "2026-10-02T07:23:15.448831Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbereidingsbesluit dakkapellen zijkant en achterkant van woningen",
+    "opschrift": "Voorbereidingsbesluit dakkapellen zijkant en achterkant van woningen",
+    "expressionId": "/akn/nl/act/gm0344/2026/Regelinga44d27cdbfa1498d847f11d6696e2cde/nld@2026-10-01;17562399",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0344/2026/Regelinga44d27cdbfa1498d847f11d6696e2cde/nld@2026-10-01;17562399"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2022/omgevingsverordening",
+    "type": {
+     "code": "/join/id/stop/regelingtype_004",
+     "waarde": "Omgevingsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-10-13",
+     "beginGeldigheid": "2025-10-13",
+     "tijdstipRegistratie": "2025-10-10T07:22:38.967804Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-10T08:25:37.28369Z",
+     "versie": 7
+    },
+    "citeerTitel": "Omgevingsverordening provincie Utrecht",
+    "opschrift": "Omgevingsverordening provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2022/omgevingsverordening/nld@1089",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2022/omgevingsverordening/nld@1089"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2023/omgevingsvisie",
+    "type": {
+     "code": "/join/id/stop/regelingtype_006",
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht",
+     "bestuurslaag": "provincie",
+     "code": "pv26"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-01-01",
+     "beginGeldigheid": "2024-01-01",
+     "tijdstipRegistratie": "2023-11-24T10:15:11.365758Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T08:22:48.95273Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingsvisie provincie Utrecht",
+    "opschrift": "Omgevingsvisie provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2023/omgevingsvisie/nld@1060",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2023/omgevingsvisie/nld@1060"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041313",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit kwaliteit leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over de kwaliteit van de fysieke leefomgeving en de uitoefening van taken en bevoegdheden (Besluit kwaliteit leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041313/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041313/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041330",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit activiteiten leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over activiteiten in de fysieke leefomgeving (Besluit activiteiten leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041330/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041330/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041278",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Omgevingsbesluit",
+    "opschrift": "Besluit van 3 juli 2018, houdende procedurele regels en regels over algemene onderwerpen over het beschermen en benutten van de fysieke leefomgeving (Omgevingsbesluit)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041278/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041278/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2019/reg0001",
+    "type": {
+     "code": "/join/id/stop/regelingtype_002",
+     "waarde": "Ministeriële Regeling"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 13
+    },
+    "citeerTitel": "Omgevingsregeling",
+    "opschrift": "Regeling van de Minister voor Milieu en Wonen, de Staatssecretaris van Defensie, de Minister van Economische Zaken en Klimaat, de Minister van Infrastructuur en Waterstaat, de Minister van Landbouw, Natuur en Voedselkwaliteit en de Minister van Onderwijs, Cultuur en Wetenschap van 21 november 2019, houdende regels over het beschermen en benutten van de fysieke leefomgeving (Omgevingsregeling)",
+    "expressionId": "/akn/nl/act/mnre1034/2019/reg0001/nld@12-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2019/reg0001/nld@12-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041297",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit bouwwerken leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over bouwwerken in de fysieke leefomgeving (Besluit bouwwerken leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041297/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041297/nld@11-0"
+   }
+  ]
+ },
+ "page": {
+  "number": 1,
+  "size": 200,
+  "totalElements": 26,
+  "totalPages": 1
+ }
+}

@@ -1,0 +1,366 @@
+{
+ "_embedded": {
+  "plannen": [
+   {
+    "id": "NL.IMRO.0772.014KanaaldijkZuid-0301",
+    "type": "bestemmingsplan",
+    "naam": "TAM-omgevingsplan Kanaaldijk-Zuid 3-5 (Design Academy)",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2026-09-16"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0772",
+     "naam": "gemeente Eindhoven"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0772.014KanaaldijkZuid",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": true,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/vb_NL.IMRO.0772.014KanaaldijkZuid-0301.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/pt_NL.IMRO.0772.014KanaaldijkZuid-0301.xml#NL.IMRO.PT.s1210"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij de regels"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/pt_NL.IMRO.0772.014KanaaldijkZuid-0301.xml#NL.IMRO.PT.s996"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/pt_NL.IMRO.0772.014KanaaldijkZuid-0301.xml#NL.IMRO.PT.s995"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij de motivering"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.014KanaaldijkZuid-0301/pt_NL.IMRO.0772.014KanaaldijkZuid-0301.xml#NL.IMRO.PT.s864"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Motivering"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0772.80444-0301",
+    "type": "bestemmingsplan",
+    "naam": "Paraplubestemmingsplan archeologie 2023",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2024-01-23"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0772",
+     "naam": "gemeente Eindhoven"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0772.80444",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80444-0301/vb_NL.IMRO.0772.80444-0301.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80444-0301/pt_NL.IMRO.0772.80444-0301.xml#NL.IMRO.PT.s329"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij de regels"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80444-0301/pt_NL.IMRO.0772.80444-0301.xml#NL.IMRO.PT.s56"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80444-0301/pt_NL.IMRO.0772.80444-0301.xml#NL.IMRO.PT.s5"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij de toelichting"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80444-0301/pt_NL.IMRO.0772.80444-0301.xml#NL.IMRO.PT.s14"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0772.80401-0301",
+    "type": "bestemmingsplan",
+    "naam": "Paraplubestemmingsplan parkeren, kamerbewoning en woningsplitsing 2021",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2022-05-24"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0772",
+     "naam": "gemeente Eindhoven"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0772.80401",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80401-0301/vb_NL.IMRO.0772.80401-0301.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80401-0301/pt_NL.IMRO.0772.80401-0301.xml#NL.IMRO.PT.s121"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       },
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlage bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80401-0301/pt_NL.IMRO.0772.80401-0301.xml#NL.IMRO.PT.s1"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0772.80348-0301",
+    "type": "bestemmingsplan",
+    "naam": "Paraplubestemmingsplan waterberging",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2020-11-24"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0772",
+     "naam": "gemeente Eindhoven"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0772.80348",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80348-0301/vb_NL.IMRO.0772.80348-0301.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80348-0301/pt_NL.IMRO.0772.80348-0301.xml#NL.IMRO.PT.s215"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij de regels"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80348-0301/pt_NL.IMRO.0772.80348-0301.xml#NL.IMRO.PT.s59"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80348-0301/pt_NL.IMRO.0772.80348-0301.xml#NL.IMRO.PT.s58"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij de toelichting"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80348-0301/pt_NL.IMRO.0772.80348-0301.xml#NL.IMRO.PT.s1"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0772.80131-0301",
+    "type": "bestemmingsplan",
+    "naam": "Bedrijventerrein De Kade",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2013-06-25"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0772",
+     "naam": "gemeente Eindhoven"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0772.80131",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80131-0301/vb_NL.IMRO.0772.80131-0301.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80131-0301/t_NL.IMRO.0772.80131-0301_index.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80131-0301/tb_NL.IMRO.0772.80131-0301_index.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80131-0301/r_NL.IMRO.0772.80131-0301_index.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0772.80131-0301/rb_NL.IMRO.0772.80131-0301_index.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "_links": {
+  "self": {
+   "href": "x"
+  }
+ }
+}
