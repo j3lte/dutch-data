@@ -101,6 +101,70 @@ describe("Upstream.open with a secret", () => {
     await everySplit(spelled.join(" "), spelled.map(stars).join(" "), secret);
   });
 
+  test.each<[string, string, string[]]>([
+    ["percent-encoding with lower-case hex", "fake+key/01=23", ["fake%2bkey%2f01%3d23"]],
+    ["JSON with + as \\u002B or \\u002b", "fake+key+0123", ["fake\\u002Bkey\\u002B0123", "fake\\u002bkey\\u002b0123"]],
+    ["the same next to the escapes of \" and \\", 'fake+"key\\0123', ['fake\\u002B\\"key\\\\0123', "fake\\u002b\\u0022key\\\\0123", "fake+\\u0022key\\\\0123"]],
+  ])("%s", async (_name, secret, spelled) => {
+    await everySplit(spelled.join(" "), spelled.map(stars).join(" "), secret);
+  });
+
+  test("a run of a key that overlaps itself is masked to its end, however it is cut", () =>
+    everySplit(`<${"ab".repeat(20)}a|${"ab".repeat(4)}>`, `<${"*".repeat(40)}a|${"*".repeat(8)}>`, "abababab"));
+
+  test.each(["aaaaaaaa", "abababab", "aabaabaa", "abaababaab", "aabaaabaa"])("every occurrence of %s, and nothing else, in runs that repeat and break off", async (secret) => {
+    // a fixed pseudo-random mix of pieces of the key, so that occurrences overlap at every distance
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 48_271) % 2_147_483_647) % n;
+    const text = Array.from({ length: 60 }, () => (next(3) === 0 ? "ab"[next(2)] : secret.slice(next(secret.length)))).join("");
+    const expected = Array.from(text);
+    for (let at = text.indexOf(secret); at >= 0; at = text.indexOf(secret, at + 1)) expected.fill("*", at, at + secret.length);
+    const bytes = encoder.encode(text);
+    for (const size of [1, 7, 64, bytes.length]) {
+      const chunks = Array.from({ length: Math.ceil(bytes.length / size) }, (_, i) => bytes.slice(i * size, (i + 1) * size));
+      const got = await run(() => body(chunks), read("x", { secret }));
+      expect([size, got.text]).toEqual([size, expected.join("")]);
+    }
+  });
+
+  test("a source that uses one buffer for every chunk keeps the held end right", async () => {
+    const pieces = [`x ${KEY.slice(0, 7)}`, KEY.slice(7, 14), `${KEY.slice(14)} yz`];
+    const shared = new Uint8Array(64);
+    let next = 0;
+    const reused = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          const piece = pieces[next++];
+          if (piece === undefined) return c.close();
+          shared.fill(0x21);
+          c.enqueue(shared.subarray(0, encoder.encodeInto(piece, shared).written));
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const got = await run(
+      () => new Response(reused),
+      Effect.scoped(
+        Effect.gen(function* () {
+          const o = yield* Upstream.use((u) => u.open({ source: "test", url: "https://example.org/x", secret: KEY }));
+          const copies: Buffer[] = [];
+          // copied as it arrives: the next pull overwrites what was given out as it is
+          yield* Stream.runForEach(o.body, (c) => Effect.sync(() => void copies.push(Buffer.from(Uint8Array.from(c)))));
+          return Buffer.concat(copies).toString("utf8");
+        }),
+      ),
+    );
+    expect(got).toBe(`x ${stars(KEY)} yz`);
+  });
+
+  test("a Content-Type that names the key has ***", async () => {
+    const got = await run(
+      () => body([encoder.encode("x")], { "content-type": `text/plain; key=${KEY}` }),
+      Effect.scoped(Upstream.use((u) => u.open({ source: "test", url: "https://example.org/x", secret: KEY })).pipe(Effect.map((o) => o.contentType))),
+    );
+    expect(got).toBe("text/plain; key=***");
+  });
+
   test("a start of the key, at the end of the body or followed by something else, is given out unchanged", async () => {
     await everySplit(`end ${KEY.slice(0, -1)}`, `end ${KEY.slice(0, -1)}`);
     await everySplit(`${KEY.slice(0, 9)}${KEY} ${KEY.slice(0, 9)}!`, `${KEY.slice(0, 9)}${stars(KEY)} ${KEY.slice(0, 9)}!`);

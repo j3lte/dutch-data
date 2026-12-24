@@ -76,6 +76,19 @@ describe("RequestSpec.secret", () => {
     expectNoKey(e.message);
   });
 
+  test.each<[string, string, string]>([
+    ["percent-encoded with lower-case hex", "fake+key/01=23", "fake%2bkey%2f01%3d23"],
+    ["JSON with + as \\u002B", "fake+key+0123", "fake\\u002Bkey\\u002B0123"],
+    ["JSON with + as \\u002b", "fake+key+0123", "fake\\u002bkey\\u002b0123"],
+    ["the same next to the escapes of \" and \\", 'fake+"key\\0123', 'fake\\u002B\\"key\\\\0123'],
+    ["the same with \" as \\u0022", 'fake+"key\\0123', "fake\\u002B\\u0022key\\\\0123"],
+  ])("a key echoed %s", async (_name, secret, spelled) => {
+    const e = await failure({ ...SPEC, secret }, () => text(`bad ${spelled}.`, 403));
+    expect(e.message).toEndWith(": bad ***.");
+    const body = await runTest(Upstream.use((u) => u.text({ ...SPEC, secret })), { route: () => text(`[${spelled}]`) });
+    expect(body).toBe("[***]");
+  });
+
   test("a key that JSON escapes in the echo", async () => {
     const secret = 'fake/key"0123456789';
     for (const body of [JSON.stringify({ k: secret }), JSON.stringify({ k: secret }).replaceAll("/", "\\/")]) {

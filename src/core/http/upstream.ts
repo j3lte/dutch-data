@@ -65,8 +65,9 @@ export interface RequestSpec {
    * A value to keep out of what this call gives back (an API key, see keys.ts): replaced by `***` in every error
    * message and in every body read as text (`json`, `text`, `read`, and so what the cache stores). `open` overwrites it
    * in the streamed body with as many `*` as it has bytes. It looks at the bytes as they are: a key inside a compressed
-   * or encrypted body (a zip, some PDFs) is not found. `bytes` and `scan` do not touch the body. Not replaced under 8
-   * characters: that would mangle ordinary text.
+   * or encrypted body (a zip, some PDFs) is not found, and neither is a key in another encoding (base64, HTML
+   * entities). `bytes` and `scan` do not touch the body. Not replaced under 8 characters: that would mangle ordinary
+   * text.
    */
   secret?: string;
   /** Per attempt, before the deadline cap. Default `UpstreamSettings.timeoutMs`. */
@@ -158,7 +159,7 @@ export class Upstream extends Context.Service<
      * it, so `length` stays true. To that end the end of a chunk that could be its start is held until the next one (at
      * most its longest spelling less one byte); a failed body gives nothing more, that end included. `length`,
      * `maxBytes` and the byte count are about what the source sent. A key inside a compressed or encrypted body (a zip,
-     * some PDFs) is not found.
+     * some PDFs) is not found, nor one in another encoding (base64, HTML entities). `contentType` has it as `***`.
      */
     open(spec: RequestSpec): Effect.Effect<Opened, Errors, Scope.Scope>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
@@ -871,7 +872,7 @@ const openBody = Effect.fn("core.openBody")(function* (ctx: Ctx, res: HttpClient
         open.reader.cancel().catch(() => undefined);
       }),
   );
-  return { contentType: res.headers["content-type"] ?? "", length, body: bodyStream(b) };
+  return { contentType: redact(res.headers["content-type"] ?? "", spec.secret), length, body: bodyStream(b) };
 });
 
 function routed<A>(cache: Context.Service.Shape<typeof Cache>, spec: RequestSpec, route: CacheOption<A> | undefined, fetch: Effect.Effect<A, Errors>) {

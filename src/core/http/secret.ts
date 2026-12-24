@@ -6,10 +6,18 @@
 /** Below this a secret is not replaced: that would mangle ordinary text. */
 const MIN_SECRET = 8;
 
-/** The ways an echo may spell the secret: as it is, URL-encoded, and escaped in JSON (with or without `\/`). Longest first. */
-function spellings(secret: string): string[] {
+/** The secret escaped in a JSON string: with or without `\/`, and as .NET writes `"` and `+` by default. */
+function jsonSpellings(secret: string): string[] {
   const escaped = JSON.stringify(secret).slice(1, -1);
-  const all = [escaped.replaceAll("/", "\\/"), secret.replaceAll("/", "\\/"), escaped, encodeURIComponent(secret), secret];
+  const forms = [escaped, escaped.replaceAll("/", "\\/"), escaped.replaceAll('\\"', "\\u0022")];
+  return forms.flatMap((form) => [form, form.replaceAll("+", "\\u002B"), form.replaceAll("+", "\\u002b")]);
+}
+
+/** The ways an echo may spell the secret: as it is, URL-encoded (hex in either case) and escaped in JSON. Longest first. */
+function spellings(secret: string): string[] {
+  const url = encodeURIComponent(secret);
+  const lower = url.replace(/%[0-9A-F]{2}/g, (byte) => byte.toLowerCase());
+  const all = [secret, secret.replaceAll("/", "\\/"), url, lower, ...jsonSpellings(secret)];
   return [...new Set(all)].sort((a, b) => b.length - a.length);
 }
 
@@ -38,11 +46,29 @@ const STAR = 0x2a;
 /** A stretch of a buffer that spells the secret. */
 type Span = readonly [from: number, to: number];
 
-/** Every occurrence of every spelling, overlapping ones too. */
-function occurrences(data: Buffer, needles: readonly Buffer[]): Span[] {
-  const found: Span[] = [];
-  for (const needle of needles) {
-    for (let at = data.indexOf(needle); at >= 0; at = data.indexOf(needle, at + 1)) found.push([at, at + needle.length]);
+/**
+ * `at` and `at - step` both start an occurrence, so `step` is a period of the needle: the start of the last one that
+ * follows at that distance. A comparison per byte, where asking `indexOf` for each of them takes seconds on a large run.
+ */
+function lastOfRun(data: Buffer, at: number, length: number, step: number): number {
+  let end = at + length;
+  while (end < data.length && data[end] === data[end - step]) end++;
+  return end - length - ((end - length - at) % step);
+}
+
+/**
+ * Where every occurrence of `needle` lies, overlapping ones too. Those that overlap or touch are one span: a body that
+ * repeats a self-overlapping key would else give a span per byte.
+ */
+function spansOf(data: Buffer, needle: Buffer): Span[] {
+  const found: [number, number][] = [];
+  let previous = 0;
+  for (let at = data.indexOf(needle); at >= 0; at = data.indexOf(needle, previous + 1)) {
+    const last = found.at(-1);
+    const step = at - previous;
+    previous = last && step < needle.length ? lastOfRun(data, at, needle.length, step) : at;
+    if (last && at <= last[1]) last[1] = previous + needle.length;
+    else found.push([at, previous + needle.length]);
   }
   return found;
 }
@@ -87,7 +113,7 @@ export function byteMask(secret: string | undefined): ByteMask | undefined {
   let covered = 0;
 
   function found(data: Buffer): Span[] {
-    const spans = occurrences(data, needles);
+    const spans = needles.flatMap((needle) => spansOf(data, needle));
     if (covered > 0) spans.push([0, covered]);
     return spans;
   }
