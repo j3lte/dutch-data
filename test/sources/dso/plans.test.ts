@@ -126,6 +126,13 @@ describe("ponsBoxes", () => {
   });
 });
 
+describe("the link of a plan whose parts are all typed regels", () => {
+  test("is that of the rules, not of the toelichting", () => {
+    const link = utrecht.find((p) => p.id === "NL.IMRO.0344.BPSTADSKANTOVTERM-0601")?.link;
+    expect(link).toContain("/r_NL.IMRO.0344.BPSTADSKANTOVTERM-0601");
+  });
+});
+
 describe("the link of a structuurvisie", () => {
   test("is the document itself, not the decision", () => {
     const plan = toPlan({ id: "x", verwijzingNaarVaststellingsbesluit: "https://example.org/vb.pdf", heeftOnderdelen: [{ type: "document", externeReferenties: ["https://example.org/d.pdf"] }] });

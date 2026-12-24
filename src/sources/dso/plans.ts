@@ -50,7 +50,7 @@ const RULES = new Set(["regels", "voorschriften/regels"]);
 /** A decision can hold the rules, but is the second choice: it is listed before the rules in some plans. */
 const DECISION = new Set(["besluitdocument"]);
 /** A structuurvisie has no rules: its own text is the document. */
-const POLICY_TEXT = new Set(["document"]);
+const POLICY_TEXT = new Set(["beleidstekst", "document"]);
 const PDF = /\.pdf$/i;
 
 function soortOf(p: RawPlan): string {
@@ -63,11 +63,20 @@ function refs(o: Onderdeel): string[] {
   return strings(o.externeReferenties);
 }
 
+/**
+ * What a part is. Some plans type the toelichting and the bijlagen "regels" too: only the types of their texts tell them
+ * apart. A part without texts has only its own type.
+ */
+function kinds(o: Onderdeel): string[] {
+  const texts = items<{ type?: string }>(o.heeftObjectgerichteTeksten).map((t) => str(t.type));
+  return texts.length ? texts : [str(o.type)];
+}
+
 export function toPlan(json: unknown): Plan {
   const p = (json ?? {}) as RawPlan;
   const parts = items<Onderdeel>(p.heeftOnderdelen);
   const all = parts.flatMap(refs);
-  const of = (types: ReadonlySet<string>): string | undefined => parts.filter((o) => types.has(str(o.type))).flatMap(refs)[0];
+  const of = (types: ReadonlySet<string>): string | undefined => parts.filter((o) => kinds(o).some((k) => types.has(k))).flatMap(refs)[0];
   const link = of(RULES) ?? of(POLICY_TEXT) ?? of(DECISION) ?? (str(p.verwijzingNaarVaststellingsbesluit) || all[0]);
   return {
     id: str(p.id),
