@@ -201,6 +201,12 @@ describe("selectRules: rules on the article as a whole next to rules on leden", 
     expect(got.alleenActiviteit[0]).toMatchObject({ leden: ["2", "3"] });
   });
 
+  test("a rule on the whole article alone reports no lid as absent", () => {
+    const row = selectRules(at(rule("a", [HERE])), { delen }).hierSpecifiek[0];
+    expect(row?.ledenNietHier).toBeUndefined();
+    expect(row?.leden).toBeUndefined();
+  });
+
   test("shows the leden without a location on an activity row too", () => {
     const got = selectRules(at(rule("l1", [], [ALL], ["elders"]), rule("l2")), { delen });
     expect(got.alleenActiviteit[0]).toMatchObject({ leden: ["1"], ledenZonderPlaats: ["2"], ledenNietHier: ["3"] });

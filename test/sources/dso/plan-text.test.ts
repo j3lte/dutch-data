@@ -42,8 +42,12 @@ describe("reduceTexts", () => {
     expect(reduceTexts(chain.toSpliced(1, 1)).compleet).toBe(false);
   });
 
+  test("stops at links that go round", () => {
+    expect(reduceTexts([linkedPage(1, 2), linkedPage(2, 2)]).compleet).toBe(false);
+  });
+
   test("counts a part that comes twice once", () => {
-    const got = reduceTexts([...pages, pages[1]]);
+    const got = reduceTexts([...pages, structuredClone(pages[1])]);
     expect(got.delen).toHaveLength(57);
     expect(got.overgeslagen).toEqual({ Toelichting: 7, "Bijlagen bij toelichting": 1 });
     expect(got.compleet).toBe(true);

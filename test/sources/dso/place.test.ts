@@ -163,6 +163,13 @@ describe("resolvePlace: an address", () => {
     expect(r.rasterM).toBeGreaterThan(50);
   });
 
+  test("shares the points between many small polygons", async () => {
+    const many = linked(...Array.from({ length: 10 }, (_, i) => parcel(`P${i}`, square(149000 + i * 30, 410900, 20))));
+    const r = await runTest(resolvePlace(ADDRESS), { route: server(many.address, many.parcels) });
+    for (let i = 0; i < 10; i++) expect(r.vlak?.filter(([x]) => x >= 149000 + i * 30 && x <= 149020 + i * 30).length).toBeGreaterThanOrEqual(20);
+    expect(r.vlak?.length).toBeLessThanOrEqual(400);
+  });
+
   test("never gives a step of 0 m", async () => {
     const tiny = linked(parcel("P1", square(149000, 410800, 0.8)));
     const r = await runTest(resolvePlace(ADDRESS), { route: server(tiny.address, tiny.parcels) });

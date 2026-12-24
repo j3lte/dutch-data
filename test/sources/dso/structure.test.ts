@@ -159,6 +159,10 @@ describe("searchParts with a reference to a part", () => {
     expect(search(s, "hoofdstuk 5").map((d) => d.wId)).toEqual(["h", "p", "a", "b"]);
   });
 
+  test("a bare whole number is searched as text", () => {
+    expect(searchParts(s, "9").op).toBe("tekst");
+  });
+
   test("a lid is only looked for in an article", () => {
     const text = made(["DIVISIETEKST", "d", "1", "", [["LID", "l", "1."]]]);
     expect(findPart(text, "1 lid 1")).toEqual({ reden: "niet gevonden" });
