@@ -2,13 +2,14 @@
 // real sockets. Bun imports `scenarios` and runs it in-process; node runs this file and reads the JSON it prints.
 // Every wait is for an event, never for a guessed time.
 import { createHash } from "node:crypto";
+import dc from "node:diagnostics_channel";
 import { mkdtempSync, rmSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Effect, Fiber, Schema } from "effect";
+import { Clock, Duration, Effect, Fiber, Schema } from "effect";
 
 const { runHttp } = await import("../../../src/app/http/server.ts");
 const { servicesLayer } = await import("../../../src/app/cli.ts");
@@ -16,6 +17,7 @@ const { loadConfig } = await import("../../../src/core/config.ts");
 const { Downloads, wholeDocument } = await import("../../../src/core/downloads.ts");
 const { loggerLayer } = await import("../../../src/core/log.ts");
 const { str } = await import("../../../src/core/schema.ts");
+const { DOWNLOAD } = await import("../../../src/app/http/downloads.ts");
 const { defineTool } = await import("../../../src/core/tool.ts");
 
 const KEY = "test-key-1234567890";
@@ -206,15 +208,34 @@ function newState() {
   return { flood, hangClosed: deferred(), silentClosed: deferred(), silentAsked: deferred(), floodClosed: deferred() };
 }
 
+/**
+ * The real clock, but the sleep that is a transfer's time limit ends only when the test says so: `limits` has one
+ * entry per transfer that got its answer, with `fire` and `dropped` (resolves when the server gave the timer up).
+ */
+function limitClock(limits) {
+  const real = Effect.runSync(Clock.clockWith((c) => Effect.succeed(c)));
+  const clock = Object.create(real);
+  clock.sleep = (duration) => {
+    if (Duration.toMillis(duration) !== DOWNLOAD.transferMs) return real.sleep(duration);
+    return Effect.callback((resume) => {
+      const dropped = deferred();
+      limits.push({ fire: () => resume(Effect.void), dropped: dropped.promise });
+      return Effect.sync(() => dropped.resolve("timer dropped"));
+    });
+  };
+  return clock;
+}
+
 /** `runHttp` in a fiber; resolves with the port once it listens. */
-function serve(config, list, lines) {
+function serve(config, list, lines, limits) {
   const listening = deferred();
   const write = (line) => {
     lines.push(line);
     const url = /url=http:\/\/127\.0\.0\.1:(\d+)/.exec(line);
     if (url) listening.resolve(Number(url[1]));
   };
-  const fiber = Effect.runFork(runHttp(config, list).pipe(Effect.provide(servicesLayer(config)), Effect.provide(loggerLayer("debug", write))));
+  const app = runHttp(config, list).pipe(Effect.provide(servicesLayer(config)), Effect.provide(loggerLayer("debug", write)));
+  const fiber = Effect.runFork(limits ? Effect.provideService(app, Clock.Clock, limitClock(limits)) : app);
   return { fiber, port: listening.promise };
 }
 
@@ -251,14 +272,14 @@ async function clients(port, base, state) {
 }
 
 /** A source and a `runHttp` in front of it, for the length of `run`. */
-async function withServer(run) {
+async function withServer(run, limits) {
   const state = newState();
   const source = sourceServer(state);
   await new Promise((r) => source.listen(0, "127.0.0.1", r));
   const cacheDir = mkdtempSync(join(tmpdir(), "dutch-data-download-"));
   const config = loadConfig({ CACHE_DIR: cacheDir, HOST: "127.0.0.1", PORT: "0", PUBLIC_URL: "https://mcp.example.org", RATE_LIMIT_PER_MIN: "0" });
   const lines = [];
-  const server = serve(config, [fakeSource(source.address().port)], lines);
+  const server = serve(config, [fakeSource(source.address().port)], lines, limits);
   const stop = () => Effect.runPromise(Fiber.interrupt(server.fiber));
   try {
     const port = await server.port;
@@ -286,13 +307,79 @@ async function shutdown(port, base, state, stop) {
   };
 }
 
+/** A chunked answer is all there; the connection stays open. */
+function answered(socket, end) {
+  return new Promise((resolve) => {
+    let tail = "";
+    const onData = (d) => {
+      tail = (tail + d.subarray(-64).toString("latin1")).slice(-64);
+      if (!tail.endsWith(end)) return;
+      socket.off("data", onData);
+      resolve("answered");
+    };
+    socket.on("data", onData);
+  });
+}
+
+/** A client that stops reading after the first bytes, and later reads to the end of the connection. */
+function paused(port, path) {
+  const chunks = [];
+  const started = deferred();
+  const done = deferred();
+  const socket = net.connect(port, "127.0.0.1", () => socket.write(`GET ${path} HTTP/1.1\r\nHost: localhost\r\n\r\n`));
+  socket.on("data", (d) => chunks.push(d));
+  socket.once("data", () => {
+    socket.pause();
+    started.resolve();
+  });
+  socket.on("end", () => done.resolve(answerOf(Buffer.concat(chunks), "end")));
+  socket.on("error", () => done.resolve(answerOf(Buffer.concat(chunks), "reset")));
+  return { socket, started: started.promise, done: done.promise };
+}
+
+/** The time limit of one transfer, on the node server: what becomes of the client's connection. */
+async function timeLimit(limits, port, base, state) {
+  const link = await linker(base);
+  // a download that completed, on a connection that stays
+  const kept = net.connect(port, "127.0.0.1");
+  const whole = answered(kept, "0\r\n\r\n");
+  kept.write(`GET ${await link("big")} HTTP/1.1\r\nHost: localhost\r\n\r\n`);
+  await whole;
+  const dropped = await limits[0].dropped;
+  limits[0].fire();
+  const again = answered(kept, "\r\n\r\nok");
+  kept.write("GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n");
+  const reused = await again;
+  kept.destroy();
+
+  // a client that stopped reading: only the server's side of its socket can tell
+  const sockets = [];
+  const onRequest = ({ request, socket }) => request.url.startsWith("/download/") && sockets.push(socket);
+  dc.subscribe("http.server.request.start", onRequest);
+  const path = await link("flood?declared");
+  const client = paused(port, path);
+  await client.started;
+  await state.flood.stalled.promise;
+  dc.unsubscribe("http.server.request.start", onRequest);
+  const openBefore = !sockets[0].destroyed;
+  limits[1].fire();
+  // the source is let go by the same step, and hears it later than a destroy() takes
+  await state.floodClosed.promise;
+  const destroyed = sockets[0].destroyed;
+  client.socket.resume();
+  return { dropped, reused, openBefore, destroyed, stalled: await client.done };
+}
+
 const SHUTDOWN = "-- shutdown --\n";
 
 export async function scenarios() {
   const result = await withServer(clients);
+  const limits = [];
+  // Bun closes a stalled client's connection itself, and tells nobody about its sockets
+  const limit = process.versions.bun ? undefined : await withServer((...args) => timeLimit(limits, ...args), limits);
   // what the server printed by itself before this line, and after it, are judged apart
   process.stderr.write(SHUTDOWN);
-  return { ...result, shutdown: await withServer(shutdown), expected: sha(Buffer.alloc(8 * MB, "a")) };
+  return { ...result, limit, shutdown: await withServer(shutdown), expected: sha(Buffer.alloc(8 * MB, "a")) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.stdout.write(JSON.stringify(await scenarios()));

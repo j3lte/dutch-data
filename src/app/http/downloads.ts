@@ -313,13 +313,23 @@ function isHttp10(req: Request): boolean {
 }
 
 /**
- * Cancels the fetch and frees the slot when the transfer takes too long, also for a client that stopped reading and
- * so never pulls again; the body fails on its next pull.
+ * Node keeps the socket of a client that stopped reading open after its body failed; Bun closes it itself, and its
+ * request has no socket. `destroy` sends no end of the body, so the client sees a cut.
  */
-const expire = Effect.fn("app.downloads.expire")(function* (t: Transfer, scope: Scope.Closeable) {
+function disconnect(req: Request): void {
+  (req.source as { socket?: { destroy(): void } }).socket?.destroy();
+}
+
+/**
+ * Cancels the fetch and frees the slot when the transfer takes too long, also for a client that stopped reading and
+ * so never pulls again; the body fails on its next pull, and the client's connection goes. The timer lives in the
+ * request's scope, so a finished request takes it along: a kept-alive connection is not touched.
+ */
+const expire = Effect.fn("app.downloads.expire")(function* (req: Request, t: Transfer, scope: Scope.Closeable) {
   yield* Effect.sleep(DOWNLOAD.transferMs);
   ended(t, "time limit");
-  yield* Effect.uninterruptible(Scope.close(scope, Exit.void));
+  // one step: closing the scope can end the request, which would interrupt this fiber before it disconnects
+  yield* Effect.uninterruptible(Effect.andThen(Scope.close(scope, Exit.void), Effect.sync(() => disconnect(req))));
 });
 
 /** Ask the source and stream its answer; `scope` owns the fetch and the slot. */
@@ -339,7 +349,7 @@ const transfer = Effect.fn("app.downloads.transfer")(function* (store: Store, re
     yield* Effect.uninterruptible(Scope.close(scope, Exit.void));
     return plain(505, "This download needs HTTP/1.1.");
   }
-  yield* Effect.forkScoped(expire(t, scope));
+  yield* Effect.forkScoped(expire(req, t, scope));
   const { headers, contentType } = documentHeaders(d);
   return HttpServerResponse.stream(relay(t, body), { status: 200, headers, contentType, ...(length === undefined ? {} : { contentLength: length }) });
 });

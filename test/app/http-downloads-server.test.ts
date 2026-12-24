@@ -18,6 +18,7 @@ interface Answer {
 }
 
 interface Result {
+  limit?: { dropped: string; reused: string; openBefore: boolean; destroyed: boolean; stalled: Answer };
   unparsed: Answer[];
   old: Answer;
   oldDeclared: Answer;
@@ -67,6 +68,8 @@ function under(command: string): Promise<Result> {
 }
 
 interface Runtime {
+  /** Whether the fixture runs the time-limit scenario. */
+  timeLimit: boolean;
   /** The Content-Length of a download whose source declared one. */
   declared: string | null;
   /** How an HTTP/1.0 client is answered when the source gave no length. */
@@ -88,6 +91,17 @@ function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
   beforeAll(async () => {
     result = await run();
   }, 60_000);
+
+  // node only: Bun closes such a connection itself
+  test.skipIf(!runtime.timeLimit)("at the time limit a client that stopped reading loses its connection", () => {
+    const { openBefore, destroyed, stalled } = result.limit as NonNullable<Result["limit"]>;
+    expect([openBefore, destroyed]).toEqual([true, true]);
+    expect([stalled.status, stalled.looksWhole]).toEqual([200, false]);
+  });
+
+  test.skipIf(!runtime.timeLimit)("the time limit of a completed download goes with its request: the connection stays", () => {
+    expect([result.limit?.dropped, result.limit?.reused]).toEqual(["timer dropped", "answered"]);
+  });
 
   test("8 MB arrive whole, from a chunked source or one that declares the length", () => {
     expect(result.big).toEqual({ sha: result.expected, length: null });
@@ -167,8 +181,8 @@ function serverTests(run: () => Promise<Result>, runtime: Runtime): void {
 
 // Bun drops the Content-Length of a body that arrives as it is read (the answer is chunked, so a cut still shows), and
 // resets an HTTP/1.0 connection whose body failed
-describe("download route on the Bun server", () => serverTests(() => under(process.execPath), { declared: null, http10: { status: 200, results: ["network", "network"] } }));
+describe("download route on the Bun server", () => serverTests(() => under(process.execPath), { timeLimit: false, declared: null, http10: { status: 200, results: ["network", "network"] } }));
 
 describe.skipIf(NODE_PROBLEM !== undefined)(`download route on the node server${NODE_PROBLEM ? `: skipped, ${NODE_PROBLEM}` : ""}`, () =>
-  serverTests(() => under("node"), { declared: String(8 * MB), http10: { status: 505, results: ["http/1.0", "network"] } }),
+  serverTests(() => under("node"), { timeLimit: true, declared: String(8 * MB), http10: { status: 505, results: ["http/1.0", "network"] } }),
 );
