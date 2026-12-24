@@ -1,0 +1,17 @@
+{
+  "adres": {
+    "weergavenaam": "Wolvenhoek 1, 5211HH 's-Hertogenbosch",
+    "straatnaam": "Wolvenhoek",
+    "huisnummer": 1,
+    "woonplaatsnaam": "'s-Hertogenbosch",
+    "gemeentenaam": "'s-Hertogenbosch",
+    "gemeentecode": "0796",
+    "centroide_rd": "POINT(149173.642 410924.71)",
+    "gekoppeld_perceel": ["HTG00-G-8576"]
+  },
+  "perceel": {
+    "identificatie": "HTG00-G-8576",
+    "kadastrale_grootte": 6771,
+    "geometrie_rd": "POLYGON((149126 410858,149149 410820,149174 410836,149191 410853,149169 410910,149182 410925,149149 410961,149132 410946,149127 410951,149108 410936,149112 410925,149106 410911,149116 410891,149137 410873,149145 410880,149149 410875,149126 410858))"
+  }
+}
