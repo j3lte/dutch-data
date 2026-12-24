@@ -10,7 +10,7 @@ import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { pct } from "../../lib/numbers.ts";
 import { SOURCE } from "./client.ts";
-import { textOrNull, toNum } from "./fields.ts";
+import { toNum } from "./fields.ts";
 
 const BASE = "https://npropendata.rdw.nl/parkingdata/v2";
 const INDEX_URL = `${BASE}/`;
@@ -27,7 +27,6 @@ const MIN_LIVE = 100;
 export type Access = "open" | "besloten";
 
 export interface Reading {
-  naam: string;
   open: boolean | null;
   vol: boolean | null;
   capaciteit: number | null;
@@ -36,14 +35,8 @@ export interface Reading {
   tijd: number;
 }
 
-export interface Assessment {
-  status: "actueel" | "verouderd" | "onbetrouwbaar";
-  vrij: number | null;
-  capaciteit: number | null;
-  bezettingPct: number | null;
-  /** Negative when the measuring time lies too far in the future (then `verouderd`). */
-  minutenOud: number;
-}
+/** Free spaces and occupancy only for a reading that can be used now. */
+export type Assessment = { status: "actueel"; vrij: number; capaciteit: number; bezettingPct: number } | { status: "verouderd" } | { status: "onbetrouwbaar" };
 
 type Fields = Record<string, unknown>;
 
@@ -66,15 +59,17 @@ function measuredAt(v: unknown): number | null {
   return s !== null && s > 0 && s <= MAX_EPOCH_S ? Math.floor(s) : null;
 }
 
-/** A `/dynamic/{uuid}` body; null without a status or a measuring time. Most operators wrap it, some don't. */
+/**
+ * A `/dynamic/{uuid}` body; null without a status or a measuring time. Most operators wrap it, some don't. Its name is
+ * not read: some feeds send the same one for several facilities ("KPK"), or that of another station.
+ */
 export function parseReading(body: unknown): Reading | null {
   const root = asFields(body);
   const info = asFields(root?.parkingFacilityDynamicInformation) ?? root;
   const status = asFields(info?.facilityActualStatus);
   const tijd = measuredAt(status?.lastUpdated);
-  if (!info || !status || tijd === null) return null;
+  if (!status || tijd === null) return null;
   return {
-    naam: textOrNull(info.name) ?? textOrNull(info.description) ?? "",
     open: toBoolean(status.open),
     vol: toBoolean(status.full),
     capaciteit: toNum(status.parkingCapacity),
@@ -88,17 +83,20 @@ const MAX_AGE_MS = 60 * 60_000;
 /** An operator's clock may run ahead; further than this and the time says nothing. */
 const MAX_AHEAD_MS = 15 * 60_000;
 
-/** Whether a reading can be used now; free spaces and occupancy only when it can. */
-export function assess(r: Reading, nowMs: number): Assessment {
-  const ageMs = nowMs - r.tijd * 1000;
-  const ahead = ageMs < 0 && ageMs >= -MAX_AHEAD_MS;
-  const minutenOud = ahead ? 0 : Math.floor(ageMs / 60_000);
-  const capaciteit = r.capaciteit !== null && r.capaciteit > 0 ? r.capaciteit : null;
-  const unusable = { vrij: null, capaciteit, bezettingPct: null, minutenOud };
-  if (ageMs > MAX_AGE_MS || ageMs < -MAX_AHEAD_MS) return { status: "verouderd", ...unusable };
-  // free spaces that are negative or exceed the capacity both occur
-  if (r.vrij === null || capaciteit === null || r.vrij < 0 || r.vrij > capaciteit) return { status: "onbetrouwbaar", ...unusable };
-  return { status: "actueel", vrij: r.vrij, capaciteit, bezettingPct: pct(capaciteit - r.vrij, capaciteit, 0), minutenOud };
+/** A garage may say full with a few spaces left; with a larger part of them free the reading contradicts itself. */
+const MAX_FREE_WHEN_FULL = 0.1;
+
+/** Whether the free spaces can be right. Negative ones, more than the capacity, and full with every space free all occur. */
+function isPlausible(vrij: number, capaciteit: number, vol: boolean | null): boolean {
+  return capaciteit > 0 && vrij >= 0 && vrij <= (vol === true ? capaciteit * MAX_FREE_WHEN_FULL : capaciteit);
+}
+
+/** Whether a reading can be used now. */
+export function assess({ vrij, capaciteit, vol, tijd }: Reading, nowMs: number): Assessment {
+  const ageMs = nowMs - tijd * 1000;
+  if (ageMs > MAX_AGE_MS || ageMs < -MAX_AHEAD_MS) return { status: "verouderd" };
+  if (vrij === null || capaciteit === null || !isPlausible(vrij, capaciteit, vol)) return { status: "onbetrouwbaar" };
+  return { status: "actueel", vrij, capaciteit, bezettingPct: pct(capaciteit - vrij, capaciteit, 0) as number };
 }
 
 /** One index entry as `[uuid, access]`; undefined for a facility without live data or a usable id. */
@@ -118,6 +116,8 @@ function reduceIndex(body: unknown): Record<string, Access> | undefined {
   return live.length < MIN_LIVE ? undefined : Object.fromEntries(live);
 }
 
+const NOT_INDEX = "unexpected answer: not the parking facility index";
+
 /**
  * A broken index is an outage, so the stored map stands in as after a 5xx: it changes slowly. Made outside the
  * exchange, so it is not counted for the cutoff, which would close off the readings too.
@@ -126,13 +126,29 @@ function indexOutage(message: string): UpstreamError {
   return new UpstreamError({ source: SOURCE, status: 503, message, url: INDEX_URL, reason: "status" });
 }
 
-const fetchIndex = Effect.fn("rdw.npr.fetchIndex")(function* (): Effect.fn.Return<Record<string, Access>, UpstreamError | SourceUnavailable, Upstream> {
+const downloadIndex = Effect.fn("rdw.npr.downloadIndex")(function* (): Effect.fn.Return<Record<string, Access>, UpstreamError | SourceUnavailable, Upstream> {
   const up = yield* Upstream;
   // no retry: after a second timeout of 30 s a tool call would have no time left for the readings
   const request = up.json<unknown>({ ...HOST_SPEC, url: INDEX_URL, timeoutMs: 30_000, retries: 0, maxBytes: 16_000_000 });
   // refused: a page instead of JSON, or too large
-  const body = yield* request.pipe(Effect.mapError((e) => (e._tag === "UpstreamError" && e.reason === "refused" ? indexOutage(e.message) : e)));
-  return reduceIndex(body) ?? (yield* indexOutage("unexpected answer: not the parking facility index"));
+  const body = yield* request.pipe(Effect.mapError((e) => (e._tag === "UpstreamError" && e.reason === "refused" ? indexOutage(`${NOT_INDEX}: ${e.message}`) : e)));
+  return reduceIndex(body) ?? (yield* indexOutage(NOT_INDEX));
+});
+
+/** Why the last costly download gave nothing: while this is stored the index is not asked again. */
+const FAILED = { source: SOURCE, key: "npr:index:failed", ttlSeconds: 600, staleSeconds: 600 };
+
+/** A download worth not repeating at once: the wrong 4.7 MB, or 30 s of waiting. A quick 5xx is neither. */
+function isCostly(e: UpstreamError | SourceUnavailable): e is UpstreamError {
+  return e._tag === "UpstreamError" && (e.reason === "timeout" || e.message.startsWith(NOT_INDEX));
+}
+
+const fetchIndex = Effect.fn("rdw.npr.fetchIndex")(function* (): Effect.fn.Return<Record<string, Access>, UpstreamError | SourceUnavailable, Upstream | Cache> {
+  const cache = yield* Cache;
+  const failed = yield* cache.peek<string>(FAILED);
+  // our own refusal, so not counted for the cutoff; the stored map still answers
+  if (failed !== undefined) return yield* new UpstreamError({ source: SOURCE, status: 0, message: `${failed} (in the last 10 minutes; not asked again yet)`, url: INDEX_URL, reason: "overloaded" });
+  return yield* downloadIndex().pipe(Effect.tapError((e) => (isCostly(e) ? cache.cached(FAILED, Effect.succeed(e.message)) : Effect.void)));
 });
 
 /** Every facility with live data: lowercase uuid to whether its readings are public. The reduced map is what is cached. */

@@ -2,8 +2,9 @@
  * rdw_parking_now: free places of the parking facilities of a gemeente, now. The registry says which areas are there
  * and which NPR id they have; the NPR's index says which ids publish readings, and each of those is one request.
  */
-import { Clock, Effect, Result } from "effect";
+import { Clock, Effect, Option, Ref, Result } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
+import { StaleNotes } from "../../core/cache/stale.ts";
 import type { AppConfig } from "../../core/config.ts";
 import { fromPure, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
@@ -56,11 +57,13 @@ export const parkingNow = Effect.fn("rdw.parkingNow")(function* (input: NowInput
   const { asked, skipped } = select(facilities, registrations, zoek);
   const outcomes = yield* readAll(asked);
   const mergeFor = isGemeente(gemeente.id) ? gemeente.naam : undefined;
+  const staleNotes = yield* Effect.serviceOption(StaleNotes);
+  const stale = Option.isSome(staleNotes) && (yield* Ref.get(staleNotes.value)).length > 0;
   // after the readings: their age counts from when they are in
   const nowMs = yield* Clock.currentTimeMillis;
   return {
     gemeente: { naam: gemeente.naam, areamanagerid: gemeente.id },
-    ...nowParts({ gemeente: gemeente.naam, mergeFor, registrations, facilities, outcomes, skipped, index, zoek, nowMs }),
+    ...nowParts({ gemeente: gemeente.naam, mergeFor, registrations, facilities, outcomes, skipped, index, zoek, stale, nowMs }),
     bron: [SWAGGER, datasetPage("parkeergebied")],
   };
 });

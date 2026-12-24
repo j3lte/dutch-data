@@ -24,26 +24,20 @@ function errorOf(exit: Exit.Exit<unknown, unknown>): unknown {
 
 describe("parseReading", () => {
   test("the wrapped form", () => {
-    expect(parseReading(WRAPPED)).toEqual({ naam: "ALM-P15 - Cubagarage", open: true, vol: false, capaciteit: 209, vrij: 167, tijd: 1798063269 });
+    expect(parseReading(WRAPPED)).toEqual({ open: true, vol: false, capaciteit: 209, vrij: 167, tijd: 1798063269 });
   });
   test("without the wrapper, float seconds, negative free spaces", () => {
-    expect(parseReading(fixture("npr-bare.json"))).toEqual({ naam: "KPK", open: true, vol: true, capaciteit: 422, vrij: -51, tijd: 1639497663 });
+    expect(parseReading(fixture("npr-bare.json"))).toEqual({ open: true, vol: true, capaciteit: 422, vrij: -51, tijd: 1639497663 });
   });
   test("numbers as strings", () => {
-    expect(parseReading(fixture("npr-strings.json"))).toEqual({ naam: "Lubeckplein", open: true, vol: false, capaciteit: 355, vrij: 171, tijd: 1751870878 });
+    expect(parseReading(fixture("npr-strings.json"))).toEqual({ open: true, vol: false, capaciteit: 355, vrij: 171, tijd: 1751870878 });
   });
   test("booleans as strings", () => {
     expect(parseReading(fixture("npr-string-flags.json"))).toMatchObject({ open: true, vol: false, vrij: 224 });
   });
   test("missing or unreadable values are null", () => {
     const body = { facilityActualStatus: { lastUpdated: 1798063269, open: "misschien", vacantSpaces: "", parkingCapacity: "veel" } };
-    expect(parseReading(body)).toEqual({ naam: "", open: null, vol: null, capaciteit: null, vrij: null, tijd: 1798063269 });
-  });
-  test.each([
-    ["trimmed", { name: "P+R Zutphen Station ", description: "x" }, "P+R Zutphen Station"],
-    ["the description for a blank name", { name: " ", description: "Lubeckplein" }, "Lubeckplein"],
-  ])("name: %s", (_name, names, naam) => {
-    expect(parseReading({ ...names, facilityActualStatus: { lastUpdated: 1798063269 } })?.naam).toBe(naam);
+    expect(parseReading(body)).toEqual({ open: null, vol: null, capaciteit: null, vrij: null, tijd: 1798063269 });
   });
   test.each([
     ["no status", { name: "x" }],
@@ -61,11 +55,11 @@ describe("parseReading", () => {
 describe("assess", () => {
   const NOW = 1_800_000_000_000;
   function at(minutesAgo: number, over: Partial<Reading> = {}): Reading {
-    return { naam: "x", open: true, vol: false, capaciteit: 200, vrij: 50, tijd: NOW / 1000 - minutesAgo * 60, ...over };
+    return { open: true, vol: false, capaciteit: 200, vrij: 50, tijd: NOW / 1000 - minutesAgo * 60, ...over };
   }
 
   test("actueel: free spaces and a whole percentage", () => {
-    expect(assess(at(3, { capaciteit: 209, vrij: 167 }), NOW)).toEqual({ status: "actueel", vrij: 167, capaciteit: 209, bezettingPct: 20, minutenOud: 3 });
+    expect(assess(at(3, { capaciteit: 209, vrij: 167 }), NOW)).toEqual({ status: "actueel", vrij: 167, capaciteit: 209, bezettingPct: 20 });
   });
   test.each([
     ["empty", 200, 0],
@@ -81,23 +75,22 @@ describe("assess", () => {
   ])("%i minutes old is %s", (minutes, status) => {
     expect(assess(at(minutes), NOW).status).toBe(status as "actueel");
   });
-  test("a clock a little ahead counts as 0 minutes old", () => {
-    expect(assess(at(-2), NOW).minutenOud).toBe(0);
-  });
-  test("a clock far ahead is verouderd, with the minutes negative", () => {
-    expect(assess(at(-120), NOW)).toEqual({ status: "verouderd", vrij: null, capaciteit: 200, bezettingPct: null, minutenOud: -120 });
-  });
-  test("verouderd returns no free spaces, also when they make no sense", () => {
-    expect(assess(at(120, { vrij: -1 }), NOW)).toEqual({ status: "verouderd", vrij: null, capaciteit: 200, bezettingPct: null, minutenOud: 120 });
+  test("an old reading is verouderd, also when its figures make no sense, and gives none", () => {
+    expect(assess(at(120, { vrij: -1 }), NOW)).toEqual({ status: "verouderd" });
   });
   test.each([
-    ["no free spaces", { vrij: null }, 200],
-    ["negative", { vrij: -51 }, 200],
-    ["above the capacity", { vrij: 201 }, 200],
-    ["no capacity", { capaciteit: null }, null],
-    ["capacity 0", { capaciteit: 0, vrij: 0 }, null],
-  ])("onbetrouwbaar: %s", (_name, over, capaciteit) => {
-    expect(assess(at(1, over), NOW)).toEqual({ status: "onbetrouwbaar", vrij: null, capaciteit, bezettingPct: null, minutenOud: 1 });
+    ["no free spaces", { vrij: null }],
+    ["negative", { vrij: -51 }],
+    ["above the capacity", { vrij: 201 }],
+    ["no capacity", { capaciteit: null }],
+    ["capacity 0", { capaciteit: 0, vrij: 0 }],
+    ["full with every space free", { vol: true, vrij: 200 }],
+    ["full with more than a tenth free", { vol: true, vrij: 21 }],
+  ])("onbetrouwbaar: %s", (_name, over) => {
+    expect(assess(at(1, over), NOW)).toEqual({ status: "onbetrouwbaar" });
+  });
+  test.each([0, 20])("full with %i of 200 free is actueel", (vrij) => {
+    expect(assess(at(1, { vol: true, vrij }), NOW)).toMatchObject({ status: "actueel", vrij });
   });
 });
 
@@ -159,17 +152,32 @@ describe("liveIndex", () => {
     ["too large", () => json(indexBody(100), 200, { "content-length": "16000001" })],
   ];
 
-  test.each(BROKEN)("%s fails and is not cached", async (_name, broken) => {
+  test.each(BROKEN)("%s fails, and is not downloaded again for 10 minutes", async (_name, broken) => {
     let answer = broken;
-    const twice = Effect.gen(function* () {
+    const calls = Effect.gen(function* () {
       const first = yield* Effect.exit(liveIndex());
       answer = () => json(indexBody(100));
-      return { first, second: yield* liveIndex() };
+      yield* TestClock.adjust("9 minutes");
+      const second = yield* Effect.exit(liveIndex());
+      const within = world().calls.length;
+      yield* TestClock.adjust("2 minutes");
+      return { first, second, within, third: yield* liveIndex() };
     });
-    const { first, second } = await runDriven(twice, { route: () => answer() });
-    expect(errorOf(first)).toBeInstanceOf(UpstreamError);
-    expect(Object.keys(second)).toHaveLength(100);
-    expect(world().calls).toHaveLength(2);
+    const { first, second, within, third } = await runDriven(calls, { route: () => answer() });
+    expect(errorOf(first)).toMatchObject({ _tag: "UpstreamError", status: 503, message: expect.stringContaining("not the parking facility index") });
+    expect(errorOf(second)).toMatchObject({ _tag: "UpstreamError", reason: "overloaded", message: expect.stringContaining("not asked again yet") });
+    expect(within).toBe(1);
+    expect(Object.keys(third)).toHaveLength(100);
+  });
+
+  test("a 503 is not remembered: the next call asks again", async () => {
+    let answer = () => text("down", 503);
+    const calls = Effect.gen(function* () {
+      yield* Effect.exit(liveIndex());
+      answer = () => json(indexBody(100));
+      return yield* liveIndex();
+    });
+    expect(Object.keys(await runDriven(calls, { route: () => answer() }))).toHaveLength(100);
   });
 
   test.each([...BROKEN, ["a 503", () => text("down", 503)] as [string, () => Response]])("%s: the stored map answers, with a note", async (_name, broken) => {
@@ -188,15 +196,6 @@ describe("liveIndex", () => {
     expect(notes.map((n) => n.source)).toEqual(["rdw"]);
   });
 
-  test("a broken index does not cut off the readings", async () => {
-    const calls = Effect.gen(function* () {
-      for (let i = 0; i < 6; i++) yield* Effect.exit(liveIndex());
-      return yield* reading(UUID);
-    });
-    const r = await runDriven(calls, { route: (u) => (u.pathname.includes("/dynamic/") ? json(WRAPPED) : json([])) });
-    expect(r?.vrij).toBe(167);
-  });
-
   test("an index that hangs leaves time for readings within a tool call", async () => {
     let hangs = false;
     const route: Route = (u) => {
@@ -211,11 +210,16 @@ describe("liveIndex", () => {
         const start = yield* Clock.currentTimeMillis;
         const map = yield* liveIndex();
         const waitedMs = (yield* Clock.currentTimeMillis) - start;
-        return { map, waitedMs, r: yield* reading(UUID) };
+        const r = yield* reading(UUID);
+        const before = yield* Clock.currentTimeMillis;
+        yield* liveIndex();
+        return { map, waitedMs, r, againMs: (yield* Clock.currentTimeMillis) - before };
       });
       return yield* withDeadline("rdw_test", 60)(call);
     });
-    const { map, waitedMs, r } = await runDriven(calls, { route });
+    const { map, waitedMs, r, againMs } = await runDriven(calls, { route });
+    // the next call does not wait for the index again
+    expect(againMs).toBeLessThan(1_000);
     expect(Object.keys(map)).toHaveLength(100);
     expect(waitedMs).toBeLessThan(35_000);
     expect(r?.vrij).toBe(167);

@@ -5,15 +5,17 @@
 import { amsterdamFormatter } from "../../lib/dates.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { pct } from "../../lib/numbers.ts";
-import { assess, type Access, type Assessment, type Reading } from "./npr.ts";
+import { assess, type Access, type Reading } from "./npr.ts";
 import { idsOf, matcher, type Matcher } from "./parking-answer.ts";
 import { mergeSites } from "./parking-merge.ts";
 import { areaKey, areasOf, type Area, type Entry, type Joined, type Site } from "./parking-rows.ts";
 import { classifyParkeren, siteName, type ParkeerKlasse } from "./parking-soort.ts";
 
-/** Requests per call: the most a gemeente has is 45. */
+/** Requests per call: the most a gemeente has is 44. */
 export const MAX_READINGS = 60;
 const NAMES_MAX = 25;
+/** An ended area that reported within this time may still be in use, whatever the registry says: many do. */
+const CLOSED_AFTER_MS = 30 * 86_400_000;
 
 const SOORTEN = ["garage", "parkride", "terrein", "overig"] as const;
 export type NowSoort = (typeof SOORTEN)[number];
@@ -44,10 +46,14 @@ export interface Outcome {
   reading: Reading | null | undefined;
 }
 
-export interface Plaats {
+/** What every row says of its facility. */
+interface Plek {
   areaId: string;
   naam: string;
   soort: NowSoort;
+}
+
+export interface Plaats extends Plek {
   vrij: number;
   capaciteit: number;
   bezettingPct: number;
@@ -55,6 +61,15 @@ export interface Plaats {
   vol: boolean | null;
   gemeten: string;
   exploitant: string | null;
+}
+
+/** The operator's own figures, so that a reader sees why they are not used. */
+export interface Onbetrouwbaar extends Plek {
+  vrij: number | null;
+  capaciteit: number | null;
+  open: boolean | null;
+  vol: boolean | null;
+  gemeten: string;
 }
 
 export interface Totaal {
@@ -68,14 +83,14 @@ export interface Totaal {
 export interface NowParts {
   totalen: Totaal[];
   plaatsen: Plaats[];
-  nietActueel?: { naam: string; laatste: string }[];
-  onbetrouwbaar?: { naam: string; vrij: number | null; capaciteit: number | null; gemeten: string }[];
+  nietActueel?: (Plek & { laatste: string })[];
+  onbetrouwbaar?: Onbetrouwbaar[];
   zonderLive?: { aantal: number; besloten: number; namen: string[] };
   mislukt?: string[];
   noot: string;
 }
 
-export interface NowInput {
+export interface NowFacts {
   gemeente: string;
   /** The gemeente whose double registrations are merged; undefined for another area manager. */
   mergeFor: string | undefined;
@@ -86,6 +101,8 @@ export interface NowInput {
   skipped: number;
   index: Index;
   zoek: string | undefined;
+  /** Whether a stored value stood in for a failed request: the answer then gets a line saying how old it is. */
+  stale: boolean;
   nowMs: number;
 }
 
@@ -150,24 +167,16 @@ export function select(facilities: readonly Facility[], registrations: readonly 
 
 interface Answered {
   facility: Facility;
-  naam: string;
   reading: Reading;
-  assessment: Assessment;
 }
 
-function answered(outcomes: readonly Outcome[], nowMs: number): Answered[] {
-  const out: Answered[] = [];
-  for (const { facility, reading } of outcomes) {
-    if (!reading) continue;
-    const { row } = (facility.areas[0] as Registration).area;
-    out.push({ facility, naam: row.naam ?? (reading.naam || row.areaId), reading, assessment: assess(reading, nowMs) });
-  }
-  return out;
+function answered(outcomes: readonly Outcome[]): Answered[] {
+  return outcomes.flatMap(({ facility, reading }) => (reading ? [{ facility, reading }] : []));
 }
 
 /** An ended area that no longer reports is closed: it is not mentioned at all. */
-function isGone({ facility, assessment }: Answered): boolean {
-  return assessment.status === "verouderd" && !(facility.areas[0] as Registration).area.row.actief;
+function isGone({ facility, reading }: Answered, nowMs: number): boolean {
+  return !(facility.areas[0] as Registration).area.row.actief && nowMs - reading.tijd * 1000 > CLOSED_AFTER_MS;
 }
 
 interface Buckets {
@@ -176,18 +185,20 @@ interface Buckets {
   onbetrouwbaar: NonNullable<NowParts["onbetrouwbaar"]>;
 }
 
-function bucketsOf(list: readonly Answered[]): Buckets {
+function bucketsOf(list: readonly Answered[], nowMs: number): Buckets {
   const stamp = amsterdamFormatter();
   const out: Buckets = { plaatsen: [], nietActueel: [], onbetrouwbaar: [] };
-  for (const { facility, naam, reading, assessment } of list) {
-    const first = facility.areas[0] as Registration;
+  for (const { facility, reading } of list) {
+    const { area, soort } = facility.areas[0] as Registration;
+    const plek: Plek = { areaId: area.row.areaId, naam: registeredName(facility), soort };
     const gemeten = stamp(reading.tijd * 1000);
-    if (assessment.status === "verouderd") out.nietActueel.push({ naam, laatste: gemeten });
-    else if (assessment.status === "onbetrouwbaar") out.onbetrouwbaar.push({ naam, vrij: reading.vrij, capaciteit: reading.capaciteit, gemeten });
+    const { open, vol } = reading;
+    const assessment = assess(reading, nowMs);
+    if (assessment.status === "verouderd") out.nietActueel.push({ ...plek, laatste: gemeten });
+    else if (assessment.status === "onbetrouwbaar") out.onbetrouwbaar.push({ ...plek, vrij: reading.vrij, capaciteit: reading.capaciteit, open, vol, gemeten });
     else {
-      const { vrij, capaciteit, bezettingPct } = assessment as { vrij: number; capaciteit: number; bezettingPct: number };
-      const { areaId, exploitant } = first.area.row;
-      out.plaatsen.push({ areaId, naam, soort: first.soort, vrij, capaciteit, bezettingPct, open: reading.open, vol: reading.vol, gemeten, exploitant });
+      const { vrij, capaciteit, bezettingPct } = assessment;
+      out.plaatsen.push({ ...plek, vrij, capaciteit, bezettingPct, open, vol, gemeten, exploitant: area.row.exploitant });
     }
   }
   out.plaatsen.sort(byNaam);
@@ -196,15 +207,17 @@ function bucketsOf(list: readonly Answered[]): Buckets {
   return out;
 }
 
-/** No site of a gemeente had two live ids in the data of 2026-12-23, so its rows can simply be added up. */
+/**
+ * Per kind and never one grand total: Amsterdam's P1-Arena is live both as garage and as P+R with the same spaces.
+ * Within a kind no site had two current readings in the data of 2026-12-23.
+ */
 function totalsOf(open: readonly Plaats[]): Totaal[] {
   const bySoort = new Map<NowSoort, Plaats[]>();
   for (const p of open) pushTo(bySoort, p.soort, p);
   return SOORTEN.flatMap((soort) => {
     const rows = bySoort.get(soort);
     if (!rows) return [];
-    // one operator reports full with every space free
-    const vrij = rows.reduce((n, p) => n + (p.vol === true ? 0 : p.vrij), 0);
+    const vrij = rows.reduce((n, p) => n + p.vrij, 0);
     const capaciteit = rows.reduce((n, p) => n + p.capaciteit, 0);
     return [{ soort, aantal: rows.length, vrij, capaciteit, bezettingPct: pct(capaciteit - vrij, capaciteit, 0) as number }];
   });
@@ -222,7 +235,7 @@ function currentSites(registrations: readonly Registration[], mergeFor: string |
  * The garages and P+R without a live reading. `silent` are the facilities that turned out to have none: every other live
  * one is in the answer, or was not asked, and then neither its site nor a second registration of it is listed here.
  */
-function withoutLive(input: NowInput, silent: ReadonlySet<Facility>): Site[] {
+function withoutLive(input: NowFacts, silent: ReadonlySet<Facility>): Site[] {
   const ids = new Set<string>();
   const names = new Set<string>();
   const nameOf = (naam: string | null): string => (naam === null || input.mergeFor === undefined ? "" : siteName(naam, input.mergeFor));
@@ -237,7 +250,7 @@ function withoutLive(input: NowInput, silent: ReadonlySet<Facility>): Site[] {
   return currentSites(input.registrations, input.mergeFor).filter((s) => !s.refs.some((ref) => ids.has(areaKey(ref))) && !names.has(nameOf(s.row.naam)));
 }
 
-function zonderLiveOf(sites: readonly Site[], input: NowInput): NowParts["zonderLive"] {
+function zonderLiveOf(sites: readonly Site[], input: NowFacts): NowParts["zonderLive"] {
   if (sites.length === 0) return undefined;
   const closed = new Set<string>();
   for (const r of input.registrations) if (r.uuids.some((u) => input.index[u] === "besloten")) closed.add(areaKey(r.area.ref));
@@ -249,7 +262,7 @@ function plural(n: number, one: string, more: string): string {
   return `${n} ${n === 1 ? one : more}`;
 }
 
-function zoekNote(input: NowInput, found: number): string[] {
+function zoekNote(input: NowFacts, found: number): string[] {
   if (input.zoek === undefined || found > 0) return [];
   const current = input.facilities.filter((f) => (f.areas[0] as Registration).area.row.actief);
   const all = current.length + withoutLive(input, new Set()).length;
@@ -257,42 +270,67 @@ function zoekNote(input: NowInput, found: number): string[] {
   return [`Nothing here matches zoek "${input.zoek}": without zoek there ${all === 1 ? "is" : "are"} ${plural(all, "facility", "facilities")}.`];
 }
 
-function readNote(input: NowInput, read: number, closed: number, failed: number): string[] {
+/** What was read, and what the figures do not cover. */
+function readNote(input: NowFacts, plaatsen: readonly Plaats[], failed: number): string[] {
+  const { gemeente, facilities, outcomes, skipped } = input;
+  if (facilities.length === 0) return [`No garage, P+R or lot of ${gemeente} has a public live feed in RDW's lists.`];
   const notes: string[] = [];
-  if (input.facilities.length === 0) notes.push(`No garage, P+R or lot of ${input.gemeente} has a public live feed in RDW's lists.`);
-  if (read > 0) notes.push(`${plural(read, "live facility", "live facilities")} read.`);
-  if (input.skipped > 0) notes.push(`${input.skipped} more with live data ${input.skipped === 1 ? "was" : "were"} not read (at most ${MAX_READINGS} per call): use zoek.`);
-  if (failed > 0) notes.push(`${plural(failed, "reading", "readings")} failed (mislukt): try again later.`);
+  const closed = plaatsen.filter((p) => p.open === false).length;
+  if (plaatsen.length > closed) {
+    const what = `${plural(plaatsen.length - closed, "facility", "facilities")} with a usable reading now`;
+    notes.push(`\`totalen\` adds up ${what}, not every garage or P+R of ${gemeente}.`);
+  }
+  if (plaatsen.length === 0 && outcomes.length > 0) notes.push(`${gemeente}: no usable reading now from the ${plural(outcomes.length, "facility", "facilities")} asked.`);
   if (closed > 0) notes.push(`${plural(closed, "facility reports", "facilities report")} closed (open false) and ${closed === 1 ? "is" : "are"} not in totalen.`);
+  if (skipped > 0) notes.push(`${skipped} more with live data ${skipped === 1 ? "was" : "were"} not read (at most ${MAX_READINGS} per call): use zoek.`);
+  if (failed > 0) notes.push(`${plural(failed, "reading", "readings")} failed (mislukt): try again later.`);
   return notes;
 }
 
 const VRIJ_NOTE = "`vrij` is what the operator reports as free for short-stay parking at `gemeten`, not a guarantee.";
-const SILENT_NOTE = "For those in zonderLive the operator publishes no public reading through RDW, or RDW does not list it; that does not mean they are full or closed.";
+const OVERLAP_NOTE = "Do not add up garage and parkride: one building can be registered as both, with the same spaces.";
+const UNRELIABLE_NOTE = "The figures in onbetrouwbaar cannot be right (more free than capacity, negative, no capacity, or full with many free): do not quote them as free spaces.";
+const STALE_NOTE = "The stale line is about the list of facilities or an older reading: `gemeten` is the time of each figure.";
+
+/** Whether both kinds that can hold the same spaces are in the totals. */
+function overlaps(totalen: readonly Totaal[]): boolean {
+  return totalen.filter((t) => t.soort === "garage" || t.soort === "parkride").length === 2;
+}
+
+function silentNote({ aantal, besloten, namen }: NonNullable<NowParts["zonderLive"]>): string {
+  return [
+    "For those in zonderLive the operator publishes no public reading through RDW, or RDW does not list it; that does not mean they are full or closed.",
+    ...(besloten > 0 ? [`${besloten} of them (besloten) ${besloten === 1 ? "gives" : "give"} live data only to parties with access.`] : []),
+    ...(aantal > namen.length ? [`namen has the first ${namen.length} of ${aantal}: zoek finds the others.`] : []),
+  ].join(" ");
+}
 
 function optional<K extends keyof NowParts>(key: K, list: NowParts[K] & readonly unknown[]): Partial<NowParts> {
   return list.length > 0 ? { [key]: list } : {};
 }
 
-export function nowParts(input: NowInput): NowParts {
-  const all = answered(input.outcomes, input.nowMs);
-  const gone = all.filter(isGone);
-  const kept = all.filter((a) => !isGone(a));
-  const { plaatsen, nietActueel, onbetrouwbaar } = bucketsOf(kept);
+export function nowParts(input: NowFacts): NowParts {
+  const all = answered(input.outcomes);
+  const gone = all.filter((a) => isGone(a, input.nowMs));
+  const kept = all.filter((a) => !isGone(a, input.nowMs));
+  const { plaatsen, nietActueel, onbetrouwbaar } = bucketsOf(kept, input.nowMs);
   const mislukt = input.outcomes.filter((o) => o.reading === undefined).map((o) => registeredName(o.facility));
-  const silent = new Set([...input.outcomes.filter((o) => o.reading === null).map((o) => o.facility), ...gone.map((a) => a.facility)]);
+  const silent = new Set([...input.outcomes.filter((o) => o.reading === null), ...gone].map((o) => o.facility));
   const matches = facilityMatcher(input.zoek, input.registrations);
   const sites = withoutLive(input, silent).filter((s) => matches(idsOf(s), s.row.naam));
   const zonderLive = zonderLiveOf(sites, input);
-  const open = plaatsen.filter((p) => p.open !== false);
+  const totalen = totalsOf(plaatsen.filter((p) => p.open !== false));
   const noot = [
-    ...zoekNote(input, kept.length + mislukt.length + sites.length),
-    ...readNote(input, kept.length, plaatsen.length - open.length, mislukt.length),
+    ...zoekNote(input, input.outcomes.length + sites.length),
+    ...readNote(input, plaatsen, mislukt.length),
     ...(plaatsen.length > 0 ? [VRIJ_NOTE] : []),
-    ...(zonderLive ? [SILENT_NOTE] : []),
+    ...(overlaps(totalen) ? [OVERLAP_NOTE] : []),
+    ...(onbetrouwbaar.length > 0 ? [UNRELIABLE_NOTE] : []),
+    ...(zonderLive ? [silentNote(zonderLive)] : []),
+    ...(input.stale && kept.length > 0 ? [STALE_NOTE] : []),
   ];
   return {
-    totalen: totalsOf(open),
+    totalen,
     plaatsen,
     ...optional("nietActueel", nietActueel),
     ...optional("onbetrouwbaar", onbetrouwbaar),

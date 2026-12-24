@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
+import { runTool } from "../../../src/core/runner.ts";
 import { drive, json, runTest, text, world, type Route } from "../../support/effect.ts";
-import { callE, type Obj } from "./support.ts";
+import { callE, tool, type Obj } from "./support.ts";
 
 const NOW = Date.UTC(2026, 11, 23, 12);
 const MINUTE = 60_000;
+/** In minutes, as `Body.oud`. */
+const DAY = 24 * 60;
 
 function id(n: number): string {
   return `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -29,7 +32,6 @@ interface Body {
   vol?: boolean;
   /** Minutes before now. */
   oud?: number;
-  naam?: string;
 }
 
 interface Npr {
@@ -40,6 +42,7 @@ interface Npr {
 
 const MANAGERS = [
   { areamanagerid: "344", areamanagerdesc: "Utrecht", startdateareamanagerid: "20100101", enddateareamanagerid: "29991231" },
+  { areamanagerid: "2500", areamanagerdesc: "Parkeren Utrecht BV", startdateareamanagerid: "20100101", enddateareamanagerid: "29991231" },
   { areamanagerid: "2108", areamanagerdesc: "Nederlandse Spoorwegen", startdateareamanagerid: "20100101", enddateareamanagerid: "29991231" },
 ];
 
@@ -50,7 +53,7 @@ function managerOf(s: Spec): string {
 function reading(b: Body): Obj {
   return {
     parkingFacilityDynamicInformation: {
-      name: b.naam ?? "from the feed",
+      name: "from the feed",
       facilityActualStatus: { open: b.open ?? true, full: b.vol ?? false, parkingCapacity: b.capaciteit ?? 100, vacantSpaces: b.vrij ?? 40, lastUpdated: (NOW - (b.oud ?? 2) * MINUTE) / 1000 },
     },
   };
@@ -127,6 +130,8 @@ const SPECS: Spec[] = [
   { areaid: "DICHT", usage: "GARAGEP", naam: "Garage Dicht", uuid: 12 },
   { areaid: "STIL", usage: "PARKRIDE", naam: "P+R Stil" },
   { areaid: "LOT", usage: "TERREINP", naam: "Los terrein" },
+  { areaid: "JEUDJE", usage: "GARAGEP", naam: "Garage Jeudje", uuid: 13, ended: true },
+  { areaid: "RIJNKADE", usage: "GARAGEP", naam: "Garage Rijnkade", uuid: 14 },
   { areaid: "VOORBIJ", usage: "GARAGEP", naam: "Garage Voorbij", ended: true },
 ];
 
@@ -135,11 +140,13 @@ const NPR: Npr = {
     1: { vrij: 100, capaciteit: 200 },
     2: { vrij: 30, capaciteit: 120 },
     3: { vrij: 10, capaciteit: 20, open: false },
-    4: { vrij: 80, capaciteit: 80, vol: true },
+    4: { vrij: 4, capaciteit: 80, vol: true },
     5: { vrij: 5, capaciteit: 10 },
     6: { vrij: 20 },
-    7: { oud: 3 * 24 * 60 },
+    7: { oud: 31 * DAY },
     8: { oud: 90 },
+    13: { oud: 6 * DAY },
+    14: { vrij: 279, capaciteit: 279, vol: true },
     9: { vrij: 300 },
     10: { vrij: 60 },
     11: 401,
@@ -164,34 +171,83 @@ describe("rdw_parking_now", () => {
       ["Zone Epsilon", "overig"],
     ]);
     expect(r.plaatsen[1]).toEqual({ areaId: "ALFA", naam: "Garage Alfa", soort: "garage", vrij: 100, capaciteit: 200, bezettingPct: 50, open: true, vol: false, gemeten: "2026-12-23T12:58:00+01:00", exploitant: "Utrecht" });
-    // the closed lot is not counted, the full garage counts as no free place
+    // the closed lot is not counted
     expect(r.totalen).toEqual([
-      { soort: "garage", aantal: 4, vrij: 180, capaciteit: 480, bezettingPct: 63 },
+      { soort: "garage", aantal: 4, vrij: 184, capaciteit: 480, bezettingPct: 62 },
       { soort: "parkride", aantal: 1, vrij: 30, capaciteit: 120, bezettingPct: 75 },
       { soort: "overig", aantal: 1, vrij: 5, capaciteit: 10, bezettingPct: 50 },
     ]);
-    expect(r.noot).toContain("1 facility reports closed (open false) and is not in totalen.");
+    expect(r.noot).toStartWith("`totalen` adds up 6 facilities with a usable reading now, not every garage or P+R of Utrecht. 1 facility reports closed (open false) and is not in totalen.");
+    expect(r.noot).toContain("Do not add up garage and parkride");
     expect(r.bron).toEqual(["https://npropendata.rdw.nl/swagger/index.html", "https://opendata.rdw.nl/d/mz4f-59fw"]);
   });
 
-  test("old readings and impossible numbers are apart; an ended area with an old reading is not mentioned", async () => {
+  test("old readings and impossible numbers are apart, each with its area", async () => {
     const r = await call({ gemeente: "Utrecht" }, UTRECHT);
-    expect(r.nietActueel).toEqual([{ naam: "Garage Traag", laatste: "2026-12-23T11:30:00+01:00" }]);
-    expect(r.onbetrouwbaar).toEqual([{ naam: "P+R Raar", vrij: 300, capaciteit: 100, gemeten: "2026-12-23T12:58:00+01:00" }]);
+    expect(r.nietActueel).toEqual([
+      { areaId: "JEUDJE", naam: "Garage Jeudje", soort: "garage", laatste: "2026-12-17T13:00:00+01:00" },
+      { areaId: "TRAAG", naam: "Garage Traag", soort: "garage", laatste: "2026-12-23T11:30:00+01:00" },
+    ]);
+    const gemeten = "2026-12-23T12:58:00+01:00";
+    expect(r.onbetrouwbaar).toEqual([
+      { areaId: "RIJNKADE", naam: "Garage Rijnkade", soort: "garage", vrij: 279, capaciteit: 279, open: true, vol: true, gemeten },
+      { areaId: "RAAR", naam: "P+R Raar", soort: "parkride", vrij: 300, capaciteit: 100, open: true, vol: false, gemeten },
+    ]);
+    expect(r.noot).toContain("do not quote them as free spaces");
+  });
+
+  test("an ended area is left out once it has been silent for 30 days", async () => {
+    const r = await call({ gemeente: "Utrecht" }, UTRECHT);
+    expect(asked()).toContain(id(7));
     expect(JSON.stringify(r)).not.toContain("Garage Oud");
+    expect(names(r.nietActueel)).toContain("Garage Jeudje");
   });
 
   test("zonderLive: current garages and P+R without a public reading, not a second registration of a live one", async () => {
     const r = await call({ gemeente: "Utrecht" }, UTRECHT);
     expect(r.zonderLive).toEqual({ aantal: 3, besloten: 1, namen: ["Garage Dicht", "Garage Geheim", "P+R Stil"] });
-    expect(r.noot).toContain("does not mean they are full or closed");
-    expect(r.noot).toContain("9 live facilities read.");
+    expect(r.noot).not.toContain("stale");
+    expect(r.noot).toContain("does not mean they are full or closed. 1 of them (besloten) gives live data only to parties with access.");
+    expect(r.noot).not.toContain("namen has the first");
+  });
+
+  test("besloten counts the closed feeds only, and the note names them only when there are any", async () => {
+    const specs: Spec[] = [1, 2, 3].map((n) => ({ areaid: `G${n}`, usage: "GARAGEP", naam: `Garage ${n}`, uuid: n }));
+    const some = await call({ gemeente: "Utrecht" }, route(specs, { readings: { 1: 401 }, besloten: [2, 3] }));
+    expect(some.zonderLive).toMatchObject({ aantal: 3, besloten: 2 });
+    expect(some.noot).toContain("2 of them (besloten) give live data");
+    const none = await call({ gemeente: "Utrecht" }, route(specs, { readings: { 1: 401, 2: 401, 3: 401 } }));
+    expect(none.zonderLive).toMatchObject({ aantal: 3, besloten: 0 });
+    expect(none.noot).not.toContain("besloten");
+  });
+
+  test("a current area whose feed stopped long ago is in nietActueel, not dropped", async () => {
+    const specs: Spec[] = [{ areaid: "LANG", usage: "GARAGEP", naam: "Garage Lang", uuid: 1 }];
+    const r = await call({ gemeente: "Utrecht" }, route(specs, { readings: { 1: { oud: 400 * DAY } } }));
+    expect(names(r.nietActueel)).toEqual(["Garage Lang"]);
+  });
+
+  test("a closed registration does not hide the current one of the same site without live data", async () => {
+    const specs: Spec[] = [
+      { areaid: "OUD", usage: "GARAGEP", naam: "Garage Plein", uuid: 1, ended: true },
+      { areaid: "NIEUW", usage: "GARAGEP", naam: "Garage Plein" },
+    ];
+    const r = await call({ gemeente: "Utrecht" }, route(specs, { readings: { 1: { oud: 400 * DAY } } }));
+    expect(r.zonderLive?.namen).toEqual(["Garage Plein"]);
+  });
+
+  test("the areas of a company named after the gemeente are in the answer, under its own name", async () => {
+    const specs: Spec[] = [{ areaid: "BV1", usage: "GARAGEP", naam: "Garage Bedrijf", uuid: 1, manager: "2500" }];
+    const r = await call({ gemeente: "Utrecht" }, route(specs, { readings: { 1: {} } }));
+    expect(r.plaatsen).toEqual([expect.objectContaining({ areaId: "BV1", exploitant: "Parkeren Utrecht BV" })]);
+    const where = world().calls.find((c) => c.url.includes("mz4f-59fw"))?.url ?? "";
+    expect(decodeURIComponent(where)).toContain("2500");
   });
 
   test("an id on two areas is one request and one row, named after the current one", async () => {
     const r = await call({ gemeente: "Utrecht" }, UTRECHT);
     expect(asked().filter((u) => u === id(10))).toHaveLength(1);
-    expect(asked()).toHaveLength(11);
+    expect(asked()).toHaveLength(13);
     expect(r.plaatsen.find((p) => p.naam === "Garage Samen")?.areaId).toBe("SAMEN2");
   });
 
@@ -202,6 +258,7 @@ describe("rdw_parking_now", () => {
     expect(names(r.onbetrouwbaar)).toEqual(["P+R Raar"]);
     expect(r.zonderLive?.namen).toEqual(["P+R Stil"]);
     expect(r.nietActueel).toBeUndefined();
+    expect(r.noot).not.toContain("Do not add up");
   });
 
   test("zoek by area id", async () => {
@@ -213,14 +270,18 @@ describe("rdw_parking_now", () => {
     const r = await call({ gemeente: "Utrecht", zoek: "Domplein" }, UTRECHT);
     expect(asked()).toEqual([]);
     expect([r.totalen, r.plaatsen, r.zonderLive]).toEqual([[], [], undefined]);
-    // 9 live ids on current areas, and 2 sites that have none
-    expect(r.noot).toStartWith('Nothing here matches zoek "Domplein": without zoek there are 11 facilities.');
+    // 10 live ids on current areas, and 2 sites that have none
+    expect(r.noot).toBe('Nothing here matches zoek "Domplein": without zoek there are 12 facilities.');
   });
 
-  test("the reading's own name stands in for a missing one", async () => {
-    const specs: Spec[] = [{ areaid: "X", usage: "GARAGEP", naam: "", uuid: 1 }];
-    const r = await call({ gemeente: "Utrecht" }, route(specs, { readings: { 1: { naam: "Parking X" } } }));
-    expect(names(r.plaatsen)).toEqual(["Parking X"]);
+  test("zoek for a facility that has closed: it was asked, so it is no miss", async () => {
+    const r = await call({ gemeente: "Utrecht", zoek: "Garage Oud" }, UTRECHT);
+    expect(r.noot).toBe("Utrecht: no usable reading now from the 1 facility asked.");
+  });
+
+  test("an area without a name is shown and found by its id", async () => {
+    const nameless = route([{ areaid: "X", usage: "GARAGEP", naam: "", uuid: 1 }], { readings: { 1: {} } });
+    expect(names((await call({ gemeente: "Utrecht", zoek: "x" }, nameless)).plaatsen)).toEqual(["X"]);
   });
 
   test("a gemeente without any live facility: an empty answer, no error", async () => {
@@ -254,6 +315,7 @@ describe("rdw_parking_now", () => {
     const specs: Spec[] = Array.from({ length: 30 }, (_, i) => ({ areaid: `G${i}`, usage: "GARAGEP", naam: `Garage ${String(i).padStart(2, "0")}` }));
     const r = await call({ gemeente: "Utrecht" }, route(specs, { readings: {} }));
     expect([r.zonderLive?.aantal, r.zonderLive?.namen.length]).toEqual([30, 25]);
+    expect(r.noot).toContain("namen has the first 25 of 30: zoek finds the others.");
   });
 });
 
@@ -268,7 +330,7 @@ describe("rdw_parking_now failures", () => {
     expect(names(r.plaatsen)).toEqual(["Garage A"]);
     expect(r.mislukt).toEqual(["Garage B"]);
     expect(r.zonderLive).toBeUndefined();
-    expect(r.noot).toContain("1 live facility read. 1 reading failed (mislukt): try again later.");
+    expect(r.noot).toContain("`totalen` adds up 1 facility with a usable reading now, not every garage or P+R of Utrecht. 1 reading failed (mislukt): try again later.");
   });
 
   test("all readings failed: the call fails", async () => {
@@ -281,6 +343,77 @@ describe("rdw_parking_now failures", () => {
   ])("%s fails: the call fails", async (_, host) => {
     const ok = route(two, { readings: { 1: {}, 2: {} } });
     await expect(call({ gemeente: "Utrecht" }, (u, c) => (u.hostname === host ? text("down", 500) : ok(u, c)))).rejects.toMatchObject({ _tag: "UpstreamError", status: 500 });
+  });
+});
+
+describe("rdw_parking_now when the NPR is slow, within the 60 seconds of a tool call", () => {
+  const many: Spec[] = Array.from({ length: 40 }, (_, i) => ({ areaid: `G${i}`, usage: "GARAGEP", naam: `Garage ${String(i).padStart(2, "0")}`, uuid: i + 1 }));
+  const answering = route(many, { readings: Object.fromEntries(many.map((s) => [s.uuid, {}])) });
+
+  function never(): Promise<Response> {
+    return new Promise(() => undefined);
+  }
+
+  /** The call as the MCP server runs it; `answer` may use the virtual clock. Steps of half a second: a minute of waiting is 120 turns. */
+  function withinMinute(answer: (now: () => number) => Route) {
+    let route: Route = () => undefined;
+    const run = Effect.gen(function* () {
+      yield* TestClock.setTime(NOW);
+      const clock = yield* Clock.Clock;
+      route = answer(() => clock.currentTimeMillisUnsafe());
+      const outcome = yield* runTool(tool("rdw_parking_now"), { gemeente: "Utrecht" }, { decode: true, deadline: true, format: "json" });
+      return { outcome, seconds: ((yield* Clock.currentTimeMillis) - NOW) / 1000 };
+    });
+    return runTest(drive(run, 500), { clock: "test", route: (u, c) => route(u, c) });
+  }
+
+  test("the index hangs and none is stored: an error that says so", async () => {
+    const { outcome, seconds } = await withinMinute(() => (u, c) => (u.pathname.endsWith("/v2/") ? never() : answering(u, c)));
+    expect(outcome).toMatchObject({ isError: true, text: "rdw upstream error: timeout after 30000 ms" });
+    expect(seconds).toBeLessThan(35);
+  });
+
+  test("every reading hangs: an error after two rounds, the rest is not asked", async () => {
+    const { outcome, seconds } = await withinMinute(() => (u, c) => (u.pathname.includes("/dynamic/") ? never() : answering(u, c)));
+    expect(outcome).toMatchObject({ isError: true, text: "rdw upstream error: timeout after 10000 ms" });
+    // the workers that fail before the cutoff opens each start one more
+    expect(seconds).toBeLessThan(50);
+    expect(new Set(asked()).size).toBeLessThan(12);
+  });
+
+  test("one operator hangs: the others are in the answer, that one in mislukt", async () => {
+    const hanging = new Set([1, 2, 3].map(id));
+    const { outcome } = await withinMinute(() => (u, c) => (hanging.has(u.pathname.split("/dynamic/")[1] ?? "") ? never() : answering(u, c)));
+    const r = JSON.parse(outcome.text) as Result;
+    expect([outcome.isError, r.plaatsen.length, r.mislukt]).toEqual([false, 37, ["Garage 00", "Garage 01", "Garage 02"]]);
+  });
+
+  test("every reading takes 9 seconds: what came in on time is the answer, the rest is in mislukt", async () => {
+    const { outcome, seconds } = await withinMinute((now) => async (u, c) => {
+      const until = now() + 9_000;
+      while (u.pathname.includes("/dynamic/") && now() < until) await new Promise((r) => setTimeout(r, 0));
+      return answering(u, c);
+    });
+    const r = JSON.parse(outcome.text) as Result;
+    expect(outcome.isError).toBe(false);
+    expect(r.plaatsen.length).toBeGreaterThanOrEqual(24);
+    expect(r.plaatsen.length + (r.mislukt?.length ?? 0)).toBe(40);
+    expect(r.mislukt?.length).toBeGreaterThan(0);
+    expect(seconds).toBeLessThan(60);
+  });
+
+  test("an old list of facilities: the note keeps its age apart from that of the readings", async () => {
+    let down = false;
+    const run = Effect.gen(function* () {
+      yield* TestClock.setTime(NOW - 2 * DAY * MINUTE);
+      yield* callE("rdw_parking_now", { gemeente: "Utrecht" });
+      down = true;
+      yield* TestClock.setTime(NOW);
+      return yield* runTool(tool("rdw_parking_now"), { gemeente: "Utrecht" }, { decode: true, deadline: true, format: "json" });
+    });
+    const outcome = await runTest(drive(run), { clock: "test", route: (u, c) => (down && u.pathname.endsWith("/v2/") ? text("down", 503) : answering(u, c)) });
+    expect(outcome.stale).toEqual([expect.stringContaining("(2 d old)")]);
+    expect((JSON.parse(outcome.text) as Result).noot).toContain("`gemeten` is the time of each figure");
   });
 });
 
