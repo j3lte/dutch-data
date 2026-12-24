@@ -2,6 +2,7 @@
  * The entity answers reduced to what raad_document shows. This reduced value is what the cache stores (never the raw
  * answer: a meeting is 170 kB, most of it fields we never show).
  */
+import { items } from "../../lib/items.ts";
 import { dayOfIso } from "./day.ts";
 import { orgTypeOf, pdfLink } from "./ids.ts";
 
@@ -86,10 +87,6 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
-function list(v: unknown): Obj[] {
-  return Array.isArray(v) ? (v.filter((x) => typeof x === "object" && x !== null) as Obj[]) : [];
-}
-
 function obj(v: unknown): Obj {
   return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Obj) : {};
 }
@@ -148,7 +145,7 @@ function motie(m: Obj): Motie {
     soort: str(m.motion_type),
     status: str(m.status),
     uitkomst: str(m.result),
-    ...counts(m, list(m.votes)),
+    ...counts(m, items<Obj>(m.votes)),
   };
 }
 
@@ -162,7 +159,7 @@ function shapeDocument(r: Obj, meta: Meta): Shaped {
 
 function shapeMotion(r: Obj, meta: Meta): Shaped {
   const m = obj(r.motion);
-  const votes = list(m.votes);
+  const votes = items<Obj>(m.votes);
   const doc = str(r.pdfEntityId);
   return {
     kind: "motion",
@@ -179,7 +176,7 @@ function agendaItem(a: Obj): AgendaItem {
   return {
     nr: str(a.number) ?? num(a.order),
     titel: str(a.title),
-    documenten: list(a.documents).flatMap((d) => (str(d.id) ? [{ id: str(d.id) as string, naam: str(d.name) }] : [])),
+    documenten: items<Obj>(a.documents).flatMap((d) => (str(d.id) ? [{ id: str(d.id) as string, naam: str(d.name) }] : [])),
   };
 }
 
@@ -189,23 +186,23 @@ function opname(r: Obj): Opname {
     id: str(r.id) ?? "",
     type: str(r.media_type),
     duurMin: secs === null ? null : Math.round(secs / 60),
-    transcript: list(r.segments).length > 0,
-    hoofdstukken: list(r.chapters).length,
+    transcript: items<Obj>(r.segments).length > 0,
+    hoofdstukken: items<Obj>(r.chapters).length,
     streamUrl: str(r.stream_url),
   };
 }
 
 function segmentsOf(recordings: readonly Obj[]): Segment[] {
-  return recordings.flatMap((r) => list(r.segments).flatMap((s) => (str(s.text) ? [{ opname: str(r.id) ?? "", s: num(s.start_seconds) ?? 0, t: text(s.text) }] : [])));
+  return recordings.flatMap((r) => items<Obj>(r.segments).flatMap((s) => (str(s.text) ? [{ opname: str(r.id) ?? "", s: num(s.start_seconds) ?? 0, t: text(s.text) }] : [])));
 }
 
 function shapeMeeting(r: Obj, meta: Meta): Shaped {
-  const recordings = list(r.recordings);
+  const recordings = items<Obj>(r.recordings);
   return {
     kind: "meeting",
     meta,
-    agenda: list(r.agenda).map(agendaItem),
-    moties: list(r.motions).map((m) => ({ id: str(m.id) ?? "", ...motie(m) })),
+    agenda: items<Obj>(r.agenda).map(agendaItem),
+    moties: items<Obj>(r.motions).map((m) => ({ id: str(m.id) ?? "", ...motie(m) })),
     opnames: recordings.map(opname),
     segments: segmentsOf(recordings),
   };

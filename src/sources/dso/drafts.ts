@@ -1,6 +1,7 @@
 /** A draft (ontwerpregeling) of Presenteren v8 and whether one can still respond to it. */
 import { isDay } from "../../lib/dates.ts";
-import { items, str } from "./json.ts";
+import { items } from "../../lib/items.ts";
+import { str } from "./json.ts";
 
 export type DraftState = "ter inzage" | "gesloten" | "nog niet begonnen" | "termijn onbekend";
 

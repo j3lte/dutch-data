@@ -1,12 +1,7 @@
 /**
  * Reading downloaded JSON: every field can be missing or be something else than the specification says, so arrays are
- * read through `items` and strings through `str`.
+ * read through `items` (src/lib) and strings through `str`.
  */
-
-/** The objects of an array; anything else gives none. */
-export function items<T extends object>(v: unknown): T[] {
-  return Array.isArray(v) ? v.filter((x): x is T => typeof x === "object" && x !== null) : [];
-}
 
 /** The strings of an array. */
 export function strings(v: unknown): string[] {

@@ -1,5 +1,6 @@
 /** Old (Wro) plans from Ruimtelijke plannen v4, and the pons: the area where the omgevingsplan has replaced them. */
-import { items, str, strings } from "./json.ts";
+import { items } from "../../lib/items.ts";
+import { str, strings } from "./json.ts";
 
 export interface Plan {
   id: string;

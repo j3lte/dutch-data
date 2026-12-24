@@ -2,7 +2,8 @@
  * A `regeltekstannotaties/_zoek` reply of Presenteren v8, reduced to what hits the point. The reply holds ids only:
  * `geselecteerdeLocatieRefs` are the locations that contain the point, everything else is matched against them.
  */
-import { items, str, strings } from "./json.ts";
+import { items } from "../../lib/items.ts";
+import { str, strings } from "./json.ts";
 
 export interface Location {
   naam: string;

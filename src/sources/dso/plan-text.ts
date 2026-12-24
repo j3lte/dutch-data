@@ -1,6 +1,7 @@
 /** The article list and article text of an old plan (`plannen/{id}/teksten` of Ruimtelijke plannen v4). */
 import { htmlToText } from "../../lib/html-text.ts";
-import { items, str } from "./json.ts";
+import { items } from "../../lib/items.ts";
+import { str } from "./json.ts";
 
 export interface ArticleEntry {
   id: string;

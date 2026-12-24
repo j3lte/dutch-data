@@ -7,7 +7,8 @@ import { queryWords } from "../../lib/passages.ts";
 import { norm } from "../../lib/text.ts";
 import { firstElement, text as inlineText } from "../../lib/xml-scan.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
-import { items, str } from "./json.ts";
+import { items } from "../../lib/items.ts";
+import { str } from "./json.ts";
 
 export interface Part {
   wId: string;

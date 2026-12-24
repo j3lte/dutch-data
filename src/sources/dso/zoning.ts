@@ -3,7 +3,8 @@
  * what touches any point of the parcel (`any`), what contains all of them (`all`) and what contains the address point
  * (`atPoint`). A coordinate is asked once, and then there is no parcel to compare with.
  */
-import { items, str } from "./json.ts";
+import { items } from "../../lib/items.ts";
+import { str } from "./json.ts";
 
 export type Op = "adres" | "heel perceel" | "deel van perceel";
 
