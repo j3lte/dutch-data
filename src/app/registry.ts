@@ -8,6 +8,7 @@ import type { SourceEnvName } from "../core/config.ts";
 import { CacheStore } from "../core/cache/store.ts";
 import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";
+import { optionalKeyNames } from "../core/keys.ts";
 import { optBool } from "../core/schema.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
 import { DISCLAIMER } from "./disclaimer.ts";
@@ -58,6 +59,7 @@ function missingEnv(config: Config, s: Source): SourceEnvName[] {
 function sourceInfo(config: Config, s: Source, details: boolean) {
   const missing = missingEnv(config, s);
   const on = selected(config, s);
+  const optional = details ? optionalKeyNames(s) : [];
   return {
     id: s.id,
     ...(details ? { name: s.name, homepage: s.homepage } : {}),
@@ -67,7 +69,7 @@ function sourceInfo(config: Config, s: Source, details: boolean) {
     enabled: on && missing.length === 0,
     ...(on ? {} : { disabledBy: "SOURCES" }),
     ...(missing.length ? { missingEnv: missing } : {}),
-    ...(details && s.optionalEnv?.length ? { optionalEnv: s.optionalEnv.map((name) => ({ name, set: Boolean(config.sourceEnv[name]) })) } : {}),
+    ...(optional.length ? { optionalEnv: optional.map((name) => ({ name, set: Boolean(config.sourceEnv[name]) })) } : {}),
     tools: s.tools.filter((t) => config.rawTools || !t.raw).map((t) => t.name),
   };
 }

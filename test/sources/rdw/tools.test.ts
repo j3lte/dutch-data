@@ -16,7 +16,7 @@ describe("rdw source", () => {
       expect(t.readOnly).toBe(true);
       expect(t.raw).toBeUndefined();
     }
-    expect(source.optionalEnv).toEqual(["RDW_APP_TOKEN"]);
+    expect(source.keys?.map((k) => k.name)).toEqual(["RDW_APP_TOKEN"]);
     expect(source.requiresEnv).toBeUndefined();
   });
 

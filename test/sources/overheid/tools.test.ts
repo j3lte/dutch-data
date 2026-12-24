@@ -87,7 +87,7 @@ describe("source definition", () => {
       "overheid_get",
       "overheid_ckan",
     ]);
-    expect(source.optionalEnv).toBeUndefined();
+    expect(source.keys).toBeUndefined();
     expect(source.requiresEnv).toBeUndefined();
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);

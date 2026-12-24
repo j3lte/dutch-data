@@ -13,7 +13,8 @@ import { isLogLevel, type LogLevel } from "./log.ts";
  * API keys/tokens a source may use. Add new ones here, in .claude-plugin/plugin.json (userConfig), .mcp.json,
  * deploy/.env.example and the README. Each is read from DUTCH_DATA_<NAME>, then <NAME>.
  * A key belongs to the source whose own tools use it, never to a raw passthrough for another host. RDW_APP_TOKEN is an
- * optional Socrata app token (a higher request limit) for the rdw tools.
+ * optional Socrata app token (a higher request limit) for the rdw tools. Each source describes its keys (header, hosts)
+ * with `KeyInfo` (keys.ts).
  */
 export const SOURCE_ENV = ["RDW_APP_TOKEN"] as const satisfies readonly string[];
 export type SourceEnvName = (typeof SOURCE_ENV)[number];
@@ -50,6 +51,13 @@ export interface Config {
   /** Text encoding of MCP tool results: TOON (default, fewer tokens) or JSON. */
   outputFormat: OutputFormat;
   sourceEnv: Readonly<Partial<Record<SourceEnvName, string>>>;
+  /** KEYS_FROM_PROXY: keys a proxy adds to the requests after they leave this process, so it never sees them. */
+  keysFromProxy: readonly SourceEnvName[];
+  /**
+   * Not an env var: the CLI sets it for `serve`. The person who reads a message there is not the one who can set the
+   * server's environment.
+   */
+  hosted: boolean;
   /**
    * Not an env var: the CLI sets it from the command. "server" (`mcp`, `serve`) keeps running, so long work can run
    * in the background there; "cli" (one-shot commands, the default) exits after its answer.
@@ -72,9 +80,14 @@ type Env = Record<string, string | undefined>;
 /** A value a launcher failed to expand (e.g. "${user_config.x}") counts as unset. */
 const PLACEHOLDER = /^\$\{[^}]*\}$/;
 
+/** Empty, whitespace, or a placeholder a launcher left unexpanded: the variable counts as not set. */
+export function isUnset(value: string | undefined): boolean {
+  const v = value?.trim();
+  return !v || PLACEHOLDER.test(v);
+}
+
 function str(env: Env, name: string): string | undefined {
-  const v = env[name]?.trim();
-  return v && !PLACEHOLDER.test(v) ? v : undefined;
+  return isUnset(env[name]) ? undefined : env[name]?.trim();
 }
 
 function int(env: Env, name: string, fallback: number, min: number, max: number): number {
@@ -140,6 +153,9 @@ function cacheDir(env: Env): string {
   );
 }
 
+/** Printable ASCII without the space: what an API key can consist of and still travel in a header. */
+const HEADER_SAFE = /^[\x21-\x7e]+$/;
+
 /** The set values of `names`, each read from DUTCH_DATA_<NAME>, then <NAME>. Exported for tests. */
 export function readSourceEnv<N extends string>(env: Env, names: readonly N[]): Partial<Record<N, string>> {
   const out: Partial<Record<N, string>> = {};
@@ -147,9 +163,26 @@ export function readSourceEnv<N extends string>(env: Env, names: readonly N[]): 
     // DUTCH_DATA_<NAME> is what the Claude Code plugin passes (from its userConfig), so it does not shadow a key
     // already exported in the shell; it wins when set
     const v = str(env, `DUTCH_DATA_${name}`) ?? str(env, name);
-    if (v !== undefined) out[name] = v;
+    if (v === undefined) continue;
+    // fetch puts an invalid header value in its error text, so such a key is refused here, without showing it
+    if (!HEADER_SAFE.test(v)) throw new ConfigError({ message: `${name}: the value has a space, line break or other character that an API key cannot have` });
+    out[name] = v;
   }
   return out;
+}
+
+/** KEYS_FROM_PROXY as names out of `names`. Exported for tests. */
+export function readKeysFromProxy<N extends string>(env: Env, names: readonly N[]): readonly N[] {
+  const byName = new Map(names.map((n) => [n.toUpperCase(), n]));
+  const out = new Set<N>();
+  const entries = (str(env, "KEYS_FROM_PROXY") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  for (const [i, entry] of entries.entries()) {
+    const name = byName.get(entry.toUpperCase().replace(/^DUTCH_DATA_/, ""));
+    // the entry is not repeated: someone may have pasted the key itself here
+    if (name === undefined) throw new ConfigError({ message: `KEYS_FROM_PROXY: entry ${i + 1} is not a known name (known: ${names.join(", ")})` });
+    out.add(name);
+  }
+  return Object.freeze([...out]);
 }
 
 /** Shortest AUTH_TOKEN serve accepts: the failed-auth throttle is per client, so guessing must be hopeless anyway. */
@@ -209,6 +242,8 @@ export function loadConfig(env: Env = process.env): Config {
     logLevelSet: rawLogLevel !== undefined,
     outputFormat,
     sourceEnv: Object.freeze(readSourceEnv(env, SOURCE_ENV)),
+    keysFromProxy: readKeysFromProxy(env, SOURCE_ENV),
+    hosted: false,
     processMode: "cli",
     fullOutput: false,
     wettenIndex: bool(env, "WETTEN_INDEX", true),
@@ -226,6 +261,8 @@ export interface ConfigOverrides {
   /** A --toon/--json flag: wins over OUTPUT_FORMAT. */
   outputFormat?: OutputFormat;
   processMode?: ProcessMode;
+  /** `serve`: see `Config.hosted`. */
+  hosted?: boolean;
   /** --full on a tool command. */
   fullOutput?: boolean;
 }

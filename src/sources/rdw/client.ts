@@ -4,10 +4,12 @@
  * token raises the limit; it goes in a header, never in the URL, and is never logged.
  */
 import { Effect } from "effect";
-import { AppConfig } from "../../core/config.ts";
+import type { AppConfig } from "../../core/config.ts";
 import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
+import { withOptionalKey } from "../../core/keys.ts";
 import { DATASETS, type DatasetKey } from "./datasets.ts";
+import { RDW_APP_TOKEN } from "./keys.ts";
 
 export const SOURCE = "rdw";
 const HOST = "https://opendata.rdw.nl";
@@ -55,17 +57,16 @@ function isRows(v: unknown): v is Row[] {
 /** Rows of one SoQL query. A 200 that is not an array (an error object) is refused, not cached. */
 export const soql = Effect.fn("rdw.soql")(function* (dataset: DatasetKey, params: SoqlParams, opts: SoqlOptions = {}): Effect.fn.Return<Row[], UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const up = yield* Upstream;
-  const token = (yield* AppConfig).sourceEnv.RDW_APP_TOKEN;
   const url = soqlUrl(dataset, params);
-  const rows = yield* up.json<unknown>({
+  const spec = yield* withOptionalKey({
     source: SOURCE,
     url,
-    ...(token ? { headers: { "X-App-Token": token } } : {}),
     throttle: { key: SOURCE, perSecond: PER_SECOND },
     timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     ...(opts.retries === undefined ? {} : { retries: opts.retries }),
     ...(opts.cache ? { cache: { ...opts.cache, valid: isRows } } : {}),
-  });
+  }, RDW_APP_TOKEN);
+  const rows = yield* up.json<unknown>(spec);
   if (!isRows(rows)) {
     return yield* new UpstreamError({ source: SOURCE, status: 200, message: "unexpected answer: expected a list of rows", url, reason: "refused" });
   }

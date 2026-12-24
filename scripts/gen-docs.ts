@@ -6,6 +6,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sources } from "../src/app/registry.ts";
+import { optionalKeyNames } from "../src/core/keys.ts";
+import type { Source } from "../src/core/tool.ts";
 
 const root = join(import.meta.dirname, "..");
 const readmePath = join(root, "README.md");
@@ -22,10 +24,10 @@ function firstSentence(s: string): string {
 }
 
 /** "Keys:" for required env vars, "Optional key:" for optional ones, each on its own line under the description. */
-function keyLines(s: { requiresEnv?: readonly string[] | undefined; optionalEnv?: readonly string[] | undefined }): string {
+function keyLines(s: Source): string {
   const list = (ks: readonly string[]): string => ks.map((k) => `\`${k}\``).join(", ");
   const required = s.requiresEnv ?? [];
-  const optional = s.optionalEnv ?? [];
+  const optional = optionalKeyNames(s);
   return `${required.length > 0 ? `  \nKeys: ${list(required)}` : ""}${optional.length > 0 ? `  \nOptional key: ${list(optional)}` : ""}`;
 }
 

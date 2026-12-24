@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
-import { AppConfig, checkServeConfig, configFromEnv, configLayer, loadConfig, parseFormatFlags, readSourceEnv, SOURCE_ENV } from "../../src/core/config.ts";
+import { AppConfig, checkServeConfig, configFromEnv, configLayer, isUnset, loadConfig, parseFormatFlags, readKeysFromProxy, readSourceEnv, SOURCE_ENV } from "../../src/core/config.ts";
 import { ConfigError } from "../../src/core/errors.ts";
 
 type Env = Record<string, string | undefined>;
@@ -30,6 +30,8 @@ describe("configFromEnv", () => {
     expect(c.rawTools).toBe(true);
     expect(c.sources).toBeUndefined();
     expect(c.sourceEnv).toEqual({});
+    expect(c.keysFromProxy).toEqual([]);
+    expect(c.hosted).toBe(false);
     expect(Object.isFrozen(c)).toBe(true);
   });
 
@@ -201,5 +203,60 @@ describe("readSourceEnv", () => {
     };
     expect(readSourceEnv(env, NAMES)).toEqual({ EXAMPLE_KEY: "plugin", EXAMPLE_SECRET: "shell" });
     expect(readSourceEnv({ EXAMPLE_KEY: "${user_config.example_key}" }, NAMES)).toEqual({});
+  });
+});
+
+describe("isUnset", () => {
+  test.each([[undefined], [""], ["  "], ["${user_config.x}"], [" ${X} "]])("%p is unset", (v) => {
+    expect(isUnset(v)).toBe(true);
+  });
+  test.each([["x"], ["${x}y"]])("%p is set", (v) => {
+    expect(isUnset(v)).toBe(false);
+  });
+});
+
+describe("a key value that cannot travel in a header", () => {
+  test.each([["fake key-0123456789"], ["fake-key\n0123456789"], ["fake-key\t0123456789"], ["fake-këy-0123456789"], ["fake-key-\u{1f511}"], ["fake-key\u00000123"]])("%j", (value) => {
+    for (const env of [{ RDW_APP_TOKEN: value }, { DUTCH_DATA_RDW_APP_TOKEN: value }]) {
+      let message = "";
+      try {
+        loadConfig(env);
+      } catch (e) {
+        expect(e).toBeInstanceOf(ConfigError);
+        message = (e as ConfigError).message;
+      }
+      expect(message).toBe("RDW_APP_TOKEN: the value has a space, line break or other character that an API key cannot have");
+    }
+  });
+  test("surrounding whitespace is trimmed, every printable ASCII character is accepted", () => {
+    const all = Array.from({ length: 0x7e - 0x20 }, (_, i) => String.fromCharCode(0x21 + i)).join("");
+    expect(loadConfig({ RDW_APP_TOKEN: ` ${all}\n` }).sourceEnv.RDW_APP_TOKEN).toBe(all);
+  });
+});
+
+describe("KEYS_FROM_PROXY", () => {
+  const NAMES = ["EXAMPLE_KEY", "EXAMPLE_SECRET"] as const;
+  test.each([
+    ["EXAMPLE_KEY", ["EXAMPLE_KEY"]],
+    ["example_key, DUTCH_DATA_Example_Secret", ["EXAMPLE_KEY", "EXAMPLE_SECRET"]],
+    [" ,EXAMPLE_KEY,,dutch_data_example_key, ", ["EXAMPLE_KEY"]],
+    ["", []],
+    ["${KEYS_FROM_PROXY}", []],
+  ])("%j", (raw, expected) => {
+    expect(readKeysFromProxy({ KEYS_FROM_PROXY: raw }, NAMES)).toEqual(expected as ("EXAMPLE_KEY" | "EXAMPLE_SECRET")[]);
+  });
+  test("an unknown name lists the known ones and does not repeat the entry (it may be a pasted key)", () => {
+    expect(() => readKeysFromProxy({ KEYS_FROM_PROXY: "EXAMPLE_KEY,fake-key-0123456789" }, NAMES)).toThrow(
+      new ConfigError({ message: "KEYS_FROM_PROXY: entry 2 is not a known name (known: EXAMPLE_KEY, EXAMPLE_SECRET)" }),
+    );
+    try {
+      readKeysFromProxy({ KEYS_FROM_PROXY: "fake-key-0123456789" }, NAMES);
+    } catch (e) {
+      expect((e as ConfigError).message).not.toContain("fake-key");
+    }
+  });
+  test("loadConfig reads it; the hosted override applies", async () => {
+    expect(loadConfig({ KEYS_FROM_PROXY: "rdw_app_token" }).keysFromProxy).toEqual(["RDW_APP_TOKEN"]);
+    expect((await read({}, { hosted: true })).hosted).toBe(true);
   });
 });

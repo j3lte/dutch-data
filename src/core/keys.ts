@@ -1,0 +1,107 @@
+/**
+ * API keys: what a source says about each of its keys, and the only place that turns a key into a header or a sentence.
+ * A value goes into the request's header and `secret` (which `Upstream` keeps out of errors and bodies), never anywhere
+ * else.
+ */
+import { Effect } from "effect";
+import { AppConfig, type Config, type SourceEnvName } from "./config.ts";
+import { ToolInputError, UpstreamError } from "./errors.ts";
+import type { RequestSpec } from "./http/upstream.ts";
+import type { Source } from "./tool.ts";
+
+export interface KeyInfo {
+  /** The variable, one of SOURCE_ENV. */
+  readonly name: SourceEnvName;
+  /** The header the API reads it from, bare value (e.g. "x-api-key"). */
+  readonly header: string;
+  /** The exact hosts it may be sent to. Never another one. */
+  readonly hosts: readonly string[];
+  /** What it unlocks, a phrase that fits after "It unlocks " (no final full stop). */
+  readonly unlocks: string;
+  /** The page where a user requests it. */
+  readonly request: string;
+}
+
+/** "proxy": KEYS_FROM_PROXY says something between this process and the API adds it. */
+export type KeyState = "set" | "proxy" | "not set";
+
+export function keyState(config: Config, name: SourceEnvName): KeyState {
+  if (config.sourceEnv[name]) return "set";
+  return config.keysFromProxy.includes(name) ? "proxy" : "not set";
+}
+
+export function keyUsable(config: Config, name: SourceEnvName): boolean {
+  return keyState(config, name) !== "not set";
+}
+
+/** The source's keys that no tool needs: they raise a limit or add something. */
+export function optionalKeyNames(source: Source): SourceEnvName[] {
+  const required = new Set([source, ...source.tools].flatMap((s) => s.requiresEnv ?? []));
+  return (source.keys ?? []).map((k) => k.name).filter((name) => !required.has(name));
+}
+
+const NOT_IN_CHAT = "a key does not belong in this chat.";
+const PROXY_HINT = "If a proxy adds the key to the requests, name the variable in KEYS_FROM_PROXY.";
+
+/** One sentence on where a key is set, for whoever reads the message. */
+export function howToSetKey(config: Config): string {
+  if (config.hosted) return `Only the owner of this server can set it, in the server's environment; ${NOT_IN_CHAT}`;
+  const how =
+    config.processMode === "server"
+      ? `Set it in the settings of the dutch-data plugin, or in the env block of this server in the MCP client's configuration, then restart the client; ${NOT_IN_CHAT}`
+      : "Set it in the environment, or put NAME=value in a file and pass --env-file <file>.";
+  return `${how} ${PROXY_HINT}`;
+}
+
+function missing(key: KeyInfo, status = ""): string {
+  return `${key.name} is not set here${status}. It unlocks ${key.unlocks}. Request it at ${key.request}.`;
+}
+
+/** The refusal of a call (`what`) that cannot be made without `keys`. */
+export function keyNeeded(config: Config, keys: readonly KeyInfo[], what: string): ToolInputError {
+  return new ToolInputError({ message: `${what} needs an API key: ${keys.map((k) => missing(k)).join(" ")}`, hint: howToSetKey(config) });
+}
+
+const REFUSED: Readonly<Record<KeyState, (key: KeyInfo, status: number) => string>> = {
+  set: (key, status) => `the API refused the key in ${key.name} (HTTP ${status}): check it, or request a new one at ${key.request}`,
+  proxy: (key, status) =>
+    `the API answered HTTP ${status}: no valid key arrived. KEYS_FROM_PROXY says a proxy adds ${key.name}; this program cannot see whether it did or whether the API refused the key. Key request: ${key.request}`,
+  "not set": (key, status) => missing(key, ` (HTTP ${status})`),
+};
+
+/** A source's error for an answer that means "no valid key": `refused`, so never retried, counted or served stale. */
+export function keyRefused(config: Config, key: KeyInfo, spec: Pick<RequestSpec, "source" | "url">, status: number): UpstreamError {
+  const text = REFUSED[keyState(config, key.name)](key, status);
+  const message = config.hosted ? `${text.replace(/\.$/, "")}. Only the owner of this server can change it.` : text;
+  return new UpstreamError({ source: spec.source, status, message, url: spec.url, reason: "refused" });
+}
+
+/** A key never leaves for a host its source did not name, nor unencrypted: such a URL is a bug here, whatever the state. */
+function checkTarget(url: string, key: KeyInfo): Effect.Effect<void> {
+  // the URL itself stays out of the message
+  const target = URL.canParse(url) ? new URL(url) : undefined;
+  if (target?.protocol === "https:" && key.hosts.includes(target.host)) return Effect.void;
+  const where = target ? `${target.protocol}//${target.host}` : "an invalid URL";
+  return Effect.die(new Error(`${key.name} may only be sent over https to ${key.hosts.join(", ")}, not to ${where}`));
+}
+
+function keyed<S extends RequestSpec>(spec: S, key: KeyInfo, value: string): S {
+  return { ...spec, headers: { ...spec.headers, [key.header]: value }, secret: value };
+}
+
+/** `spec` with the key; as it is when a proxy adds it; fails when there is no key. */
+export const withKey = Effect.fn("core.withKey")(function* <S extends RequestSpec>(spec: S, key: KeyInfo): Effect.fn.Return<S, ToolInputError, AppConfig> {
+  yield* checkTarget(spec.url, key);
+  const config = yield* AppConfig;
+  const value = config.sourceEnv[key.name];
+  if (value) return keyed(spec, key, value);
+  if (keyUsable(config, key.name)) return spec;
+  return yield* Effect.fail(keyNeeded(config, [key], `This ${spec.source} request`));
+});
+
+/** `spec` with the key when it is set, else as it is. */
+export const withOptionalKey = Effect.fn("core.withOptionalKey")(function* <S extends RequestSpec>(spec: S, key: KeyInfo): Effect.fn.Return<S, never, AppConfig> {
+  yield* checkTarget(spec.url, key);
+  const value = (yield* AppConfig).sourceEnv[key.name];
+  return value ? keyed(spec, key, value) : spec;
+});

@@ -72,7 +72,7 @@ describe("registry", () => {
   });
 
   test("dutch_data_sources by default: per source only id, description, enabled and tools, and no cache stats", async () => {
-    const list = [fake("cbs", { licence: "CC BY 4.0", optionalEnv: ["CACHE_DIR" as never] }), fake("tk")];
+    const list = [fake("cbs", { licence: "CC BY 4.0", keys: [{ name: "CACHE_DIR" as never, header: "x-api-key", hosts: ["cbs.example"], unlocks: "nothing", request: "https://cbs.example" }] }), fake("tk")];
     const t = enabledTools(cfg({ SOURCES: "cbs", RAW_TOOLS: "false" }), [makeMetaSource(list), ...list]).find((x) => x.name === "dutch_data_sources");
     if (!t) throw new Error("missing meta tool");
     const out = (await runTest(t.handler({}) as Effect.Effect<any, never, any>, { env: { SOURCES: "cbs", RAW_TOOLS: "false" } })) as any;

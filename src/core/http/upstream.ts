@@ -15,6 +15,7 @@
  *   reach another origin, 303 (and 301/302 after POST) continue as GET without body, an invalid `Location` or a
  *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first and is pinned to the
  *   addresses it checked (`pinnedWire`: DNS rebinding cannot send the connection elsewhere).
+ * - A spec's `secret` (an API key) is replaced by `***` in every error message and in every body read as text.
  * - `json`, `text` and `bytes` stream the body within what is left of the attempt's budget, refusing more than
  *   `maxBytes` (a declared `content-length` over it before reading). A failing read (reset, timeout) retries the whole
  *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
@@ -48,6 +49,12 @@ export interface RequestSpec {
   method?: "GET" | "POST" | "HEAD";
   headers?: Record<string, string>;
   body?: string;
+  /**
+   * A value to keep out of what this call gives back (an API key, see keys.ts): replaced by `***` in every error
+   * message and in every body read as text (`json`, `text`, `read`, and so what the cache stores). `bytes` and `scan`
+   * do not touch the body. Not replaced under 8 characters: that would mangle ordinary text.
+   */
+  secret?: string;
   /** Per attempt, before the deadline cap. Default `UpstreamSettings.timeoutMs`. */
   timeoutMs?: number;
   /** Retries after the first attempt. Default `UpstreamSettings.retries`. */
@@ -178,7 +185,35 @@ type Read<A> = { _tag: "value"; value: A } | Failed;
 type Consume<A> = (x: Exchange, res: HttpClientResponse.HttpClientResponse) => Effect.Effect<Read<A>, UpstreamError>;
 
 function fail(spec: RequestSpec, reason: UpstreamReason, message: string, status = 0): Effect.Effect<never, UpstreamError> {
-  return Effect.fail(new UpstreamError({ source: spec.source, status, message, url: spec.url, reason }));
+  return Effect.fail(new UpstreamError({ source: spec.source, status, message: redact(message, spec.secret), url: spec.url, reason }));
+}
+
+const MIN_SECRET = 8;
+
+/** The ways an echo may spell the secret: as it is, and escaped in JSON (with or without `\/`). Longest first. */
+function spellings(secret: string): string[] {
+  const escaped = JSON.stringify(secret).slice(1, -1);
+  return [...new Set([escaped.replaceAll("/", "\\/"), secret.replaceAll("/", "\\/"), escaped, secret])];
+}
+
+function redact(text: string, secret: string | undefined): string {
+  if (secret === undefined || secret.length < MIN_SECRET) return text;
+  let out = text;
+  for (const s of spellings(secret)) out = out.replaceAll(s, "***");
+  return out;
+}
+
+/** `redact` for a text that may have been cut: the start of the secret left at its end goes too. */
+function redactCut(text: string, secret: string | undefined): string {
+  const out = redact(text, secret);
+  if (secret === undefined || secret.length < MIN_SECRET) return out;
+  let cut = 0;
+  for (const s of spellings(secret)) {
+    let n = Math.min(s.length - 1, out.length);
+    while (n > cut && !out.endsWith(s.slice(0, n))) n--;
+    cut = Math.max(cut, n);
+  }
+  return out.slice(0, out.length - cut);
 }
 
 function statFor(stats: Map<string, HttpStats>, source: string): HttpStats {
@@ -446,11 +481,13 @@ function joined(d: Drained): Uint8Array {
 }
 
 /** The first ERROR_BODY_BYTES of an error body, for the message; never the whole (maybe endless) body. */
-async function readErrorText(web: Response, signal: AbortSignal): Promise<string> {
+async function readErrorText(web: Response, signal: AbortSignal, secret: string | undefined): Promise<string> {
   if (!web.body) return "";
   // a failed read still leaves what arrived, enough for a message
   const d = await readUpTo(web.body, ERROR_BODY_BYTES, signal);
-  return Buffer.from(joined(d)).subarray(0, ERROR_BODY_BYTES).toString("utf8");
+  const body = Buffer.from(joined(d)).subarray(0, ERROR_BODY_BYTES).toString("utf8");
+  // redacted before any cut, so that a later one cannot leave part of the key
+  return d.over || d.error !== undefined ? redactCut(body, secret) : redact(body, secret);
 }
 
 /** `<status> <statusText>: <first 300 chars of the body>`; the body read is bounded by what the deadline leaves. */
@@ -459,7 +496,7 @@ const statusMessage = Effect.fn("core.statusMessage")(function* (x: Exchange, re
   const head = `${res.status} ${web?.statusText ?? ""}`.trim();
   const budget = yield* attemptBudget(x.routeMs);
   if (!web || budget === undefined) return head;
-  const read = Effect.promise((signal) => readErrorText(web, signal));
+  const read = Effect.promise((signal) => readErrorText(web, signal, x.spec.secret));
   const body = yield* read.pipe(Effect.timeoutOrElse({ duration: budget, orElse: () => Effect.succeed("") }));
   return body ? `${head}: ${body.slice(0, 300).replace(/\s+/g, " ")}` : head;
 });
@@ -550,10 +587,10 @@ function keep(_x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.
 const READ = "while reading the response body";
 
 /** A failing body read, as a retryable failure (the old client's wording). */
-function readFailure(error: unknown): Failed {
+function readFailure(error: unknown, secret: string | undefined): Failed {
   const e = error instanceof Error ? error : undefined;
   if (e?.name === "TimeoutError" || e?.name === "AbortError") return { _tag: "failed", reason: "timeout", message: `timeout ${READ}` };
-  const why = e?.message ? `: ${e.message.slice(0, 200)}` : "";
+  const why = e?.message ? `: ${redact(e.message, secret).slice(0, 200)}` : "";
   return { _tag: "failed", reason: "network", message: `connection failed ${READ}${why}` };
 }
 
@@ -593,7 +630,7 @@ const readBody = Effect.fn("core.readBody")(function* (x: Exchange, res: HttpCli
     }),
   );
   if (!d) return { _tag: "failed", reason: "timeout", message: `timeout ${READ}` };
-  if (d.error !== undefined) return readFailure(d.error);
+  if (d.error !== undefined) return readFailure(d.error, x.spec.secret);
   if (d.over) return yield* fail(x.spec, "refused", `response too large (over ${max} bytes)`, res.status);
   x.stats.bytes += d.size;
   return { _tag: "value", value: joined(d) };
@@ -603,7 +640,7 @@ const readBody = Effect.fn("core.readBody")(function* (x: Exchange, res: HttpCli
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 function readText(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<string>, UpstreamError> {
-  return readBody(x, res).pipe(Effect.map((r) => (r._tag === "value" ? { _tag: "value", value: decoder.decode(r.value) } : r)));
+  return readBody(x, res).pipe(Effect.map((r) => (r._tag === "value" ? { _tag: "value", value: redact(decoder.decode(r.value), x.spec.secret) } : r)));
 }
 
 /** `text`: the body, then the spec's `acceptBody` check (2xx only); a refused body is a counted 503-like failure that ends the exchange. */
@@ -659,7 +696,7 @@ const scanResponse = Effect.fn("core.scanResponse")(function* (
   if (!d) return yield* fail(spec, "timeout", `timeout ${READ}`, res.status);
   if (d.thrown) return yield* Effect.die(d.thrown.error);
   if (d.error !== undefined) {
-    const f = readFailure(d.error);
+    const f = readFailure(d.error, spec.secret);
     return yield* fail(spec, f.reason, f.message, res.status);
   }
   x.stats.bytes += d.bytes;

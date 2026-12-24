@@ -5,6 +5,7 @@
  * the gemeente Amsterdam lists the API as CC BY 4.0 on data.overheid.nl (dataset vhpvabeew6vbca; checked 2026-12-24).
  */
 import type { Source } from "../../core/tool.ts";
+import { RDW_APP_TOKEN } from "./keys.ts";
 import { tools } from "./tools.ts";
 
 export const source: Source = {
@@ -14,7 +15,7 @@ export const source: Source = {
   // Licence, checked 2026-12-21 on the dataset views (https://opendata.rdw.nl/api/views/<id>.json: license "Public Domain")
   licence: "Public Domain",
   description: "RDW: vehicles by kenteken, fleet counts, APK history and recalls, parking",
-  optionalEnv: ["RDW_APP_TOKEN"],
+  keys: [RDW_APP_TOKEN],
   // data is refreshed daily; routes set their own TTLs
   defaultTtlSeconds: 86_400,
   cacheMaxMb: 50,
