@@ -118,5 +118,11 @@
     "vraag": "Welke open dataset heeft alle laadpalen in Nederland, en welke licentie hoort erbij?",
     "verwacht": "overheid-data",
     "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-09",
+    "vraag": "Welke regels uit het omgevingsplan gelden voor het perceel van Abdij 4 in Middelburg?",
+    "verwacht": "omgevingswet",
+    "soort": "bijna"
   }
 ]

@@ -41,7 +41,7 @@ Connect the server:
 - How many permits per gemeente, soort, blad or activiteit → `bekendmakingen_search` with `groepeerOp`
 - Read one publication → `bekendmakingen_text` with its id
 - Council process (agenda, moties, amendementen, debates, what was said) rather than the published result → `raadsinformatie` (`raad_search`, `raad_document`)
-- Not this source: Kamerstukken, Handelingen, Kamervragen, the Kamer agenda → `tweede-kamer`; the text of a law in force → `wetten`; Woo-besluiten → `woo`; other datasets (including local regulations in CVDR) → `overheid-data`; court rulings → `rechtspraak`
+- Not this source: Kamerstukken, Handelingen, Kamervragen, the Kamer agenda → `tweede-kamer`; the text of a law in force → `wetten`; what the omgevingsplan or bestemmingsplan allows at an address → `omgevingswet`; Woo-besluiten → `woo`; other datasets (including local regulations in CVDR) → `overheid-data`; court rulings → `rechtspraak`
 
 ## Tools
 

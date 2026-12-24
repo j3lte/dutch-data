@@ -1,0 +1,92 @@
+{
+ "_embedded": {
+  "regelingen": [
+   {
+    "identificatie": "/akn/nl/act/gm0344/2020/omgevingsplan",
+    "type": {
+     "waarde": "Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Utrecht"
+    },
+    "geregistreerdMet": {
+     "versie": 5,
+     "beginGeldigheid": "2026-09-18"
+    },
+    "citeerTitel": "Omgevingsplan gemeente Utrecht",
+    "expressionId": "/akn/nl/act/gm0344/2020/omgevingsplan/nld@2026-08-19;09031012",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0344/2020/omgevingsplan/nld@2026-08-19;09031012"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2022/omgevingsverordening",
+    "type": {
+     "waarde": "Omgevingsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht"
+    },
+    "geregistreerdMet": {
+     "versie": 8,
+     "beginGeldigheid": "2027-01-01"
+    },
+    "citeerTitel": "Omgevingsverordening provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2022/omgevingsverordening/nld@1112",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2022/omgevingsverordening/nld@1112"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2025/2_44",
+    "type": {
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht"
+    },
+    "geregistreerdMet": {
+     "versie": 1,
+     "beginGeldigheid": "2026-01-05"
+    },
+    "citeerTitel": "Beleidsprogramma Energietransitie 2026-2030 provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2025/2_44/nld@1095",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2025/2_44/nld@1095"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/2_68",
+    "type": {
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht"
+    },
+    "geregistreerdMet": {
+     "versie": 1,
+     "beginGeldigheid": "2027-01-01"
+    },
+    "citeerTitel": "Beleidsprogramma Economie 2027 - 2032 provincie Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2026/2_68/nld@1148",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2026/2_68/nld@1148"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv26/2026/12_70_gm0344",
+    "type": {
+     "waarde": "Voorbeschermingsregels Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Utrecht"
+    },
+    "geregistreerdMet": {
+     "versie": 1,
+     "beginGeldigheid": "2027-01-01"
+    },
+    "citeerTitel": "Voorbereidingsbesluit provincie Utrecht 2026 - gemeente Utrecht",
+    "expressionId": "/akn/nl/act/pv26/2026/12_70_gm0344/nld@1150",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv26/2026/12_70_gm0344/nld@1150"
+   }
+  ]
+ },
+ "page": {
+  "number": 1,
+  "size": 200,
+  "totalElements": 5,
+  "totalPages": 1
+ }
+}

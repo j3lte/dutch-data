@@ -1,0 +1,80 @@
+[
+  {
+    "id": "ow-raak-01",
+    "vraag": "Ik denk aan een dakopbouw op mijn huis aan de Coolsingel in Rotterdam. Tot welke hoogte laat het bestemmingsplan dat toe?",
+    "verwacht": "omgevingswet",
+    "soort": "raak"
+  },
+  {
+    "id": "ow-raak-02",
+    "vraag": "Mag er op de begane grond van Grote Markt 1 in Groningen een restaurant komen, gezien de bestemming?",
+    "verwacht": "omgevingswet",
+    "soort": "raak"
+  },
+  {
+    "id": "ow-raak-03",
+    "vraag": "Wat schrijft het omgevingsplan van Utrecht voor over geluid op het adres Stadsplateau 1?",
+    "verwacht": "omgevingswet",
+    "soort": "raak"
+  },
+  {
+    "id": "ow-raak-04",
+    "vraag": "Welke omgevingsvisie en omgevingsverordening zijn van kracht voor een perceel aan Abdij 4 in Middelburg?",
+    "verwacht": "omgevingswet",
+    "soort": "raak"
+  },
+  {
+    "id": "ow-raak-05",
+    "vraag": "Is de gemeente Groningen bezig met een wijziging van het omgevingsplan die nog niet is vastgesteld?",
+    "verwacht": "omgevingswet",
+    "soort": "raak"
+  },
+  {
+    "id": "ow-raak-06",
+    "vraag": "Welke regels stelt het waterschap over graven langs de dijk bij het gemeentehuis van Tiel, Achterweg 2, 4001 MV Tiel, volgens de waterschapsverordening?",
+    "verwacht": "omgevingswet",
+    "soort": "raak"
+  },
+  {
+    "id": "ow-raak-07",
+    "vraag": "Which zoning designation applies to Coolsingel 40 in Rotterdam, and what building height is allowed there?",
+    "verwacht": "omgevingswet",
+    "soort": "raak"
+  },
+  {
+    "id": "ow-raak-08",
+    "vraag": "In bestemmingsplan NL.IMRO.0344.BPSTADSKANTOVTERM-0601 staat artikel 3 Kantoor: wat staat daar precies over het toegestane gebruik?",
+    "verwacht": "omgevingswet",
+    "soort": "raak"
+  },
+  {
+    "id": "ow-bijna-01",
+    "vraag": "Is er onlangs een omgevingsvergunning verleend voor een dakopbouw aan de Coolsingel in Rotterdam?",
+    "verwacht": "bekendmakingen",
+    "soort": "bijna"
+  },
+  {
+    "id": "ow-bijna-02",
+    "vraag": "Hoe groot is het kadastrale perceel van Stadsplateau 1 in Utrecht en wat is het bouwjaar van het pand?",
+    "verwacht": "pdok",
+    "soort": "bijna"
+  },
+  {
+    "id": "ow-bijna-03",
+    "vraag": "Wat zegt artikel 2.4 van de Omgevingswet over wie het omgevingsplan vaststelt?",
+    "verwacht": "wetten",
+    "soort": "bijna"
+  },
+  {
+    "id": "ow-bijna-04",
+    "vraag": "Heeft de Raad van State de afgelopen jaren een bestemmingsplan voor woningbouw in Utrecht vernietigd?",
+    "verwacht": "rechtspraak",
+    "soort": "bijna"
+  },
+  {
+    "id": "ow-bijna-05",
+    "vraag": "Wat is er in de gemeenteraad van Groningen gezegd over de plannen voor hoogbouw aan het Europapark?",
+    "verwacht": "raadsinformatie",
+    "soort": "bijna"
+  }
+]

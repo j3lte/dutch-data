@@ -4,7 +4,7 @@ import { Cache } from "../../src/core/cache/cache.ts";
 import { AppConfig, loadConfig, type Config, type SourceEnvName } from "../../src/core/config.ts";
 import { isCounted, isFallbackEligible, ToolInputError, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream, type RequestSpec } from "../../src/core/http/upstream.ts";
-import { howToSetKey, keyGap, keyNeeded, keyRefused, keyState, keyUsable, optionalKeyNames, withKey, withOptionalKey, type KeyInfo } from "../../src/core/keys.ts";
+import { howToSetKey, keyGap, keyGapReason, keyNeeded, keyRefused, keyState, keyUsable, optionalKeyNames, withKey, withOptionalKey, type KeyInfo } from "../../src/core/keys.ts";
 import { json, runTest, runTestExit, testSession, text, world } from "../support/effect.ts";
 
 const NAME = "FAKE_API_KEY" as SourceEnvName;
@@ -98,6 +98,14 @@ describe("keyNeeded for one of several keys", () => {
   });
   test("with a single key it reads as usual", () => {
     expect(keyNeeded(cfg("not set"), [KEY], "fake_get", "one").message).toBe(keyNeeded(cfg("not set"), [KEY], "fake_get").message);
+  });
+});
+
+describe("keyGapReason", () => {
+  test("is the why of a gap, empty for a key that is there", () => {
+    const config = cfg("not set");
+    expect(keyGap(config, KEY, "X")).toBe(`Not checked: X. ${keyGapReason(config, KEY)}`);
+    expect(keyGapReason(cfg("set"), KEY)).toBe("");
   });
 });
 

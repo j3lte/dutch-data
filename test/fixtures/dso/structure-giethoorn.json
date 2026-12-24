@@ -1,0 +1,345 @@
+{
+ "_embedded": {
+  "documentComponenten": [
+   {
+    "type": "LICHAAM",
+    "identificatie": "body",
+    "volgordeNummer": 0,
+    "_embedded": {
+     "documentComponenten": [
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_1",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>1</Nummer><Opschrift>Algemene bepalingen</Opschrift></Kop>",
+       "volgordeNummer": 0,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "ARTIKEL",
+          "identificatie": "gm1708_35__chp_1__art_1.1",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>1.1</Nummer><Opschrift>Begripsbepalingen</Opschrift></Kop>",
+          "volgordeNummer": 0,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "LID",
+             "identificatie": "gm1708_35__chp_1__art_1.1__para_1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Begripsbepalingen die, op de dag van de inwerkingtreding van de Omgevingswet, zijn opgenomen in de bijlage bij de Omgevingswet en in bijlage I bij het Besluit activiteiten leefomgeving, bijlage I bij het Besluit bouwwerken leefomgeving, bijlage I bij het Besluit kwaliteit leefomgeving, bijlage I bij het Omgevingsbesluit en bijlage I bij de Omgevingsregeling, zijn van toepassing op <IntRef ref=\"chp_22\">Hoofdstuk 22</IntRef> van dit omgevingsplan.</Al></Inhoud>",
+             "volgordeNummer": 0
+            },
+            {
+             "type": "LID",
+             "identificatie": "gm1708_35__chp_1__art_1.1__para_2",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+             "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al><IntRef ref=\"cmp_1\">Bijlage I</IntRef> bij dit omgevingsplan bevat begripsbepalingen voor de toepassing van <IntRef ref=\"chp_22\">Hoofdstuk 22</IntRef> van dit omgevingsplan.</Al></Inhoud>",
+             "volgordeNummer": 1
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_2",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>2</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 1
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_3",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>3</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 2
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_4",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>4</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 3
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_5",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>5</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 4
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_6",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>6</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 5
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_7",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>7</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 6
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_8",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>8</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 7
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_9",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>9</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 8
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_10",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>10</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 9
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_11",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>11</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 10
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_12",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>12</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 11
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_13",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>13</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 12
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_14",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>14</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 13
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_15",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>15</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 14
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_16",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>16</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 15
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_17",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>17</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 16
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_18",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>18</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 17
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_19",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>19</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 18
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_20",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>20</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 19
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_21",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>21</Nummer><Opschrift>[Gereserveerd]</Opschrift></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 20
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_22",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>22</Nummer><Opschrift>ACTIVITEITEN</Opschrift></Kop>",
+       "volgordeNummer": 21,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm1708_35__chp_22__subchp_22.1",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>22.1</Nummer><Opschrift>ALGEMEEN</Opschrift></Kop>",
+          "volgordeNummer": 0,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "ARTIKEL",
+             "identificatie": "gm1708_35__chp_22__subchp_22.1__art_22.1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>22.1</Nummer><Opschrift>Voorrangsbepaling</Opschrift></Kop>",
+             "volgordeNummer": 0,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "LID",
+                "identificatie": "gm1708_35__chp_22__subchp_22.1__art_22.1__para_1",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De regels in <IntRef ref=\"chp_22__subchp_22.2\">Afdeling 22.2</IntRef>, met uitzondering van <IntRef ref=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3\">Subparagraaf 22.2.7.3</IntRef>, en <IntRef ref=\"chp_22__subchp_22.3\">Afdeling 22.3</IntRef> zijn niet van toepassing voor zover die regels in strijd zijn met regels in het tijdelijke deel van dit omgevingsplan, bedoeld in artikel 22.1, onder a, van de Omgevingswet.</Al></Inhoud>",
+                "volgordeNummer": 0
+               },
+               {
+                "type": "LID",
+                "identificatie": "gm1708_35__chp_22__subchp_22.1__art_22.1__para_2",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De regels in <IntRef ref=\"chp_22__subchp_22.3\">Afdeling 22.3</IntRef> zijn niet van toepassing op een milieubelastende activiteit die als vergunningplichtig is aangewezen in hoofdstuk 3 van het Besluit activiteiten leefomgeving, voor zover voorschriften zijn verbonden aan:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.1__art_22.1__para_2__list_1\" eId=\"chp_22__subchp_22.1__art_22.1__para_2__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.1__art_22.1__para_2__list_1__item_a\" eId=\"chp_22__subchp_22.1__art_22.1__para_2__list_1__item_a\"><LiNummer>a.</LiNummer><Al>een voor de inwerkingtreding van de Omgevingswet onherroepelijke omgevingsvergunning voor een milieubelastende activiteit;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.1__art_22.1__para_2__list_1__item_b\" eId=\"chp_22__subchp_22.1__art_22.1__para_2__list_1__item_b\"><LiNummer>b.</LiNummer><Al>een omgevingsvergunning voor een milieubelastende activiteit die is aangevraagd voor de inwerkingtreding van de Omgevingswet en na de inwerkingtreding van die wet onherroepelijk wordt.</Al></Li></Lijst></Inhoud>",
+                "volgordeNummer": 1
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "type": "AFDELING",
+          "identificatie": "gm1708_35__chp_22__subchp_22.2",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>22.2</Nummer><Opschrift>ACTIVITEITEN MET BETREKKING TOT BOUWWERKEN, OPEN ERVEN EN TERREINEN</Opschrift></Kop>",
+          "volgordeNummer": 1,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm1708_35__chp_22__subchp_22.2__subsec_22.2.7",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>22.2.7</Nummer><Opschrift>Vergunningplichten met betrekking tot het bouwen, in stand houden en gebruiken van bouwwerken</Opschrift></Kop>",
+             "volgordeNummer": 6,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>22.2.7.2</Nummer><Opschrift>Binnenplanse vergunningplicht voor omgevingsplanactiviteit bouwwerken</Opschrift></Kop>",
+                "volgordeNummer": 1,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "ARTIKEL",
+                   "identificatie": "gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>22.27</Nummer><Opschrift>Uitzonderingen op vergunningplicht artikel 22.26 - omgevingsplan onverminderd van toepassing</Opschrift></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Het verbod, bedoeld in <IntRef ref=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.26\">Artikel 22.26</IntRef>, geldt niet voor de activiteiten, bedoeld in dat artikel, als die betrekking hebben op een van de volgende bouwwerken:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a\"><LiNummer>a.</LiNummer><Al>een bijbehorend bouwwerk of een uitbreiding daarvan, als wordt voldaan aan de volgende eisen:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_1\"><LiNummer>1.</LiNummer><Al>op de grond staand;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_2\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_2\"><LiNummer>2.</LiNummer><Al>gelegen in achtererfgebied;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_3\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_3\"><LiNummer>3.</LiNummer><Al>op een afstand van meer dan 1 m vanaf openbaar toegankelijk gebied;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_4\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_4\"><LiNummer>4.</LiNummer><Al>niet hoger dan 5 m;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_5\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_5\"><LiNummer>5.</LiNummer><Al>de ligging van een verblijfsgebied, bij meer dan een bouwlaag, alleen op de eerste bouwlaag; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_6\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_a__list_1__item_6\"><LiNummer>6.</LiNummer><Al>niet voorzien van een dakterras, balkon of andere niet op de grond gelegen buitenruimte;</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b\"><LiNummer>b.</LiNummer><Al>een bouwwerk voor recreatief nachtverblijf, als wordt voldaan aan de volgende eisen:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b__list_1__item_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b__list_1__item_1\"><LiNummer>1.</LiNummer><Al>op de grond staand;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b__list_1__item_2\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b__list_1__item_2\"><LiNummer>2.</LiNummer><Al>niet hoger dan 5 m; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b__list_1__item_3\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_b__list_1__item_3\"><LiNummer>3.</LiNummer><Al>de oppervlakte niet meer dan 70 m<sup>2</sup>;</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c\"><LiNummer>c.</LiNummer><Al>een dakkapel in het voordakvlak of een naar openbaar toegankelijk gebied gekeerd zijdakvlak, als wordt voldaan aan de volgende eisen:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_1\"><LiNummer>1.</LiNummer><Al>gelegen in een gebied dat of een bouwwerk dat in het tijdelijke deel van dit omgevingsplan, bedoeld in artikel 22.1, onder a, van de Omgevingswet, is aangewezen als gebied of bouwwerk waarvoor geen redelijke eisen van welstand van toepassing zijn;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_2\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_2\"><LiNummer>2.</LiNummer><Al>voorzien van een plat dak;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_3\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_3\"><LiNummer>3.</LiNummer><Al>gemeten vanaf de voet van de dakkapel niet hoger dan 1,75 m;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_4\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_4\"><LiNummer>4.</LiNummer><Al>onderzijde meer dan 0,5 m en minder dan 1 m boven de dakvoet;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_5\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_5\"><LiNummer>5.</LiNummer><Al>bovenzijde meer dan 0,5 m onder de daknok; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_6\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_c__list_1__item_6\"><LiNummer>6.</LiNummer><Al>zijkanten meer dan 0,5 m van de zijkanten van het dakvlak;</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_d\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_d\"><LiNummer>d.</LiNummer><Al>een sport- of speeltoestel anders dan voor alleen particulier gebruik, als wordt voldaan aan de volgende eisen:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_d__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_d__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_d__list_1__item_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_d__list_1__item_1\"><LiNummer>1.</LiNummer><Al>niet hoger dan 4 m; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_d__list_1__item_2\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_d__list_1__item_2\"><LiNummer>2.</LiNummer><Al>alleen functionerend met behulp van de zwaartekracht of de fysieke kracht van de mens;</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_e\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_e\"><LiNummer>e.</LiNummer><Al>een zwembad, bubbelbad of soortgelijke voorziening of een vijver op het gebouwerf bij een woning of woongebouw, als deze niet van een overkapping is voorzien;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f\"><LiNummer>f.</LiNummer><Al>een erf- of perceelafscheiding, als wordt voldaan aan de volgende eisen:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f__list_1__item_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f__list_1__item_1\"><LiNummer>1.</LiNummer><Al>hoger dan 1 m maar niet hoger dan 2 m;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f__list_1__item_2\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f__list_1__item_2\"><LiNummer>2.</LiNummer><Al>op een erf of perceel waarop al een gebouw staat waarmee de afscheiding in functionele relatie staat; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f__list_1__item_3\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_f__list_1__item_3\"><LiNummer>3.</LiNummer><Al>achter de lijn die langs de voorkant van dat gebouw evenwijdig loopt met het aangrenzend openbaar toegankelijk gebied;</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_g\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_g\"><LiNummer>g.</LiNummer><Al>een bouwwerk, geen gebouw zijnde, in achtererfgebied voor agrarische bedrijfsvoering, voor zover het gaat om:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_g__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_g__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_g__list_1__item_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_g__list_1__item_1\"><LiNummer>1.</LiNummer><Al>een silo; of</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_g__list_1__item_2\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_g__list_1__item_2\"><LiNummer>2.</LiNummer><Al>een ander bouwwerk niet hoger dan 2 m;</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_h\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_h\"><LiNummer>h.</LiNummer><Al>een buisleiding anders dan een buisleiding waarop artikel 2.29, onder p, aanhef en onder 4, van het Besluit bouwwerken leefomgeving van toepassing is; of</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i\"><LiNummer>i.</LiNummer><Al>een te veranderen bouwwerk, als wordt voldaan aan de volgende eisen:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i__list_1__item_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i__list_1__item_1\"><LiNummer>1.</LiNummer><Al>geen uitbreiding van de bebouwde oppervlakte;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i__list_1__item_2\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i__list_1__item_2\"><LiNummer>2.</LiNummer><Al>geen uitbreiding van het bouwvolume; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i__list_1__item_3\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27__list_1__item_i__list_1__item_3\"><LiNummer>3.</LiNummer><Al>geen bouwwerk als bedoeld in artikel 2.29, onder b tot en met r, van het Besluit bouwwerken leefomgeving dat niet voldoet aan de voor dat bouwwerk in die onderdelen gestelde eisen.</Al></Li></Lijst></Li></Lijst></Inhoud>",
+                   "volgordeNummer": 1
+                  }
+                 ]
+                }
+               },
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>22.2.7.3</Nummer><Opschrift>Activiteiten met betrekking tot bouwwerken van rechtswege in overeenstemming met dit omgevingsplan</Opschrift></Kop>",
+                "volgordeNummer": 2,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "ARTIKEL",
+                   "identificatie": "gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>22.36</Nummer><Opschrift>Binnenplanse vergunningvrije activiteiten van rechtswege in overeenstemming met dit omgevingsplan</Opschrift></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Onverminderd de overige bepalingen van deze afdeling en de bepalingen van <IntRef ref=\"chp_22__subchp_22.3\">Afdeling 22.3</IntRef> zijn in ieder geval in overeenstemming met dit omgevingsplan:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a\"><LiNummer>a.</LiNummer><Al>het bouwen, in stand houden en gebruiken van een bijbehorend bouwwerk of een uitbreiding daarvan als bedoeld in <IntRef ref=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27\">Artikel 22.27</IntRef>, onder a, als in aanvulling op de in dat onderdeel gestelde eisen ook wordt voldaan aan de volgende eisen:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1\"><LiNummer>1.</LiNummer><Al>voor zover op een afstand van niet meer dan 4 m van het oorspronkelijk hoofdgebouw, niet hoger dan:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1__list_1__item_I\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1__list_1__item_I\"><LiNummer>I.</LiNummer><Al>5 m;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1__list_1__item_II\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1__list_1__item_II\"><LiNummer>II.</LiNummer><Al>0,3 m boven de bovenkant van de scheidingsconstructie met de tweede bouwlaag van het hoofdgebouw; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1__list_1__item_III\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_1__list_1__item_III\"><LiNummer>III.</LiNummer><Al>het hoofdgebouw;</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_2\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_2\"><LiNummer>2.</LiNummer><Al>voor zover op een afstand van meer dan 4 m van het oorspronkelijk hoofdgebouw:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_2__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_2__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_2__list_1__item_I\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_2__list_1__item_I\"><LiNummer>I.</LiNummer><Al>als het bijbehorend bouwwerk of de uitbreiding daarvan hoger is dan 3 m: voorzien van een schuin dak, de dakvoet niet hoger dan 3 m, de daknok gevormd door twee of meer schuine dakvlakken, met een hellingshoek van niet meer dan 55°, en waarbij de hoogte van de daknok niet meer is dan 5 m en verder wordt begrensd door de volgende formule: maximale daknokhoogte [m] = (afstand daknok tot de perceelsgrens [m] x 0,47) + 3; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_2__list_1__item_II\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_2__list_1__item_II\"><LiNummer>II.</LiNummer><Al>functioneel ondergeschikt aan het hoofdgebouw, tenzij het gaat om huisvesting in verband met mantelzorg;</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3\"><LiNummer>3.</LiNummer><Al>de oppervlakte van bijbehorende bouwwerken in het <IntRef ref=\"cmp_1__content_o_1__list_1__item_45\">bebouwingsgebied</IntRef> niet meer dan:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3__list_1__item_I\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3__list_1__item_I\"><LiNummer>I.</LiNummer><Al>bij een <IntRef ref=\"cmp_1__content_o_1__list_1__item_45\">bebouwingsgebied</IntRef> kleiner dan of gelijk aan 100 m<sup>2</sup>: 50% van dat <IntRef ref=\"cmp_1__content_o_1__list_1__item_45\">bebouwingsgebied</IntRef>;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3__list_1__item_II\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3__list_1__item_II\"><LiNummer>II.</LiNummer><Al>bij een <IntRef ref=\"cmp_1__content_o_1__list_1__item_45\">bebouwingsgebied</IntRef> groter dan 100 m<sup>2</sup> en kleiner dan of gelijk aan 300 m<sup>2</sup>: 50 m<sup>2</sup>, vermeerderd met 20% van het deel van het <IntRef ref=\"cmp_1__content_o_1__list_1__item_45\">bebouwingsgebied</IntRef> dat groter is dan 100 m<sup>2</sup>; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3__list_1__item_III\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_3__list_1__item_III\"><LiNummer>III.</LiNummer><Al>bij een <IntRef ref=\"cmp_1__content_o_1__list_1__item_45\">bebouwingsgebied</IntRef> groter dan 300 m<sup>2</sup>: 90 m<sup>2</sup>, vermeerderd met 10% van het deel van het <IntRef ref=\"cmp_1__content_o_1__list_1__item_45\">bebouwingsgebied</IntRef> dat groter is dan 300 m<sup>2</sup>, tot een maximum van in totaal 150 m<sup>2</sup>; en</Al></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4\"><LiNummer>4.</LiNummer><Al>uitbreiding van of gelegen aan of bij een hoofdgebouw, anders dan:</Al><Lijst type=\"expliciet\" wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4__list_1\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4__list_1\"><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4__list_1__item_I\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4__list_1__item_I\"><LiNummer>I.</LiNummer><Al>een woonwagen;</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4__list_1__item_II\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4__list_1__item_II\"><LiNummer>II.</LiNummer><Al>een hoofdgebouw waarvoor in de omgevingsvergunning voor de bouwactiviteit of de omgevingsplanactiviteit bestaande uit een bouwactiviteit is bepaald dat de vergunninghouder na het verstrijken van een bij die vergunning gestelde termijn verplicht is de voor de verlening van de vergunning bestaande toestand te hebben hersteld; of</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4__list_1__item_III\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_a__list_1__item_4__list_1__item_III\"><LiNummer>III.</LiNummer><Al>een bouwwerk voor recreatief nachtverblijf door één huishouden;</Al></Li></Lijst></Li></Lijst></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_b\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_b\"><LiNummer>b.</LiNummer><Al>het bouwen, in stand houden en gebruiken van een erf- of perceelafscheiding als bedoeld in <IntRef ref=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.2__art_22.27\">Artikel 22.27</IntRef>, onder f; en</Al></Li><Li wId=\"gm1708_35__chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_c\" eId=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3__art_22.36__list_1__item_c\"><LiNummer>c.</LiNummer><Al>het gebruiken van een bestaand bouwwerk voor huisvesting in verband met mantelzorg.</Al></Li></Lijst></Inhoud>",
+                   "volgordeNummer": 0
+                  }
+                 ]
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm1708_35__chp_23",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>23</Nummer><Opschrift>SLOTBEPALINGEN</Opschrift></Kop>",
+       "volgordeNummer": 22
+      }
+     ]
+    }
+   },
+   {
+    "type": "BIJLAGE",
+    "identificatie": "gm1708_35__cmp_1",
+    "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Bijlage</Label><Nummer>I</Nummer><Opschrift>Begripsbepalingen</Opschrift></Kop>",
+    "volgordeNummer": 1,
+    "_embedded": {
+     "documentComponenten": [
+      {
+       "type": "DIVISIETEKST",
+       "identificatie": "gm1708_35__cmp_1__content_o_1",
+       "volgordeNummer": 0,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "BEGRIP",
+          "identificatie": "gm1708_35__cmp_1__content_o_1__list_1__item_44",
+          "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Begrip xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\" wId=\"gm1708_35__cmp_1__content_o_1__list_1__item_44\" eId=\"cmp_1__content_o_1__list_1__item_44\"><Term>aansluitafstand</Term><Definitie><Al>afstand tussen een leiding van het distributienet en het deel van het bouwwerk dat zich het dichtst bij die leiding bevindt, gemeten langs de kortste lijn waarlangs een aansluiting zonder bezwaren kan worden gemaakt;</Al></Definitie></Begrip>",
+          "volgordeNummer": 0
+         },
+         {
+          "type": "BEGRIP",
+          "identificatie": "gm1708_35__cmp_1__content_o_1__list_1__item_2",
+          "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Begrip xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\" wId=\"gm1708_35__cmp_1__content_o_1__list_1__item_2\" eId=\"cmp_1__content_o_1__list_1__item_2\"><Term>Activiteitenbesluit-bedrijventerrein</Term><Definitie><Al>cluster aaneengesloten percelen met overwegend bedrijfsbestemmingen, binnen een in het omgevingsplan als bedrijventerrein aangewezen gebied, daaronder niet begrepen een gezoneerd industrieterrein of een industrieterrein waarvoor geluidproductieplafonds als omgevingswaarden zijn vastgesteld;</Al></Definitie></Begrip>",
+          "volgordeNummer": 1
+         },
+         {
+          "type": "BEGRIP",
+          "identificatie": "gm1708_35__cmp_1__content_o_1__list_1__item_1",
+          "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Begrip xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\" wId=\"gm1708_35__cmp_1__content_o_1__list_1__item_1\" eId=\"cmp_1__content_o_1__list_1__item_1\"><Term>AS SIKB 2000</Term><Definitie><Al>AS SIKB 2000: Accreditatieschema Veldwerk bij Milieuhygiënisch Bodem- en waterbodemonderzoek, versie 2.8, 07-02-2014, met wijzigingsblad van 10-02-2018;</Al></Definitie></Begrip>",
+          "volgordeNummer": 2
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "type": "TOELICHTING",
+    "identificatie": "recital",
+    "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Opschrift>Toelichting</Opschrift></Kop>",
+    "_embedded": {
+     "documentComponenten": [
+      {
+       "type": "DIVISIE",
+       "identificatie": "x__toelichting",
+       "kop": "<Kop><Opschrift>Weggelaten</Opschrift></Kop>",
+       "inhoud": "<Inhoud><Al>toelichtingwoord</Al></Inhoud>"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

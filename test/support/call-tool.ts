@@ -4,6 +4,7 @@
  * services (env config, cache, fetch) and throws its failure as is (ToolInputError, UpstreamError, ...).
  */
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Schema } from "effect";
+import { FetchHttpClient } from "effect/http";
 import { servicesLayer } from "../../src/app/cli.ts";
 import { registerLimits, sources as effectSources } from "../../src/app/registry.ts";
 import { loadConfig } from "../../src/core/config.ts";
@@ -14,12 +15,17 @@ const effectTools = new Map<string, ToolDef>(effectSources.flatMap((s) => s.tool
 
 let runtime: ManagedRuntime.ManagedRuntime<ToolServices, never> | undefined;
 
+type Runtime = ManagedRuntime.ManagedRuntime<ToolServices, never>;
+
+function makeRuntime(env: NodeJS.ProcessEnv, fetch?: typeof globalThis.fetch): Runtime {
+  const config = loadConfig(env);
+  const layer = Layer.merge(servicesLayer(config), loggerLayer(config.logLevelSet ? config.logLevel : "warn"));
+  return ManagedRuntime.make(fetch ? Layer.merge(layer, Layer.succeed(FetchHttpClient.Fetch, fetch)) : layer);
+}
+
 /** One runtime per process: one set of DB handles, one throttle per source, as in the server. */
-function services(): ManagedRuntime.ManagedRuntime<ToolServices, never> {
-  if (!runtime) {
-    const config = loadConfig(process.env);
-    runtime = ManagedRuntime.make(Layer.merge(servicesLayer(config), loggerLayer(config.logLevelSet ? config.logLevel : "warn")));
-  }
+function services(): Runtime {
+  runtime ??= makeRuntime(process.env);
   return runtime;
 }
 
@@ -29,15 +35,28 @@ function runEffectTool(t: ToolDef, input: Record<string, unknown>): Effect.Effec
   return registerLimits(effectSources).pipe(Effect.andThen(decoded), Effect.flatMap((i) => t.handler(i)));
 }
 
-/** Run a tool by name with raw input (validated by its schema), returning the handler's data. */
-export async function callTool(name: string, input: Record<string, unknown> = {}): Promise<unknown> {
+async function callIn(on: Runtime, name: string, input: Record<string, unknown>): Promise<unknown> {
   const t = effectTools.get(name);
   if (t) {
-    const exit = await services().runPromiseExit(runEffectTool(t, input));
+    const exit = await on.runPromiseExit(runEffectTool(t, input));
     if (Exit.isSuccess(exit)) return exit.value;
     throw Cause.squash(exit.cause);
   }
   throw new Error(`no tool ${name}`);
+}
+
+/** Run a tool by name with raw input (validated by its schema), returning the handler's data. */
+export function callTool(name: string, input: Record<string, unknown> = {}): Promise<unknown> {
+  return callIn(services(), name, input);
+}
+
+/** `callTool` on services of its own: another environment, or a `fetch` that watches the requests. Close it after use. */
+export function ownTools(env: NodeJS.ProcessEnv, fetch?: typeof globalThis.fetch) {
+  const own = makeRuntime(env, fetch);
+  return {
+    call: (name: string, input: Record<string, unknown> = {}) => callIn(own, name, input),
+    close: () => own.dispose(),
+  };
 }
 
 /** Run a CLI-only source command (`Source.commands`) with raw arguments, returning its JSON output parsed. */

@@ -1,0 +1,521 @@
+{
+ "_embedded": {
+  "teksten": [
+   {
+    "id": "NL.IMRO.PT.regels._12_Wonen",
+    "titel": "Artikel 12 Wonen",
+    "volgnummer": 151,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._13_Wonen-1",
+    "titel": "Artikel 13 Wonen - 1",
+    "volgnummer": 165,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._14_Wonen-2",
+    "titel": "Artikel 14 Wonen - 2",
+    "volgnummer": 175,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._15_Waarde-Archeologie",
+    "titel": "Artikel 15 Waarde - Archeologie",
+    "volgnummer": 187,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._16_Waterstaat-Waterstaatkundigefunctie",
+    "titel": "Artikel 16 Waterstaat - Waterstaatkundige functie",
+    "volgnummer": 190,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._17_Waarde-beschermdstadsgezicht",
+    "titel": "Artikel 17 Waarde - beschermd stadsgezicht",
+    "volgnummer": 194,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._18_Verkeer-Verblijfsgebied",
+    "titel": "Artikel 18 Verkeer - Verblijfsgebied",
+    "volgnummer": 201,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3_Algemeneregels",
+    "titel": "Hoofdstuk 3 Algemene regels",
+    "volgnummer": 207,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._19_Anti-dubbeltelregel",
+    "titel": "Artikel 19 Anti-dubbeltelregel",
+    "volgnummer": 208,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Algemeneregels",
+      "titel": "Hoofdstuk 3 Algemene regels",
+      "volgnummer": 207
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._20_Algemenebouwregels",
+    "titel": "Artikel 20 Algemene bouwregels",
+    "volgnummer": 209,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Algemeneregels",
+      "titel": "Hoofdstuk 3 Algemene regels",
+      "volgnummer": 207
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._21_Algemenegebruiksregels",
+    "titel": "Artikel 21 Algemene gebruiksregels",
+    "volgnummer": 210,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Algemeneregels",
+      "titel": "Hoofdstuk 3 Algemene regels",
+      "volgnummer": 207
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._22_Algemeneregelm.b.t.parkeergelegenheid",
+    "titel": "Artikel 22 Algemene regel m.b.t. parkeergelegenheid",
+    "volgnummer": 211,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Algemeneregels",
+      "titel": "Hoofdstuk 3 Algemene regels",
+      "volgnummer": 207
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._23_Algemeneaanduidingsregels",
+    "titel": "Artikel 23 Algemene aanduidingsregels",
+    "volgnummer": 212,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Algemeneregels",
+      "titel": "Hoofdstuk 3 Algemene regels",
+      "volgnummer": 207
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._24_Algemeneafwijkingsregels",
+    "titel": "Artikel 24 Algemene afwijkingsregels",
+    "volgnummer": 218,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Algemeneregels",
+      "titel": "Hoofdstuk 3 Algemene regels",
+      "volgnummer": 207
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._25_Algemenewijzigingsregels",
+    "titel": "Artikel 25 Algemene wijzigingsregels",
+    "volgnummer": 219,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Algemeneregels",
+      "titel": "Hoofdstuk 3 Algemene regels",
+      "volgnummer": 207
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4_Overgangs-enslotregels",
+    "titel": "Hoofdstuk 4 Overgangs- en slotregels",
+    "volgnummer": 220,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._26_Overgangsrecht",
+    "titel": "Artikel 26 Overgangsrecht",
+    "volgnummer": 221,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Overgangs-enslotregels",
+      "titel": "Hoofdstuk 4 Overgangs- en slotregels",
+      "volgnummer": 220
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._27_Slotregel",
+    "titel": "Artikel 27 Slotregel",
+    "volgnummer": 224,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Overgangs-enslotregels",
+      "titel": "Hoofdstuk 4 Overgangs- en slotregels",
+      "volgnummer": 220
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting.s1",
+    "titel": "Toelichting",
+    "volgnummer": 225,
+    "artikelType": "geo",
+    "kruimelpad": []
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting._1_Inleiding",
+    "titel": "Hoofdstuk 1 Inleiding",
+    "volgnummer": 226,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1",
+      "titel": "Toelichting",
+      "volgnummer": 225
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting._2_Relevantebeleidskaders",
+    "titel": "Hoofdstuk 2 Relevante beleidskaders",
+    "volgnummer": 232,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1",
+      "titel": "Toelichting",
+      "volgnummer": 225
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting._3_Bestaandesituatieenontwikkelingperdeelgebied",
+    "titel": "Hoofdstuk 3 Bestaande situatie en ontwikkeling per deelgebied",
+    "volgnummer": 237,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1",
+      "titel": "Toelichting",
+      "volgnummer": 225
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting._4_Onderzoekenrandvoorwaarden",
+    "titel": "Hoofdstuk 4 Onderzoek en randvoorwaarden",
+    "volgnummer": 262,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1",
+      "titel": "Toelichting",
+      "volgnummer": 225
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting._5_Uitvoerbaarheid",
+    "titel": "Hoofdstuk 5 Uitvoerbaarheid",
+    "volgnummer": 277,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1",
+      "titel": "Toelichting",
+      "volgnummer": 225
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.toelichting._6_Juridischeplantoelichting",
+    "titel": "Hoofdstuk 6 Juridische plantoelichting",
+    "volgnummer": 282,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.toelichting.s1",
+      "titel": "Toelichting",
+      "volgnummer": 225
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.bijlagenBijRegels.s609",
+    "titel": "Bijlagen bij regels",
+    "volgnummer": 304,
+    "artikelType": "geo",
+    "kruimelpad": []
+   },
+   {
+    "id": "NL.IMRO.PT.bijlagenBijRegels.s657",
+    "titel": "Bijlage 1 bp_Binnenstad_regels-maximale_goothoogte_en_gevelbreedte",
+    "volgnummer": 305,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.bijlagenBijRegels.s609",
+      "titel": "Bijlagen bij regels",
+      "volgnummer": 304
+     }
+    ],
+    "externeReferentie": {
+     "href": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPACTUALDIVGEB14-VA01/b_NL.IMRO.0344.BPACTUALDIVGEB14-VA01_rb1.pdf",
+     "label": "Bijlage 1 bp_Binnenstad_regels-maximale_goothoogte_en_gevelbreedte"
+    }
+   },
+   {
+    "id": "NL.IMRO.PT.bijlagenBijRegels.s655",
+    "titel": "Bijlage 2 bp_Binnenstad_gevelopnames_S_tm_Z",
+    "volgnummer": 306,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.bijlagenBijRegels.s609",
+      "titel": "Bijlagen bij regels",
+      "volgnummer": 304
+     }
+    ],
+    "externeReferentie": {
+     "href": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPACTUALDIVGEB14-VA01/b_NL.IMRO.0344.BPACTUALDIVGEB14-VA01_rb2.pdf",
+     "label": "Bijlage 2 bp_Binnenstad_gevelopnames_S_tm_Z"
+    }
+   },
+   {
+    "id": "NL.IMRO.PT.bijlagenBijRegels.s659",
+    "titel": "Bijlage 3 Architectuur- en bouwhistorische waardenkaart 2010",
+    "volgnummer": 307,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.bijlagenBijRegels.s609",
+      "titel": "Bijlagen bij regels",
+      "volgnummer": 304
+     }
+    ],
+    "externeReferentie": {
+     "href": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPACTUALDIVGEB14-VA01/b_NL.IMRO.0344.BPACTUALDIVGEB14-VA01_rb3.pdf",
+     "label": "Bijlage 3 Architectuur- en bouwhistorische waardenkaart 2010"
+    }
+   },
+   {
+    "id": "NL.IMRO.PT.bijlagenBijRegels.s610",
+    "titel": "Bijlage 4 Lijst van Bedrijfsactiviteiten",
+    "volgnummer": 308,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.bijlagenBijRegels.s609",
+      "titel": "Bijlagen bij regels",
+      "volgnummer": 304
+     }
+    ],
+    "externeReferentie": {
+     "href": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPACTUALDIVGEB14-VA01/b_NL.IMRO.0344.BPACTUALDIVGEB14-VA01_rb4.pdf",
+     "label": "Bijlage 4 Lijst van Bedrijfsactiviteiten"
+    }
+   },
+   {
+    "id": "NL.IMRO.PT.bijlagenBijRegels._5_LijstvanBedrijvenfunctiemenging",
+    "titel": "Bijlage 5 Lijst van Bedrijven 'functiemenging'",
+    "volgnummer": 309,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.bijlagenBijRegels.s609",
+      "titel": "Bijlagen bij regels",
+      "volgnummer": 304
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.bijlagenBijRegels._6_LijstvanHoreca-activiteiten",
+    "titel": "Bijlage 6 Lijst van Horeca-activiteiten",
+    "volgnummer": 310,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.bijlagenBijRegels.s609",
+      "titel": "Bijlagen bij regels",
+      "volgnummer": 304
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.bijlagenBijToelichting.s581",
+    "titel": "Bijlagen bij toelichting",
+    "volgnummer": 311,
+    "artikelType": "geo",
+    "kruimelpad": []
+   }
+  ]
+ },
+ "_links": {
+  "prev": {
+   "href": "https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4/plannen/NL.IMRO.0344.BPACTUALDIVGEB14-VA01/teksten?page=1&pageSize=100"
+  },
+  "self": {
+   "href": "https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4/plannen/NL.IMRO.0344.BPACTUALDIVGEB14-VA01/teksten?page=2&pageSize=100"
+  }
+ }
+}

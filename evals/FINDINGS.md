@@ -246,6 +246,25 @@ control runs, scored again with the wider lists (no new runs: a report keeps the
 - `evals/baseline.json` is not rebuilt. Its per-case results for these five cases were scored with the old lists;
   the next baseline run replaces them.
 
+### The `dso` source (#146): no harm to the others
+
+Haiku, 2026-12-24, on main and on the change. 2 runs per case over the 228 routing cases of main and the trigger cases
+of bekendmakingen, pdok, wetten, overheid-data and raadsinformatie; 3 runs for the new cases.
+
+| | before | after |
+| --- | --- | --- |
+| Right first tool, routing cases of main (456 runs) | 401 | 399 |
+| Runs of existing cases whose first tool was a `dso_*` tool | - | 0 |
+| Right first tool, the 5 new routing cases (15 runs) | - | 14 |
+| `omgevingswet` skill loaded on its own cases (24 runs) | - | 9 |
+
+- Only route-060 got worse in both runs. Run again 8 times on each side, it was right 7 times before and 6 times
+  after: chance.
+- The near misses (a permit, a parcel, an article of the Omgevingswet, a ruling, a council debate) never went to a
+  `dso_*` tool.
+- In ow-raak-01 (no house number) and ow-raak-06 (a street address) Haiku asks for the address or looks it up with
+  `pdok_address` first. The `dso` tools take an address themselves, so that is one call too many, not a wrong source.
+
 ## Tasks
 
 ### Stored baseline

@@ -14,7 +14,8 @@ Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl +
 **Rijkswaterstaat** (`rws`), **NDW** (`ndw`), **RDW** (`rdw`; live parking occupancy from its NPR API is experimental), **PDOK** (`pdok`), **Luchtmeetnet** (`lucht`), **KNMI** (`knmi`), **TenderNed** (`tenderned`, experimental undocumented API),
 **Officiële bekendmakingen** (`bekendmakingen`), **Raadsinformatie** (`raad`, OpenBesluitvorming; see the exception in SCOPE.md), **Algoritmeregister** (`algoritmes`), **Rijksfinanciën** (`rijksfin`: rijksbegroting and subsidy recipients), **Woo documents** (`woo`: published government documents on open.overheid.nl), **DUO Onderwijsdata** (`duo`: schools, pupils, exam results, students), **RIVM** (`rivm`: health per neighbourhood, vaccination, causes of death, care costs; StatLine on dataderden.cbs.nl), **Kiesraad** (`kiesraad`: election results; verkiezingsuitslagen.nl JSON routes are experimental and undocumented), **Rijksmonumenten** (`rce`: the national monuments register of the Rijksdienst voor het Cultureel Erfgoed, over SPARQL), **Register van Overheidsorganisaties** (`roo`: government
 bodies, their codes and addresses, mergers; GET only, no people), **CBG medicines** (`cbg`: registered medicines from
-the one CSV the Geneesmiddeleninformatiebank publishes; no medical advice).
+the one CSV the Geneesmiddeleninformatiebank publishes; no medical advice), **Omgevingswet** (`dso`: omgevingsplan,
+verordeningen, drafts and old bestemmingsplannen at a place; two free keys, one per API, no legal advice).
 All read-only and public; no API keys, except RDW's optional app token (`RDW_APP_TOKEN`, a higher request limit for the
 `rdw_*` tools). An API that needs a key (DNB, KNMI Data Platform, KVK, …) gets its own source and skill, with
 its key, rather than a key on a raw tool.
@@ -399,4 +400,9 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   (4.7 MB, 1 MB gzip). `rdw_parking_now` downloads it at most once a day and keeps only the few hundred entries with
   live data; after a timeout or a wrong answer it waits 10 minutes before it asks again. Readings are fetched one
   facility at a time, at most 60 per call.
+- **The dso documents.** The text of one document of the Omgevingswet is only served whole (`documentstructuur`, about
+  11 MB for the largest seen). `dso_rules` and `dso_text` fetch it only when it is read, one document at a time, and
+  keep the reduced text of that version for 30 days. Nothing is fetched in the background. Both APIs are only read
+  (`GET`, and `POST` only to `_zoek` searches), each with its own throttle: Presenteren 10 requests per second,
+  Ruimtelijke plannen 4 per second with at most 3 open, download links 1 per second with at most 2 open.
 - No other source may bulk download without the same written exception here.

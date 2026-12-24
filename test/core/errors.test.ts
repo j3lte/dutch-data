@@ -15,6 +15,10 @@ describe("clientMessage", () => {
     expect(msg(new UpstreamError({ source: "tk", status: 503, message: "503 Service Unavailable", reason: "status" }))).toEqual({ message: "tk upstream error (HTTP 503): 503 Service Unavailable", expected: true });
     expect(msg(new UpstreamError({ source: "cbs", status: 0, message: "timeout after 15000 ms", reason: "timeout" })).message).toBe("cbs upstream error: timeout after 15000 ms");
   });
+  test("a message that names the status does not get it twice", () => {
+    const error = new UpstreamError({ source: "x", status: 401, message: "the API refused the key (HTTP 401)", reason: "refused" });
+    expect(msg(error).message).toBe("x upstream error: the API refused the key (HTTP 401)");
+  });
   test("SourceUnavailable and ToolTimeout", () => {
     expect(msg(new SourceUnavailable({ source: "tk", until: now + 30_000 })).message).toBe("tk upstream unavailable: cut off after repeated failures, retry in 30 s");
     expect(msg(new ToolTimeout({ tool: "cbs_query", seconds: 180 })).message).toBe("cbs_query did not finish within 180 s");

@@ -1,0 +1,881 @@
+{
+ "_embedded": {
+  "documentComponenten": [
+   {
+    "type": "LICHAAM",
+    "identificatie": "body",
+    "volgordeNummer": 0,
+    "_embedded": {
+     "documentComponenten": [
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_30ce46070c3243a092fbee3ce227f48b__ody__chp_24",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>1</Nummer><Opschrift>Algemene bepalingen</Opschrift></Kop>",
+       "volgordeNummer": 0,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "ARTIKEL",
+          "identificatie": "gm0344_efe0fe4533bc48ef99c3e58b7f83ccd9__ody__chp_24__art_1.3",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>1.1</Nummer><Opschrift>Werkingsgebied</Opschrift></Kop>",
+          "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De regels in dit omgevingsplan gelden voor het gehele grondgebied van de gemeente Utrecht, tenzij in de regels is bepaald of uit de regels volgt dat het geografisch werkingsgebied is beperkt.</Al></Inhoud>",
+          "volgordeNummer": 0
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_2",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>2</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 1
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_3",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>3</Nummer><Opschrift>Functies</Opschrift></Kop>",
+       "volgordeNummer": 2,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_1062dbb03b7341659c23b6b8299d0975__chp_3__subchp_3.1",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>3.2</Nummer><Opschrift>Functies voor de openbare ruimte</Opschrift></Kop>",
+          "volgordeNummer": 1,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_c69513aaae394993aa3278b975aaa053__chp_3__subchp_3.1__subsec_3.1.7",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.2.3</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 2
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_ac5be7b468b2497d856ebc3a322b7bc1__chp_3__subchp_3.1__subsec_3.1.7",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.2.4</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 3
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_e7666986c5f04596bdca75b6e1d23806__chp_3__subchp_3.1__subsec_3.1.7",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.2.6</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 5
+            }
+           ]
+          }
+         },
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_034834a2ab6f4c1b97f29a33bb19304f__chp_3__subchp_3.2",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>3.3</Nummer><Opschrift>Functies voor wonen, werken en recreëren</Opschrift></Kop>",
+          "volgordeNummer": 2,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_e1c57de5f532455b9d05791d1cd150a2__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.1</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 0
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_34c2c8cc913f43aba17b18c6fd74ea21__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.3</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 2
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_c3bcfeee57f342ac9a9febeba90e7f8e__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.4</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 3
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_a2f2984304b3490db9895b5592e8687e__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.13</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 12
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_7cf89cc8d8174cb4abf9b9a287c2b25e__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.15</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 14
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_7ff6fdb28c36496cb8a23a5c9dffc511__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.16</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 15
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_0fee0badc9d2447bbebb53e45f0c2bf7__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.17</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 16
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_a470ff7dd61945f8a74787d7fcf2bd8a__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.18</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 17
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_b3617664026e477aac39a14abb686244__chp_3__subchp_3.2__subsec_3.2.12",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.20</Nummer></Kop>",
+             "volgordeNummer": 19,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm0344_209a32c34ebf4a17be48b1ce25930d53__chp_3__subchp_3.2__subsec_3.2.12__subsec_3.2.12.1",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>3.3.20.1</Nummer></Kop>",
+                "gereserveerd": true,
+                "volgordeNummer": 0
+               }
+              ]
+             }
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_bc27bc3ce1dd4465a4ac4f95eb76e0de__subsec_3.2.1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.3.21</Nummer><Opschrift>Wonen</Opschrift></Kop>",
+             "volgordeNummer": 20,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "ARTIKEL",
+                "identificatie": "gm0344_e9d872da506d419abd2bf05cc057bcb8__art_3.19",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>3.50</Nummer><Opschrift>Doel van de functie</Opschrift></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Locaties met de <IntIoRef ref=\"gm0344_2e72f0ee939f48c1be08474eb1679279__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_e9d872da506d419abd2bf05cc057bcb8__chp_3__subchp_3.3__subsec_3.3.21__art_3.50__ref_o_1\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.50__ref_o_1\">functie Wonen</IntIoRef> zijn bedoeld voor woningen.</Al></Inhoud>",
+                "volgordeNummer": 0
+               },
+               {
+                "type": "ARTIKEL",
+                "identificatie": "gm0344_692f73846a434d12b800e0a800d22fa0__art_3.20",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>3.51</Nummer><Opschrift>Activiteiten die bij de functie passen</Opschrift></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Uitsluitend de volgende activiteiten passen bij het doel van de functie:</Al><Lijst type=\"expliciet\" wId=\"gm0344_692f73846a434d12b800e0a800d22fa0__chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1\"><Li wId=\"gm0344_692f73846a434d12b800e0a800d22fa0__chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_a\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>het gebruik van de <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_185\">woning</IntRef> dat in paragraaf <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1\">6.7.1</IntRef> staat;</Al></Li><Li wId=\"gm0344_692f73846a434d12b800e0a800d22fa0__chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>het gebruiken en in stand houden van bijbehorende voorzieningen, zoals:</Al><Lijst type=\"expliciet\" wId=\"gm0344_692f73846a434d12b800e0a800d22fa0__chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1\"><Li wId=\"gm0344_692f73846a434d12b800e0a800d22fa0__chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1__item_1\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1__item_1\"><LiNummer>1.</LiNummer><Al>tuinen en erven;</Al></Li><Li wId=\"gm0344_692f73846a434d12b800e0a800d22fa0__chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1__item_2\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1__item_2\"><LiNummer>2.</LiNummer><Al>fietsenstallingen;</Al></Li><Li wId=\"gm0344_692f73846a434d12b800e0a800d22fa0__chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1__item_3\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1__item_3\"><LiNummer>3.</LiNummer><Al>toegangspaden en ontsluitingswegen;</Al></Li><Li wId=\"gm0344_692f73846a434d12b800e0a800d22fa0__chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1__item_4\" eId=\"chp_3__subchp_3.3__subsec_3.3.21__art_3.51__list_o_1__item_b__list_o_1__item_4\"><LiNummer>4.</LiNummer><Al>waterberging en <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_76\">groen</IntRef>.</Al></Li></Lijst></Li></Lijst></Inhoud>",
+                "volgordeNummer": 1
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_850594f87123433c81a7a05bc3e78a86__chp_3__subchp_3.2",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>3.4</Nummer><Opschrift>Beschermende functies</Opschrift></Kop>",
+          "volgordeNummer": 3,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_58338e74466f41b2811adf1fc6d7d7b9__chp_3__subchp_3.2__subsec_3.3.6",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.1</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 0
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_c2063d5b054c4d40943ae76a7097c8c8__chp_3__subchp_3.2__subsec_3.3.6",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.2</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 1
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_5f33469806a344bb807f2334d9553e14__chp_3__subchp_3.2__subsec_3.3.6",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.3</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 2
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_cfde77fd0c89461b979573ba7ba6bf25__chp_3__subchp_3.2__subsec_3.3.6",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.4</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 3
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_4adb6b20d27b44899c9c7821c3f0fd31__chp_3__subchp_3.2__subsec_3.3.6",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.6</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 5
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_a10c016422dc4b3c811e96022e4854c2__chp_3__subchp_3.2__subsec_3.3.5",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.8</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 7
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_43c8077ff4a14adc94a44f250fe641ce__chp_3__subchp_3.2__subsec_3.3.7",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.9</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 8
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_74c42e058dfd49c7a577b5bb568dd6a6__subsec_3.3.1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.10</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 9
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_612981d4594442a2a7d8418bcc4d6677__chp_3__subchp_3.2__subsec_3.3.5",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>3.4.11</Nummer></Kop>",
+             "gereserveerd": true,
+             "volgordeNummer": 10
+            }
+           ]
+          }
+         },
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_3955f01110d54c7e8b07f8c6d3b6cdd5__chp_3__subchp_3.3",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>3.5</Nummer><Opschrift>Ontwikkelfuncties</Opschrift></Kop>",
+          "gereserveerd": true,
+          "volgordeNummer": 4
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_8cde7af9aab94d738b11e6d03ab5ae88__chp_4",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>4</Nummer><Opschrift>Bouwen</Opschrift></Kop>",
+       "volgordeNummer": 3,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_e75630f475404239838d56137838dc14__subchp_4.2",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>4.2</Nummer><Opschrift>Beoordelingsregels voor bouwinitiatieven</Opschrift></Kop>",
+          "volgordeNummer": 1,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_79715770376545fb91c94f5aa367c6c2__subsec_4.2.1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>4.2.1</Nummer><Opschrift>Algemene beoordelingsregels</Opschrift></Kop>",
+             "volgordeNummer": 0,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm0344_c6aa4304761a4df8bc777a4756f68e3d__subsec_4.2.1.1",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>4.2.1.1</Nummer><Opschrift>Afstemming</Opschrift></Kop>",
+                "volgordeNummer": 0,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "ARTIKEL",
+                   "identificatie": "gm0344_4f67113723ad4983936e110a7673923c__art_4.8",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>\n                  \n                  4.9\n                </Nummer><Opschrift>Bouwen op locaties waar het bouwen in verband met de functie zonder omgevingsvergunning verboden is</Opschrift></Kop>",
+                   "volgordeNummer": 2,
+                   "_embedded": {
+                    "documentComponenten": [
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_13c24175b2a049d697f00af4c5b11a8b__para_1",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De regels van dit artikel gelden voor Chw bestemmingsplannen die onderdeel uitmaken van het tijdelijke deel van het omgevingsplan alleen op locaties met een beschermende functie (dubbelbestemming- of functie die het bouwen verbiedt).</Al></Inhoud>",
+                      "volgordeNummer": 0
+                     },
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_0b173696ab5f414987e46834d99e7507__para_3",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                  \n                  2.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Burgemeester en wethouders verlenen een omgevingsvergunning voor het bouwen alleen als het aangevraagde bouwwerk het doel van de beschermende functie niet doorkruist en past bij het doel van de andere aan de locatie toegewezen functies.</Al></Inhoud>",
+                      "volgordeNummer": 1
+                     },
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_849e24b7cf4f4c698b6223d9c1e47793__para_4",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                  \n                  3.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Burgemeester en wethouders weigeren de omgevingsvergunning, als het bouwen of het bouwwerk, gezien het belang van de te beschermen functie, schade of gevaar kan veroorzaken of als het te bouwen bouwwerk bij wet als kwetsbaar of zeer kwetsbaar gebouw is aangewezen.</Al></Inhoud>",
+                      "volgordeNummer": 2
+                     },
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_4fc8c7bc1711486691c3bd845a2773b4__para_5",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                  \n                  4.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Burgemeester en wethouders betrekken het advies van de beheerder of de gemeentelijke deskundige van de te beschermen functie bij het besluit over de omgevingsvergunning.</Al></Inhoud>",
+                      "volgordeNummer": 3
+                     },
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_6a84a2ffcbe3449b83b47e2e7f9def1e__art_4.8__para_6",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>5.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Burgemeester en wethouders kunnen, om schade uit te sluiten of om gevaar te voorkomen, voorschriften aan de omgevingsvergunning verbinden.</Al></Inhoud>",
+                      "volgordeNummer": 4
+                     }
+                    ]
+                   }
+                  }
+                 ]
+                }
+               }
+              ]
+             }
+            },
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_ca13eb3ca91445dd9467a008ba42f3fb__subsec_4.2.2",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>4.2.2</Nummer><Opschrift>Gebouwen</Opschrift></Kop>",
+             "volgordeNummer": 1,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm0344_4ae793f4bfc9462ba182f9367f810a27__subsec_4.2.2.1",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>4.2.2.1</Nummer><Opschrift>Hoofdgebouwen</Opschrift></Kop>",
+                "volgordeNummer": 0,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "SUBSUBPARAGRAAF",
+                   "identificatie": "gm0344_c6d6a791e2284712b1c0b4a2fa50c018__subsec_4.2.2.1.2",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subsubparagraaf</Label><Nummer>4.2.2.1.2</Nummer><Opschrift>Woonwagens</Opschrift></Kop>",
+                   "gereserveerd": true,
+                   "volgordeNummer": 1
+                  }
+                 ]
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_eca774a8905d4bacbcc28fc2c7532723__chp_5",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>5</Nummer><Opschrift>Slopen</Opschrift></Kop>",
+       "volgordeNummer": 4
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_bb7c0fd12f5747adb8c6060527237052__chp_6",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>6</Nummer><Opschrift>Gebouwen en locaties gebruiken</Opschrift></Kop>",
+       "volgordeNummer": 5,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_7d891c7552324bd5b15262c5f5123dad__subchp_6.2",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>\n                  \n                  6.7\n                </Nummer><Opschrift>Wonen</Opschrift></Kop>",
+          "volgordeNummer": 6,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_b7f4ef6a5f9d47e28066a02a9039ff27__subsec_6.2.1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>\n                    \n                    6.7.1\n                  </Nummer><Opschrift>\n                    \n                    Activiteiten bij normaal gebruik van de woning\n                  </Opschrift></Kop>",
+             "volgordeNummer": 0,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "ARTIKEL",
+                "identificatie": "gm0344_324b5353ef2e4f0da11c34f835ca2046__art_6.13",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>\n                        \n                        6.76\n                      </Nummer><Opschrift>Afstemming met functieregels of regels over de activiteit wonen</Opschrift></Kop>",
+                "volgordeNummer": 0,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_7b494b423e2a4eaa84eb3c5481bfb13e__art_6.13__para_1",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                        1.\n                      </Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De regels in paragraaf <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1\">6.7.1</IntRef> zijn van toepassing op locaties waar de functie of hoofdstuk <IntRef ref=\"chp_6\">6</IntRef> de <IntIoRef ref=\"gm0344_04d0426422b84dcba20dc0c66eaabaa8__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_7b494b423e2a4eaa84eb3c5481bfb13e__chp_6__subchp_6.7__subsec_6.7.1__art_6.76__para_1__ref_o_1\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.76__para_1__ref_o_1\">activiteit wonen</IntIoRef> toestaat.</Al></Inhoud>",
+                   "volgordeNummer": 0
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_d11a06a60bb94eb5a374e17c6e748e7c__art_6.13__para_2",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op een locatie met de <IntIoRef ref=\"gm0344_a96a7ed640134f23a92ec037d610eb34__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_d11a06a60bb94eb5a374e17c6e748e7c__chp_6__subchp_6.7__subsec_6.7.1__art_6.76__para_2__ref_o_1\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.76__para_2__ref_o_1\">activiteit wonen op de begane grond</IntIoRef> is het gebruik van de <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_185\">woning</IntRef> zoals in paragraaf <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1\">6.7.1</IntRef> staat op de begane grond toegestaan.</Al></Inhoud>",
+                   "volgordeNummer": 1
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_ef8af9655d024e908ee33d1b3ef012f0__art_6.13__para_3",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>3.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op een locatie met de <IntIoRef ref=\"gm0344_89f8a4aa70914e0589509069f434ca31__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_ef8af9655d024e908ee33d1b3ef012f0__chp_6__subchp_6.7__subsec_6.7.1__art_6.76__para_3__ref_o_1\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.76__para_3__ref_o_1\">activiteit wonen op de verdiepingen</IntIoRef> is het gebruik van de <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_185\">woning</IntRef> zoals in paragraaf <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1\">6.7.1</IntRef> staat op de verdiepingen toegestaan.</Al></Inhoud>",
+                   "volgordeNummer": 2
+                  }
+                 ]
+                }
+               },
+               {
+                "type": "ARTIKEL",
+                "identificatie": "gm0344_68846bef1a4649ccb2ffa73c6da0c9a1__art_6.14",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>\n                        \n                        6.77\n                      </Nummer><Opschrift>Wonen</Opschrift></Kop>",
+                "volgordeNummer": 1,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_6ded080bf9f94b51af56d589db2965b4__art_6.14__para_5",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op een locatie met de activiteit wonen is het wonen in een <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_185\">woning</IntRef> toegestaan.</Al></Inhoud>",
+                   "volgordeNummer": 0
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_476370534a8149d3844c70b0b4de103b__para_1",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                        \n                        2.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De activiteit wonen is alleen toegestaan in een <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_185\">woning</IntRef> of in een <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_29\">bedrijfswoning</IntRef>. Een woonboot en een woonwagen gelden voor de regels in paragraaf <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1\">6.7.1</IntRef> als woning.</Al></Inhoud>",
+                   "volgordeNummer": 1
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_983f270a799d4be19446612d247bf441__para_3",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>3.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Een <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_185\">woning</IntRef> mag bewoond worden door één <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_88\">huishouden</IntRef>. De ontvanger van mantelzorg die in de woning van een mantelzorgverlener woont geldt niet als een zelfstandig huishouden.</Al></Inhoud>",
+                   "volgordeNummer": 2
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_976112affdb34da791b52209d79a525a__para_4",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>4.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>In afwijking van het <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_3\">derde</IntRef> lid mag een woning in de volgende gevallen bewoond worden door maximaal 3 huishoudens:</Al><Lijst type=\"expliciet\" wId=\"gm0344_976112affdb34da791b52209d79a525a__chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_4__list_o_1\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_4__list_o_1\"><Li wId=\"gm0344_976112affdb34da791b52209d79a525a__chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_4__list_o_1__item_a\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_4__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>een hoofdbewoner verhuurt kamers aan maximaal twee personen;</Al></Li><Li wId=\"gm0344_976112affdb34da791b52209d79a525a__chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_4__list_o_1__item_b\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_4__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>een eigenaar woont niet in de woning en verhuurt deze aan maximaal drie personen.</Al></Li></Lijst></Inhoud>",
+                   "volgordeNummer": 3
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_719df78fdab049b8b29b2d00ec9e76c9__para_1",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                        \n                        5.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>In een <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_185\">woning</IntRef> woont niet meer dan één persoon per 12 m<sup>2</sup> gebruiksoppervlakte; als de woning een woonwagen is: niet meer dan één persoon per 6 m<sup>2</sup> gebruiksoppervlakte.</Al></Inhoud>",
+                   "volgordeNummer": 4
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_8e0f2ac3c24f4a9382bea84e8b326118__para_2",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                        \n                        6.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Het <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_5\">vijfde</IntRef> lid is niet van toepassing op woonruimte waarin door het Centraal Orgaan opvang asielzoekers opvang aan asielzoekers wordt geboden.</Al></Inhoud>",
+                   "volgordeNummer": 5
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_3902ae8dd93b4b2aaa79c1bbae4dae76__para_1",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                        \n                        7.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Een vrijstaand bijbehorend bouwwerk mag niet gebruikt of ingericht worden als <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_188\">woonruimte</IntRef>.</Al></Inhoud>",
+                   "volgordeNummer": 6
+                  },
+                  {
+                   "type": "LID",
+                   "identificatie": "gm0344_f0305ff307f54aa398fe0fe253891ed8__para_2",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>\n                        \n                        8.</Nummer></Kop>",
+                   "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op een locatie met de <IntIoRef ref=\"gm0344_df155c844a1e42f28ff4053123223e86__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_f0305ff307f54aa398fe0fe253891ed8__chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_8__ref_o_1\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_8__ref_o_1\">activiteit mantelzorg is toegestaan</IntIoRef> mag een bijbehorend bouwwerk, in afwijking van het <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_7\">zevende</IntRef> lid, tijdelijk als <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_105\">mantelzorgwoning</IntRef> gebruikt worden.</Al></Inhoud>",
+                   "volgordeNummer": 7
+                  }
+                 ]
+                }
+               },
+               {
+                "type": "ARTIKEL",
+                "identificatie": "gm0344_c51e2642a4bc46e285aea1683fd0399b__art_6.16",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>\n                        \n                        6.78\n                      </Nummer><Opschrift>Kamerverhuur</Opschrift></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op een locatie met de <IntIoRef ref=\"gm0344_9c7bb007061f417f9b95832fe8aaff4e__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_c51e2642a4bc46e285aea1683fd0399b__chp_6__subchp_6.7__subsec_6.7.1__art_6.78__ref_o_1\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.78__ref_o_1\">activiteit kamerverhuur is toegestaan</IntIoRef> is kamerverhuur of een andere vorm van het wonen in <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_150\">onzelfstandige woonruimte</IntRef>s alleen toegestaan in de volgende gevallen:</Al><Lijst type=\"expliciet\" wId=\"gm0344_c51e2642a4bc46e285aea1683fd0399b__chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1\"><Li wId=\"gm0344_c51e2642a4bc46e285aea1683fd0399b__chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1__item_a\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>als het <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77__para_4\">vierde</IntRef> lid van artikel <IntRef ref=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.77\">6.77</IntRef> van toepassing is;</Al></Li><Li wId=\"gm0344_c51e2642a4bc46e285aea1683fd0399b__chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1__item_b\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>als de eigenaar van de <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_185\">woning</IntRef> een vergunning of een schriftelijke toestemming van burgemeester en wethouders heeft die deze vorm van wonen toestaat;</Al></Li><Li wId=\"gm0344_c51e2642a4bc46e285aea1683fd0399b__chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1__item_c\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1__item_c\"><LiNummer>c.</LiNummer><Al>als de eigenaar van de woning beschikt over een gedoogverklaring en deze vorm van wonen sinds het ontvangen van die verklaring onafgebroken heeft plaatsgevonden in maximaal diezelfde omvang of</Al></Li><Li wId=\"gm0344_c51e2642a4bc46e285aea1683fd0399b__chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1__item_d\" eId=\"chp_6__subchp_6.7__subsec_6.7.1__art_6.78__list_o_1__item_d\"><LiNummer>d.</LiNummer><Al>als de eigenaar aannemelijk kan maken dat deze vorm van wonen voor 1 mei 1975 bestond en sindsdien onafgebroken heeft plaatsgevonden in maximaal diezelfde omvang.</Al></Li></Lijst></Inhoud>",
+                "volgordeNummer": 2
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_f27e74aa30b5413fa6f8a6460d96a6b9__chp_7",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>7</Nummer><Opschrift>Grondwerk</Opschrift></Kop>",
+       "volgordeNummer": 6
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_d743c8fcda9d4142a2035d1536e8829f__chp_8",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>8</Nummer><Opschrift>Beheer van natuur, flora en fauna</Opschrift></Kop>",
+       "volgordeNummer": 7,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_2030af11af16433eb878d784ac64744e__subchp_8.1",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>8.1</Nummer><Opschrift>Aantasten van bomen of andere houtopstanden</Opschrift></Kop>",
+          "volgordeNummer": 0,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_19c1c1cab0a345d4b8354cb2c9417330__subsec_8.1.1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>8.1.1</Nummer><Opschrift>Kapvergunning</Opschrift></Kop>",
+             "volgordeNummer": 0,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "ARTIKEL",
+                "identificatie": "gm0344_b9c2e89e03744d0490880428a03a1a78__art_8.1",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>8.1</Nummer><Opschrift>Bebouwingscontour</Opschrift></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De geometrische begrenzing van de bebouwingscontour houtkap, bedoeld in artikel 5.165b van het Besluit kwaliteit leefomgeving, waarbinnen de regels over houtopstanden van het Besluit activiteiten leefomgeving niet van toepassing zijn, is aangeduid met <IntIoRef ref=\"gm0344_08c89cd2d3634ca5ac4ae6bdd447a000__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_b9c2e89e03744d0490880428a03a1a78__chp_8__subchp_8.1__subsec_8.1.1__art_8.1__ref_o_1\" eId=\"chp_8__subchp_8.1__subsec_8.1.1__art_8.1__ref_o_1\">bebouwingscontour houtkap</IntIoRef>.</Al></Inhoud>",
+                "volgordeNummer": 0
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_b7cdf0269e714abd8ffaa4b5a84ab1ab__chp_9",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>9</Nummer><Opschrift>Milieubelastende activiteiten</Opschrift></Kop>",
+       "volgordeNummer": 8,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_5b00c2e105aa4a149ac7c7b284da41f9__subchp_9.1",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>9.1</Nummer><Opschrift>Algemene regels over milieubelastende activiteiten</Opschrift></Kop>",
+          "gereserveerd": true,
+          "volgordeNummer": 0
+         },
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_8356f87d22ac4fb9b784a95746fb915e__subchp_9.2",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>9.2</Nummer><Opschrift>Activiteit-overstijgende milieuaspecten</Opschrift></Kop>",
+          "volgordeNummer": 1,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_9876c5a16c6a49afa5bdaea6a060072c__subchp_9.2__subsec_9.2.5",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>9.2.5</Nummer><Opschrift>Bodem</Opschrift></Kop>",
+             "volgordeNummer": 4,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm0344_eedba5d1d8f449a78ea1599b1db2bb24__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>9.2.5.1</Nummer><Opschrift>Toepassen van grond of baggerspecie</Opschrift></Kop>",
+                "volgordeNummer": 0,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "ARTIKEL",
+                   "identificatie": "gm0344_efb29495092d4d2cad3717a6feeedfd0__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>9.12</Nummer><Opschrift>Het toepassen van grond of baggerspecie binnen bodemfunctieklassen</Opschrift></Kop>",
+                   "volgordeNummer": 0,
+                   "_embedded": {
+                    "documentComponenten": [
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_4fc2141d9f5f4307b85e1aac9c03fd30__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_1",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op een locatie <IntIoRef ref=\"gm0344_6d91a465c89046c7aa8db57eafb90da1__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_4fc2141d9f5f4307b85e1aac9c03fd30__chp_9__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_1__ref_o_1\" eId=\"chp_9__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_1__ref_o_1\">bodemfunctieklasse wonen</IntIoRef> geldt dat bij het toepassen van grond of baggerspecie voldaan moet worden aan de regels beschreven in paragraaf 4.124 van het Besluit activiteiten leefomgeving voor zover deze regels betrekking hebben op de bodemfunctieklasse.</Al></Inhoud>",
+                      "volgordeNummer": 0
+                     },
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_3eec7c6051fb4d33a71b151d95fcbc8e__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_2",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op een locatie <IntIoRef ref=\"gm0344_4ced104d575a4ab09f2c86d762379eb9__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_3eec7c6051fb4d33a71b151d95fcbc8e__chp_9__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_2__ref_o_1\" eId=\"chp_9__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_2__ref_o_1\">bodemfunctieklasse industrie</IntIoRef> geldt dat bij het toepassen van grond of baggerspecie voldaan moet worden aan de regels beschreven in paragraaf 4.124 van het Besluit activiteiten leefomgeving voor zover deze regels betrekking hebben op de bodemfunctieklasse.</Al></Inhoud>",
+                      "volgordeNummer": 1
+                     },
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_ac5b8d2216cf4847b728fa48b1c2d64e__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_3",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>3.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Op een locatie <IntIoRef ref=\"gm0344_a0414b4b875e46079cb26ec393e42447__cmp_o_1__content_o_1__list_o_1__item_o_1__ref_o_1\" wId=\"gm0344_ac5b8d2216cf4847b728fa48b1c2d64e__chp_9__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_3__ref_o_1\" eId=\"chp_9__subchp_9.2__subsec_9.2.5__subsec_9.2.5.1__art_9.12__para_3__ref_o_1\">bodemfunctieklasse landbouw/natuur</IntIoRef> geldt dat bij het toepassen van grond of baggerspecie voldaan moet worden aan de regels beschreven in paragraaf 4.124 van het Besluit activiteiten leefomgeving voor zover deze regels betrekking hebben op de bodemfunctieklasse.</Al></Inhoud>",
+                      "volgordeNummer": 2
+                     }
+                    ]
+                   }
+                  }
+                 ]
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_10",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>10</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 9
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_11",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>11</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 10
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_4a888967f84f4ae78cb11e2d482111d2__chp_12",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>12</Nummer><Opschrift>Overgangsrecht</Opschrift></Kop>",
+       "volgordeNummer": 11
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_13",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>13</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 12
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_14",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>14</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 13
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_15",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>15</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 14
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_16",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>16</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 15
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_17",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>17</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 16
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_18",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>18</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 17
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_19",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>19</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 18
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_20",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>20</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 19
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_21",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>21</Nummer></Kop>",
+       "gereserveerd": true,
+       "volgordeNummer": 20
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_22",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>22</Nummer><Opschrift>\n                \n                Activiteiten\n              </Opschrift></Kop>",
+       "volgordeNummer": 21,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_1-0__chp_22__subchp_22.1",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>22.1</Nummer><Opschrift>Algemeen</Opschrift></Kop>",
+          "volgordeNummer": 0,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "ARTIKEL",
+             "identificatie": "gm0344_1-0__chp_22__subchp_22.1__art_22.1",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>22.1</Nummer><Opschrift>Voorrangsbepaling</Opschrift></Kop>",
+             "volgordeNummer": 0,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "LID",
+                "identificatie": "gm0344_1-0__chp_22__subchp_22.1__art_22.1__para_1",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De regels in afdeling <IntRef ref=\"chp_22__subchp_22.2\">22.2</IntRef>, met uitzondering van paragraaf <IntRef ref=\"chp_22__subchp_22.2__subsec_22.2.7__subsec_22.2.7.3\">22.2.7.3</IntRef>, en afdeling <IntRef ref=\"chp_22__subchp_22.3\">22.3</IntRef> zijn niet van toepassing voor zover die regels in strijd zijn met regels in het <IntRef ref=\"chp_1__art_1.2__list_o_1__item_o_177\">tijdelijke deel van het omgevingsplan</IntRef>.</Al></Inhoud>",
+                "volgordeNummer": 0
+               },
+               {
+                "type": "LID",
+                "identificatie": "gm0344_1-0__chp_22__subchp_22.1__art_22.1__para_2",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+                "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>De regels in afdeling <IntRef ref=\"chp_22__subchp_22.3\">22.3</IntRef> zijn niet van toepassing op een milieubelastende activiteit die als vergunningplichtig is aangewezen in hoofdstuk 3 van het Besluit activiteiten leefomgeving, voor zover voorschriften zijn verbonden aan:</Al><Lijst type=\"expliciet\" wId=\"gm0344_1-0__chp_22__subchp_22.1__art_22.1__para_2__list_o_1\" eId=\"chp_22__subchp_22.1__art_22.1__para_2__list_o_1\"><Li wId=\"gm0344_1-0__chp_22__subchp_22.1__art_22.1__para_2__list_o_1__item_a\" eId=\"chp_22__subchp_22.1__art_22.1__para_2__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>een voor de inwerkingtreding van de Omgevingswet onherroepelijke omgevingsvergunning voor een milieubelastende activiteit;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.1__art_22.1__para_2__list_o_1__item_b\" eId=\"chp_22__subchp_22.1__art_22.1__para_2__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>een omgevingsvergunning voor een milieubelastende activiteit die is aangevraagd voor de inwerkingtreding van de Omgevingswet en na de inwerkingtreding van die wet onherroepelijk wordt.</Al></Li></Lijst></Inhoud>",
+                "volgordeNummer": 1
+               }
+              ]
+             }
+            }
+           ]
+          }
+         },
+         {
+          "type": "AFDELING",
+          "identificatie": "gm0344_1-0__chp_22__subchp_22.5",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Afdeling</Label><Nummer>22.5</Nummer><Opschrift>\n                \n                Overige activiteiten\n              </Opschrift></Kop>",
+          "volgordeNummer": 4,
+          "_embedded": {
+           "documentComponenten": [
+            {
+             "type": "PARAGRAAF",
+             "identificatie": "gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2",
+             "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Paragraaf</Label><Nummer>22.5.2</Nummer><Opschrift>Aanvraagvereisten</Opschrift></Kop>",
+             "volgordeNummer": 1,
+             "_embedded": {
+              "documentComponenten": [
+               {
+                "type": "SUBPARAGRAAF",
+                "identificatie": "gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4",
+                "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Subparagraaf</Label><Nummer>22.5.2.4</Nummer><Opschrift>Aanvraagvereisten omgevingsvergunningen vereist op grond van een andere gemeentelijke regeling dan dit omgevingsplan in samenhang met artikel 22.8 van de Omgevingswet</Opschrift></Kop>",
+                "volgordeNummer": 3,
+                "_embedded": {
+                 "documentComponenten": [
+                  {
+                   "type": "ARTIKEL",
+                   "identificatie": "gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292",
+                   "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>22.292</Nummer><Opschrift>Omgevingsplanactiviteit gemeentelijk monument: wijzigen van een monument of monument door herstel ontsieren of in gevaar brengen</Opschrift></Kop>",
+                   "volgordeNummer": 5,
+                   "_embedded": {
+                    "documentComponenten": [
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Bij de aanvraag, bedoeld in artikel <IntRef ref=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.287\">22.287</IntRef>, worden, voor zover het gaat om het wijzigen van een monument of het herstellen daarvan waardoor het kan worden ontsierd of in gevaar kan worden gebracht, de volgende gegevens en bescheiden verstrekt:</Al><Lijst type=\"expliciet\" wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1\"><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_a\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>de volgende kleurenfoto’s die een duidelijke indruk geven van het monument in relatie tot de voorgenomen activiteit:</Al><Lijst type=\"expliciet\" wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_a__list_o_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_a__list_o_1\"><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_a__list_o_1__item_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_a__list_o_1__item_1\"><LiNummer>1.</LiNummer><Al>overzichtsfoto’s van de bestaande situatie; en</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_a__list_o_1__item_2\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_a__list_o_1__item_2\"><LiNummer>2.</LiNummer><Al>detailfoto’s van de bestaande toestand, die een duidelijke indruk geven van het onderdeel van het monument waar de voorgenomen activiteit zal worden verricht;</Al></Li></Lijst></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>de volgende tekeningen:</Al><Lijst type=\"expliciet\" wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1\"><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_1\"><LiNummer>1.</LiNummer><Al>een situatietekening van de bestaande situatie, en als de nieuwe situatie daarvan afwijkt: een situatietekening van de nieuwe situatie;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2\"><LiNummer>2.</LiNummer><Al>opnametekeningen van de bestaande toestand met voor zover noodzakelijk voor de beoordeling van de aanvraag:</Al><Lijst type=\"expliciet\" wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1\"><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1__item_i\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1__item_i\"><LiNummer>i.</LiNummer><Al>plattegronden;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1__item_ii\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1__item_ii\"><LiNummer>ii.</LiNummer><Al>doorsneden;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1__item_iii\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1__item_iii\"><LiNummer>iii.</LiNummer><Al>gevelaanzichten; of</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1__item_iv\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_2__list_o_1__item_iv\"><LiNummer>iv.</LiNummer><Al>een dakaanzicht;</Al></Li></Lijst></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_3\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_3\"><LiNummer>3.</LiNummer><Al>als er gebreken worden hersteld: gebrekentekeningen;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4\"><LiNummer>4.</LiNummer><Al>plantekeningen van de nieuwe toestand en van de voorgenomen werkzaamheden, met inbegrip van de te vervangen of te veranderen onderdelen en de te verhelpen gebreken, met, voor zover noodzakelijk voor de beoordeling van de aanvraag:</Al><Lijst type=\"expliciet\" wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1\"><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1__item_i\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1__item_i\"><LiNummer>i.</LiNummer><Al>plattegronden;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1__item_ii\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1__item_ii\"><LiNummer>ii.</LiNummer><Al>doorsneden;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1__item_iii\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1__item_iii\"><LiNummer>iii.</LiNummer><Al>gevelaanzichten; of</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1__item_iv\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_4__list_o_1__item_iv\"><LiNummer>iv.</LiNummer><Al>een dakaanzicht; en</Al></Li></Lijst></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_5\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_b__list_o_1__item_5\"><LiNummer>5.</LiNummer><Al>als sprake is van verwijdering van materiaal: slooptekeningen; en</Al></Li></Lijst></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_c\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_c\"><LiNummer>c.</LiNummer><Al>een omschrijving van de aard en omvang van de activiteit in de vorm van een bestek of werkomschrijving, met:</Al><Lijst type=\"expliciet\" wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_c__list_o_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_c__list_o_1\"><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_c__list_o_1__item_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_c__list_o_1__item_1\"><LiNummer>1.</LiNummer><Al>de te gebruiken en de te vervangen materialen, de toe te passen constructies, afwerkingen en kleuren, en de wijze van uitvoering of verwerking; en</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_c__list_o_1__item_2\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_1__list_o_1__item_c__list_o_1__item_2\"><LiNummer>2.</LiNummer><Al>als sprake is van verwijdering van materiaal: de sloopmethode en de aard van en bestemming voor het vrijkomend materiaal.</Al></Li></Lijst></Li></Lijst></Inhoud>",
+                      "volgordeNummer": 0
+                     },
+                     {
+                      "type": "LID",
+                      "identificatie": "gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2",
+                      "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2.</Nummer></Kop>",
+                      "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Zo nodig worden de volgende gegevens en bescheiden verstrekt:</Al><Lijst type=\"expliciet\" wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1\"><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_a\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_a\"><LiNummer>a.</LiNummer><Al>een nadere bepaling van de monumentale waarde van het monument aan de hand van cultuurhistorische rapporten, met inbegrip van rapporten over architectuurhistorie, bouwhistorie, interieurhistorie, kleurhistorie of tuinhistorie;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_b\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_b\"><LiNummer>b.</LiNummer><Al>als sprake is van verstoring van de bodem: een rapport waarin de archeologische waarde van de locatie in voldoende mate is vastgesteld;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_c\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_c\"><LiNummer>c.</LiNummer><Al>een beschrijving van de technische staat van het monument of het onderdeel van het monument waarop de voorgenomen activiteit betrekking heeft;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_d\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_d\"><LiNummer>d.</LiNummer><Al>een onderbouwing van de beschrijving van de technische staat aan de hand van technische rapporten, met inbegrip van rapporten over bouwfysische, constructieve, materiaaltechnische of preventieve aspecten;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_e\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_e\"><LiNummer>e.</LiNummer><Al>aanvullende tekeningen van de bestaande en nieuwe toestand, met inbegrip van detailtekeningen;</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_f\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_f\"><LiNummer>f.</LiNummer><Al>voor zover er algemene kwaliteitsnormen of uitvoeringsrichtlijnen voor de instandhouding van monumenten op de activiteit van toepassing zijn: een opgave of de voorgenomen activiteit hierop is afgestemd; of</Al></Li><Li wId=\"gm0344_1-0__chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_g\" eId=\"chp_22__subchp_22.5__subsec_22.5.2__subsec_22.5.2.4__art_22.292__para_2__list_o_1__item_g\"><LiNummer>g.</LiNummer><Al>als de activiteit een monument betreft dat een tuinaanleg, parkaanleg of andere groenaanleg is: een beheervisie.</Al></Li></Lijst></Inhoud>",
+                      "volgordeNummer": 1
+                     }
+                    ]
+                   }
+                  }
+                 ]
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      },
+      {
+       "type": "HOOFDSTUK",
+       "identificatie": "gm0344_1-0__chp_23",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Hoofdstuk</Label><Nummer>23</Nummer><Opschrift>\n                \n                Slotbepalingen\n              </Opschrift></Kop>",
+       "volgordeNummer": 22,
+       "_embedded": {
+        "documentComponenten": [
+         {
+          "type": "ARTIKEL",
+          "identificatie": "gm0344_1-0__chp_23__art_23.1",
+          "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Artikel</Label><Nummer>23.1</Nummer><Opschrift>\n                \n                Citeertitel\n              </Opschrift></Kop>",
+          "inhoud": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Inhoud xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Al>Dit omgevingsplan wordt aangehaald als: Omgevingsplan gemeente Utrecht.</Al></Inhoud>",
+          "volgordeNummer": 0
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   {
+    "type": "BIJLAGE",
+    "identificatie": "gm0344_0028a67246bd414f852e289f1bbcb8e7__cmp_I",
+    "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Label>Bijlage</Label><Nummer>I</Nummer><Opschrift>Lijst van bedrijfsactiviteiten in de woonomgeving</Opschrift></Kop>",
+    "volgordeNummer": 1,
+    "_embedded": {
+     "documentComponenten": [
+      {
+       "type": "DIVISIETEKST",
+       "identificatie": "gm0344_ce4c6b2f3bc34627b94dff8b08f257dc__content_o_1",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>1</Nummer><Opschrift>Ambachtelijke voedselbereiding</Opschrift></Kop>",
+       "volgordeNummer": 0
+      },
+      {
+       "type": "DIVISIETEKST",
+       "identificatie": "gm0344_4f569386af464e68b2f139f0867f8421__content_o_1",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>2</Nummer><Opschrift>Ateliers en werkplaatsen</Opschrift></Kop>",
+       "volgordeNummer": 1
+      },
+      {
+       "type": "DIVISIETEKST",
+       "identificatie": "gm0344_177be1d7c6514e7092bc9a18cf0ffd41__content_o_1",
+       "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Nummer>3</Nummer><Opschrift>Grafische bedrijven</Opschrift></Kop>",
+       "volgordeNummer": 2
+      }
+     ]
+    }
+   },
+   {
+    "type": "TOELICHTING",
+    "identificatie": "recital",
+    "kop": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Kop xmlns=\"https://standaarden.overheid.nl/stop/imop/tekst/\"><Opschrift>Toelichting</Opschrift></Kop>",
+    "_embedded": {
+     "documentComponenten": [
+      {
+       "type": "DIVISIE",
+       "identificatie": "x__toelichting",
+       "kop": "<Kop><Opschrift>Weggelaten</Opschrift></Kop>",
+       "inhoud": "<Inhoud><Al>toelichtingwoord</Al></Inhoud>"
+      }
+     ]
+    }
+   }
+  ]
+ }
+}

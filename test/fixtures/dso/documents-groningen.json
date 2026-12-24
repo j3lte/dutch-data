@@ -1,0 +1,640 @@
+{
+ "_embedded": {
+  "regelingen": [
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2020/regOW01",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2020-08-01",
+     "beginGeldigheid": "2020-08-01",
+     "tijdstipRegistratie": "2021-11-17T13:43:15.981086Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingswet",
+    "opschrift": "Omgevingswet",
+    "expressionId": "/akn/nl/act/mnre1034/2020/regOW01/nld@2020-02-05;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2020/regOW01/nld@2020-02-05;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2021/OOWATRXX1",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2021-12-01",
+     "beginGeldigheid": "2021-12-01",
+     "tijdstipRegistratie": "2021-12-02T12:41:34.775823Z",
+     "versie": 1
+    },
+    "citeerTitel": "Aansluitdocument Rijk",
+    "opschrift": "Aansluitdocument Rijk",
+    "expressionId": "/akn/nl/act/mnre1034/2021/OOWATRXX1/nld@2021-10-01;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2021/OOWATRXX1/nld@2021-10-01;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2023/NOVI011",
+    "type": {
+     "code": "/join/id/stop/regelingtype_006",
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2021-02-23",
+     "beginGeldigheid": "2021-02-23",
+     "tijdstipRegistratie": "2023-03-03T13:02:09.58066Z",
+     "versie": 1
+    },
+    "citeerTitel": "Nationale Omgevingsvisie: Duurzaam perspectief voor onze leefomgeving",
+    "opschrift": "Nationale Omgevingsvisie",
+    "expressionId": "/akn/nl/act/mnre1034/2023/NOVI011/nld@2023-01-31;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2023/NOVI011/nld@2023-01-31;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0014",
+    "type": {
+     "code": "/join/id/stop/regelingtype_015",
+     "waarde": "Voorbeschermingsregels Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2024-01-01",
+     "beginGeldigheid": "2024-01-01",
+     "tijdstipRegistratie": "2023-12-21T17:00:38.523473Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbeschermingsregels hyperscale datacentra",
+    "opschrift": "Voorbeschermingsregels hyperscale datacentra",
+    "expressionId": "/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0014/nld@2023-01-01;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2023/OOWVbbLSDD3TijdelijkDeel0014/nld@2023-01-01;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1045/2024/PEH",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Economische Zaken",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1045"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-02-20",
+     "beginGeldigheid": "2025-02-20",
+     "tijdstipRegistratie": "2025-02-19T17:22:07.541778Z",
+     "versie": 2
+    },
+    "citeerTitel": "Programma Energiehoofdstructuur",
+    "opschrift": "Programma Energiehoofdstructuur",
+    "expressionId": "/akn/nl/act/mnre1045/2024/PEH/nld@2025-01-21;2",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1045/2024/PEH/nld@2025-01-21;2"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv20/2025/2_23",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Groningen",
+     "bestuurslaag": "provincie",
+     "code": "pv20"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-03-26",
+     "beginGeldigheid": "2025-03-26",
+     "tijdstipRegistratie": "2025-03-25T12:05:26.844261Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma grondbeleid 2025 provincie Groningen",
+    "opschrift": "Programma Grondbeleid provincie Groningen",
+    "expressionId": "/akn/nl/act/pv20/2025/2_23/nld@1046",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv20/2025/2_23/nld@1046"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2024/Ontwerp_IRM",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-04-10",
+     "beginGeldigheid": "2025-04-10",
+     "tijdstipRegistratie": "2025-04-10T11:25:37.948251Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Integraal Riviermanagement",
+    "opschrift": "Programma Integraal Riviermanagement",
+    "expressionId": "/akn/nl/act/mnre1130/2024/Ontwerp_IRM/nld@2025-04-09",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1130/2024/Ontwerp_IRM/nld@2025-04-09"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv20/2024/2_18",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Groningen",
+     "bestuurslaag": "provincie",
+     "code": "pv20"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-06-11",
+     "beginGeldigheid": "2025-06-11",
+     "tijdstipRegistratie": "2025-06-10T07:05:06.666561Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Leefbaarheid 2025 - 2027 ",
+    "opschrift": "Programma Leefbaarheid 2025 - 2027",
+    "expressionId": "/akn/nl/act/pv20/2024/2_18/nld@1039",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv20/2024/2_18/nld@1039"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0014/2025/Voorbereidingsbesluit1",
+    "type": {
+     "code": "/join/id/stop/regelingtype_015",
+     "waarde": "Voorbeschermingsregels Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Groningen",
+     "bestuurslaag": "gemeente",
+     "code": "gm0014"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-06-26",
+     "beginGeldigheid": "2025-06-26",
+     "tijdstipRegistratie": "2025-06-24T08:39:53.120797Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbereidingsbesluit 1 - omgevingsplan gemeente Groningen",
+    "opschrift": "Voorbereidingsbesluit 1 - omgevingsplan gemeente Groningen",
+    "expressionId": "/akn/nl/act/gm0014/2025/Voorbereidingsbesluit1/nld@2025-04-07;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0014/2025/Voorbereidingsbesluit1/nld@2025-04-07;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv20/2025/2_15",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Groningen",
+     "bestuurslaag": "provincie",
+     "code": "pv20"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-09-04",
+     "beginGeldigheid": "2025-09-04",
+     "tijdstipRegistratie": "2025-09-04T07:29:20.36654Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma actieplan geluid provincie Groningen",
+    "opschrift": "Programma actieplan geluid provincie Groningen",
+    "expressionId": "/akn/nl/act/pv20/2025/2_15/nld@1041",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv20/2025/2_15/nld@1041"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv20/2025/2_27",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Groningen",
+     "bestuurslaag": "provincie",
+     "code": "pv20"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2025-10-16",
+     "beginGeldigheid": "2025-10-16",
+     "tijdstipRegistratie": "2025-10-15T07:19:14.544636Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Landbouw 2025 - 2029 provincie Groningen",
+    "opschrift": "Programma Landbouw 2025 - 2029 provincie Groningen",
+    "expressionId": "/akn/nl/act/pv20/2025/2_27/nld@1055",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv20/2025/2_27/nld@1055"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1018/2025/000007",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Defensie",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1018"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-01-14",
+     "beginGeldigheid": "2026-01-14",
+     "tijdstipRegistratie": "2026-01-14T08:25:49.258497Z",
+     "versie": 1
+    },
+    "citeerTitel": "Nationaal Programma Ruimte voor Defensie",
+    "opschrift": "Nationaal Programma Ruimte voor Defensie",
+    "expressionId": "/akn/nl/act/mnre1018/2025/000007/nld@2026-01-14",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1018/2025/000007/nld@2026-01-14"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2026/VB000022TijdelijkDeel000027",
+    "type": {
+     "code": "/join/id/stop/regelingtype_015",
+     "waarde": "Voorbeschermingsregels Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-02-12",
+     "beginGeldigheid": "2026-02-12",
+     "tijdstipRegistratie": "2026-02-12T08:35:40.473043Z",
+     "versie": 1
+    },
+    "citeerTitel": "Voorbeschermingsregels luchthavenbesluit Eelde",
+    "opschrift": "Voorbeschermingsregels luchthavenbesluit Eelde",
+    "expressionId": "/akn/nl/act/mnre1130/2026/VB000022TijdelijkDeel000027/nld@2026-02-12",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1130/2026/VB000022TijdelijkDeel000027/nld@2026-02-12"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0014/2020/omgevingsplan",
+    "type": {
+     "code": "/join/id/stop/regelingtype_003",
+     "waarde": "Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Groningen",
+     "bestuurslaag": "gemeente",
+     "code": "gm0014"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-04-24",
+     "beginGeldigheid": "2026-04-24",
+     "tijdstipRegistratie": "2026-04-24T11:10:15.316943Z",
+     "versie": 5
+    },
+    "citeerTitel": "Omgevingsplan gemeente Groningen",
+    "opschrift": "Omgevingsplan gemeente Groningen",
+    "expressionId": "/akn/nl/act/gm0014/2020/omgevingsplan/nld@2024-09-30;10",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0014/2020/omgevingsplan/nld@2024-09-30;10",
+    "_embedded": {
+     "pons": {
+      "_embedded": {
+       "omvat": [
+        {
+         "boundingBox": {
+          "minX": 234576.416,
+          "minY": 581812.891,
+          "maxX": 235784.183,
+          "maxY": 582819.107
+         },
+         "locatieType": "Gebied"
+        }
+       ]
+      },
+      "boundingBox": {
+       "minX": 234576.416,
+       "minY": 581812.891,
+       "maxX": 235784.183,
+       "maxY": 582819.107
+      },
+      "locatieType": "Gebiedengroep"
+     }
+    }
+   },
+   {
+    "identificatie": "/akn/nl/act/pv20/2026/omgevingsvisie",
+    "type": {
+     "code": "/join/id/stop/regelingtype_006",
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Groningen",
+     "bestuurslaag": "provincie",
+     "code": "pv20"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-06-06",
+     "beginGeldigheid": "2026-06-06",
+     "tijdstipRegistratie": "2026-06-05T09:22:56.519569Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingsvisie provincie Groningen",
+    "opschrift": "Omgevingsvisie provincie Groningen",
+    "expressionId": "/akn/nl/act/pv20/2026/omgevingsvisie/nld@2064",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv20/2026/omgevingsvisie/nld@2064"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1130/2026/000028",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Infrastructuur en Waterstaat",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1130"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-07-01",
+     "beginGeldigheid": "2026-07-01",
+     "tijdstipRegistratie": "2026-07-01T08:08:07.354646Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Mariene Strategie Deel 1",
+    "opschrift": "Programma Mariene Strategie Deel\n                                1",
+    "expressionId": "/akn/nl/act/mnre1130/2026/000028/nld@2026-07-01",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1130/2026/000028/nld@2026-07-01"
+   },
+   {
+    "identificatie": "/akn/nl/act/ws0646/2023/Regeling6bbbd372e76b46138c08c959085d5a19",
+    "type": {
+     "code": "/join/id/stop/regelingtype_005",
+     "waarde": "Waterschapsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "waterschap Hunze en Aa's",
+     "bestuurslaag": "waterschap",
+     "code": "ws0646"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-07-21",
+     "beginGeldigheid": "2026-07-21",
+     "tijdstipRegistratie": "2026-07-21T07:40:51.258516Z",
+     "versie": 6
+    },
+    "citeerTitel": "Waterschapsverordening Hunze en Aa's",
+    "opschrift": "Waterschapsverordening Hunze en Aa's",
+    "expressionId": "/akn/nl/act/ws0646/2023/Regeling6bbbd372e76b46138c08c959085d5a19/nld@2026-07-20;09572604",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/ws0646/2023/Regeling6bbbd372e76b46138c08c959085d5a19/nld@2026-07-20;09572604"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv20/2023/omgevingsverordening",
+    "type": {
+     "code": "/join/id/stop/regelingtype_004",
+     "waarde": "Omgevingsverordening"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Groningen",
+     "bestuurslaag": "provincie",
+     "code": "pv20"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-08-21",
+     "beginGeldigheid": "2026-08-21",
+     "tijdstipRegistratie": "2026-08-21T07:41:14.872988Z",
+     "versie": 5
+    },
+    "citeerTitel": "Omgevingsverordening provincie Groningen",
+    "opschrift": "Omgevingsverordening provincie Groningen",
+    "expressionId": "/akn/nl/act/pv20/2023/omgevingsverordening/nld@2070",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv20/2023/omgevingsverordening/nld@2070"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0014/2026/OmgevingsprogrammaWarmteGemeenteGroningen",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Groningen",
+     "bestuurslaag": "gemeente",
+     "code": "gm0014"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-13",
+     "beginGeldigheid": "2026-10-13",
+     "tijdstipRegistratie": "2026-10-13T07:27:49.348412Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingsprogramma Warmte, gemeente Groningen",
+    "opschrift": "Omgevingsprogramma Warmte, gemeente Groningen",
+    "expressionId": "/akn/nl/act/gm0014/2026/OmgevingsprogrammaWarmteGemeenteGroningen/nld@2026-08-13;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0014/2026/OmgevingsprogrammaWarmteGemeenteGroningen/nld@2026-08-13;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv20/2026/2_32",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Groningen",
+     "bestuurslaag": "provincie",
+     "code": "pv20"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-11-14",
+     "beginGeldigheid": "2026-11-14",
+     "tijdstipRegistratie": "2026-11-13T08:24:46.581374Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma energie provincie Groningen",
+    "opschrift": "Programma energie provincie Groningen",
+    "expressionId": "/akn/nl/act/pv20/2026/2_32/nld@2063",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv20/2026/2_32/nld@2063"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv20/2025/2_28_1056",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Groningen",
+     "bestuurslaag": "provincie",
+     "code": "pv20"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-11-21",
+     "beginGeldigheid": "2026-11-21",
+     "tijdstipRegistratie": "2026-11-20T08:22:19.245081Z",
+     "versie": 1
+    },
+    "citeerTitel": "Programma Bodem",
+    "opschrift": "Programma Bodem",
+    "expressionId": "/akn/nl/act/pv20/2025/2_28_1056/nld@1056",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv20/2025/2_28_1056/nld@1056"
+   },
+   {
+    "identificatie": "/akn/nl/act/gm0014/2026/OmgevingsprogrammaGroennormenGemeenteGroningen",
+    "type": {
+     "code": "/join/id/stop/regelingtype_010",
+     "waarde": "Programma"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Groningen",
+     "bestuurslaag": "gemeente",
+     "code": "gm0014"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-09-01",
+     "beginGeldigheid": "2026-09-01",
+     "tijdstipRegistratie": "2026-12-09T08:09:39.255829Z",
+     "versie": 1
+    },
+    "citeerTitel": "Omgevingsprogramma groennormen, gemeente Groningen",
+    "opschrift": "Omgevingsprogramma groennormen, gemeente Groningen",
+    "expressionId": "/akn/nl/act/gm0014/2026/OmgevingsprogrammaGroennormenGemeenteGroningen/nld@2026-01-08;1",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0014/2026/OmgevingsprogrammaGroennormenGemeenteGroningen/nld@2026-01-08;1"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041297",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit bouwwerken leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over bouwwerken in de fysieke leefomgeving (Besluit bouwwerken leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041297/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041297/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041278",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Omgevingsbesluit",
+    "opschrift": "Besluit van 3 juli 2018, houdende procedurele regels en regels over algemene onderwerpen over het beschermen en benutten van de fysieke leefomgeving (Omgevingsbesluit)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041278/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041278/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2019/reg0001",
+    "type": {
+     "code": "/join/id/stop/regelingtype_002",
+     "waarde": "Ministeriële Regeling"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 13
+    },
+    "citeerTitel": "Omgevingsregeling",
+    "opschrift": "Regeling van de Minister voor Milieu en Wonen, de Staatssecretaris van Defensie, de Minister van Economische Zaken en Klimaat, de Minister van Infrastructuur en Waterstaat, de Minister van Landbouw, Natuur en Voedselkwaliteit en de Minister van Onderwijs, Cultuur en Wetenschap van 21 november 2019, houdende regels over het beschermen en benutten van de fysieke leefomgeving (Omgevingsregeling)",
+    "expressionId": "/akn/nl/act/mnre1034/2019/reg0001/nld@12-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2019/reg0001/nld@12-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041313",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit kwaliteit leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over de kwaliteit van de fysieke leefomgeving en de uitoefening van taken en bevoegdheden (Besluit kwaliteit leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041313/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041313/nld@11-0"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041330",
+    "type": {
+     "code": "/join/id/stop/regelingtype_001",
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
+     "bestuurslaag": "ministerie",
+     "code": "mnre1034"
+    },
+    "geregistreerdMet": {
+     "beginInwerking": "2026-10-01",
+     "beginGeldigheid": "2026-10-01",
+     "tijdstipRegistratie": "2026-09-30T07:56:52.783581Z",
+     "eindGeldigheid": "2027-01-01",
+     "eindRegistratie": "2026-12-21T10:14:55.257961Z",
+     "versie": 12
+    },
+    "citeerTitel": "Besluit activiteiten leefomgeving",
+    "opschrift": "Besluit van 3 juli 2018, houdende regels over activiteiten in de fysieke leefomgeving (Besluit activiteiten leefomgeving)",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041330/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041330/nld@11-0"
+   }
+  ]
+ },
+ "page": {
+  "number": 1,
+  "size": 200,
+  "totalElements": 27,
+  "totalPages": 1
+ }
+}

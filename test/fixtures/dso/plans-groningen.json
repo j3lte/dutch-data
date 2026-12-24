@@ -1,0 +1,624 @@
+{
+ "_embedded": {
+  "plannen": [
+   {
+    "id": "NL.IMRO.0014.BP647HerzPark2020-vg01",
+    "type": "bestemmingsplan",
+    "naam": "Herziening Parkeren 2021",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2024-07-10"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP647HerzPark2020",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP647HerzPark2020-vg01/vb_NL.IMRO.0014.BP647HerzPark2020-vg01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP647HerzPark2020-vg01/t_NL.IMRO.0014.BP647HerzPark2020-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP647HerzPark2020-vg01/r_NL.IMRO.0014.BP647HerzPark2020-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       },
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij de regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.BP677BestemWonen2A-vg01",
+    "type": "bestemmingsplan",
+    "naam": "Herziening Bestemmingsregels Wonen 2A (HBW 2A)",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2024-05-15"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP677BestemWonen2A",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP677BestemWonen2A-vg01/vb_NL.IMRO.0014.BP677BestemWonen2A-vg01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP677BestemWonen2A-vg01/t_NL.IMRO.0014.BP677BestemWonen2A-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP677BestemWonen2A-vg01/r_NL.IMRO.0014.BP677BestemWonen2A-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.BP678Geithouderij-vg01",
+    "type": "bestemmingsplan",
+    "naam": "Geitenhouderijen 2023",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2024-01-31"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP678Geithouderij",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP678Geithouderij-vg01/vb_NL.IMRO.0014.BP678Geithouderij-vg01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP678Geithouderij-vg01/b_NL.IMRO.0014.BP678Geithouderij-vg01_rb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP678Geithouderij-vg01/t_NL.IMRO.0014.BP678Geithouderij-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP678Geithouderij-vg01/r_NL.IMRO.0014.BP678Geithouderij-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.BP574BinnenstadGV-gv02",
+    "type": "bestemmingsplan",
+    "naam": "Binnenstad geconsolideerde versie",
+    "planstatusInfo": {
+     "planstatus": "geconsolideerd",
+     "datum": "2022-08-11"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP574BinnenstadGV",
+     "status": "geconsolideerd"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP574BinnenstadGV-gv02/b_NL.IMRO.0014.BP574BinnenstadGV-gv02_tb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP574BinnenstadGV-gv02/b_NL.IMRO.0014.BP574BinnenstadGV-gv02_rb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP574BinnenstadGV-gv02/t_NL.IMRO.0014.BP574BinnenstadGV-gv02.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP574BinnenstadGV-gv02/r_NL.IMRO.0014.BP574BinnenstadGV-gv02.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.BP605Veegplan2019-vg01",
+    "type": "bestemmingsplan",
+    "naam": "Veegplan 2019",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2021-06-02"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP605Veegplan2019",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP605Veegplan2019-vg01/vb_NL.IMRO.0014.BP605Veegplan2019-vg01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP605Veegplan2019-vg01/b_NL.IMRO.0014.BP605Veegplan2019-vg01_rb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP605Veegplan2019-vg01/t_NL.IMRO.0014.BP605Veegplan2019-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP605Veegplan2019-vg01/r_NL.IMRO.0014.BP605Veegplan2019-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.BP591HerzBestRegW2-vg01",
+    "type": "bestemmingsplan",
+    "naam": "Herziening Bestemmingsregels Wonen 2",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2020-04-01"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP591HerzBestRegW2",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP591HerzBestRegW2-vg01/vb_NL.IMRO.0014.BP591HerzBestRegW2-vg01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP591HerzBestRegW2-vg01/t_NL.IMRO.0014.BP591HerzBestRegW2-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP591HerzBestRegW2-vg01/r_NL.IMRO.0014.BP591HerzBestRegW2-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.9920.IPagrarischebouwpc-VA01",
+    "type": "inpassingsplan",
+    "naam": "Agrarische bouwpercelen",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2018-01-31"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "provinciale overheid",
+     "code": "9920",
+     "naam": "provincie Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.9920.IPagrarischebouwpc",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.9920.IPagrarischebouwpc-VA01/vb_NL.IMRO.9920.IPagrarischebouwpc-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.9920.IPagrarischebouwpc-VA01/b_NL.IMRO.9920.IPagrarischebouwpc-VA01_rb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.9920.IPagrarischebouwpc-VA01/r_NL.IMRO.9920.IPagrarischebouwpc-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.9920.IPagrarischebouwpc-VA01/b_NL.IMRO.9920.IPagrarischebouwpc-VA01_tb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.9920.IPagrarischebouwpc-VA01/t_NL.IMRO.9920.IPagrarischebouwpc-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.BP558HerzBestemWon-vg01",
+    "type": "bestemmingsplan",
+    "naam": "Herziening bestemmingsregels Wonen",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2017-04-19"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP558HerzBestemWon",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP558HerzBestemWon-vg01/vb_NL.IMRO.0014.BP558HerzBestemWon-vg01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP558HerzBestemWon-vg01/t_NL.IMRO.0014.BP558HerzBestemWon-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP558HerzBestemWon-vg01/r_NL.IMRO.0014.BP558HerzBestemWon-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.BP526Binnenstad-vg02",
+    "type": "bestemmingsplan",
+    "naam": "Binnenstad",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2016-06-08"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP526Binnenstad",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP526Binnenstad-vg02/vb_NL.IMRO.0014.BP526Binnenstad-vg02.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP526Binnenstad-vg02/b_NL.IMRO.0014.BP526Binnenstad-vg02_tb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP526Binnenstad-vg02/b_NL.IMRO.0014.BP526Binnenstad-vg02_rb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP526Binnenstad-vg02/t_NL.IMRO.0014.BP526Binnenstad-vg02.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP526Binnenstad-vg02/r_NL.IMRO.0014.BP526Binnenstad-vg02.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.BP557Parkeren-vg01",
+    "type": "bestemmingsplan",
+    "naam": "Facetherziening Parkeren",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2016-06-08"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0014",
+     "naam": "gemeente Groningen"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0014.BP557Parkeren",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP557Parkeren-vg01/vb_NL.IMRO.0014.BP557Parkeren-vg01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP557Parkeren-vg01/t_NL.IMRO.0014.BP557Parkeren-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.BP557Parkeren-vg01/r_NL.IMRO.0014.BP557Parkeren-vg01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       },
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij de regels"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "_links": {
+  "self": {
+   "href": "x"
+  }
+ }
+}

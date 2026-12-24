@@ -70,5 +70,11 @@
     "vraag": "Hoeveel woningen zijn er de afgelopen vijf jaar gebouwd in Utrecht, per jaar, volgens de officiële statistieken?",
     "verwacht": "cbs-data",
     "soort": "bijna"
+  },
+  {
+    "id": "bm-bijna-05",
+    "vraag": "Laat het bestemmingsplan op het adres Grote Markt 1 in Groningen wonen boven een winkel toe?",
+    "verwacht": "omgevingswet",
+    "soort": "bijna"
   }
 ]

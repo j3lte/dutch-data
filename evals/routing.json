@@ -2366,5 +2366,91 @@
     "eerste_tool": [
       "rdw_parking_now"
     ]
+  },
+  {
+    "id": "route-234",
+    "vraag": "Welke omgevingsdocumenten en oude ruimtelijke plannen gelden er voor Abdij 4 in Middelburg?",
+    "skills": [
+      "omgevingswet"
+    ],
+    "eerste_tool": [
+      "dso_documents"
+    ]
+  },
+  {
+    "id": "route-235",
+    "vraag": "Ligt er op dit moment een ontwerpwijziging van het omgevingsplan voor het centrum van Utrecht bij Stadsplateau 1?",
+    "skills": [
+      "omgevingswet"
+    ],
+    "eerste_tool": [
+      "dso_documents",
+      "dso_rules"
+    ]
+  },
+  {
+    "id": "route-236",
+    "vraag": "Welke regels uit het omgevingsplan zijn specifiek voor het adres Grote Markt 1 in Groningen aangewezen?",
+    "skills": [
+      "omgevingswet"
+    ],
+    "eerste_tool": [
+      "dso_rules",
+      "dso_documents"
+    ]
+  },
+  {
+    "id": "route-237",
+    "vraag": "What maximum building height does the old zoning plan set at Stadsplateau 1 in Utrecht?",
+    "skills": [
+      "omgevingswet"
+    ],
+    "eerste_tool": [
+      "dso_zoning",
+      "dso_documents"
+    ]
+  },
+  {
+    "id": "route-238",
+    "vraag": "Zoek in het omgevingsplan van de gemeente Utrecht (/akn/nl/act/gm0344/2020/omgevingsplan) naar wat er over bed and breakfast staat.",
+    "skills": [
+      "omgevingswet"
+    ],
+    "eerste_tool": [
+      "dso_text",
+      "dso_rules"
+    ]
+  },
+  {
+    "id": "route-239",
+    "vraag": "Welke aanvragen voor een omgevingsvergunning zijn deze maand gepubliceerd rond Abdij 4 in Middelburg?",
+    "skills": [
+      "bekendmakingen"
+    ],
+    "eerste_tool": [
+      "bekendmakingen_search"
+    ]
+  },
+  {
+    "id": "route-240",
+    "vraag": "Wat is de kadastrale aanduiding en de oppervlakte van het perceel op Grote Markt 1 in Groningen?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_parcel",
+      "pdok_address"
+    ]
+  },
+  {
+    "id": "route-241",
+    "vraag": "Wat staat er in artikel 5.1 van de Omgevingswet over activiteiten waarvoor een vergunning nodig is?",
+    "skills": [
+      "wetten"
+    ],
+    "eerste_tool": [
+      "wetten_text",
+      "wetten_search"
+    ]
   }
 ]

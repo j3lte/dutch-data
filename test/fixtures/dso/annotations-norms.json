@@ -1,0 +1,148 @@
+{
+ "geselecteerdeLocatieRefs": [
+  "nl.imow-gm1982.gebiedengroep.43870d96761c40028b5e3e856320dd7d",
+  "nl.imow-gm1982.ambtsgebied.9999999999",
+  "nl.imow-gm1982.gebiedengroep.2560ef888c8b46d896b05bf23089c173"
+ ],
+ "regelteksten": [],
+ "regelsVoorIedereen": [],
+ "locaties": [
+  {
+   "identificatie": "nl.imow-gm1982.ambtsgebied.9999999999",
+   "locatieType": "Ambtsgebied",
+   "geometrieIdentificatie": "GM1982_20230101",
+   "noemer": "Ambtsgebied Gemeente Land van Cuijk"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.43870d96761c40028b5e3e856320dd7d",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "e2c922ec-ae05-4577-af77-35626d405113",
+   "noemer": "archeologisch waardengebied"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.4874b28225984440b7394adea914cb03",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "5a79ec04-4cd3-486a-8f06-d22cc810cf01",
+   "noemer": "waarde archeologie 1"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.deea67ab10744ad9aff25993580862c4",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "8f98ad8f-1b2e-469e-a911-d8742420b70a",
+   "noemer": "waarde archeologie 7b"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.ecb96917d6654087a9127abb4bfcf3ac",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "473f24ba-0a65-4424-91f3-8c897c9fca13",
+   "noemer": "waarde archeologie 6"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.2560ef888c8b46d896b05bf23089c173",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "1cfc0883-4dd9-4d03-acd3-95f2c797128d",
+   "noemer": "waarde archeologie 4"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.8572f3fcf8074a12b7839c87dac9d11b",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "f1636580-2ae2-4963-a266-0c5de991e984",
+   "noemer": "waarde archeologie 2"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.87507b22233b419cb81fb8a4cb4cf893",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "a30a4029-c421-4240-a77d-1bb70507ebd4",
+   "noemer": "waarde archeologie 5"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.71ec28cbd0604bd0a1e8ac05da623d2b",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "93cae36c-af02-4ec2-b624-9de65601fb59",
+   "noemer": "waarde archeologie 7a"
+  },
+  {
+   "identificatie": "nl.imow-gm1982.gebiedengroep.39e7f10164a64ab9b1987e8032b43ba8",
+   "locatieType": "Gebiedengroep",
+   "geometrieIdentificatie": "7995294d-f91d-4621-b0a0-3cd6ffb93ff2",
+   "noemer": "waarde archeologie 3"
+  }
+ ],
+ "omgevingsnormen": [
+  {
+   "identificatie": "nl.imow-gm1982.omgevingsnorm.440d9c9b04df4b6ca5bb20c23152214d",
+   "naam": "archeologische verstoringsoppervlakte",
+   "type": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/typenorm/id/concept/Oppervlakte",
+    "waarde": "oppervlakte"
+   },
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/omgevingsnorm/id/concept/Bodem",
+    "waarde": "bodem"
+   },
+   "normwaarden": [
+    {
+     "identificatie": "nl.imow-gm1982.normwaarde.9374678de22f4511ba678bf7cca23836",
+     "locatieRefs": [
+      "nl.imow-gm1982.gebiedengroep.2560ef888c8b46d896b05bf23089c173"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vog007"
+     },
+     "kwantitatieveWaarde": 100
+    }
+   ],
+   "eenheid": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/eenheid/id/concept/VierkanteMeter",
+    "waarde": "vierkante meter"
+   },
+   "symboolcodes": {
+    "vlak": "vog007"
+   }
+  },
+  {
+   "identificatie": "nl.imow-gm1982.omgevingsnorm.bf56ca2266e6475bb853bc4f63a84f2a",
+   "naam": "archeologische verstoringsdiepte",
+   "type": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/typenorm/id/concept/Diepte",
+    "waarde": "diepte"
+   },
+   "groep": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/omgevingsnorm/id/concept/Bodem",
+    "waarde": "bodem"
+   },
+   "normwaarden": [
+    {
+     "identificatie": "nl.imow-gm1982.normwaarde.db24768409ae48c89f65eb5237281fea",
+     "locatieRefs": [
+      "nl.imow-gm1982.gebiedengroep.2560ef888c8b46d896b05bf23089c173",
+      "nl.imow-gm1982.gebiedengroep.ecb96917d6654087a9127abb4bfcf3ac",
+      "nl.imow-gm1982.gebiedengroep.87507b22233b419cb81fb8a4cb4cf893",
+      "nl.imow-gm1982.gebiedengroep.4874b28225984440b7394adea914cb03",
+      "nl.imow-gm1982.gebiedengroep.8572f3fcf8074a12b7839c87dac9d11b",
+      "nl.imow-gm1982.gebiedengroep.39e7f10164a64ab9b1987e8032b43ba8"
+     ],
+     "symbolisatie": {
+      "geometrieType": "vlak",
+      "symboolcode": "vog007"
+     },
+     "kwantitatieveWaarde": 30
+    }
+   ],
+   "eenheid": {
+    "code": "http://standaarden.omgevingswet.overheid.nl/eenheid/id/concept/Centimeter",
+    "waarde": "centimeter"
+   },
+   "symboolcodes": {
+    "vlak": "vog007"
+   }
+  }
+ ],
+ "regelingsgebieden": [
+  {
+   "identificatie": "nl.imow-gm1982.regelingsgebied.9999999999",
+   "locatieRef": "nl.imow-gm1982.ambtsgebied.9999999999"
+  }
+ ]
+}

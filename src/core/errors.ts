@@ -80,7 +80,7 @@ export function clientMessage(cause: Cause.Cause<unknown>, now: number): { messa
     const err = reason.error;
     if (err instanceof ToolInputError) return { message: err.hint ? `${err.message}\n${err.hint}` : err.message, expected: true };
     if (err instanceof UpstreamError) {
-      const status = err.status ? ` (HTTP ${err.status})` : "";
+      const status = err.status && !err.message.includes(`(HTTP ${err.status}`) ? ` (HTTP ${err.status})` : "";
       return { message: `${err.source} upstream error${status}: ${err.message}`, expected: true };
     }
     if (err instanceof SourceUnavailable) {

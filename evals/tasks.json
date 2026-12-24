@@ -2412,5 +2412,54 @@
         "Aurobindo"
       ]
     ]
+  },
+  {
+    "id": "task-ow-01",
+    "vraag": "Volgens het oude bestemmingsplan bij Stadsplateau 1 in Utrecht: wat is daar de maximale bouwhoogte in meters?",
+    "skills": [
+      "omgevingswet"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 90
+        }
+      ],
+      "tools": [
+        "dso_zoning"
+      ]
+    },
+    "check": [
+      [
+        "dso",
+        "zoning",
+        "Stadsplateau 1, Utrecht"
+      ]
+    ]
+  },
+  {
+    "id": "task-ow-02",
+    "vraag": "Onder welke AKN-identificatie staat het omgevingsplan van de gemeente Utrecht in het Digitaal Stelsel Omgevingswet?",
+    "skills": [
+      "omgevingswet"
+    ],
+    "expect": {
+      "ids": [
+        "akn/nl/act/gm0344/2020/omgevingsplan"
+      ],
+      "tools": [
+        "dso_documents",
+        "dso_rules"
+      ]
+    },
+    "check": [
+      [
+        "dso",
+        "documents",
+        "Stadsplateau 1, Utrecht",
+        "--soort",
+        "regels"
+      ]
+    ]
   }
 ]

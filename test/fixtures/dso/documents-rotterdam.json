@@ -1,0 +1,62 @@
+{
+ "_embedded": {
+  "regelingen": [
+   {
+    "identificatie": "/akn/nl/act/gm0599/2020/omgevingsplan",
+    "type": {
+     "waarde": "Omgevingsplan"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "gemeente Rotterdam"
+    },
+    "geregistreerdMet": {
+     "versie": 3,
+     "beginGeldigheid": "2025-12-25",
+     "eindGeldigheid": "2027-01-14"
+    },
+    "citeerTitel": "Omgevingsplan gemeente Rotterdam",
+    "expressionId": "/akn/nl/act/gm0599/2020/omgevingsplan/nld@2025-11-25;10083083",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/gm0599/2020/omgevingsplan/nld@2025-11-25;10083083"
+   },
+   {
+    "identificatie": "/akn/nl/act/pv28/2024/omgevingsvisie-1",
+    "type": {
+     "waarde": "Omgevingsvisie"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "provincie Zuid-Holland"
+    },
+    "geregistreerdMet": {
+     "versie": 4,
+     "beginGeldigheid": "2026-10-01"
+    },
+    "citeerTitel": "Omgevingsvisie Zuid-Holland",
+    "expressionId": "/akn/nl/act/pv28/2024/omgevingsvisie-1/nld@2026-09-28;10",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/pv28/2024/omgevingsvisie-1/nld@2026-09-28;10"
+   },
+   {
+    "identificatie": "/akn/nl/act/mnre1034/2018/BWBR0041313",
+    "type": {
+     "waarde": "AMvB"
+    },
+    "aangeleverdDoorEen": {
+     "naam": "ministerie van Binnenlandse Zaken en Koninkrijksrelaties"
+    },
+    "geregistreerdMet": {
+     "versie": 12,
+     "beginGeldigheid": "2026-10-01",
+     "eindGeldigheid": "2027-01-01"
+    },
+    "citeerTitel": "Besluit kwaliteit leefomgeving",
+    "expressionId": "/akn/nl/act/mnre1034/2018/BWBR0041313/nld@11-0",
+    "publicatieID": "https://identifier.overheid.nl/akn/nl/act/mnre1034/2018/BWBR0041313/nld@11-0"
+   }
+  ]
+ },
+ "page": {
+  "number": 1,
+  "size": 200,
+  "totalElements": 3,
+  "totalPages": 1
+ }
+}

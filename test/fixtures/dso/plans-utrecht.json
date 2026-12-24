@@ -1,0 +1,315 @@
+{
+ "_embedded": {
+  "plannen": [
+   {
+    "id": "NL.IMRO.0344.BPTAMWARMBEURSGEB-VA01",
+    "type": "bestemmingsplan",
+    "naam": "TAM-omgevingsplan Warmtesysteem Beursgebied",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2025-12-18"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0344",
+     "naam": "gemeente Utrecht"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0344.BPTAMWARMBEURSGEB",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": true,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPTAMWARMBEURSGEB-VA01/vb_NL.IMRO.0344.BPTAMWARMBEURSGEB-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPTAMWARMBEURSGEB-VA01/t_NL.IMRO.0344.BPTAMWARMBEURSGEB-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPTAMWARMBEURSGEB-VA01/r_NL.IMRO.0344.BPTAMWARMBEURSGEB-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Chw bestemmingsplan Algemene regels Utrecht",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2023-02-02"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0344",
+     "naam": "gemeente Utrecht"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0344.BPCHWALGREGUTRECHT",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01/vb_NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01/b_NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01_tb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01/t_NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01/b_NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01_rb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01/r_NL.IMRO.0344.BPCHWALGREGUTRECHT-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01",
+    "type": "bestemmingsplan",
+    "naam": "Chw Algemene regels over bouwen en gebruik",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2017-11-30"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0344",
+     "naam": "gemeente Utrecht"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0344.BPALGREGBOUWENGEBR",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": true,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01/vb_NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01/r_NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "bijlage bij toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01/b_NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01_tb.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01/t_NL.IMRO.0344.BPALGREGBOUWENGEBR-VA01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0344.BPSTADSKANTOVTERM-0601",
+    "type": "bestemmingsplan",
+    "naam": "Stadskantoor en OV-terminal",
+    "planstatusInfo": {
+     "planstatus": "onherroepelijk",
+     "datum": "2011-03-15"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0344",
+     "naam": "gemeente Utrecht"
+    },
+    "dossier": {
+     "id": "NL.IMRO.0344.BPSTADSKANTOVTERM",
+     "status": "geheel onherroepelijk in werking"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPSTADSKANTOVTERM-0601/vb_NL.IMRO.0344.BPSTADSKANTOVTERM-0601.pdf",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPSTADSKANTOVTERM-0601/t_NL.IMRO.0344.BPSTADSKANTOVTERM-0601_index.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting",
+        "titel": "Toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPSTADSKANTOVTERM-0601/tb_NL.IMRO.0344.BPSTADSKANTOVTERM-0601_index.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij toelichting",
+        "titel": "Bijlagen bij toelichting"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPSTADSKANTOVTERM-0601/r_NL.IMRO.0344.BPSTADSKANTOVTERM-0601_index.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels",
+        "titel": "Regels"
+       }
+      ]
+     },
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0344.BPSTADSKANTOVTERM-0601/rb_NL.IMRO.0344.BPSTADSKANTOVTERM-0601_index.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "bijlagen bij regels",
+        "titel": "Bijlagen bij regels"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.03440000VIGBPH11-",
+    "type": "gemeentelijk plan; bestemmingsplan artikel 10",
+    "naam": "hoog catharijne",
+    "planstatusInfo": {
+     "planstatus": "onherroepelijk",
+     "datum": "1970-04-03"
+    },
+    "publicerendBevoegdGezag": {
+     "type": "gemeentelijke overheid",
+     "code": "0344",
+     "naam": "gemeente Utrecht"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "beroepEnBezwaar": "Nee",
+    "heeftOnderdelen": [
+     {
+      "type": "plankaart",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.03440000VIGBPH11-/p_NL.IMRO.03440000VIGBPH11-.pdf"
+      ]
+     },
+     {
+      "type": "voorschriften/regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.03440000VIGBPH11-/v_NL.IMRO.03440000VIGBPH11-.pdf"
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.03440000VIGBPH11-/t_NL.IMRO.03440000VIGBPH11-.pdf"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "_links": {
+  "self": {
+   "href": "x"
+  }
+ }
+}

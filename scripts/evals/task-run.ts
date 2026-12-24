@@ -3,10 +3,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { loadConfig } from "../../src/core/config.ts";
 import type { CliOptions, StopKind, StopState } from "../eval-skills.ts";
 import { mcpConfigJson, runCase, taskArgs } from "./claude.ts";
 import { gradeRun } from "./grade.ts";
 import { checkIsolation, checkMcpArmIsolation, checkToolNames } from "./isolation.ts";
+import { lockedReason } from "./keys.ts";
 import { LIMIT_TEXT } from "./limit.ts";
 import { pluginSkillNames, type LoadedSets } from "./sets.ts";
 import { ARMS, renderTaskMarkdown, summariseTasks, type Arm, type TaskResult } from "./task-score.ts";
@@ -73,6 +75,16 @@ export function carryOverTasks(report: TaskReport, model: string, knownIds: Read
     throw new Error(`--resume: the report was made with model ${report.meta.model}, not ${model}; pass --model ${report.meta.model}`);
   }
   return report.results.filter((r) => knownIds.has(r.id));
+}
+
+/** The tasks that can run with the keys in this environment; each one left out is named. */
+export function withoutLocked(tasks: readonly TaskCase[], env: NodeJS.ProcessEnv = process.env): TaskCase[] {
+  const config = loadConfig(env);
+  return tasks.filter((t) => {
+    const reason = lockedReason(t.expect.tools ?? [], config);
+    if (reason !== undefined) console.log(`skip ${t.id}: ${reason}`);
+    return reason === undefined;
+  });
 }
 
 // --- one run --------------------------------------------------------------------------------------------------------
@@ -285,7 +297,7 @@ export async function runTasksMode(o: CliOptions, sets: LoadedSets, deps: TaskDe
   }
   const carried = loadResumed(o, new Set(loaded.tasks.map((t) => t.id)), deps.root);
   const arms: readonly Arm[] = o.arm ? [o.arm] : ARMS;
-  const jobs = expandTaskRuns(selectTasks(loaded.tasks, o), o.runs, arms, new Set(carried.map(taskKey)));
+  const jobs = expandTaskRuns(withoutLocked(selectTasks(loaded.tasks, o)), o.runs, arms, new Set(carried.map(taskKey)));
   if (o.dryRun || jobs.length === 0) {
     printDryRun(o, deps.root, jobs);
     return 0;

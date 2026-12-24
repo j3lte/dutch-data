@@ -755,6 +755,43 @@ export function findAddressDoc<D extends AdresDoc = AdresDoc>(c: PdokCaller, inp
   return findAddress(c, input, fl, placeHint) as Pdok<FoundAddress<D>>;
 }
 
+/** A parcel doc as far as the link needs it; the caller's `fl` decides which more fields it carries. */
+export interface ParcelDoc extends PdokDoc {
+  identificatie?: string;
+}
+
+export interface LinkedParcels<A, D> {
+  address: A;
+  /** A fuzzy fallback matched the address, not the exact street + number. */
+  approx: boolean;
+  /** The linked parcels the Locatieserver has, in the address's order (main parcel first), at most `max`. */
+  parcels: D[];
+  /** How many parcel ids the address links, asked or not. */
+  linked: number;
+  /** Ids that were asked and not returned. */
+  missing: number;
+  bron: string[];
+}
+
+/** The address of `input` and the parcels its doc links (`gekoppeld_perceel`): one request each. */
+export const linkedParcels = Effect.fn("shared.pdok.linkedParcels")(function* <A extends AdresDoc, D extends ParcelDoc>(
+  c: PdokCaller,
+  input: string,
+  o: { fl: string; addressFields?: readonly string[]; max: number; placeHint: string },
+): PdokFn<LinkedParcels<A, D>> {
+  const fields = ["gekoppeld_perceel", ...(o.addressFields ?? [])].join(",");
+  const { doc, url, approx } = yield* findAddressDoc<A>(c, input, fields, o.placeHint);
+  const ids = ((doc.gekoppeld_perceel ?? []) as string[]).filter(Boolean);
+  const found = { address: doc, approx, linked: ids.length };
+  if (!ids.length) return { ...found, parcels: [], missing: 0, bron: [url] };
+  const shown = ids.slice(0, o.max);
+  const list = shown.map((i) => `"${quote(i)}"`).join(" OR ");
+  const page = yield* searchFree<D>(c, { q: "*:*", fq: `type:perceel AND identificatie:(${list})`, fl: o.fl, rows: o.max });
+  const order = new Map(shown.map((id, i) => [id, i]));
+  const parcels = [...page.docs].sort((x, y) => (order.get(x.identificatie ?? "") ?? 0) - (order.get(y.identificatie ?? "") ?? 0));
+  return { ...found, parcels, missing: shown.length - parcels.length, bron: [url, page.url] };
+});
+
 /** An area: its display name, Locatieserver type and boundary, plus the envelope for a server-side bbox. */
 export interface Area {
   naam: string;

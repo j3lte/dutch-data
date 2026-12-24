@@ -80,6 +80,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   roo: 3_700, // 3 662
   // 2026-12-22 (#134): cbg_search and cbg_medicine; search has fourteen filters
   cbg: 2_750, // 2 500
+  // 2026-12-24 (#146): four tools on the Omgevingswet and the old plans, with when to take which
+  dso: 2_900, // 2 632
 };
 
 export interface ToolSize {

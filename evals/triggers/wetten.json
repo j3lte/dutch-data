@@ -118,5 +118,11 @@
     "vraag": "What does Belgian law say about the notice period when an employer dismisses someone?",
     "verwacht": null,
     "soort": "bijna"
+  },
+  {
+    "id": "wet-bijna-09",
+    "vraag": "Wat bepaalt het omgevingsplan van Utrecht over het kappen van bomen rond Stadsplateau 1?",
+    "verwacht": "omgevingswet",
+    "soort": "bijna"
   }
 ]

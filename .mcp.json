@@ -7,7 +7,9 @@
         "OUTPUT_FORMAT": "${user_config.output_format}",
         "RAW_TOOLS": "${user_config.allow_raw_tools}",
         "SOURCES": "${user_config.sources}",
-        "DUTCH_DATA_RDW_APP_TOKEN": "${user_config.rdw_app_token}"
+        "DUTCH_DATA_RDW_APP_TOKEN": "${user_config.rdw_app_token}",
+        "DUTCH_DATA_DSO_API_KEY": "${user_config.dso_api_key}",
+        "DUTCH_DATA_DSO_PLANNEN_API_KEY": "${user_config.dso_plannen_api_key}"
       }
     }
   }

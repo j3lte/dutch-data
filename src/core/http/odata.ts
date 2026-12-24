@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import type { SourceUnavailable } from "../errors.ts";
 import { UpstreamError } from "../errors.ts";
 import { odataMessage } from "../../lib/odata.ts";
-import { Upstream, type RequestSpec } from "./upstream.ts";
+import { INVALID_JSON, Upstream, type RequestSpec } from "./upstream.ts";
 
 const NOT_SUPPORTED = /not (allowed|supported|valid)/i;
 /** Statuses whose OData error body we read ourselves (no blind retry). */
@@ -81,7 +81,7 @@ export function parse<T>(body: string, url: string, source: string, status: numb
   try {
     return Effect.succeed(JSON.parse(body) as T);
   } catch {
-    const message = `invalid JSON from ${new URL(url).host}`;
+    const message = `${INVALID_JSON} ${new URL(url).host}`;
     return Effect.fail(new UpstreamError({ source, status, message, url, reason: "refused" }));
   }
 }

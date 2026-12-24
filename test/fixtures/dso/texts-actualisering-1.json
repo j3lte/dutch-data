@@ -1,0 +1,718 @@
+{
+ "_embedded": {
+  "teksten": [
+   {
+    "id": "NL.IMRO.PT.0344.BPACTUALDIVGEB14-VA01_ROOT",
+    "titel": "Actualisering diverse gebieden stad 2014",
+    "volgnummer": 1,
+    "artikelType": "geo",
+    "kruimelpad": []
+   },
+   {
+    "id": "NL.IMRO.PT.regels.s87",
+    "titel": "Regels",
+    "volgnummer": 2,
+    "artikelType": "geo",
+    "kruimelpad": []
+   },
+   {
+    "id": "NL.IMRO.PT.regels._1_Inleidenderegels",
+    "titel": "Hoofdstuk 1 Inleidende regels",
+    "volgnummer": 3,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._1_Begrippen",
+    "titel": "Artikel 1 Begrippen",
+    "volgnummer": 4,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._1_Inleidenderegels",
+      "titel": "Hoofdstuk 1 Inleidende regels",
+      "volgnummer": 3
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._2_Wijzevanmeten",
+    "titel": "Artikel 2 Wijze van meten",
+    "volgnummer": 95,
+    "artikelType": "algemeen",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._1_Inleidenderegels",
+      "titel": "Hoofdstuk 1 Inleidende regels",
+      "volgnummer": 3
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+    "titel": "Hoofdstuk 2 Bestemmingsregels",
+    "volgnummer": 102,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3_Bedrijventerrein",
+    "titel": "Artikel 3 Bedrijventerrein",
+    "volgnummer": 103,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.1_Bestemmingsomschrijving",
+    "titel": "3.1 Bestemmingsomschrijving",
+    "volgnummer": 104,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Bedrijventerrein",
+      "titel": "Artikel 3 Bedrijventerrein",
+      "volgnummer": 103
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">De voor <span class=\"interneVerwijzing\" data-imro-plan-id=\"NL.IMRO.0344.BPACTUALDIVGEB14-VA01\" data-imro-tekst-id=\"NL.IMRO.PT.regels._3_Bedrijventerrein\" role=\"link\">Bedrijventerrein</span> aangewezen gronden zijn bestemd voor:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>bedrijven en activiteiten, waar dit specifiek is aangeduid uitsluitend voor: <table> <tbody> <tr> <td><strong>Bedrijven uit de in bijlage genoemde categorieën:<br /></strong> </td> <td><strong>ter plaatse van de aanduiding:</strong> </td></tr> <tr> <td>1 tot en met 2 </td> <td>'bedrijf tot en met categorie 2'<br /> </td></tr> <tr> <td>1 tot en met 3.1 </td> <td>'bedrijf tot en met categorie 3.1'<br /> </td></tr></tbody> </table></li> <li><span class=\"lijstnummer\">b. </span>aan de bedrijfsactiviteiten ondergeschikte en daarmee samenhangende kantoorruimte;</li> <li><span class=\"lijstnummer\">c. </span>de bij de bestemming behorende verkeers-, parkeer- en groenvoorzieningen, nutsvoorzieningen, water, tuinen, erven en terreinen.</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.2_Bouwregels",
+    "titel": "3.2 Bouwregels",
+    "volgnummer": 105,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Bedrijventerrein",
+      "titel": "Artikel 3 Bedrijventerrein",
+      "volgnummer": 103
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Binnen deze bestemming mogen bouwwerken ten dienste van deze bestemming worden gebouwd met inachtneming van de volgende bepalingen:</p>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.2.1_Gebouwen",
+    "titel": "3.2.1 Gebouwen",
+    "volgnummer": 106,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Bedrijventerrein",
+      "titel": "Artikel 3 Bedrijventerrein",
+      "volgnummer": 103
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3.2_Bouwregels",
+      "titel": "3.2 Bouwregels",
+      "volgnummer": 105
+     }
+    ],
+    "inhoud": "<ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>het bebouwingspercentage ter plaatse van de aanduiding 'maximum bebouwingspercentage' mag niet worden overschreden; </li> <li><span class=\"lijstnummer\">b. </span>de bouwhoogte ter plaatse van de aanduiding 'maximum bouwhoogte' mag niet worden overschreden.</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.2.2_Bouwwerkengeengebouwenzijnde",
+    "titel": "3.2.2 Bouwwerken, geen gebouwen zijnde",
+    "volgnummer": 107,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Bedrijventerrein",
+      "titel": "Artikel 3 Bedrijventerrein",
+      "volgnummer": 103
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3.2_Bouwregels",
+      "titel": "3.2 Bouwregels",
+      "volgnummer": 105
+     }
+    ],
+    "inhoud": "<ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>de bouwhoogte van bouwwerken, geen gebouwen zijnde mag maximaal 3 meter bedragen;</li> <li><span class=\"lijstnummer\">b. </span>het onder a. gestelde geldt niet voor bouwwerken, geen gebouwen zijnde ter geleiding, begeleiding en regeling van het verkeer;</li> <li><span class=\"lijstnummer\">c. </span>in afwijking van het gestelde onder a. mag de bouwhoogte van palen en masten maximaal 6 meter bedragen. </li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.3_Specifiekegebruiksregels",
+    "titel": "3.3 Specifieke gebruiksregels",
+    "volgnummer": 108,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Bedrijventerrein",
+      "titel": "Artikel 3 Bedrijventerrein",
+      "volgnummer": 103
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Met betrekking tot het gebruik gelden de volgende regels:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>Bevi-inrichtingen zijn niet toegestaan;</li> <li><span class=\"lijstnummer\">b. </span>opslag van meer dan 10.000 kg consumentenvuurwerk is niet toegestaan;</li> <li><span class=\"lijstnummer\">c. </span>Wgh-inrichtingen zijn niet toegestaan;</li> <li><span class=\"lijstnummer\">d. </span>inrichtingen die zijn vermeld in bijlage C en D van het besluit m.e.r. zijn niet toegestaan;</li> <li><span class=\"lijstnummer\">e. </span>zelfstandige kantoren zijn niet toegestaan; </li> <li><span class=\"lijstnummer\">f. </span>kantoorvloeroppervlakte die meer bedraagt dan 30% van de brutovloeroppervlakte en meer dan 2000 m<sup>2</sup> per bedrijf is, is niet toegestaan.</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.4_Afwijkenvandegebruiksregels",
+    "titel": "3.4 Afwijken van de gebruiksregels",
+    "volgnummer": 109,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Bedrijventerrein",
+      "titel": "Artikel 3 Bedrijventerrein",
+      "volgnummer": 103
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Burgemeester en wethouders zijn bevoegd bij een omgevingsvergunning af te wijken van het bepaalde in artikel <span class=\"interneVerwijzing\" data-imro-plan-id=\"NL.IMRO.0344.BPACTUALDIVGEB14-VA01\" data-imro-tekst-id=\"NL.IMRO.PT.regels._3.1_Bestemmingsomschrijving\" role=\"link\">3.1</span> onder a door bedrijven toe te laten die niet in de bij deze regels behorende Lijst van Bedrijfsactiviteiten zijn vermeld en/of één of twee categorieën hoger dan in artikel <span class=\"interneVerwijzing\" data-imro-plan-id=\"NL.IMRO.0344.BPACTUALDIVGEB14-VA01\" data-imro-tekst-id=\"NL.IMRO.PT.regels._3.1_Bestemmingsomschrijving\" role=\"link\">3.1</span> onder a vermeld, voorzover deze bedrijven naar aard en invloed op de omgeving geacht kunnen worden gelijk te zijn aan de categorieën van de bij deze regels behorende Lijst van Bedrijfsactiviteiten, zoals in artikel <span class=\"interneVerwijzing\" data-imro-plan-id=\"NL.IMRO.0344.BPACTUALDIVGEB14-VA01\" data-imro-tekst-id=\"NL.IMRO.PT.regels._3.1_Bestemmingsomschrijving\" role=\"link\">3.1</span> onder a vermeld.</p>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._3.5_Wijzigingsbevoegdheid",
+    "titel": "3.5 Wijzigingsbevoegdheid",
+    "volgnummer": 110,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._3_Bedrijventerrein",
+      "titel": "Artikel 3 Bedrijventerrein",
+      "volgnummer": 103
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Burgemeester en wethouders kunnen de bij deze regels behorende Lijst van Bedrijfsactiviteiten, wijzigen op grond van artikel 3.6 van de Wet ruimtelijke ordening door het opnemen dan wel afvoeren van een bedrijf, indien ontwikkelingen op het gebied van de milieuhygiëne dan wel technologische ontwikkelingen daartoe aanleiding geven.</p>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4_Centrum",
+    "titel": "Artikel 4 Centrum",
+    "volgnummer": 111,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.1_Bestemmingsomschrijving",
+    "titel": "4.1 Bestemmingsomschrijving",
+    "volgnummer": 112,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">De voor <span class=\"interneVerwijzing\" data-imro-plan-id=\"NL.IMRO.0344.BPACTUALDIVGEB14-VA01\" data-imro-tekst-id=\"NL.IMRO.PT.regels._4_Centrum\" role=\"link\">Centrum</span> aangewezen gronden zijn bestemd voor:</p><table xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"> <tbody> <tr> <td><strong>Doeleinden</strong> </td> <td><strong>begane grond-kelders</strong> </td> <td><strong>verdiepingen</strong> </td></tr> <tr> <td>detailhandel </td> <td>ja </td> <td>nee (2) </td></tr> <tr> <td>dienstverlening </td> <td>ja </td> <td>nee (2) </td></tr> <tr> <td>ter plaatse van de aanduiding 'horeca - 1' voor horeca in de categorie tot en met b </td> <td>ja (1) </td> <td>nee (2) </td></tr> <tr> <td>ter plaatse van de aanduiding 'horeca -2' voor horeca in de categorie tot en met d1 </td> <td>ja (1) </td> <td>nee (2) </td></tr> <tr> <td>ter plaatse van de aanduiding 'horeca - 3' voor horeca in de categorie tot en met d2 </td> <td>ja (1) </td> <td>nee (2) </td></tr> <tr> <td>maatschappelijke voorzieningen, met daaraan ondergeschikt additionele horeca </td> <td>nee (2) </td> <td>nee (2) </td></tr> <tr> <td>cultuur en ontspanning, met daaraan ondergeschikt additionele horeca </td> <td>nee (2) </td> <td>nee (2) </td></tr> <tr> <td>kantoren </td> <td>nee (2) </td> <td>nee (2) </td></tr> <tr> <td>bedrijven, die in de van deze regels deel uitmakende bijlage Lijst van<br />bedrijfsactiviteiten zijn aangeduid als categorie A, B1 en B2 , per geval<br />en plaats bezien, naar hun gevolgen voor de omgeving redelijkerwijs<br />als zodanig kunnen worden aangemerkt </td> <td>nee (2) </td> <td>nee (2) </td></tr> <tr> <td>bij ter plaatse toegestane functies behorende werkplaatsen en<br />atelier-, praktijk-, kantoor- en opslagruimten </td> <td>ja </td> <td>nee (2) </td></tr> <tr> <td>wonen </td> <td>nee (2) </td> <td>Ja </td></tr></tbody></table><p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">(1) ter plaatse van de aanduiding is maximaal één vestiging toegestaan;<br />(2) behoudens legale, bestaande, op de bestaande plaats en in de bestaande omvang.<br /></p><p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">de daarbij behorende:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>tuinen en erven;</li> <li><span class=\"lijstnummer\">b. </span>toegangen en bergingen;</li> <li><span class=\"lijstnummer\">c. </span>fietsenstallingen;</li> <li><span class=\"lijstnummer\">d. </span>ondergrondse afvalinzamelvoorzieningen.</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.2_Bouwregels",
+    "titel": "4.2 Bouwregels",
+    "volgnummer": 113,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Binnen deze bestemming mogen bouwwerken ten dienste van deze bestemming worden gebouwd met inachtneming van de volgende bepalingen:</p>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.2.1_Gebouwen",
+    "titel": "4.2.1 Gebouwen",
+    "volgnummer": 114,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4.2_Bouwregels",
+      "titel": "4.2 Bouwregels",
+      "volgnummer": 113
+     }
+    ],
+    "inhoud": "<ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>de hoofdgebouwen dienen in het bouwvlak te worden gebouwd;</li> <li><span class=\"lijstnummer\">b. </span>het bouwvlak mag volledig worden bebouwd;</li> <li><span class=\"lijstnummer\">c. </span>de goothoogte van hoofdgebouwen mag niet meer en niet minder bedragen dan de bestaande goothoogte van het hoofdgebouw, zoals blijkt uit de gevelopname, opgenomen in bijlage 1;</li> <li><span class=\"lijstnummer\">d. </span>gebouwen mogen worden afgedekt door een kap met een dakhelling van ten minste 30 graden en ten hoogste 60 graden;</li> <li><span class=\"lijstnummer\">e. </span>dakhellingen die bestaan ten tijde van het ter inzage leggen van het ontwerp van het bestemmingsplan die niet voldoen aan hetgeen onder d. is bepaald, mogen worden gehandhaafd en vernieuwd, maar de afwijking mag niet worden vergroot;</li> <li><span class=\"lijstnummer\">f. </span>en het bouwen is in overeenstemming met het bepaalde in artikel 17 (Waarde - Beschermd Stadsgezicht).</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.2.2_Bouwwerkengeengebouwenzijnde",
+    "titel": "4.2.2 Bouwwerken, geen gebouwen zijnde",
+    "volgnummer": 115,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4.2_Bouwregels",
+      "titel": "4.2 Bouwregels",
+      "volgnummer": 113
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Binnen deze bestemming mogen bouwwerken, geen gebouwen zijnde ten dienste van deze bestemming worden gebouwd met inachtneming van de volgende bepalingen:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>op de gronden die vóór en tot ten hoogste 1 meter achter het verlengde van de voorgevel van het hoofdgebouw zijn gelegen, mogen uitsluitend erfafscheidingen met een bouwhoogte van ten hoogste 1 meter worden gebouwd;</li> <li><span class=\"lijstnummer\">b. </span>de (bouw)bouwhoogte van de overige erfafscheidingen mag niet meer bedragen dan 2 meter;</li> <li><span class=\"lijstnummer\">c. </span>de bouwhoogte van de overige bouwwerken, geen gebouwen zijnde, mag ten hoogste 3 meter bedragen;</li> <li><span class=\"lijstnummer\">d. </span>bouwwerken, geen gebouwen zijnde, die bestaan ten tijde van het ter inzage leggen van het ontwerp van het bestemmingsplan die niet voldoen aan hetgeen hier is bepaald, mogen worden gehandhaafd en vernieuwd, maar niet vergroot.</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.2.3_Bijbehorendebouwwerken",
+    "titel": "4.2.3 Bijbehorende bouwwerken",
+    "volgnummer": 116,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4.2_Bouwregels",
+      "titel": "4.2 Bouwregels",
+      "volgnummer": 113
+     }
+    ],
+    "inhoud": "<ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>bijbehorende bouwwerken zijn toegestaan binnen het bestemmingsvlak en mogen zowel binnen als buiten het bouwvlak gebouwd worden;</li> <li><span class=\"lijstnummer\">b. </span>de hoogte van bijbehorende bouwwerken mag het vloerpeil van de eerste verdieping van het hoofdgebouw met niet meer dan 0,3 meter overschrijden;</li> <li><span class=\"lijstnummer\">c. </span>in afwijking van het bepaalde in sub b mag de goothoogte ter plaatse van de aanduiding 'maximale</li> <li><span class=\"lijstnummer\">d. </span>goothoogte' of de bouwhoogte ter plaatse van de aanduiding 'maximale bouwhoogte' niet worden overschreden;</li> <li><span class=\"lijstnummer\">e. </span>de goothoogte van bijbehorende bouwwerken mag niet meer bedragen dan 3 meter;</li> <li><span class=\"lijstnummer\">f. </span>de bouwhoogte van bijbehorende bouwwerken mag niet meer bedragen dan 4,5 meter.</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.3_Dakterrassen",
+    "titel": "4.3 Dakterrassen",
+    "volgnummer": 117,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Dakterrassen zijn toegestaan op hoofdgebouwen, met dien verstande dat:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>het gebouwen betreft die op de architectuur- en bouwhistorische waardenkaart (bijlage 3) zijn aangeduid als 'overige waarden '(grijs);</li> <li><span class=\"lijstnummer\">b. </span>hekwerken of borstweringen zijn toegestaan met een hoogte van maximaal 1,20 meter, gemeten vanaf het dak;</li> <li><span class=\"lijstnummer\">c. </span>de afstand tussen dakterrassen en de dakrand die grenst aan lager gelegen openbare ruimte minimaal 2 meter bedraagt.<br /></li></ol><p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Dakterrassen zijn toegestaan op aan- en bijgebouwen, met dien verstande dat:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>hekwerken of borstweringen zijn toegestaan met een hoogte van maximaal 1,20 meter, gemeten vanaf het dak;</li> <li><span class=\"lijstnummer\">b. </span>de afstand tussen dakterrassen en de dakrand die grenst aan lager gelegen openbare ruimte minimaal 2 meter bedraagt.</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.4_Afwijkenvandebouwregels",
+    "titel": "4.4 Afwijken van de bouwregels",
+    "volgnummer": 118,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Burgemeester en wethouders zijn bevoegd af te wijken van:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>het bepaalde in 4.2.1 onder c. voor het bouwen van een goothoogte, die maximaal 2 meter hoger is dan de toegestane goothoogte indien het gebouwen betreft die op de architectuur- en bouwhistorische waardenkaart (bijlage 3) zijn aangeduid als 'overige waarden' (grijs);</li> <li><span class=\"lijstnummer\">b. </span>Burgemeester en wethouders zijn bevoegd ontheffing te verlenen van het bepaalde in 4.2.1 onder c. voor het bouwen van een goothoogte, die maximaal 0,5 meter hoger is dan de toegestane goothoogte indien het gebouwen betreft die op de architectuur- en bouwhistorische waardenkaart (bijlage 3) zijn aangeduid als' 'vastgestelde architectuur en/of bouwhistorische waarden' (rood) of 'vermoedelijk bouwhistorische waarden' (geel) mits de karakteristieke, met de historische ontwikkeling samenhangende ruimtelijke structuur en stedenbouwkundige kwaliteit niet onevenredig worden aangetast</li> <li><span class=\"lijstnummer\">c. </span>het bepaalde in 4.3 voor het toestaan van dakterrassen op hoofdgebouwen die op de architectuur- en bouwhistorische waardenkaart (bijlage 3) zijn aangeduid als vastgestelde architectuur- en/of bouwhistorische waarden (rood) en/ of vermoedelijke bouwhistorische waarden (geel), met dien verstande dat:</li></ol><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"1\"> <li><span class=\"lijstnummer\">1. </span>het dakenlandschap niet onevenredig wordt aangetast;</li> <li><span class=\"lijstnummer\">2. </span>het 'wonen boven winkels' daardoor wordt bevorderd;</li> <li><span class=\"lijstnummer\">3. </span>door het dakterras de stedenbouwkundige kwaliteit niet onevenredig wordt aangetast;</li> <li><span class=\"lijstnummer\">4. </span>hekwerken of borstweringen zijn toegestaan met een hoogte van maximaal 1,20 meter, gemeten vanaf het dak;</li> <li><span class=\"lijstnummer\">5. </span>de afstand tussen dakterrassen en de dakrand die grenst aan lager gelegen openbare ruimte minimaal 2 meter bedraagt.</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.5_Specifiekegebruiksregels",
+    "titel": "4.5 Specifieke gebruiksregels",
+    "volgnummer": 119,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.5.1_Aan-huis-verbondenberoepofbedrijf",
+    "titel": "4.5.1 Aan-huis-verbonden beroep of bedrijf",
+    "volgnummer": 120,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4.5_Specifiekegebruiksregels",
+      "titel": "4.5 Specifieke gebruiksregels",
+      "volgnummer": 119
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">De uitoefening van een aan-huis-verbonden beroep of -bedrijf in samenhang met wonen is uitsluitend toegestaan indien:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>het vloeroppervlak ten behoeve van de uitoefening van een aan huis verbonden beroep of -bedrijf niet groter is dan 1/3 deel van het vloeroppervlak van de woning, tot een maximum van 40 m², inclusief aanbouwen;</li> <li><span class=\"lijstnummer\">b. </span>het, in geval van bedrijfsactiviteiten, bedrijfsactiviteiten betreft in maximaal categorie A en B1 van de Lijst van Bedrijfsactiviteiten dan wel bedrijfsactiviteiten, waarvoor geen milieuvergunning is vereist;</li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.5.2_Bedbreakfast",
+    "titel": "4.5.2 Bed & breakfast",
+    "volgnummer": 121,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4.5_Specifiekegebruiksregels",
+      "titel": "4.5 Specifieke gebruiksregels",
+      "volgnummer": 119
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">De uitoefening van een bed &amp; breakfast in samenhang met wonen is uitsluitend toegestaan indien:<br />a. ten hoogste 5 bedden in ten hoogste 2 kamers worden gebruikt ten behoeve van de bed &amp; breakfast;<br />b. de hoofdbewoner minimaal 60% van de woning in gebruik houdt voor het wonen.</p>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._4.6_Afwijkenvandegebruiksregels",
+    "titel": "4.6 Afwijken van de gebruiksregels",
+    "volgnummer": 122,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     },
+     {
+      "id": "NL.IMRO.PT.regels._4_Centrum",
+      "titel": "Artikel 4 Centrum",
+      "volgnummer": 111
+     }
+    ],
+    "inhoud": "<p xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">Burgemeester en wethouders zijn bevoegd af te wijken van:</p><ol xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:imropt=\"http://www.geonovum.nl/imro/pt/2012/1.0\" xmlns:xl=\"http://www.w3.org/1999/xlink\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" type=\"a\"> <li><span class=\"lijstnummer\">a. </span>het bepaalde in 4.1 voor het toestaan van ondergeschikte additionele horeca bij detailhandel met dien verstande dat: <ol type=\"1\"> <li><span class=\"lijstnummer\">1. </span>voor winkels tot 1.000 m2 brutovloeroppervlak maximaal 30% van het brutoverkoopoppervlak wordt gebruikt voor additionele horeca met dien verstande dat er een direct relatie dient te bestaan tussen de additionele horeca en de producten die verkocht worden;</li> <li><span class=\"lijstnummer\">2. </span>voor winkels boven 1.000 m2 brutovloeroppervlak maximaal 20% van het brutoverkoopoppervlak wordt gebruikt voor additionele horeca;</li> <li><span class=\"lijstnummer\">3. </span>het horecadeel niet vanaf de straatzijde zichtbaar is;</li> <li><span class=\"lijstnummer\">4. </span>het pand het aanzicht behoudt van een winkel.</li></ol></li> <li><span class=\"lijstnummer\">b. </span>van het bepaalde in 4.5.1 voor het toestaan van bedrijfsactiviteiten in categorie C van de Lijst van Bedrijfsactiviteiten, indien en voor zover deze naar aard en invloed op de omgeving (gelet op de specifieke werkwijze of bijzondere verschijningsvorm) geacht kunnen worden gelijk te zijn aan categorie A en B1 en B2 van de Lijst van Bedrijfsactiviteiten;</li> <li><span class=\"lijstnummer\">c. </span>van het bepaalde in artikel 4.5.2 ten einde de regels met betrekking tot bed &amp; breakfast te verruimen onder voorwaarde dat: <ol type=\"1\"> <li><span class=\"lijstnummer\">1. </span>ten hoogste 10 bedden in ten hoogste 4 kamers worden gebruikt ten behoeve van de bed &amp; breakfast;</li> <li><span class=\"lijstnummer\">2. </span>de hoofdbewoner minimaal 50% van de woning in gebruik dient te houden voor het wonen;</li> <li><span class=\"lijstnummer\">3. </span>de ontheffing niet mag worden toegepast in vrijstaande bijgebouwen.</li></ol></li></ol>"
+   },
+   {
+    "id": "NL.IMRO.PT.regels._5_Gemengd",
+    "titel": "Artikel 5 Gemengd",
+    "volgnummer": 123,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._6_Groen",
+    "titel": "Artikel 6 Groen",
+    "volgnummer": 133,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._7_Groen-1",
+    "titel": "Artikel 7 Groen - 1",
+    "volgnummer": 136,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._8_Groen-2",
+    "titel": "Artikel 8 Groen - 2",
+    "volgnummer": 139,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._9_Verkeer-Railverkeer",
+    "titel": "Artikel 9 Verkeer - Railverkeer",
+    "volgnummer": 142,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._10_Water",
+    "titel": "Artikel 10 Water",
+    "volgnummer": 145,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.PT.regels._11_Water-1",
+    "titel": "Artikel 11 Water - 1",
+    "volgnummer": 148,
+    "artikelType": "geo",
+    "kruimelpad": [
+     {
+      "id": "NL.IMRO.PT.regels.s87",
+      "titel": "Regels",
+      "volgnummer": 2
+     },
+     {
+      "id": "NL.IMRO.PT.regels._2_Bestemmingsregels",
+      "titel": "Hoofdstuk 2 Bestemmingsregels",
+      "volgnummer": 102
+     }
+    ]
+   }
+  ]
+ },
+ "_links": {
+  "next": {
+   "href": "https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4/plannen/NL.IMRO.0344.BPACTUALDIVGEB14-VA01/teksten?page=2&pageSize=100"
+  },
+  "self": {
+   "href": "https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4/plannen/NL.IMRO.0344.BPACTUALDIVGEB14-VA01/teksten?page=1&pageSize=100"
+  }
+ }
+}
