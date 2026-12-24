@@ -107,7 +107,8 @@ function refusal(config: Config, api: Api, url: string) {
 
 function urlOf(api: Api, segments: readonly string[], search: boolean, query: Query): string {
   const path = segments.map((s) => encodeURIComponent(s)).join("/");
-  const params = new URLSearchParams(query).toString();
+  // a space as %20: a `+` means a space only to servers that read a query as a form
+  const params = new URLSearchParams(query).toString().replaceAll("+", "%20");
   return `${api.base}/${path}${search ? "/_zoek" : ""}${params ? `?${params}` : ""}`;
 }
 

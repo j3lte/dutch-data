@@ -28,7 +28,7 @@ describe("dso_documents", () => {
     expect(notes(out)).toContain(ADVICE);
     // outside the pons box: no annotations asked
     expect(requests(P_HOST)).toEqual(["POST /regelingen/_zoek?size=200&_expand=true"]);
-    expect(requests(R_HOST)).toEqual(["POST /plannen/_zoek?pageSize=100&regelStatus=geldend&regelBinding=burgerbindend"]);
+    expect(requests(R_HOST)).toEqual(["POST /plannen/_zoek?pageSize=100&regelStatus=geldend%2Cin%20ontwikkeling"]);
     expect(world().calls).toHaveLength(2);
   });
 
@@ -49,12 +49,48 @@ describe("dso_documents", () => {
     await s.dispose();
   });
 
-  test("beleid: visies and programma's, no old plans", async () => {
+  test("beleid: visies and programma's, the old plans only counted", async () => {
     const out = await call("dso_documents", { locatie: OUTSIDE, soort: "beleid" });
     expect(out.beleid).toHaveLength(13);
     expect(out.regels).toBeUndefined();
     expect(out.oude_plannen).toBeUndefined();
-    expect(requests(R_HOST)).toEqual([]);
+    expect(out.niet_getoond).toContain("oude_plannen 5");
+    expect(requests(R_HOST)).toHaveLength(1);
+  });
+
+  const viewer = () => fixture("plans-viewer");
+
+  test("plans in development and old-style policy are listed apart, with their status", async () => {
+    const out = await call("dso_documents", { locatie: OUTSIDE, soort: "alles" }, { r: viewer });
+    expect(ids(out.oude_plannen)).toEqual(["NL.IMRO.0599.BP1091LijnbkCools-va02"]);
+    expect(ids(out.plannen_in_ontwikkeling)).toEqual(["NL.IMRO.0599.BP1143LijnbkCools-va02", "NL.IMRO.0599.BP1143LijnbkCools-va01", "NL.IMRO.0995.BP00060-OW01"]);
+    expect(out.plannen_in_ontwikkeling[0]).toMatchObject({ status: "vastgesteld", datum: "2025-10-02", regel_status: "in ontwikkeling" });
+    expect(out.oud_beleid.map((p: Obj) => [p.id, p.regel_status])).toEqual([
+      ["NL.IMRO.0000.BZKovi20Novi-3000", "geldend"],
+      ["NL.IMRO.0000.IMsv14GVZ-2000", "in ontwikkeling"],
+      ["NL.IMRO.0014.SV009LevendeRuimte-vg01", "geldend"],
+    ]);
+  });
+
+  test.each([
+    ["regels", ["oude_plannen", "plannen_in_ontwikkeling"], "oud_beleid 3"],
+    ["beleid", ["oud_beleid"], "oude_plannen 1, plannen_in_ontwikkeling 3"],
+    ["ontwerp", ["plannen_in_ontwikkeling"], "oude_plannen 1, oud_beleid 3"],
+  ])("soort=%s lists its groups and counts the others", async (soort, shown, hidden) => {
+    const out = await call("dso_documents", { locatie: OUTSIDE, soort }, { r: viewer });
+    expect(["oude_plannen", "plannen_in_ontwikkeling", "oud_beleid"].filter((g) => out[g])).toEqual(shown);
+    expect(out.niet_getoond).toContain(hidden);
+  });
+
+  test("a status or binding that is not known is shown, not dropped", async () => {
+    const base = plans()[0] as Obj;
+    const rows = [
+      { ...base, id: "NL.IMRO.0000.A", regelStatus: "vervallen" },
+      { ...base, id: "NL.IMRO.0000.B", regelBinding: "zelfbindend" },
+    ];
+    const out = await call("dso_documents", { locatie: OUTSIDE, soort: "alles" }, { r: () => planList(rows) });
+    expect(out.oude_plannen).toMatchObject([{ id: "NL.IMRO.0000.A", regel_status: "vervallen" }]);
+    expect(out.oud_beleid).toMatchObject([{ id: "NL.IMRO.0000.B", regel_status: "geldend", regel_binding: "zelfbindend" }]);
   });
 
   test("pons at the address: replaced plans apart, a TAM plan stays", async () => {
@@ -163,7 +199,7 @@ describe("dso_documents", () => {
     expect(out.regels).toHaveLength(6);
     expect(out.oude_plannen).toBeUndefined();
     expect(notes(out)).toContain("only the documents of the gemeente itself");
-    expect(notes(out)).toContain("Old plans are listed per address only");
+    expect(notes(out)).toContain("Old plans and old-style policy are listed per address only");
     expect(JSON.parse(world().calls.at(-1)?.body ?? "")).toEqual({ bevoegdGezag: ["gm0344"] });
     expect(requests(R_HOST)).toEqual([]);
   });
@@ -202,8 +238,8 @@ describe("dso_documents soort=ontwerp", () => {
     expect(out.ontwerp[0]).toEqual({ id: "open", technischId: "_open", soort: "Omgevingsplan", titel: "Ontwerp open", van: "gemeente Utrecht", besluit: "Besluit open", begin: "2000-01-01", einde: "2099-01-01", staat: "ter inzage", publicatie: "https://identifier.overheid.nl/open" });
     expect(out.ontwerp_gesloten).toBe(4);
     expect(notes(out)).toContain("drafts of every kind");
-    expect(notes(out)).toContain("Old-style (Wro) draft plans are not searched");
-    expect(requests(R_HOST)).toEqual([]);
+    expect(notes(out)).toContain("are in plannen_in_ontwikkeling");
+    expect(requests(R_HOST)).toHaveLength(1);
     expect(requests(P_HOST)).toEqual(["POST /ontwerpregelingen/_zoek?size=200"]);
   });
 
@@ -219,10 +255,12 @@ describe("dso_documents soort=ontwerp", () => {
     expect(out.ontwerp.length + (out.ontwerp_gesloten ?? 0)).toBeGreaterThanOrEqual(38);
   });
 
-  test("without the P key there is nothing to answer", async () => {
-    const e = await fails("dso_documents", { locatie: OUTSIDE, soort: "ontwerp" }, {}, ONLY_R);
-    expect(e._tag).toBe("ToolInputError");
-    expect(e.message).toContain("DSO_API_KEY is not set here");
+  test("with only the plannen key: the old plans in development, and the drafts named as not checked", async () => {
+    const out = await call("dso_documents", { locatie: OUTSIDE, soort: "ontwerp" }, { r: () => fixture("plans-viewer") }, ONLY_R);
+    expect(out.ontwerp).toBeUndefined();
+    expect(out.plannen_in_ontwikkeling).toHaveLength(3);
+    expect(notes(out)).toContain("Not checked: drafts (ontwerpregelingen) at this place");
+    expect(notes(out)).toContain("DSO_API_KEY is not set here");
   });
 
   test("alles: documents, old plans and drafts", async () => {

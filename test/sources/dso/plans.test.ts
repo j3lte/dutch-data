@@ -24,6 +24,7 @@ describe("toPlan", () => {
       alleenPdf: false,
       isHistorisch: false,
       regelStatus: "geldend",
+      regelBinding: "burgerbindend",
     });
   });
 
@@ -122,5 +123,12 @@ describe("ponsBoxes", () => {
     const pons = ponsBoxes(documents({ boundingBox: box(0) }, {}));
     expect(inPonsBox([[50, 5], [5, 5]], pons)).toBe("mogelijk");
     expect(inPonsBox([[50, 5]], pons)).toBe("onbekend");
+  });
+});
+
+describe("the link of a structuurvisie", () => {
+  test("is the document itself, not the decision", () => {
+    const plan = toPlan({ id: "x", verwijzingNaarVaststellingsbesluit: "https://example.org/vb.pdf", heeftOnderdelen: [{ type: "document", externeReferenties: ["https://example.org/d.pdf"] }] });
+    expect(plan.link).toBe("https://example.org/d.pdf");
   });
 });

@@ -141,6 +141,27 @@ describe("dso_zoning", () => {
     expect(notes(out)).toContain("is not among the plans in force at this place");
   });
 
+  const viewer = (q: Request) => (q.path === "/plannen/_zoek" ? fixture("plans-viewer") : q.path.endsWith("/planobjecten/_zoek") ? noObjects() : undefined);
+
+  test("plans in development are named and not read; policy is left out", async () => {
+    const out = await call("dso_zoning", { locatie: OUTSIDE }, { r: viewer });
+    expect(out.plannen.map((p: Obj) => p.id)).toEqual(["NL.IMRO.0599.BP1091LijnbkCools-va02"]);
+    expect(notes(out)).toContain("Plans in development at this place, not in force: NL.IMRO.0599.BP1143LijnbkCools-va02 (Lijnbaankwartier-Coolsingel, herziening 2025), ");
+  });
+
+  test("a plan in development is read when asked for, and said to be not in force", async () => {
+    const out = await call("dso_zoning", { locatie: OUTSIDE, plan: "NL.IMRO.0599.BP1143LijnbkCools-va02" }, { r: viewer });
+    expect(out.plannen.map((p: Obj) => [p.id, p.regel_status])).toEqual([["NL.IMRO.0599.BP1143LijnbkCools-va02", "in ontwikkeling"]]);
+    expect(notes(out)).toContain("NL.IMRO.0599.BP1143LijnbkCools-va02 is not in force");
+  });
+
+  test("only plans in development: no plan in force, not no plan at all", async () => {
+    const r = (q: Request) => (q.path === "/plannen/_zoek" ? planList(plans("plans-viewer").slice(0, 2)) : undefined);
+    const out = await call("dso_zoning", { locatie: OUTSIDE }, { r });
+    expect(out.plannen).toBeUndefined();
+    expect(notes(out)).toContain("No old plan in force was found here");
+  });
+
   test("an unknown plan id", async () => {
     const e = await fails("dso_zoning", { locatie: OUTSIDE, plan: "NL.IMRO.0000.NOPE-VA01" });
     expect(e._tag).toBe("ToolInputError");

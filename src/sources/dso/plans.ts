@@ -17,6 +17,7 @@ export interface Plan {
   link?: string;
   isHistorisch?: boolean;
   regelStatus?: string;
+  regelBinding?: string;
   /** Only scanned or printed documents: no objects and no articles to read, which says nothing about the bestemming. */
   alleenPdf: boolean;
 }
@@ -40,6 +41,7 @@ interface RawPlan {
   publicerendBevoegdGezag?: { naam?: string };
   isHistorisch?: boolean;
   regelStatus?: string;
+  regelBinding?: string;
   verwijzingNaarVaststellingsbesluit?: string;
   heeftOnderdelen?: unknown;
 }
@@ -47,6 +49,8 @@ interface RawPlan {
 const RULES = new Set(["regels", "voorschriften/regels"]);
 /** A decision can hold the rules, but is the second choice: it is listed before the rules in some plans. */
 const DECISION = new Set(["besluitdocument"]);
+/** A structuurvisie has no rules: its own text is the document. */
+const POLICY_TEXT = new Set(["document"]);
 const PDF = /\.pdf$/i;
 
 function soortOf(p: RawPlan): string {
@@ -64,7 +68,7 @@ export function toPlan(json: unknown): Plan {
   const parts = items<Onderdeel>(p.heeftOnderdelen);
   const all = parts.flatMap(refs);
   const of = (types: ReadonlySet<string>): string | undefined => parts.filter((o) => types.has(str(o.type))).flatMap(refs)[0];
-  const link = of(RULES) ?? of(DECISION) ?? (str(p.verwijzingNaarVaststellingsbesluit) || all[0]);
+  const link = of(RULES) ?? of(POLICY_TEXT) ?? of(DECISION) ?? (str(p.verwijzingNaarVaststellingsbesluit) || all[0]);
   return {
     id: str(p.id),
     naam: str(p.naam),
@@ -77,9 +81,28 @@ export function toPlan(json: unknown): Plan {
     ...(link ? { link } : {}),
     ...(p.isHistorisch === undefined ? {} : { isHistorisch: p.isHistorisch }),
     ...(p.regelStatus ? { regelStatus: p.regelStatus } : {}),
+    ...(p.regelBinding ? { regelBinding: p.regelBinding } : {}),
     // no parts listed is unknown, not PDF
     alleenPdf: all.length > 0 && all.every((r) => PDF.test(r)) && parts.every((o) => items(o.heeftObjectgerichteTeksten).length === 0),
   };
+}
+
+export interface PlanGroups {
+  /** Binding old plans that are in force. A status that is not known is kept here, and the row shows it. */
+  oud: Plan[];
+  ontwikkeling: Plan[];
+  /** Every binding other than binding on citizens: policy, such as a structuurvisie. */
+  beleid: Plan[];
+}
+
+/** The plans of one reply, which holds those in force and in development, binding or not. */
+export function planGroups(plans: readonly Plan[]): PlanGroups {
+  const groups: PlanGroups = { oud: [], ontwikkeling: [], beleid: [] };
+  for (const plan of plans) {
+    if ((plan.regelBinding ?? "burgerbindend") !== "burgerbindend") groups.beleid.push(plan);
+    else (plan.regelStatus === "in ontwikkeling" ? groups.ontwikkeling : groups.oud).push(plan);
+  }
+  return groups;
 }
 
 /** `replacedIds`: the plans that a `ponsOmgevingsplan=true` search returns at the place. */

@@ -9,7 +9,7 @@ import { documentList, planById, planList, planObjects, type DsoFn, type Listed 
 import { PRESENTEREN_KEY } from "./keys.ts";
 import { planRow, splitByPons, type OldPlans } from "./old-plans.ts";
 import { resolvePlace, type Place } from "./place.ts";
-import type { Plan } from "./plans.ts";
+import { planGroups, type Plan, type PlanGroups } from "./plans.ts";
 import { mergeObjects, type Maat, type Zoning } from "./zoning.ts";
 
 const MAX_PLANS = 15;
@@ -18,6 +18,7 @@ const PARAPLU = /paraplu/i;
 const NOTES = {
   precedence: "A rule in the omgevingsplan can take precedence over these old plans: see dso_rules.",
   none: "No old plan was found here. That does not mean that anything may be built: the omgevingsplan and verordeningen apply (dso_rules, dso_documents).",
+  noneInForce: "No old plan in force was found here. That does not mean that anything may be built: the omgevingsplan and verordeningen apply (dso_rules, dso_documents).",
   morePlans: "More old plans than were read: the list is not complete.",
   moreDocuments: "Not every document was read, so a pons can be missed.",
   pdf: "This plan is only a PDF: it says nothing here about bestemming or height. Read it at link.",
@@ -77,16 +78,41 @@ interface Chosen {
   notes: string[];
 }
 
-/** The plan that was asked for, also when it is replaced or not in force here: said so, not refused. */
-const named = Effect.fn("dso.namedPlan")(function* (id: string, old: OldPlans): DsoFn<Chosen> {
-  const active = old.gelden.find((p) => p.id === id);
-  if (active) return { plans: [active], notes: [] };
-  const replaced = old.vervangen.find((p) => p.id === id);
-  if (replaced) return { plans: [replaced], notes: [`${id} is replaced here by the omgevingsplan (pons): it no longer counts at this point.`] };
+const notInForce = (id: string) => `${id} is not in force: it is a plan in development, and what it says does not apply yet.`;
+
+/** A plan asked for by its id that is not among the plans at this place. */
+const elsewhere = Effect.fn("dso.planElsewhere")(function* (id: string): DsoFn<Chosen> {
   const unknown = inputError(`No plan ${id} exists.`, "Take a plan id from dso_documents, or leave plan out.");
   const other = yield* planById(id).pipe(Effect.catch((e) => Effect.fail(e instanceof UpstreamError && e.status === 404 ? unknown : e)));
-  return { plans: [other], notes: [`${id} is not among the plans in force at this place: what it says here may not count.`] };
+  const development = other.regelStatus === "in ontwikkeling" ? [notInForce(id)] : [];
+  return { plans: [other], notes: [`${id} is not among the plans in force at this place: what it says here may not count.`, ...development] };
 });
+
+/** The plan that was asked for, also when it is replaced or not in force here: said so, not refused. */
+const named = Effect.fn("dso.namedPlan")(function* (id: string, old: OldPlans, groups: PlanGroups): DsoFn<Chosen> {
+  const found = (list: readonly Plan[]) => list.find((p) => p.id === id);
+  const active = found(old.gelden);
+  if (active) return { plans: [active], notes: [] };
+  const replaced = found(old.vervangen);
+  if (replaced) return { plans: [replaced], notes: [`${id} is replaced here by the omgevingsplan (pons): it no longer counts at this point.`] };
+  const development = found(groups.ontwikkeling);
+  if (development) return { plans: [development], notes: [notInForce(id)] };
+  const policy = found(groups.beleid);
+  if (policy) return { plans: [policy], notes: [`${id} is policy (${policy.regelBinding}): it binds no citizen.`, ...(policy.regelStatus === "in ontwikkeling" ? [notInForce(id)] : [])] };
+  return yield* elsewhere(id);
+});
+
+/** The plans in development are named, not read: they do not apply. */
+function inDevelopment({ ontwikkeling }: PlanGroups): string[] {
+  if (!ontwikkeling.length) return [];
+  return [`Plans in development at this place, not in force: ${ontwikkeling.map((p) => `${p.id} (${p.naam})`).join(", ")}. Ask for one with plan to read it.`];
+}
+
+/** What to say when no plan in force was found, or nothing. */
+function noPlans(chosen: Chosen, old: OldPlans, groups: PlanGroups): string[] {
+  if (chosen.plans.length || old.vervangen.length) return [];
+  return [groups.ontwikkeling.length ? NOTES.noneInForce : NOTES.none];
+}
 
 /** Paraplu plans add to others, so they are the first to be left out. */
 function capped({ gelden }: OldPlans): Chosen {
@@ -124,8 +150,9 @@ export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: st
     [planList(geometry), part(PRESENTEREN_KEY, "the omgevingsplan", documentList(documentsAt(geometry)))],
     { concurrency: 2 },
   );
-  const old = yield* splitByPons(place, plans, documents, now);
-  const chosen = input.plan ? yield* named(input.plan, old) : capped(old);
+  const groups = planGroups(plans.rows);
+  const old = yield* splitByPons(place, { rows: groups.oud, compleet: plans.compleet }, documents, now);
+  const chosen = input.plan ? yield* named(input.plan, old, groups) : capped(old);
   const read = yield* readAll(chosen.plans, place, now);
   return {
     ...header(place, dayAt(now)),
@@ -134,7 +161,8 @@ export const dsoZoning = Effect.fn("dso.zoning")(function* (input: { locatie: st
     let_op: [
       ...read.notes,
       ...chosen.notes,
-      ...(chosen.plans.length || old.vervangen.length ? [] : [NOTES.none]),
+      ...noPlans(chosen, old, groups),
+      ...(input.plan ? [] : inDevelopment(groups)),
       ...old.notes,
       ...completeness(plans, !documents.ok || documents.value.compleet),
       ...(chosen.plans.length ? [NOTES.precedence] : []),

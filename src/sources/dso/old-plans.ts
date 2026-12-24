@@ -76,3 +76,12 @@ export function planRow(p: Plan) {
     ...(p.regelStatus && p.regelStatus !== "geldend" ? { regel_status: p.regelStatus } : {}),
   };
 }
+
+/** A plan that binds no citizen: the status is always told, and the binding when it is not plain policy. */
+export function policyRow(p: Plan) {
+  return {
+    ...planRow(p),
+    regel_status: p.regelStatus ?? "onbekend",
+    ...(p.regelBinding && p.regelBinding !== "beleid" ? { regel_binding: p.regelBinding } : {}),
+  };
+}

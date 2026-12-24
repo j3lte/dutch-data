@@ -171,10 +171,11 @@ interface RPage {
 }
 
 const planPages = Effect.fn("dso.planPages")(function* (geometry: Geometry, replaced: boolean): Fetched<Listed<Plan>> {
-  const query = { pageSize: "100", regelStatus: "geldend", regelBinding: "burgerbindend", ...(replaced ? { ponsOmgevingsplan: "true" } : {}) };
+  // what a pons replaces can only be in force and binding; everything else is one question, split by `planGroups`
+  const query: Record<string, string> = replaced ? { regelStatus: "geldend", regelBinding: "burgerbindend", ponsOmgevingsplan: "true" } : { regelStatus: "geldend,in ontwikkeling" };
   const rows: Plan[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
-    const reply = (yield* searchPlannen(["plannen"], plansAt(geometry), { ...query, ...(page > 1 ? { page: String(page) } : {}) })) as RPage;
+    const reply = (yield* searchPlannen(["plannen"], plansAt(geometry), { pageSize: "100", ...query, ...(page > 1 ? { page: String(page) } : {}) })) as RPage;
     const plans = reply?._embedded?.plannen;
     if (!Array.isArray(plans)) return yield* Effect.fail(outage(R_URL, "the API answered without its list of plannen"));
     rows.push(...items(plans).map(toPlan));
@@ -183,7 +184,7 @@ const planPages = Effect.fn("dso.planPages")(function* (geometry: Geometry, repl
   return { rows, compleet: false };
 });
 
-/** The old plans in force at a place; with `replaced` those that the omgevingsplan has replaced there (pons). */
+/** The old plans at a place, in force and in development; with `replaced` those that the omgevingsplan has replaced there (pons). */
 export function planList(geometry: Geometry, replaced = false) {
   return cached("plans", [geometry, replaced], TTL.atPoint, planPages(geometry, replaced));
 }

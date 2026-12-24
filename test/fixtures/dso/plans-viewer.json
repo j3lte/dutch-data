@@ -1,0 +1,294 @@
+{
+ "_embedded": {
+  "plannen": [
+   {
+    "id": "NL.IMRO.0599.BP1143LijnbkCools-va02",
+    "type": "bestemmingsplan",
+    "naam": "Lijnbaankwartier-Coolsingel, herziening 2025",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2025-10-02"
+    },
+    "publicerendBevoegdGezag": {
+     "naam": "gemeente Rotterdam"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "in ontwikkeling",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1143LijnbkCools-va02/vb_NL.IMRO.0599.BP1143LijnbkCools-va02.pdf",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1143LijnbkCools-va02/r_NL.IMRO.0599.BP1143LijnbkCools-va02.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels"
+       },
+       {
+        "type": "bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1143LijnbkCools-va02/t_NL.IMRO.0599.BP1143LijnbkCools-va02.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting"
+       },
+       {
+        "type": "bijlagen bij toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0599.BP1143LijnbkCools-va01",
+    "type": "bestemmingsplan",
+    "naam": "Lijnbaankwartier-Coolsingel",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2022-02-03"
+    },
+    "publicerendBevoegdGezag": {
+     "naam": "gemeente Rotterdam"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "in ontwikkeling",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1143LijnbkCools-va01/vb_NL.IMRO.0599.BP1143LijnbkCools-va01.pdf",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1143LijnbkCools-va01/r_NL.IMRO.0599.BP1143LijnbkCools-va01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels"
+       },
+       {
+        "type": "bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1143LijnbkCools-va01/t_NL.IMRO.0599.BP1143LijnbkCools-va01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting"
+       },
+       {
+        "type": "bijlagen bij toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0000.BZKovi20Novi-3000",
+    "type": "structuurvisie",
+    "naam": "Nationale Omgevingsvisie",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2020-09-11"
+    },
+    "publicerendBevoegdGezag": {
+     "naam": "Rijksoverheid"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "beleid",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0000.BZKovi20Novi-3000/vb_NL.IMRO.0000.BZKovi20Novi-3000.pdf",
+    "heeftOnderdelen": [
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0000.BZKovi20Novi-3000/t_NL.IMRO.0000.BZKovi20Novi-3000.pdf"
+      ],
+      "heeftObjectgerichteTeksten": []
+     },
+     {
+      "type": "document",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0000.BZKovi20Novi-3000/d_NL.IMRO.0000.BZKovi20Novi-3000.html"
+      ],
+      "heeftObjectgerichteTeksten": []
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0599.BP1091LijnbkCools-va02",
+    "type": "bestemmingsplan",
+    "naam": "Lijnbaankwartier-Coolsingel",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2019-10-17"
+    },
+    "publicerendBevoegdGezag": {
+     "naam": "gemeente Rotterdam"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1091LijnbkCools-va02/vb_NL.IMRO.0599.BP1091LijnbkCools-va02.pdf",
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1091LijnbkCools-va02/r_NL.IMRO.0599.BP1091LijnbkCools-va02.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels"
+       },
+       {
+        "type": "bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://www.ruimtelijkeplannen.nl/documents/NL.IMRO.0599.BP1091LijnbkCools-va02/t_NL.IMRO.0599.BP1091LijnbkCools-va02.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting"
+       },
+       {
+        "type": "bijlagen bij toelichting"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0000.IMsv14GVZ-2000",
+    "type": "structuurvisie",
+    "naam": "Grevelingen en Volkerak-Zoommeer",
+    "planstatusInfo": {
+     "planstatus": "ontwerp",
+     "datum": "2014-10-20"
+    },
+    "publicerendBevoegdGezag": {
+     "naam": "Rijksoverheid"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "in ontwikkeling",
+    "regelBinding": "beleid",
+    "verwijzingNaarVaststellingsbesluit": null,
+    "heeftOnderdelen": [
+     {
+      "type": "document",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0000.IMsv14GVZ-2000/d_NL.IMRO.0000.IMsv14GVZ-2000.html"
+      ],
+      "heeftObjectgerichteTeksten": []
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0014.SV009LevendeRuimte-vg01",
+    "type": "structuurvisie",
+    "naam": "Omgevingsvisie Levende Ruimte",
+    "planstatusInfo": {
+     "planstatus": "vastgesteld",
+     "datum": "2022-01-26"
+    },
+    "publicerendBevoegdGezag": {
+     "naam": "gemeente Groningen"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "geldend",
+    "regelBinding": "beleid",
+    "verwijzingNaarVaststellingsbesluit": "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.SV009LevendeRuimte-vg01/vb_NL.IMRO.0014.SV009LevendeRuimte-vg01.pdf",
+    "heeftOnderdelen": [
+     {
+      "type": "document",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.SV009LevendeRuimte-vg01/d_NL.IMRO.0014.SV009LevendeRuimte-vg01.pdf"
+      ],
+      "heeftObjectgerichteTeksten": []
+     },
+     {
+      "type": "bijlage",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0014.SV009LevendeRuimte-vg01/b_NL.IMRO.0014.SV009LevendeRuimte-vg01.pdf"
+      ],
+      "heeftObjectgerichteTeksten": []
+     }
+    ]
+   },
+   {
+    "id": "NL.IMRO.0995.BP00060-OW01",
+    "type": "bestemmingsplan",
+    "naam": "Lelystad - Luchthavencontouren",
+    "planstatusInfo": {
+     "planstatus": "ontwerp",
+     "datum": "2017-05-18"
+    },
+    "publicerendBevoegdGezag": {
+     "naam": "gemeente Lelystad"
+    },
+    "isTamPlan": false,
+    "isParapluplan": false,
+    "isHistorisch": false,
+    "regelStatus": "in ontwikkeling",
+    "regelBinding": "burgerbindend",
+    "verwijzingNaarVaststellingsbesluit": null,
+    "heeftOnderdelen": [
+     {
+      "type": "regels",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00060-OW01/r_NL.IMRO.0995.BP00060-OW01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "regels"
+       },
+       {
+        "type": "bijlagen bij regels"
+       }
+      ]
+     },
+     {
+      "type": "toelichting",
+      "externeReferenties": [
+       "https://ruimtelijkeplannen.nl/documents/NL.IMRO.0995.BP00060-OW01/t_NL.IMRO.0995.BP00060-OW01.html"
+      ],
+      "heeftObjectgerichteTeksten": [
+       {
+        "type": "toelichting"
+       },
+       {
+        "type": "bijlagen bij toelichting"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "_links": {}
+}
