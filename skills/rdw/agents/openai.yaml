@@ -1,4 +1,4 @@
 # Codex skill metadata (picker name and description). Model-invoked: no policy block.
 interface:
   display_name: "RDW vehicles"
-  short_description: "Vehicles by kenteken, APK, recalls, parking and zones"
+  short_description: "Vehicles by kenteken, APK, recalls, parking, free spaces now"
