@@ -3,11 +3,10 @@ import { Clock, Effect } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { toolRegistrations } from "../../../src/app/mcp/toolkit.ts";
 import { AppConfig } from "../../../src/core/config.ts";
-import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { DEFAULT_TIMEOUT_MS, soql } from "../../../src/sources/rdw/client.ts";
 import { source } from "../../../src/sources/rdw/index.ts";
-import { drive, json, runTest, type Route } from "../../support/effect.ts";
+import { json, runDriven, type Route } from "../../support/effect.ts";
 import { rdwRoute, VEHICLE_SETS } from "./support.ts";
 
 describe("rdw source", () => {
@@ -47,7 +46,7 @@ describe("deadlines and timeouts", () => {
       const exit = yield* Effect.exit(soql("keuringen", {}, { retries: 0 }));
       return { exit, ms: (yield* Clock.currentTimeMillis) - t0 };
     });
-    const { exit, ms } = await runTest(drive(started), { clock: "test", route: hang as never });
+    const { exit, ms } = await runDriven(started, { route: hang as never });
     expect(exit._tag).toBe("Failure");
     expect(ms).toBeGreaterThanOrEqual(30_000);
     expect(ms).toBeLessThan(31_000);
@@ -56,14 +55,14 @@ describe("deadlines and timeouts", () => {
 
 describe("MCP round trip", () => {
   function viaMcp(route: Route, input: Record<string, unknown>) {
-    return runTest(
+    return runDriven(
       Effect.gen(function* () {
         const config = yield* AppConfig;
         const client = yield* McpTest.makeClient(toolRegistrations(config, [source]), { protocols: [McpProtocol.v2025_11_25] });
         const listed = yield* client.listTools({});
         const result = yield* client.callTool({ name: "rdw_vehicle", arguments: input });
         return { names: listed.tools.map((t) => t.name), result };
-      }).pipe(Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), backoffMs: 1 })),
+      }),
       { route },
     );
   }
@@ -80,6 +79,6 @@ describe("MCP round trip", () => {
     const { result } = await viaMcp(() => json({}, 500), { kentekens: ["GTZ35H"] });
     expect(result.isError).toBe(true);
     const first = result.content[0];
-    expect(first?.type === "text" ? first.text : "").toContain("rdw upstream error");
+    expect(first?.type === "text" ? first.text : "").toContain("rdw upstream error (HTTP 500)");
   });
 });

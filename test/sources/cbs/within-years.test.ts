@@ -8,7 +8,7 @@ import { geoSel } from "../../../src/sources/cbs/regions.ts";
 import { getMeta } from "../../../src/sources/cbs/meta.ts";
 import { fakeCbs, type FakeTable } from "../../fixtures/cbs/fake.ts";
 import { gebiedenTable } from "../../fixtures/cbs/tables.ts";
-import { runTest, world } from "../../support/effect.ts";
+import { runDriven, world } from "../../support/effect.ts";
 
 type Rows = Parameters<typeof gebiedenTable>[2];
 
@@ -67,7 +67,7 @@ const TABLES = [regional("03759ned"), regional("85999NED"), ...GEBIEDEN];
 
 async function select(within: string, period: string): Promise<{ codes: string[]; notes: string[] }> {
   const notes: string[] = [];
-  const sel = await runTest(
+  const sel = await runDriven(
     Effect.flatMap(getMeta("85999NED"), (meta) => geoSel(meta, { within, period, notes })),
     { route: fakeCbs(TABLES) },
   );

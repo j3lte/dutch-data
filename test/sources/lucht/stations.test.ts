@@ -3,10 +3,10 @@ import { Effect } from "effect";
 import { findStations, loadStations, nearestStations, resolveStation, stationType, type Seed, type StationIndex } from "../../../src/sources/lucht/stations.ts";
 import seedFile from "../../../src/sources/lucht/stations-seed.json" with { type: "json" };
 import { TestClock } from "effect/testing";
-import { json, runDriven, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
+import { json, runDriven, runDrivenExit, world, type Route } from "../../support/effect.ts";
 import { NOW, SEED, stationsRoute } from "./helpers.ts";
 
-const load = (route: Route, seed: Seed = SEED) => runTest(loadStations(seed), { route });
+const load = (route: Route, seed: Seed = SEED) => runDriven(loadStations(seed), { route });
 
 function failure(fn: () => unknown): string {
   try {
@@ -124,7 +124,7 @@ describe("loadStations", () => {
       const b = yield* loadStations(SEED);
       return { same: a === b, n };
     });
-    const out = await runTest(eff, { route: stationsRoute() });
+    const out = await runDriven(eff, { route: stationsRoute() });
     expect(out.same).toBe(true);
     expect(world().calls).toHaveLength(out.n);
   });
@@ -132,7 +132,7 @@ describe("loadStations", () => {
   test("the committed seed loads and covers the live shape", async () => {
     const seed = seedFile as unknown as Seed;
     expect(seed.stations.length).toBeGreaterThan(90);
-    const index = await runTest(loadStations(), { route: () => new Response("down", { status: 404 }) });
+    const index = await runDriven(loadStations(), { route: () => new Response("down", { status: 404 }) });
     expect(index.stations).toHaveLength(seed.stations.length);
     expect(index.stations.every((s) => s.lat !== null && s.lon !== null)).toBe(true);
   });
@@ -214,7 +214,7 @@ describe("find, resolve, nearest", () => {
 });
 
 test("a list failure does not fail the tool", async () => {
-  const exit = await runTestExit(loadStations(SEED), { route: () => new Response("x", { status: 404 }) });
+  const exit = await runDrivenExit(loadStations(SEED), { route: () => new Response("x", { status: 404 }) });
   expect(exit._tag).toBe("Success");
 });
 

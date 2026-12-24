@@ -167,11 +167,11 @@ describe("fisList: per-page cache and concurrency", () => {
 
   test("ndw copies the pages rws stored, into its own cache", async () => {
     const NDW = { source: "ndw", breakerKey: "ndw-fis" };
-    const s = testSession({ route: fis() });
+    const s = testSession({ route: fis(), clock: "test" });
     try {
-      const rws = await s.run(fisList(C, "bridge"));
+      const rws = await s.run(drive(fisList(C, "bridge")));
       const before = s.world.calls.length;
-      expect(await s.run(fisList(NDW, "bridge"))).toEqual(rws);
+      expect(await s.run(drive(fisList(NDW, "bridge")))).toEqual(rws);
       // its own generation request, no list pages
       expect(s.world.calls.slice(before).map((c) => c.url)).toEqual([`${FIS}/geogeneration`]);
       const own = await s.run(Effect.flatMap(Cache, (cache) => cache.peek({ source: "ndw", key: "fis:5033:bridge:2", ttlSeconds: 60 })));
@@ -182,9 +182,9 @@ describe("fisList: per-page cache and concurrency", () => {
   });
 
   test("looking in the other source's cache does not create its file", async () => {
-    const s = testSession({ route: fis({ bridges: 2 }) });
+    const s = testSession({ route: fis({ bridges: 2 }), clock: "test" });
     try {
-      await s.run(fisList(C, "bridge"));
+      await s.run(drive(fisList(C, "bridge")));
       const { cacheDir } = await s.run(AppConfig);
       expect(["rws.db", "ndw.db"].map((f) => existsSync(join(cacheDir, f)))).toEqual([true, false]);
     } finally {
@@ -193,10 +193,10 @@ describe("fisList: per-page cache and concurrency", () => {
   });
 
   test("pages of another generation are not copied", async () => {
-    const s = testSession({ route: fis({ gens: [5000, 5033], bridges: 2 }) });
+    const s = testSession({ route: fis({ gens: [5000, 5033], bridges: 2 }), clock: "test" });
     try {
-      await s.run(fisList(C, "bridge"));
-      await s.run(fisList({ source: "ndw", breakerKey: "ndw-fis" }, "bridge"));
+      await s.run(drive(fisList(C, "bridge")));
+      await s.run(drive(fisList({ source: "ndw", breakerKey: "ndw-fis" }, "bridge")));
       expect(s.world.calls.filter((c) => c.url.includes("/bridge?")).map((c) => c.url)).toEqual([5000, 5033].map((g) => `${FIS}/${g}/bridge?count=500&offset=0`));
     } finally {
       await s.dispose();
