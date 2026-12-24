@@ -339,7 +339,26 @@ describe("PUBLIC_URL", () => {
     expect(() => checkServeConfig(config)).toThrow("MCP_PATH cannot be under /download while PUBLIC_URL is set");
   });
 
+  test.each<[string, string]>([
+    ["/mcp", "https://mcp.example.org/mcp"],
+    ["/mcp", "https://mcp.example.org/mcp/"],
+    ["/mcp/", "https://mcp.example.org/mcp"],
+    ["/made-up-secret-path", "https://mcp.example.org/made-up-secret-path"],
+    ["/made-up-secret-path", "https://mcp.example.org/base/made-up-secret-path//"],
+    ["/a/made-up", "https://mcp.example.org/a/made-up"],
+    ["/made up", "https://mcp.example.org/made%20up"],
+  ])("MCP_PATH %j at the end of PUBLIC_URL %j is refused, without repeating either", (MCP_PATH, PUBLIC_URL) => {
+    const config = loadConfig({ MCP_PATH, PUBLIC_URL });
+    expect(() => checkServeConfig(config)).toThrow(ConfigError);
+    expect(() => checkServeConfig(config)).toThrow(/^PUBLIC_URL is the address in front of MCP_PATH: leave MCP_PATH out of it$/);
+  });
+
   test.each<[Env]>([
+    [{ PUBLIC_URL: "https://mcp.example.org/mcp/base" }],
+    [{ PUBLIC_URL: "https://mcp.example.org/xmcp" }],
+    [{ PUBLIC_URL: "https://mcp.example.org/dutch-mcp" }],
+    [{ PUBLIC_URL: "https://mcp.example.org/a", MCP_PATH: "/b/a" }],
+    [{ PUBLIC_URL: "https://mcp.example.org", MCP_PATH: "/" }],
     [{ MCP_PATH: "/download" }],
     [{ MCP_PATH: "/downloads", PUBLIC_URL: "https://mcp.example.org" }],
     [{ PUBLIC_URL: "https://mcp.example.org" }],

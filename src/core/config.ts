@@ -228,9 +228,19 @@ export function publicBase(raw: string): string {
   return url.origin + url.pathname.replace(/(?<!\/)\/+$/, "");
 }
 
-/** The download route is under /download, so MCP cannot be. */
+/** Whether `base` (a `publicBase`) ends in the whole segments of `mcpPath`, encoded as a URL has them. */
+function endsInPath(base: string, mcpPath: string): boolean {
+  const path = new URL(`http://localhost${mcpPath}`).pathname.replace(/(?<!\/)\/+$/, "");
+  return path !== "" && path !== "/" && new URL(base).pathname.replace(/(?<!\/)\/+$/, "").endsWith(path);
+}
+
+/**
+ * The download route is under /download, so MCP cannot be. Links start with PUBLIC_URL: one that ends in MCP_PATH
+ * would not work, and would show a secret path to whoever gets a link.
+ */
 function checkDownloads(publicUrl: string, mcpPath: string): void {
-  publicBase(publicUrl);
+  if (endsInPath(publicBase(publicUrl), mcpPath))
+    throw new ConfigError({ message: "PUBLIC_URL is the address in front of MCP_PATH: leave MCP_PATH out of it" });
   if (mcpPath === "/download" || mcpPath.startsWith("/download/")) throw new ConfigError({ message: "MCP_PATH cannot be under /download while PUBLIC_URL is set" });
 }
 
