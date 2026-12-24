@@ -54,7 +54,7 @@ function isRows(v: unknown): v is Row[] {
   return Array.isArray(v);
 }
 
-const WITHOUT_TOKEN = "The rdw tools also work without the token: correct it or remove it.";
+const WITHOUT_TOKEN = "The rdw tools also work without a token.";
 
 /**
  * Socrata answers a bad app token with 403 "Invalid app_token specified". Only with a token (ours or a proxy's) is that

@@ -555,8 +555,8 @@ key under `keysNotSet`, with what it unlocks and where to request it. It never s
 bunx --bun @j3lte/dutch-data --env-file ~/dutch-data.env rdw <command>
 ```
 
-- `--env-file` can be repeated, and a later file wins. A variable already set in the environment wins over the file;
-  for a key, `<NAME>` and `DUTCH_DATA_<NAME>` count as one variable.
+- `--env-file` can be repeated, and a later file wins. A variable already set in the environment wins over every
+  file. In both rules, `<NAME>` and `DUTCH_DATA_<NAME>` of a key count as one variable.
 - Bun loads a `.env` from the current directory by itself; that counts as the environment.
 - Node handles `--env-file` itself too: a missing file gives Node's own message (exit code 9).
 - A line may start with `export `. Lines that start with `#` are comments. Quotes around a value are removed.

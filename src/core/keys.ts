@@ -53,6 +53,16 @@ export function everyRequired(source: KeyedSource): SourceEnvName[] {
   return [...new Set([...requiredKeys(source), ...source.tools.flatMap((t) => [...(t.requiresEnv ?? []), ...(t.requiresOneOf ?? [])])])];
 }
 
+/** The `requiredKeys` that are not there. */
+export function missingKeys(config: Config, source: KeyedSource, tool?: ToolDef): SourceEnvName[] {
+  return requiredKeys(source, tool).filter((name) => !keyUsable(config, name));
+}
+
+/** The `requiresOneOf` keys a tool lacks: all of them when it has none to work with, else those it does more with. */
+export function missingOneOf(config: Config, tool?: ToolDef): SourceEnvName[] {
+  return (tool?.requiresOneOf ?? []).filter((name) => !keyUsable(config, name));
+}
+
 /** True when one of the tool's `requiresOneOf` keys is there, or it has none. */
 export function oneOfMet(config: Config, tool: ToolDef): boolean {
   return !tool.requiresOneOf || tool.requiresOneOf.some((name) => keyUsable(config, name));
@@ -111,10 +121,15 @@ function missing(key: KeyInfo, status = ""): string {
   return `${key.name} is not set here${status}. It unlocks ${key.unlocks}. Request it at ${key.request}.`;
 }
 
-/** The refusal of a call (`what`) that cannot be made without `keys`: all of them, or with "one" any one of them. */
-export function keyNeeded(config: Config, keys: readonly KeyInfo[], what: string, mode: "all" | "one" = "all"): ToolInputError {
-  const enough = mode === "one" && keys.length > 1 ? ", one of these is enough" : "";
-  return new ToolInputError({ message: `${what} needs an API key${enough}: ${keys.map((k) => missing(k)).join(" ")}`, hint: howToSetKey(config) });
+/** How several missing keys relate: all are needed, any one is enough, or (a whole source) it differs per tool. */
+export type KeyNeed = "all" | "one" | "per tool";
+
+const NEED_TEXT: Readonly<Record<KeyNeed, string>> = { all: "", one: ", one of these is enough", "per tool": ", which one depends on the tool" };
+
+/** The refusal of a call (`what`) that cannot be made without `keys`. */
+export function keyNeeded(config: Config, keys: readonly KeyInfo[], what: string, need: KeyNeed = "all"): ToolInputError {
+  const which = keys.length > 1 ? NEED_TEXT[need] : "";
+  return new ToolInputError({ message: `${what} needs an API key${which}: ${keys.map((k) => missing(k)).join(" ")}`, hint: howToSetKey(config) });
 }
 
 /** The note in a partial answer on the `part` left out for want of `key`. Why and how to set it only for a key that is not set. */
@@ -123,17 +138,19 @@ export function keyGap(config: Config, key: KeyInfo, part: string): string {
   return keyState(config, key.name) === "not set" ? `${gap} ${missing(key)} ${howToSetKey(config)}` : gap;
 }
 
-/** What a refusal says per state of the key. On a hosted server the reader cannot act: say first who can. */
+/**
+ * What a refusal says per state of the key. On a hosted server the reader cannot act: say first who can. A key that was
+ * sent, by us or by a proxy, gets whereToSet: the KEYS_FROM_PROXY advice of howToSetKey is of no use then.
+ */
 const REFUSED: Readonly<Record<KeyState, (config: Config, key: KeyInfo, status: number) => string>> = {
   set: (config, key, status) => {
     const head = `the API refused the key in ${key.name} (HTTP ${status})`;
     if (config.hosted) return `${head}. Only the owner of this server can replace it (request page: ${key.request}).`;
-    return `${head}: check it, or request a new one at ${key.request}. ${howToSetKey(config)}`;
+    return `${head}: check it, or request a new one at ${key.request}. ${whereToSet(config)}`;
   },
   proxy: (config, key, status) => {
     const head = `the API answered HTTP ${status}: no valid key arrived. KEYS_FROM_PROXY says a proxy adds ${key.name}; this program cannot see whether it did or whether the API refused the key.`;
     if (config.hosted) return `${head} Only the owner of this server can check it (request page: ${key.request}).`;
-    // not howToSetKey: it would tell to name the variable in KEYS_FROM_PROXY, which is done
     return `${head} Key request: ${key.request}. Check the proxy, or set the key here. ${whereToSet(config)}`;
   },
   "not set": (config, key, status) => `${missing(key, ` (HTTP ${status})`)} ${howToSetKey(config)}`,

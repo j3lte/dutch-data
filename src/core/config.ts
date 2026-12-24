@@ -24,9 +24,12 @@ export function keyForms(name: string): readonly [string, string] {
   return [`DUTCH_DATA_${name}`, name];
 }
 
-/** `env` for a child process: no API key, in either form, and no AUTH_TOKEN. A child needs none of them. */
+/**
+ * `env` for a child process: no API key, in either form, no AUTH_TOKEN and no MCP_PATH (a long random one is a secret
+ * too). A child needs none of them.
+ */
 export function withoutSecrets(env: Record<string, string | undefined>): Record<string, string | undefined> {
-  const secret = new Set(["AUTH_TOKEN", ...SOURCE_ENV.flatMap(keyForms)]);
+  const secret = new Set(["AUTH_TOKEN", "MCP_PATH", ...SOURCE_ENV.flatMap(keyForms)]);
   return Object.fromEntries(Object.entries(env).filter(([name]) => !secret.has(name)));
 }
 

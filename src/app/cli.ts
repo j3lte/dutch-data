@@ -21,10 +21,10 @@ import { cacheLayer } from "../core/cache/cache.ts";
 import { memoLayer } from "../core/memo.ts";
 import { pdfTextLayer } from "../sources/tk/files.ts";
 import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
-import { AppConfig, configFromEnv, configLayer, isUnset, keyForms, parseFormatFlags, SOURCE_ENV, type Config, type OutputFormat, type ProcessMode, type SourceEnvName } from "../core/config.ts";
+import { AppConfig, configFromEnv, configLayer, isUnset, keyForms, parseFormatFlags, SOURCE_ENV, type Config, type OutputFormat, type ProcessMode } from "../core/config.ts";
 import { sqliteFilesLayer } from "../core/db.ts";
 import { clientMessage, ConfigError, ToolInputError } from "../core/errors.ts";
-import { keyInfos, keyNeeded, keyUsable, oneOfMet, requiredKeys, toolUsable } from "../core/keys.ts";
+import { keyInfos, keyNeeded, missingKeys, missingOneOf, oneOfMet, toolUsable } from "../core/keys.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";
 import { loggerLayer, type LogLevel } from "../core/log.ts";
 import { ALIAS_NAMES, aliasTarget } from "../core/param-alias.ts";
@@ -158,15 +158,6 @@ export function usage(source: Source | undefined, tool: ToolDef): string {
 }
 
 /** The keys a tool (without one: a command of the source) needs, all of them, and does not have. */
-function missingKeys(config: Config, source: Source, tool?: ToolDef): SourceEnvName[] {
-  return requiredKeys(source, tool).filter((name) => !keyUsable(config, name));
-}
-
-/** The `requiresOneOf` keys a tool lacks: all of them when it has none to work with, else those it does more with. */
-function missingOneOf(config: Config, tool?: ToolDef): SourceEnvName[] {
-  return (tool?.requiresOneOf ?? []).filter((name) => !keyUsable(config, name));
-}
-
 function needsMark(config: Config, source: Source, tool?: ToolDef): string {
   const all = missingKeys(config, source, tool).join(", ");
   const rest = missingOneOf(config, tool);
@@ -374,22 +365,25 @@ function parsedInput(tool: ToolDef, argv: readonly string[], source: Source | un
   });
 }
 
-/** A source command (`Source.commands`): its own argv parsing, its text as the result, stale lines like a tool's. */
+/**
+ * A source command (`Source.commands`): its own argv parsing, its text as the result, stale lines like a tool's. With
+ * `help` it gets --help and prints its usage, also where it cannot run: then the refusal follows, as for a tool.
+ */
 const runSourceCommand = Effect.fn("app.runSourceCommand")(function* (
   source: Source,
   name: string,
   run: SourceCommand,
   args: readonly string[],
-  format: Format,
+  opts: { format: Format; help: boolean },
 ): Effect.fn.Return<CliResult, CliError, ToolServices> {
   const refused = refusal(yield* AppConfig, source, `dutch-data ${source.id} ${name}`);
-  if (refused) return yield* new CliError({ message: refused });
+  if (refused && !opts.help) return yield* new CliError({ message: refused });
   const notes = yield* Ref.make<StaleNote[]>([]);
-  const text = yield* run(args, format).pipe(
+  const text = yield* run(opts.help ? [...args, "--help"] : args, opts.format).pipe(
     Effect.provideService(StaleNotes, notes),
     Effect.mapError((e) => new CliError({ message: e instanceof ToolInputError ? toolErrorText(e) : e.message })),
   );
-  return { text, stale: staleLines(yield* Ref.get(notes), yield* Clock.currentTimeMillis) };
+  return { text: [text, refused].filter(Boolean).join("\n\n"), stale: staleLines(yield* Ref.get(notes), yield* Clock.currentTimeMillis) };
 });
 
 /** Run `dutch-data <sourceId> <command> …`: the text for stdout and the stale lines for stderr. */
@@ -402,11 +396,11 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
   if (!command) return { text: sourceHelp(config, source), stale: [] };
   // the output flag goes to the command as `format` (one that prints data uses it); --help is passed on
   const sourceCommand = source.commands?.get(command);
-  if (sourceCommand) return yield* runSourceCommand(source, command, sourceCommand.run, help ? [...args, "--help"] : args, format);
+  if (sourceCommand) return yield* runSourceCommand(source, command, sourceCommand.run, args, { format, help });
   const tool = findTool(source, command);
   if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(config, source)}` });
-  // the help of a tool whose key is missing ends with what a call would answer
-  if (help) return { text: [usage(source, tool), keyRefusal(config, source, tool.name, tool)].filter(Boolean).join("\n\n"), stale: [] };
+  // the help of a tool that cannot be called here ends with what a call would answer
+  if (help) return { text: [usage(source, tool), refusal(config, source, tool.name, tool)].filter(Boolean).join("\n\n"), stale: [] };
   const refused = refusal(config, source, tool.name, tool);
   if (refused) return yield* new CliError({ message: refused });
   const input = yield* parsedInput(tool, args, source);
@@ -754,14 +748,19 @@ function readEnvFile(path: string): Effect.Effect<Record<string, string>, Config
 }
 
 /**
- * `env` with the files' variables. A variable the environment has set wins; a key and its DUTCH_DATA_ form are one
- * variable here. An empty value in a file fills nothing, so that it cannot hide what `serve` must refuse (an
+ * `env` with the files' variables. A variable the environment has set wins, then the last file that names it; a key and
+ * its DUTCH_DATA_ form are one variable in both. An empty value in a file fills nothing, so that it cannot hide what `serve` must refuse (an
  * unexpanded AUTH_TOKEN).
  */
 const withEnvFiles = Effect.fn("app.withEnvFiles")(function* (env: Record<string, string | undefined>, files: readonly string[]) {
   const fromFiles: Record<string, string> = {};
-  for (const path of files) Object.assign(fromFiles, yield* readEnvFile(path));
-  for (const forms of SOURCE_ENV.map(keyForms)) {
+  const keys = SOURCE_ENV.map(keyForms);
+  for (const path of files) {
+    const values = yield* readEnvFile(path);
+    for (const forms of keys) if (forms.some((name) => name in values)) for (const name of forms) delete fromFiles[name];
+    Object.assign(fromFiles, values);
+  }
+  for (const forms of keys) {
     if (forms.some((name) => !isUnset(env[name]))) for (const name of forms) delete fromFiles[name];
   }
   const out = { ...env };

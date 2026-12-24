@@ -107,7 +107,7 @@ endpoint.
 8. The source covers a keyed API from the overheid registry (KNMI, KVK, DNB, …): drop that host from `KEYED_HOSTS` in
    `src/sources/overheid/http.ts`, and when its tools need a key, set `keyed` on its entry in `bronnen.ts` to the
    source itself. The entry then names only the tools that can be called, and only the examples in `voorbeelden` that
-   start with the name of such a tool.
+   start with the name of such a tool. Its `let` text is shown as it is: keep names of tools that need a key out of it.
 
 `withKey` puts the key in the header and in `RequestSpec.secret`. `Upstream` replaces the secret by `***` in error
 messages and in bodies read as text, so also in what the cache stores. It does not do that for `bytes` and `scan`, and

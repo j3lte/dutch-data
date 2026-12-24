@@ -3,8 +3,8 @@
  * source a catalog hit belongs to, and next-step advice that names tools (overheid_*, or the sibling sources'
  * cbs_*, politie_*, tk_*, rechtspraak_* tools).
  */
-import type { Config } from "../../core/config.ts";
-import { everyRequired, keyInfos, keyNeeded, keyState, keyUsable, shownTools, sourceUsable, usableTools, type KeyState } from "../../core/keys.ts";
+import type { Config, SourceEnvName } from "../../core/config.ts";
+import { everyRequired, keyInfos, keyNeeded, keyState, missingKeys, missingOneOf, oneOfMet, shownTools, sourceUsable, usableTools, type KeyedSource, type KeyNeed, type KeyState } from "../../core/keys.ts";
 import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron } from "./bronnen.ts";
 import type { Toegang } from "./access.ts";
 import type { Hit } from "./catalog.ts";
@@ -164,21 +164,30 @@ function sleutelText(b: Bron, config: Config): string {
 function lockedText(b: Bron, config: Config): string | undefined {
   const keyed = b.keyed;
   if (!keyed || sourceUsable(config, keyed)) return undefined;
-  const missing = everyRequired(keyed).filter((name) => !keyUsable(config, name));
-  const enough = (name: (typeof missing)[number]) => sourceUsable({ ...config, keysFromProxy: [...config.keysFromProxy, name] }, keyed);
-  const { message, hint } = keyNeeded(config, keyInfos(keyed, missing), b.naam, missing.every(enough) ? "one" : "all");
+  const { names, need } = missingHere(config, keyed);
+  const { message, hint } = keyNeeded(config, keyInfos(keyed, names), b.naam, need);
   return `${message} ${hint}`;
 }
 
+/** The keys that the shown tools of a locked source lack (not those of a hidden raw tool), and how these relate. */
+function missingHere(config: Config, keyed: KeyedSource): { names: SourceEnvName[]; need: KeyNeed } {
+  const tools = shownTools(config, keyed);
+  const lacks = tools.map((t) => ({ all: missingKeys(config, keyed, t), oneOf: oneOfMet(config, t) ? [] : missingOneOf(config, t) }));
+  const names = [...new Set([...missingKeys(config, keyed), ...lacks.flatMap((l) => [...l.all, ...l.oneOf])])];
+  if (lacks.every((l) => l.all.length === names.length)) return { names, need: "all" };
+  const enough = lacks.every((l) => l.all.length === 0 && l.oneOf.length === names.length);
+  return { names, need: enough ? "one" : "per tool" };
+}
+
 /**
- * The skill as far as it can be used here: none when locked; with some tools hidden, the usable names instead of the
+ * The skill as far as it can be used here: none without a usable tool; with some tools hidden, the usable names instead of the
  * glob and only the examples that start with one of them.
  */
 function skillHere(b: Bron, config: Config): Bron["skill"] {
   const { skill, keyed } = b;
   if (!skill || !keyed) return skill;
-  if (lockedText(b, config)) return undefined;
   const usable = usableTools(config, keyed);
+  if (!usable.length) return undefined;
   if (usable.length === shownTools(config, keyed).length) return skill;
   const names = usable.map((t) => t.name);
   const voorbeelden = skill.voorbeelden.filter((v) => names.some((name) => new RegExp(`^${name}\\b`).test(v)));

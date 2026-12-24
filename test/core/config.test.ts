@@ -214,8 +214,8 @@ describe("a malformed key", () => {
   });
 });
 
-test("withoutSecrets: no source key in either form, no AUTH_TOKEN, the rest as it is", () => {
-  const env = { PATH: "/bin", KEYS_FROM_PROXY: "RDW_APP_TOKEN", AUTH_TOKEN: "fake", ...Object.fromEntries(SOURCE_ENV.flatMap((n) => [[n, "fake"], [`DUTCH_DATA_${n}`, "fake"]])) };
+test("withoutSecrets: no source key in either form, no AUTH_TOKEN or MCP_PATH, the rest as it is", () => {
+  const env = { PATH: "/bin", KEYS_FROM_PROXY: "RDW_APP_TOKEN", AUTH_TOKEN: "fake", MCP_PATH: "/fake", ...Object.fromEntries(SOURCE_ENV.flatMap((n) => [[n, "fake"], [`DUTCH_DATA_${n}`, "fake"]])) };
   expect(withoutSecrets(env)).toEqual({ PATH: "/bin", KEYS_FROM_PROXY: "RDW_APP_TOKEN" });
   expect(env.AUTH_TOKEN).toBe("fake");
 });

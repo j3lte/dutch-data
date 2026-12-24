@@ -846,6 +846,18 @@ describe("a source with a key", () => {
     expect((await run(["keyed", "locked", "--json"], { KEYS_FROM_PROXY: "RDW_APP_TOKEN" })).out).toContain('"length":0');
   });
 
+  test("--help of what cannot run here ends with the refusal of a call, SOURCES first", async () => {
+    const tool = await run(["keyed", "locked", "--help"]);
+    expect(tool.out).toStartWith("dutch-data keyed locked");
+    expect(tool.out).toContain(`\n\nkeyed_locked ${NEEDS}\n`);
+    const excluded = await run(["keyed", "locked", "--help"], { SOURCES: "whole" });
+    expect(excluded.out).toContain("\n\nKeyed is not in SOURCES (whole)");
+    expect(excluded.out).not.toContain("needs an API key");
+    const command = await run(["whole", "free", "--help"]);
+    expect(command).toMatchObject({ code: 0, err: "" });
+    expect(command.out).toStartWith(`free\n\ndutch-data whole free ${NEEDS}\n`);
+  });
+
   test("a command is refused only for the source's own key", async () => {
     expect(await run(["keyed", "free"])).toEqual({ code: 0, out: "free\n", err: "" });
     const r = await run(["whole", "free"]);
@@ -888,6 +900,16 @@ describe("a source with a key", () => {
       expect((await run(["keyed", "locked", "--env-file", b!, "--json"], { RDW_APP_TOKEN: "${user_config.x}" })).out).toContain(`"length":${VALUE.length}`);
       // after -- it is an ordinary word
       expect((await run(["keyed", "locked", "--", "--env-file", b!])).code).toBe(1);
+    }));
+
+  test.each([
+    ["prefixed, then bare", "DUTCH_DATA_RDW_APP_TOKEN=first\n", "RDW_APP_TOKEN=second0\n", 7],
+    ["bare, then prefixed", "RDW_APP_TOKEN=first\n", "DUTCH_DATA_RDW_APP_TOKEN=second0\n", 7],
+    ["the later file names no key", "DUTCH_DATA_RDW_APP_TOKEN=first\n", "LOG_LEVEL=error\n", 5],
+    ["both forms in one file", "", "RDW_APP_TOKEN=first\nDUTCH_DATA_RDW_APP_TOKEN=second0\n", 7],
+  ])("--env-file twice, %s", (_name, first, second, length) =>
+    withFiles([first, second], async ([a, b]) => {
+      expect((await run(["keyed", "locked", "--env-file", a!, "--env-file", b!, "--json"])).out).toContain(`"length":${length}`);
     }));
 
   test("--env-file: a key and its DUTCH_DATA_ form are one variable for the environment", () =>

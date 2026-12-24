@@ -81,7 +81,7 @@ describe("a token the API refuses", () => {
   const BAD = { code: "permission_denied", error: true, message: "Invalid app_token specified" };
   const refuse: Route = () => json(BAD, 403);
   const TOKEN = { RDW_APP_TOKEN: "fake-token-000000" };
-  const ALSO = "The rdw tools also work without the token: correct it or remove it.";
+  const ALSO = "The rdw tools also work without a token.";
 
   async function error(env: Record<string, string>, route: Route = refuse): Promise<UpstreamError> {
     const e = await runDriven(Effect.flip(soql("keuringen", {})), { route, env });

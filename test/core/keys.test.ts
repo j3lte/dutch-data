@@ -128,8 +128,8 @@ const SERVER_WHERE = "Set a key in the settings of the dutch-data plugin, or in 
 const REFUSAL: Readonly<Record<State, Readonly<Record<Place, (config: Config) => string>>>> = {
   set: {
     hosted: () => "the API refused the key in FAKE_API_KEY (HTTP 401). Only the owner of this server can replace it (request page: https://example.org/request).",
-    server: (c) => `${SET_LOCAL} ${howToSetKey(c)}`,
-    cli: (c) => `${SET_LOCAL} ${howToSetKey(c)}`,
+    server: () => `${SET_LOCAL} ${SERVER_WHERE}`,
+    cli: () => `${SET_LOCAL} ${CLI_WHERE}`,
   },
   proxy: {
     hosted: () => `${PROXY} Only the owner of this server can check it (request page: https://example.org/request).`,
