@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
 import { parseWkt, type Geometry } from "../../lib/geo.ts";
 import { inNetherlands, parsePoint, type ParsedPoint } from "../../lib/rd.ts";
-import { findAddressDoc, quote, reversePage, searchFree, type AdresDoc, type PdokDoc } from "../shared/pdok.ts";
+import { linkedParcels, quote, reversePage, searchFree, type AdresDoc, type PdokDoc } from "../shared/pdok.ts";
 import { CRS_GEOMETRY, CRS_PUNT, GEOMETRY_DECIMALS, LOC_CALLER, MAX_ITEMS, neitherPointNorAddress, puntOf, thinGeometry, type Punt } from "./client.ts";
 import type { Pdok, PdokFn } from "./types.ts";
 
@@ -133,24 +133,12 @@ const parcelsByAanduiding = Effect.fn("pdok.parcelsByAanduiding")(function* (a: 
   return { docs: page.docs, meer: Math.max(0, page.numFound - page.docs.length), bron: [page.url], notities: a.kind === "naam" ? spanNote(page.docs) : [] };
 });
 
-interface LinkedAddress extends AdresDoc {
-  gekoppeld_perceel?: string[];
-}
-
 const parcelsAtAddress = Effect.fn("pdok.parcelsAtAddress")(function* (input: string, geometry: boolean): PdokFn<Found> {
-  const { doc, url, approx } = yield* findAddressDoc<LinkedAddress>(LOC_CALLER, input, "gekoppeld_perceel", PLACE_HINT);
-  const ids = (doc.gekoppeld_perceel ?? []).filter(Boolean);
-  const base = { adres: doc.weergavenaam, ...(approx ? { benadering: true } : {}) };
-  if (!ids.length) return { ...base, docs: [], meer: 0, bron: [url], notities: ["no perceel is linked to this address"] };
-  const shown = ids.slice(0, MAX_ITEMS);
-  const list = shown.map((i) => `"${quote(i)}"`).join(" OR ");
-  const page = yield* searchFree<PerceelDoc>(LOC_CALLER, { q: "*:*", fq: `type:perceel AND identificatie:(${list})`, fl: fieldList(geometry), rows: MAX_ITEMS });
-  // the address lists its parcels in a meaningful order (main parcel first): keep it
-  const order = new Map(shown.map((id, i) => [id, i]));
-  const docs = [...page.docs].sort((x, y) => (order.get(x.identificatie ?? "") ?? 0) - (order.get(y.identificatie ?? "") ?? 0));
-  const missing = shown.length - docs.length;
-  const notities = missing > 0 ? [`${missing} linked perceel id${missing > 1 ? "s are" : " is"} not in the Locatieserver (not listed)`] : [];
-  return { ...base, docs, meer: ids.length - shown.length, bron: [url, page.url], notities };
+  const r = yield* linkedParcels<AdresDoc, PerceelDoc>(LOC_CALLER, input, { fl: fieldList(geometry), max: MAX_ITEMS, placeHint: PLACE_HINT });
+  const base = { adres: r.address.weergavenaam, ...(r.approx ? { benadering: true } : {}), docs: r.parcels, bron: r.bron };
+  if (!r.linked) return { ...base, meer: 0, notities: ["no perceel is linked to this address"] };
+  const notities = r.missing > 0 ? [`${r.missing} linked perceel id${r.missing > 1 ? "s are" : " is"} not in the Locatieserver (not listed)`] : [];
+  return { ...base, meer: Math.max(0, r.linked - MAX_ITEMS), notities };
 });
 
 function find(input: string, geometry: boolean): Pdok<Found> {

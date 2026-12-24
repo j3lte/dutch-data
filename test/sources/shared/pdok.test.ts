@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { Effect } from "effect";
-import { attemptsFor, findAddressDoc, locate, locateArea, parseSuffix, quote, reverseAt } from "../../../src/sources/shared/pdok.ts";
+import { attemptsFor, findAddressDoc, linkedParcels, locate, locateArea, parseSuffix, quote, reverseAt } from "../../../src/sources/shared/pdok.ts";
 import { json, runDrivenExit, runTest, runTestExit, world } from "../../support/effect.ts";
 
 const CALLER = { source: "overheid", breakerKey: "overheid-pdok" };
@@ -802,5 +802,32 @@ describe("locate: an address for a question without huisnummer", () => {
   test("a weg is not", async () => {
     const l = await runTest(locate(CALLER, "Coolsingel Rotterdam"), { route: answers([], [doc("weg", "Coolsingel, Rotterdam", "0599")]) });
     expect(l.benadering).toBeUndefined();
+  });
+});
+
+describe("linkedParcels", () => {
+  const address = { weergavenaam: "Dam 1, 1012JS Amsterdam", straatnaam: "Dam", huisnummer: 1, woonplaatsnaam: "Amsterdam", gemeentenaam: "Amsterdam", gemeentecode: "0363", centroide_rd: "POINT(121400 487400)", gekoppeld_perceel: ["ASD04-F-2", "ASD04-F-1", "ASD04-F-3"] };
+  const route = (u: URL) =>
+    u.searchParams.get("fq")?.startsWith("type:perceel")
+      ? docs({ identificatie: "ASD04-F-1" }, { identificatie: "ASD04-F-2" })
+      : json({ response: { numFound: 1, docs: [address] } });
+  const options = { fl: "identificatie,geometrie_rd", addressFields: ["centroide_rd", "gemeentecode"], max: 2, placeHint: "" };
+
+  test("the parcels in the address's order, at most max, with the asked fields", async () => {
+    const r = await runTest(linkedParcels(CALLER, "Dam 1, Amsterdam", options), { route });
+    const [first, second] = world().calls.map((c) => new URL(c.url).searchParams);
+    expect(first?.get("fl")).toEndWith("gekoppeld_perceel,centroide_rd,gemeentecode");
+    expect(second?.get("fl")).toBe("identificatie,geometrie_rd");
+    expect(second?.get("fq")).toBe('type:perceel AND identificatie:("ASD04-F-2" OR "ASD04-F-1")');
+    expect(r.address).toMatchObject({ centroide_rd: "POINT(121400 487400)", gemeentecode: "0363", gemeentenaam: "Amsterdam" });
+    expect(r.parcels.map((p) => p.identificatie)).toEqual(["ASD04-F-2", "ASD04-F-1"]);
+    expect([r.linked, r.missing, r.approx]).toEqual([3, 0, false]);
+    expect(r.bron).toEqual(world().calls.map((c) => c.url));
+  });
+
+  test("no linked parcel: no second request", async () => {
+    const r = await runTest(linkedParcels(CALLER, "Dam 1, Amsterdam", options), { route: () => json({ response: { numFound: 1, docs: [{ ...address, gekoppeld_perceel: [] }] } }) });
+    expect([r.parcels, r.linked, r.missing]).toEqual([[], 0, 0]);
+    expect(world().calls).toHaveLength(1);
   });
 });
