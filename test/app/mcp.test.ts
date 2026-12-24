@@ -658,11 +658,15 @@ describe("platform", () => {
 
   test("signalTeardown: 0 on success, 130 on a plain interrupt, the annotated 0 when stdin closed", () => {
     const codes: number[] = [];
+    const listeners = () => [process.listenerCount("SIGINT"), process.listenerCount("SIGTERM")];
+    const before = listeners();
     const teardown = signalTeardown();
     teardown(Exit.succeed(1), (c) => codes.push(c));
     teardown(Exit.interrupt(1), (c) => codes.push(c));
     teardown(Exit.failCause(Cause.interrupt(1).pipe(Cause.annotate(Context.make(Runtime.InterruptExitCode, 0)))), (c) => codes.push(c));
     expect(codes).toEqual([0, 130, 0]);
+    // the test process gets back its own handling of the two signals
+    expect(listeners()).toEqual(before);
   });
 });
 
