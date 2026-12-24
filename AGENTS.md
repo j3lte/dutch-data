@@ -16,8 +16,8 @@ Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl +
 bodies, their codes and addresses, mergers; GET only, no people), **CBG medicines** (`cbg`: registered medicines from
 the one CSV the Geneesmiddeleninformatiebank publishes; no medical advice), **Omgevingswet** (`dso`: omgevingsplan,
 verordeningen, drafts and old bestemmingsplannen at a place; two free keys, one per API, no legal advice).
-All read-only and public; no API keys, except RDW's optional app token (`RDW_APP_TOKEN`, a higher request limit for the
-`rdw_*` tools). An API that needs a key (DNB, KNMI Data Platform, KVK, …) gets its own source and skill, with
+All read-only and public. Only `dso` needs API keys; RDW's app token (`RDW_APP_TOKEN`, a higher request limit for the
+`rdw_*` tools) is optional; every other source has no key. An API that needs a key (DNB, KNMI Data Platform, KVK, …) gets its own source and skill, with
 its key, rather than a key on a raw tool.
 
 ## Commands
@@ -116,6 +116,11 @@ SECURITY.md            private vulnerability reports; what is in scope
 ```
 
 Adding a source: follow [docs/adding-a-source.md](docs/adding-a-source.md).
+
+**Every source has a page for people, `docs/sources/<id>.md`**: generated from the tools and keys, with a part written by
+hand. A change to an existing source (a new tool, parameter, key or CLI command) means `bun run docs` again, and a look at
+the handwritten part. Never edit between the markers. The rules:
+[The source page](docs/adding-a-source.md#the-source-page).
 
 ## Workflow
 
@@ -315,7 +320,9 @@ Every change:
 - [ ] `bun run typecheck` and `bun test` are green (offline).
 - [ ] `bun run build` rebuilt `dist/dutch-data.js` (with its `#!/usr/bin/env node` shebang) and `dist/pdf.js`; the
       smoke tests it runs pass on node and bun; a second build gives no diff. Commit `dist/` with the source change.
-- [ ] `bun run docs --check` passes (README tool tables are generated: run `bun run docs` after changing tools).
+- [ ] `bun run docs --check` passes. The source pages in `docs/sources/` and the README tables are generated: run
+      `bun run docs` after a change to tools, parameters, keys or CLI commands
+      ([The source page](docs/adding-a-source.md#the-source-page)).
 - [ ] `bun run check:versions`, `bun run check:complexity`, `bun run check:pack` and `bun run check:tool-size`
       pass.
 - [ ] A change users notice has a changeset (`bun run changeset`); `bunx changeset status --since=main` passes

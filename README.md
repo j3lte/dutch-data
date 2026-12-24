@@ -12,7 +12,7 @@ tools, a CLI and Claude skills.
 
 [![ci](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml/badge.svg)](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@j3lte/dutch-data)](https://www.npmjs.com/package/@j3lte/dutch-data)
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-blue)](https://github.com/j3lte/dutch-data/blob/main/LICENSE)
 
 One codebase, three ways to use it:
 
@@ -53,7 +53,7 @@ This is an independent project, not made or endorsed by the bodies that publish 
 ```
 
 The plugin starts the server with `bun`; install [Bun](https://bun.sh) ≥ 1.2. It asks for the output format,
-whether to expose the raw tools, which sources to load and for optional [API keys](#api-keys).
+whether to expose the raw tools, which sources to load and for [API keys](#api-keys).
 
 ### Other MCP clients (stdio)
 
@@ -62,7 +62,7 @@ bunx --bun @j3lte/dutch-data mcp     # recommended (note: --bun before the packa
 npx -y @j3lte/dutch-data mcp         # Node ≥ 24
 ```
 
-Per-client config snippets: [docs/clients.md](docs/clients.md).
+Per-client config snippets: [docs/clients.md](https://github.com/j3lte/dutch-data/blob/main/docs/clients.md).
 
 ### Self-hosted (HTTP)
 
@@ -72,7 +72,7 @@ docker compose up -d                 # http://localhost:3000/mcp
 ```
 
 - Set `AUTH_TOKEN` on any server that others can reach.
-- [docs/self-hosting.md](docs/self-hosting.md) covers TLS, auth options, origins, rate limits and sessions (older,
+- [docs/self-hosting.md](https://github.com/j3lte/dutch-data/blob/main/docs/self-hosting.md) covers TLS, auth options, origins, rate limits and sessions (older,
   2025-era MCP clients get one in memory).
 
 ### CLI
@@ -92,8 +92,8 @@ Every MCP tool is a CLI command: `dutch-data <source> <tool name without prefix>
 - `--json` prints NDJSON, `--toon` prints TOON.
 - A tool with its own format (`politie_geojson`) prints JSON even with `--toon`.
 
-A few commands exist only in the CLI, for feeds too big for an MCP tool call (listed per source below as "CLI
-only"). They stream the feed, cache the rows, and are meant to be written to a file:
+A few commands exist only in the CLI, for feeds too big for an MCP tool call (the page of the source lists them under
+"CLI only commands"). They stream the feed, cache the rows, and are meant to be written to a file:
 
 ```sh
 bunx --bun @j3lte/dutch-data ndw roadworks-planned --van 2027-01-09 --tot 2027-01-11 --weg A2 > werk.json
@@ -109,6 +109,8 @@ Bun ≥ 1.2 **or** Node ≥ 24.
 - On Node, the current LTS (Node 26) is preferred.
 
 ## Sources
+
+Each source has a page with its tools, their parameters, the CLI commands, example questions and known limits.
 
 <!-- sources:start -->
 
@@ -146,23 +148,6 @@ Bun ≥ 1.2 **or** Node ≥ 24.
 Start with the `dutch_data_sources` tool (or `dutch-data sources`): it lists what is enabled, every tool, each
 source's licence and the cache state.
 
-### Boundary maps (`dutch_data_map`)
-
-`dutch_data_map` returns the URL of a boundary map for a year. It never returns the file.
-
-- Formats: GeoJSON or TopoJSON, in WGS84 or RD.
-- 36 region types: gemeenten, provincies, wijken, buurten, COROP, veiligheids-, GGD-, arbeidsmarktregio's, …
-- The result names the field (`statcode`) that joins the map to CBS and police figures.
-- Without `regio` it lists the types.
-- The CLI can save a map: `dutch-data map get gemeente --download gemeenten.geojson`. `dutch-data map list [word]`
-  lists the types.
-
-Licensing:
-
-- The boundaries are CBS gebiedsindelingen (postcode4: CBS postcode statistics), published on PDOK under CC BY 4.0.
-- The files are made by [cartomap](https://github.com/cartomap/nl) and served from `cartomap.github.io`.
-- That repository has no licence file, so the tool only links to the files and never re-hosts them.
-
 ## Configuration
 
 All settings are environment variables. Invalid values stop the server with a message naming the variable.
@@ -189,7 +174,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | `RATE_LIMIT_PER_MIN` | `60` | Per client IP, HTTP mode; `0` disables |
 | `TRUST_PROXY` | `false` | Use `X-Forwarded-For` for the client IP |
 | `TRUSTED_PROXY_HOPS` | `1` | With `TRUST_PROXY`: number of proxies in front of the server; the client IP is the Nth `X-Forwarded-For` entry from the right (1–10) |
-| `PUBLIC_URL` | unset | HTTP mode: the `https` address users reach the server at. Set it to allow [temporary download links](docs/self-hosting.md#download-links) for documents too large for an answer |
+| `PUBLIC_URL` | unset | HTTP mode: the `https` address users reach the server at. Set it to allow [temporary download links](https://github.com/j3lte/dutch-data/blob/main/docs/self-hosting.md#download-links) for documents too large for an answer |
 
 ### Output format
 
@@ -221,7 +206,8 @@ A parameter that fails the input schema (wrong type, out of range) is reported b
 
 ## API keys
 
-No source needs a key to work. The table lists the keys that the tools can use.
+Only the `dso` source needs a key: the Omgevingswet and Ruimtelijke plannen APIs each have their own, and both are free.
+Every other source works without one. The table lists the keys that the tools can use.
 
 <!-- keys:start -->
 
@@ -283,9 +269,9 @@ Keychain, or in `~/.claude/.credentials.json`.
 
 **claude.ai and ChatGPT connectors**: a connector only connects to a URL. The owner of the self-hosted server sets the
 key in the server's environment, and everybody who can reach the server uses it (see
-[self-hosting](docs/self-hosting.md#upstream-api-keys)).
+[self-hosting](https://github.com/j3lte/dutch-data/blob/main/docs/self-hosting.md#upstream-api-keys)).
 
-**Claude Code cloud sessions**: see [docs/clients.md](docs/clients.md#claude-code-cloud-sessions).
+**Claude Code cloud sessions**: see [docs/clients.md](https://github.com/j3lte/dutch-data/blob/main/docs/clients.md#claude-code-cloud-sessions).
 
 ## Cache
 
@@ -307,7 +293,7 @@ When a source is down:
 - A tool call ends after 60 s (180 s for tools that query CBS or Politie observation tables, and the
   data.overheid.nl CSV/Socrata tools).
 
-Sizes, lifetimes, the wetten index, stale limits and the format-version warning: [docs/cache.md](docs/cache.md).
+Sizes, lifetimes, the wetten index, stale limits and the format-version warning: [docs/cache.md](https://github.com/j3lte/dutch-data/blob/main/docs/cache.md).
 
 ## Development
 
@@ -321,7 +307,7 @@ bun run test:live [source]                   # live API smoke tests
 bun run build                                # dist/dutch-data.js (committed) + smoke tests on node and bun
 ```
 
-[AGENTS.md](AGENTS.md) has the architecture and coding standards; [docs/adding-a-source.md](docs/adding-a-source.md)
+[AGENTS.md](https://github.com/j3lte/dutch-data/blob/main/AGENTS.md) has the architecture and coding standards; [docs/adding-a-source.md](https://github.com/j3lte/dutch-data/blob/main/docs/adding-a-source.md)
 the checklist for a new source.
 
 Every change users notice comes with a changeset:
@@ -335,14 +321,14 @@ Releases are automatic:
 - Merging changesets into `main` opens a "version packages" PR.
 - Merging that PR publishes to npm, creates the GitHub release with the skill zips and pushes the GHCR image.
 
-See [CHANGELOG.md](CHANGELOG.md) and [docs/releasing.md](docs/releasing.md).
+See [CHANGELOG.md](https://github.com/j3lte/dutch-data/blob/main/CHANGELOG.md) and [docs/releasing.md](https://github.com/j3lte/dutch-data/blob/main/docs/releasing.md).
 
 ## Contributing
 
-Bugs, changes to existing tools and skills, and new data sources start as an issue: read [SCOPE.md](SCOPE.md) and
-[CONTRIBUTING.md](CONTRIBUTING.md) first. Report security problems privately, see [SECURITY.md](SECURITY.md).
+Bugs, changes to existing tools and skills, and new data sources start as an issue: read [SCOPE.md](https://github.com/j3lte/dutch-data/blob/main/SCOPE.md) and
+[CONTRIBUTING.md](https://github.com/j3lte/dutch-data/blob/main/CONTRIBUTING.md) first. Report security problems privately, see [SECURITY.md](https://github.com/j3lte/dutch-data/blob/main/SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). Data comes from the respective publishers under their own terms (mostly CC0 / CC BY 4.0); cite
+[MIT](https://github.com/j3lte/dutch-data/blob/main/LICENSE). Data comes from the respective publishers under their own terms (mostly CC0 / CC BY 4.0); cite
 them. See the [Disclaimer](#disclaimer).

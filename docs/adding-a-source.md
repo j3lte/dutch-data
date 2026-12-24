@@ -16,7 +16,7 @@ algorithms, fewest requests) apply to every source.
      - Use them for work a person or a spawned child starts, such as building a local index or reading a feed too
        big for a tool call.
      - They are never exposed over MCP. `run` gets the raw arguments and the output format.
-     - The README lists them under the source.
+     - The source page shows each command with its `--help` text.
    - Optional `extraCacheFiles`: more SQLite files of the source in `CACHE_DIR`.
      - Each has its own `application_id`, so `cache clear <id>` removes them too, only while the stamp matches.
    - See `src/sources/wetten/index.ts`. A source that builds a bulk index needs the written exception in AGENTS.md
@@ -67,11 +67,90 @@ algorithms, fewest requests) apply to every source.
    - Also add it to `overheid_route`'s curated list if the source covers a data need people would ask
      data.overheid.nl about.
 10. **Keys**: only when the API needs or offers one. See [API keys](#api-keys).
-11. **Build and commit**: `bun run typecheck && bun test && bun run build && bun run docs`.
-    - Commit `dist/` (`dutch-data.js`, `pdf.js`, its licences) and the regenerated README with the source change. CI
-      fails on a stale `dist/` or README.
+11. **Source page**: add the source's skill to `SOURCE_SKILLS` (`scripts/source-skills.ts`), run `bun run docs`, then
+    write the handwritten part of `docs/sources/<id>.md`. See [The source page](#the-source-page).
+12. **Build and commit**: `bun run typecheck && bun run build && bun run docs && bun test`.
+    - Commit `dist/` (`dutch-data.js`, `pdf.js`, its licences), `docs/sources/` and the regenerated README with the
+      source change. CI fails when one of them is stale.
     - Add a `minor` changeset (`bun run changeset`) that names the source for users.
     - Run `bun run test:live <id>` and the rest of the acceptance checklist in AGENTS.md.
+
+## The source page
+
+Every source has a page for people: `docs/sources/<id>.md`. The boundary maps tool has one too (`map.md`), and
+`docs/sources/README.md` lists them all. The page is a required step for a new source. It also changes with an existing
+source: after a new or changed tool, parameter, key or CLI command, run `bun run docs` again and read the handwritten
+part once more.
+
+1. Run `bun run docs`. It creates a missing page and refreshes the generated parts of every page and of the README.
+2. Write the handwritten part. A new page has `TODO` there, and the tests fail until it is gone.
+3. Run every CLI example against the built CLI (`node dist/dutch-data.js …`). Each must end with exit code 0.
+4. Run `bun run docs --check` and `bun test`.
+
+### Generated and handwritten
+
+| Part | Where | From |
+| --- | --- | --- |
+| Title, key remark, description, official site, licence, link to the skill | between `<!-- about:start -->` and `<!-- about:end -->` | `Source` |
+| Example questions, sample answers, known limits | between the two blocks | written by hand |
+| Tools with parameters and flags, CLI-only commands, "API keys" | between `<!-- reference:start -->` and `<!-- reference:end -->` | `ToolDef`, the CLI's own help code, `Source.commands`, `Source.keys` |
+
+**Never edit between the markers**: the next run overwrites it. To change that text, change the tool, the key or
+`scripts/gen-docs.ts`. A run never touches the text outside the markers.
+
+### Keys on the page
+
+Both parts follow from `Source.keys` and `requiresEnv` / `requiresOneOf` (see [API keys](#api-keys)). Do not write them
+by hand.
+
+| Source | Remark at the top | "API keys" section at the bottom |
+| --- | --- | --- |
+| Key required, for all tools or for some (`dso`) | yes | yes |
+| Key optional (`rdw`) | no | yes |
+| No key | no | no |
+
+The remark is a plain Markdown quote (`>`) right under the title, not a GitHub alert (`> [!IMPORTANT]`): other Markdown
+viewers may show an alert as raw text.
+
+### The handwritten part
+
+Three headings, in this order:
+
+- `## Example questions`: 2 to 4 bullets, real questions, each with the tool that answers it.
+- `## Sample answers`: 1 or 2, each a `###` heading with the question, one `sh` block with one command, and a line that
+  starts with `Answer on YYYY-MM-DD:`.
+- `## Known limits`: what the source does not hold, how current it is, what a figure does not mean.
+
+Short sentences, simple English, no marketing. The skill tells an agent how to use the source, the page tells a person
+what it offers: link, don't copy.
+
+**Sample answers**
+
+- Real output of a real call, never invented, with the date of that call. Name the source: table id, ECLI, document id
+  or link.
+- Short: at most about 12 lines. Say so when you left something out.
+- Prefer an answer that stays true: a past year, a law on a date.
+- **No personal data**: no kentekens of private cars, no home addresses, no names of private persons, no wanted or
+  missing persons. Use a public building, a gemeente or a total.
+- No API key, and no request headers.
+
+**CLI examples**
+
+- An example runs exactly as written. Pages write `dutch-data …`.
+- One command per `sh` block, no pipes. Quote an argument with spaces.
+- An example of a tool that needs a key does not show the key or a key file.
+
+### Which check covers what
+
+| Check | Fails when |
+| --- | --- |
+| `bun run docs --check` (CI), `test/docs-pages.test.ts` | a page is missing or out of date, has no complete handwritten part, or belongs to a source that is gone; the README table or the list of pages is out of date |
+| `test/docs-pages.test.ts` | a CLI example names an unknown command or flag, or misses a required argument (offline: it does not check the answer); a link does not resolve |
+| `test/gen-docs.test.ts` | the remark or the "API keys" section is in the wrong place, or there for a source without that need; a run would change handwritten text |
+| `bun run check:pack` (CI) | a page is missing from the npm package, or the package is over its budget |
+
+No test can see that an answer is wrong, that a sample holds personal data or that a command fails at the source: check
+those yourself. The message of a failing test names the file and the step.
 
 ## API keys
 
