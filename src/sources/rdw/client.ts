@@ -4,10 +4,10 @@
  * token raises the limit; it goes in a header, never in the URL, and is never logged.
  */
 import { Effect } from "effect";
-import type { AppConfig } from "../../core/config.ts";
+import { AppConfig, type Config } from "../../core/config.ts";
 import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
-import { withOptionalKey } from "../../core/keys.ts";
+import { keyRefused, keyUsable, withOptionalKey } from "../../core/keys.ts";
 import { DATASETS, type DatasetKey } from "./datasets.ts";
 import { RDW_APP_TOKEN } from "./keys.ts";
 
@@ -54,6 +54,16 @@ function isRows(v: unknown): v is Row[] {
   return Array.isArray(v);
 }
 
+const WITHOUT_TOKEN = "The rdw tools also work without the token: correct it or remove it.";
+
+/**
+ * Socrata answers a bad app token with 403 "Invalid app_token specified". Only with a token (ours or a proxy's) is that
+ * about the key; no retry without it, so that the user learns it is wrong.
+ */
+function tokenRefused(config: Config, e: UpstreamError): boolean {
+  return e.status === 403 && keyUsable(config, RDW_APP_TOKEN.name) && e.message.includes("app_token");
+}
+
 /** Rows of one SoQL query. A 200 that is not an array (an error object) is refused, not cached. */
 export const soql = Effect.fn("rdw.soql")(function* (dataset: DatasetKey, params: SoqlParams, opts: SoqlOptions = {}): Effect.fn.Return<Row[], UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const up = yield* Upstream;
@@ -66,7 +76,10 @@ export const soql = Effect.fn("rdw.soql")(function* (dataset: DatasetKey, params
     ...(opts.retries === undefined ? {} : { retries: opts.retries }),
     ...(opts.cache ? { cache: { ...opts.cache, valid: isRows } } : {}),
   }, RDW_APP_TOKEN);
-  const rows = yield* up.json<unknown>(spec);
+  const config = yield* AppConfig;
+  const rows = yield* up.json<unknown>(spec).pipe(
+    Effect.catchTag("UpstreamError", (e) => Effect.fail(tokenRefused(config, e) ? keyRefused(config, RDW_APP_TOKEN, spec, e.status, WITHOUT_TOKEN) : e)),
+  );
   if (!isRows(rows)) {
     return yield* new UpstreamError({ source: SOURCE, status: 200, message: "unexpected answer: expected a list of rows", url, reason: "refused" });
   }

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Effect, Exit } from "effect";
-import { AppConfig, checkServeConfig, configFromEnv, configLayer, isUnset, loadConfig, parseFormatFlags, readKeysFromProxy, readSourceEnv, SOURCE_ENV } from "../../src/core/config.ts";
+import { AppConfig, checkServeConfig, configFromEnv, configLayer, isUnset, loadConfig, parseFormatFlags, readKeysFromProxy, readSourceEnv, SOURCE_ENV, withoutSecrets } from "../../src/core/config.ts";
 import { ConfigError } from "../../src/core/errors.ts";
 
 type Env = Record<string, string | undefined>;
@@ -206,6 +206,20 @@ describe("readSourceEnv", () => {
   });
 });
 
+describe("a malformed key", () => {
+  const NAMES = ["EXAMPLE_KEY"] as const;
+  test.each(["EXAMPLE_KEY", "DUTCH_DATA_EXAMPLE_KEY"])("%s is named, its value is not", (name) => {
+    expect(() => readSourceEnv({ [name]: "fake key" }, NAMES)).toThrow(`${name}: the value has a space`);
+    expect(() => readSourceEnv({ [name]: "fake key" }, NAMES)).not.toThrow("fake key");
+  });
+});
+
+test("withoutSecrets: no source key in either form, no AUTH_TOKEN, the rest as it is", () => {
+  const env = { PATH: "/bin", KEYS_FROM_PROXY: "RDW_APP_TOKEN", AUTH_TOKEN: "fake", ...Object.fromEntries(SOURCE_ENV.flatMap((n) => [[n, "fake"], [`DUTCH_DATA_${n}`, "fake"]])) };
+  expect(withoutSecrets(env)).toEqual({ PATH: "/bin", KEYS_FROM_PROXY: "RDW_APP_TOKEN" });
+  expect(env.AUTH_TOKEN).toBe("fake");
+});
+
 describe("isUnset", () => {
   test.each([[undefined], [""], ["  "], ["${user_config.x}"], [" ${X} "]])("%p is unset", (v) => {
     expect(isUnset(v)).toBe(true);
@@ -225,7 +239,8 @@ describe("a key value that cannot travel in a header", () => {
         expect(e).toBeInstanceOf(ConfigError);
         message = (e as ConfigError).message;
       }
-      expect(message).toBe("RDW_APP_TOKEN: the value has a space, line break or other character that an API key cannot have");
+      // the variable that was read
+      expect(message).toBe(`${Object.keys(env)[0]}: the value has a space, line break or other character that an API key cannot have`);
     }
   });
   test("surrounding whitespace is trimmed, every printable ASCII character is accepted", () => {

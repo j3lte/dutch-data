@@ -3,9 +3,9 @@ import { DISCLAIMER } from "../../src/app/disclaimer.ts";
 import { Effect, Schema } from "effect";
 import { CacheStore } from "../../src/core/cache/store.ts";
 import { AppConfig, configFromEnv, SOURCE_ENV, type Config, type SourceEnvName } from "../../src/core/config.ts";
-import { howToSetKey } from "../../src/core/keys.ts";
+import { howToSetKey, requiredKeys, toolUsable } from "../../src/core/keys.ts";
 import { defineTool, type Source } from "../../src/core/tool.ts";
-import { checkSourceSelection, enabledSources, enabledTools, keysNotSet, makeMetaSource, metaSource, registerLimits, requiredKeys, sources, toolUsable } from "../../src/app/registry.ts";
+import { checkSourceSelection, enabledSources, enabledTools, keysNotSet, makeMetaSource, metaSource, registerLimits, sources } from "../../src/app/registry.ts";
 import { runTest } from "../support/effect.ts";
 
 function cfg(env: Record<string, string> = {}): Config {
@@ -360,6 +360,16 @@ describe("tools that need a key", () => {
     const out = await answer(config(BOTH));
     expect(Object.keys(out)).toEqual(["server", "sources", "disclaimer"]);
     expect(out.sources.some((s: any) => "keysNotSet" in s)).toBe(false);
+  });
+
+  test("dutch_data_sources: a source that SOURCES leaves out says nothing about setting its keys", async () => {
+    const out = await answer(config({}, { SOURCES: "only" }));
+    expect(out.sources[0]).toEqual({ id: "keyed", description: "keyed data", enabled: false, disabledBy: "SOURCES", tools: ["keyed_open"] });
+    expect(out.sources[2].keysNotSet).toEqual(keysNotSet(config(), commandsOnly));
+    const none = await answer(config({}, { SOURCES: "nothing" }));
+    expect(none.sources.some((s: any) => "keysNotSet" in s)).toBe(false);
+    expect("howToSetKey" in none).toBe(false);
+    expect((await answer(config({}, { SOURCES: "nothing" }), true)).sources[0].keys).toHaveLength(2);
   });
 
   test("dutch_data_sources with details: every key of a source with its state", async () => {

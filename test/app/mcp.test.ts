@@ -193,7 +193,7 @@ describe("MCP toolkit", () => {
     ...source("keyed", "Keyed data", [tool({ name: "keyed_open", handler: () => Effect.succeed(1) }), tool({ name: "keyed_locked", requiresEnv: ["RDW_APP_TOKEN"], handler: () => Effect.succeed(1) })]),
     keys: [keyInfo],
   };
-  const KEY_LINE = "Not available here without an API key: Keyed data (RDW_APP_TOKEN). dutch_data_sources says what each unlocks and where to request it.";
+  const KEY_LINE = "Not available here without an API key: Keyed data: keyed_locked (RDW_APP_TOKEN). dutch_data_sources says what each unlocks and where to request it.";
 
   for (const [label, env, present] of [
     ["without a key", {}, false],
@@ -222,6 +222,15 @@ describe("MCP toolkit", () => {
     const either: Source = { ...keyed, keys: [keyInfo, { ...keyInfo, name: other }], tools: [tool({ name: "keyed_either", requiresOneOf: ["RDW_APP_TOKEN", other], handler: () => Effect.succeed(1) })] };
     expect(instructions(base, [either])).toContain("Keyed data (RDW_APP_TOKEN, FAKE_API_KEY)");
     expect(instructions({ ...base, sourceEnv: { RDW_APP_TOKEN: "fake-key-0123456789" } }, [either])).not.toContain("API key");
+  });
+
+  test("instructions: hidden tools by name when the source has others, the source's name when it has none", () => {
+    const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
+    const locked = (name: string) => tool({ name, requiresEnv: ["RDW_APP_TOKEN"], handler: () => Effect.succeed(1) });
+    const whole: Source = { ...keyed, id: "whole", name: "Whole data", tools: [locked("whole_get")] };
+    const two: Source = { ...keyed, tools: [...keyed.tools, locked("keyed_more")] };
+    expect(instructions(base, [whole])).toContain("\nNot available here without an API key: Whole data (RDW_APP_TOKEN). ");
+    expect(instructions(base, [two, whole])).toContain("\nNot available here without an API key: Keyed data: keyed_locked, keyed_more (RDW_APP_TOKEN); Whole data (RDW_APP_TOKEN). ");
   });
 
   test("instructions: the key line keeps the real registry within the budgets, and only for selected sources", () => {

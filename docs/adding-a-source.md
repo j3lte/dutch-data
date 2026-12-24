@@ -96,15 +96,18 @@ endpoint.
    anywhere but over HTTPS to its own `hosts`. The key must travel in a header: an API that takes it in the URL is not
    supported by `withKey`, and a URL ends up in errors, cache keys and results.
 5. Recognise a refused key in the source's own status check and answer with `keyRefused`. Status codes differ per API.
-6. Wire it in these five files (a test names the one you forget):
+6. Wire it in these five places (a test names the one you forget):
    - `.claude-plugin/plugin.json`: a `userConfig` entry, the name in lower case, `"sensitive": true`.
    - `.mcp.json`: `"DUTCH_DATA_<NAME>": "${user_config.<name>}"`.
    - `deploy/.env.example`: a `#<NAME>=` line.
    - `README.md`: a row in the configuration table.
    - `README.md`: the API key table (`bun run docs`).
-7. Mark the live cases that need it with `needsKey: "<NAME>"`. Without the key the runner skips them and says so.
+7. Mark the live cases that need it with `needsKey: "<NAME>"`, `needsKey: { all: ["<A>", "<B>"] }` or
+   `needsKey: { oneOf: ["<A>", "<B>"] }`. Without the keys the runner skips them and says what is missing.
 8. The source covers a keyed API from the overheid registry (KNMI, KVK, DNB, …): drop that host from `KEYED_HOSTS` in
-   `src/sources/overheid/http.ts`, and give its entry in `bronnen.ts` the `sleutels`.
+   `src/sources/overheid/http.ts`, and when its tools need a key, set `keyed` on its entry in `bronnen.ts` to the
+   source itself. The entry then names only the tools that can be called, and only the examples in `voorbeelden` that
+   start with the name of such a tool.
 
 `withKey` puts the key in the header and in `RequestSpec.secret`. `Upstream` replaces the secret by `***` in error
 messages and in bodies read as text, so also in what the cache stores. It does not do that for `bytes` and `scan`, and

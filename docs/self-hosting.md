@@ -142,7 +142,8 @@ example in `deploy/.env`.
   person or body it was issued to. Read the terms, and set `AUTH_TOKEN` (or OAuth) on a server with a key.
 - Without a key, the tools that need it are hidden. `dutch_data_sources` tells users that only the server's owner can
   set it.
-- dutch-data keeps key values out of its answers, logs and cache.
+- Key values are not logged. An API that repeats a key has it replaced by `***` in error messages and in bodies read
+  as text or JSON, so also in answers and the cache. A reply that repeats the key in another encoding is not caught.
 - When a proxy between the server and the API adds the key, set `KEYS_FROM_PROXY=<NAME>`. The server then offers the
   tools without seeing the key.
 

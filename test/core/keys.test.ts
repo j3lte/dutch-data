@@ -58,17 +58,19 @@ describe("howToSetKey", () => {
     const s = howToSetKey(cfg("not set", "hosted"));
     expect(s).toContain(OWNER);
     expect(s).toContain("does not belong in this chat");
+    expect(s).toContain("can set a key");
     expect(s).not.toContain("KEYS_FROM_PROXY");
   });
   test("local server: the client's settings", () => {
     const s = howToSetKey(cfg("not set", "server"));
-    expect(s).toContain("settings of the dutch-data plugin");
+    expect(s).toStartWith("Set a key in the settings of the dutch-data plugin");
     expect(s).toContain("env block");
     expect(s).toContain("restart the client");
     expect(s.endsWith(PROXY_HINT)).toBe(true);
   });
   test("cli: the environment or --env-file", () => {
     const s = howToSetKey(cfg("not set", "cli"));
+    expect(s).toStartWith("Set a key in the environment");
     expect(s).toContain("--env-file <file>");
     expect(s.endsWith(PROXY_HINT)).toBe(true);
   });
@@ -106,9 +108,8 @@ describe("keyGap", () => {
       `Not checked: The fake register. FAKE_API_KEY is not set here. It unlocks the fake tools. Request it at https://example.org/request. ${howToSetKey(config)}`,
     );
   });
-  test.each(["set", "proxy"] as const)("a key that is %s is a defect to report as a gap", (state) => {
-    expect(() => keyGap(cfg(state), KEY, "The fake register")).toThrow(`keyGap: FAKE_API_KEY is ${state}`);
-    expect(() => keyGap(cfg(state), KEY, "x")).not.toThrow(VALUE);
+  test.each(["set", "proxy"] as const)("a key that is %s: only the gap, nothing about setting it", (state) => {
+    expect(keyGap(cfg(state), KEY, "The fake register")).toBe("Not checked: The fake register.");
   });
 });
 
@@ -118,21 +119,44 @@ test("optionalKeyNames: neither an all-of nor a one-of name is optional", () => 
   expect(optionalKeyNames(source)).toEqual([optional]);
 });
 
+const SET_LOCAL = "the API refused the key in FAKE_API_KEY (HTTP 401): check it, or request a new one at https://example.org/request.";
+const PROXY = "the API answered HTTP 401: no valid key arrived. KEYS_FROM_PROXY says a proxy adds FAKE_API_KEY; this program cannot see whether it did or whether the API refused the key.";
+const NOT_SET = "FAKE_API_KEY is not set here (HTTP 401). It unlocks the fake tools. Request it at https://example.org/request.";
+const CLI_WHERE = "Set a key in the environment, or put NAME=value in a file and pass --env-file <file>.";
+const SERVER_WHERE = "Set a key in the settings of the dutch-data plugin, or in the env block of this server in the MCP client's configuration, then restart the client; a key does not belong in this chat.";
+
+const REFUSAL: Readonly<Record<State, Readonly<Record<Place, (config: Config) => string>>>> = {
+  set: {
+    hosted: () => "the API refused the key in FAKE_API_KEY (HTTP 401). Only the owner of this server can replace it (request page: https://example.org/request).",
+    server: (c) => `${SET_LOCAL} ${howToSetKey(c)}`,
+    cli: (c) => `${SET_LOCAL} ${howToSetKey(c)}`,
+  },
+  proxy: {
+    hosted: () => `${PROXY} Only the owner of this server can check it (request page: https://example.org/request).`,
+    server: () => `${PROXY} Key request: https://example.org/request. Check the proxy, or set the key here. ${SERVER_WHERE}`,
+    cli: () => `${PROXY} Key request: https://example.org/request. Check the proxy, or set the key here. ${CLI_WHERE}`,
+  },
+  "not set": {
+    hosted: (c) => `${NOT_SET} ${howToSetKey(c)}`,
+    server: (c) => `${NOT_SET} ${howToSetKey(c)}`,
+    cli: (c) => `${NOT_SET} ${howToSetKey(c)}`,
+  },
+};
+
 describe("keyRefused", () => {
   test.each(CASES)("%s, %s", (state, place) => {
-    const e = keyRefused(cfg(state, place), KEY, SPEC, 401);
+    const config = cfg(state, place);
+    const e = keyRefused(config, KEY, SPEC, 401);
     expect(e).toBeInstanceOf(UpstreamError);
     expect([e.source, e.status, e.url, e.reason]).toEqual(["fake", 401, SPEC.url, "refused"]);
     expect(isCounted(e)).toBe(false);
     expect(isFallbackEligible(e)).toBe(false);
-    expect(e.message).toContain("401");
-    expect(e.message).toContain("FAKE_API_KEY");
-    expect(e.message).toContain("https://example.org/request");
-    expect(e.message).not.toContain(VALUE);
-    expect(e.message.includes(OWNER)).toBe(place === "hosted");
-    expect(e.message.includes("refused the key in")).toBe(state === "set");
-    expect(e.message.includes("KEYS_FROM_PROXY says a proxy adds")).toBe(state === "proxy");
-    expect(e.message.includes("is not set here")).toBe(state === "not set");
+    expect(e.message).toBe(REFUSAL[state][place](config));
+  });
+
+  test.each(CASES)("%s, %s: a source's note comes last", (state, place) => {
+    const config = cfg(state, place);
+    expect(keyRefused(config, KEY, SPEC, 401, "It also works without.").message).toBe(`${REFUSAL[state][place](config).replace(/\.?$/, ".")} It also works without.`);
   });
 
   test("after one request: not retried, and a stored value does not stand in", async () => {

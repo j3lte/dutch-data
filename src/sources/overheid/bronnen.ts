@@ -9,7 +9,7 @@
  * `geverifieerd`: "live" = called from this skill's tests/exploration; "docs" = from the official docs
  * page only (the dev sandbox couldn't reach the host) — check `docs` before relying on details.
  */
-import type { KeyInfo } from "../../core/keys.ts";
+import type { Source } from "../../core/tool.ts";
 
 export interface Bron {
   id: string;
@@ -33,8 +33,11 @@ export interface Bron {
   tellenNiet?: readonly { trefwoorden: readonly string[]; bij: readonly string[] }[];
   geverifieerd: "live" | "docs";
   let?: string;
-  /** keys that the tools of `skill` need (not an optional one, like RDW's app token); set, the state replaces api.sleutel */
-  sleutels?: readonly KeyInfo[];
+  /**
+   * The source that covers this entry, when its tools need keys (not for an optional one, like RDW's app token): what
+   * is said here follows which of them can be called, and the state of the required keys replaces api.sleutel.
+   */
+  keyed?: Pick<Source, "requiresEnv" | "keys" | "tools">;
 }
 
 const PARKEERGEBIEDEN = ["parkeerzone", "parkeerzones", "parkeergebied", "parkeergebieden", "parkeervergunning", "parkeervergunningen"];

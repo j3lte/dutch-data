@@ -9,6 +9,7 @@
  */
 import { spawn } from "node:child_process";
 import { Context, Effect } from "effect";
+import { withoutSecrets } from "../../core/config.ts";
 
 export type Spawner = (command: string, args: readonly string[]) => Effect.Effect<boolean>;
 
@@ -21,7 +22,7 @@ export function processSpawner(env: Record<string, string | undefined>): Spawner
     if (env[INDEX_CHILD_ENV]) return Effect.succeed(false);
     return Effect.try({
       try: () => {
-        const child = spawn(command, [...args], { detached: true, stdio: "ignore", env: { ...env, [INDEX_CHILD_ENV]: "1" } });
+        const child = spawn(command, [...args], { detached: true, stdio: "ignore", env: { ...withoutSecrets(env), [INDEX_CHILD_ENV]: "1" } });
         // a failed exec (ENOENT, EACCES) arrives as an 'error' event; unhandled it would crash this process
         child.on("error", () => undefined);
         child.unref();

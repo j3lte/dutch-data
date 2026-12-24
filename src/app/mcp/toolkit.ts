@@ -9,6 +9,7 @@ import { normalizeArgs } from "../../core/param-alias.ts";
 import { commaLists } from "../../core/schema.ts";
 import { inputHints, MAX_ISSUES, moreIssues, runTool } from "../../core/runner.ts";
 import type { Config } from "../../core/config.ts";
+import { usableTools } from "../../core/keys.ts";
 import type { Source, ToolDef, ToolServices } from "../../core/tool.ts";
 import { enabledSources, enabledTools, keysNotSet, sources } from "../registry.ts";
 
@@ -78,16 +79,24 @@ const READING =
   "Zero results without isError is a real empty answer, not a failure: this source holds no match, which is no proof that nothing exists. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
 
+/** A source's entry in the key line: its name when no tool of it is left, else its name and the hidden tools. */
+function hiddenByKey(config: Config, s: Source): { text: string; named: boolean }[] {
+  const notSet = keysNotSet(config, s).filter((k) => k.tools);
+  if (!notSet.length) return [];
+  const keys = `(${notSet.map((k) => k.name).join(", ")})`;
+  if (!usableTools(config, s).length) return [{ text: `${s.name} ${keys}`, named: false }];
+  const hidden = new Set(notSet.flatMap((k) => k.tools ?? []));
+  const names = s.tools.filter((t) => hidden.has(t.name)).map((t) => t.name);
+  return [{ text: `${s.name}: ${names.join(", ")} ${keys}`, named: true }];
+}
+
 /** Sources SOURCES selects that have tools a missing key keeps away: else a model cannot know they exist. */
 function keyLine(config: Config, list: readonly Source[]): string {
-  const missing = list
-    .filter((s) => !config.sources || config.sources.includes(s.id))
-    .flatMap((s) => {
-      const names = keysNotSet(config, s).flatMap((k) => (k.tools ? [k.name] : []));
-      return names.length ? [`${s.name} (${names.join(", ")})`] : [];
-    });
+  const missing = list.filter((s) => !config.sources || config.sources.includes(s.id)).flatMap((s) => hiddenByKey(config, s));
   if (!missing.length) return "";
-  return `\nNot available here without an API key: ${missing.join(", ")}. dutch_data_sources says what each unlocks and where to request it.`;
+  // tool names are comma-separated already: then the sources need another separator
+  const separator = missing.some((m) => m.named) ? "; " : ", ";
+  return `\nNot available here without an API key: ${missing.map((m) => m.text).join(separator)}. dutch_data_sources says what each unlocks and where to request it.`;
 }
 
 /**

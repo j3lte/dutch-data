@@ -155,6 +155,7 @@ function unwired(name: string): string[] {
     [manifest?.sensitive === true, `.claude-plugin/plugin.json: add userConfig.${option} with "sensitive": true`],
     [env[`DUTCH_DATA_${name}`] === `\${user_config.${option}}`, `.mcp.json: add "DUTCH_DATA_${name}": "\${user_config.${option}}" to env`],
     [new RegExp(`^#?${name}=`, "m").test(read("deploy/.env.example")), `deploy/.env.example: add a "#${name}=" line`],
+    [new RegExp(`^\\| \`${name}\` \\(or \`DUTCH_DATA_${name}\`\\)`, "m").test(read("README.md")), `README.md: no row for ${name} in the configuration table`],
     [table.includes(`\n| \`${name}\` |`), `README.md: no row for ${name} in the API keys table; add it to the source's keys and run \`bun run docs\``],
   ];
   return checks.filter(([ok]) => !ok).map(([, message]) => message);
@@ -167,6 +168,6 @@ describe("key wiring", () => {
 
   test("a key that is nowhere is reported per file", () => {
     const problems = unwired("FAKE_API_KEY");
-    expect(problems.map((p) => p.split(":")[0])).toEqual([".claude-plugin/plugin.json", ".mcp.json", "deploy/.env.example", "README.md"]);
+    expect(problems.map((p) => p.split(":")[0])).toEqual([".claude-plugin/plugin.json", ".mcp.json", "deploy/.env.example", "README.md", "README.md"]);
   });
 });

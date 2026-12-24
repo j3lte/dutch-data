@@ -190,10 +190,11 @@ function fail(spec: RequestSpec, reason: UpstreamReason, message: string, status
 
 const MIN_SECRET = 8;
 
-/** The ways an echo may spell the secret: as it is, and escaped in JSON (with or without `\/`). Longest first. */
+/** The ways an echo may spell the secret: as it is, URL-encoded, and escaped in JSON (with or without `\/`). Longest first. */
 function spellings(secret: string): string[] {
   const escaped = JSON.stringify(secret).slice(1, -1);
-  return [...new Set([escaped.replaceAll("/", "\\/"), secret.replaceAll("/", "\\/"), escaped, secret])];
+  const all = [escaped.replaceAll("/", "\\/"), secret.replaceAll("/", "\\/"), escaped, encodeURIComponent(secret), secret];
+  return [...new Set(all)].sort((a, b) => b.length - a.length);
 }
 
 function redact(text: string, secret: string | undefined): string {

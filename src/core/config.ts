@@ -19,6 +19,17 @@ import { isLogLevel, type LogLevel } from "./log.ts";
 export const SOURCE_ENV = ["RDW_APP_TOKEN"] as const satisfies readonly string[];
 export type SourceEnvName = (typeof SOURCE_ENV)[number];
 
+/** The two variables a key is read from, the one that wins first. */
+export function keyForms(name: string): readonly [string, string] {
+  return [`DUTCH_DATA_${name}`, name];
+}
+
+/** `env` for a child process: no API key, in either form, and no AUTH_TOKEN. A child needs none of them. */
+export function withoutSecrets(env: Record<string, string | undefined>): Record<string, string | undefined> {
+  const secret = new Set(["AUTH_TOKEN", ...SOURCE_ENV.flatMap(keyForms)]);
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !secret.has(name)));
+}
+
 export interface Config {
   host: string;
   port: number;
@@ -162,10 +173,11 @@ export function readSourceEnv<N extends string>(env: Env, names: readonly N[]): 
   for (const name of names) {
     // DUTCH_DATA_<NAME> is what the Claude Code plugin passes (from its userConfig), so it does not shadow a key
     // already exported in the shell; it wins when set
-    const v = str(env, `DUTCH_DATA_${name}`) ?? str(env, name);
-    if (v === undefined) continue;
+    const read = keyForms(name).find((form) => str(env, form) !== undefined);
+    if (read === undefined) continue;
+    const v = str(env, read) as string;
     // fetch puts an invalid header value in its error text, so such a key is refused here, without showing it
-    if (!HEADER_SAFE.test(v)) throw new ConfigError({ message: `${name}: the value has a space, line break or other character that an API key cannot have` });
+    if (!HEADER_SAFE.test(v)) throw new ConfigError({ message: `${read}: the value has a space, line break or other character that an API key cannot have` });
     out[name] = v;
   }
   return out;

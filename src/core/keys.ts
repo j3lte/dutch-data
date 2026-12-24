@@ -7,7 +7,7 @@ import { Effect } from "effect";
 import { AppConfig, type Config, type SourceEnvName } from "./config.ts";
 import { ToolInputError, UpstreamError } from "./errors.ts";
 import type { RequestSpec } from "./http/upstream.ts";
-import type { Source } from "./tool.ts";
+import type { Source, ToolDef } from "./tool.ts";
 
 export interface KeyInfo {
   /** The variable, one of SOURCE_ENV. */
@@ -40,17 +40,71 @@ export function optionalKeyNames(source: Source): SourceEnvName[] {
   return (source.keys ?? []).map((k) => k.name).filter((name) => !required.has(name));
 }
 
+/** What the functions below need of a source: an overheid registry entry hands in the source that covers it. */
+export type KeyedSource = Pick<Source, "requiresEnv" | "keys" | "tools">;
+
+/** The keys without which `tool` (or, without it, anything of the source) cannot work. */
+export function requiredKeys(source: KeyedSource, tool?: ToolDef): SourceEnvName[] {
+  return [...new Set([...(source.requiresEnv ?? []), ...(tool?.requiresEnv ?? [])])];
+}
+
+/** Every name the source or one of its tools requires, alone or as one of several. */
+export function everyRequired(source: KeyedSource): SourceEnvName[] {
+  return [...new Set([...requiredKeys(source), ...source.tools.flatMap((t) => [...(t.requiresEnv ?? []), ...(t.requiresOneOf ?? [])])])];
+}
+
+/** True when one of the tool's `requiresOneOf` keys is there, or it has none. */
+export function oneOfMet(config: Config, tool: ToolDef): boolean {
+  return !tool.requiresOneOf || tool.requiresOneOf.some((name) => keyUsable(config, name));
+}
+
+/** True when the tool can be called: every `requiresEnv` key is there, and one of `requiresOneOf`. */
+export function toolUsable(config: Config, source: KeyedSource, tool: ToolDef): boolean {
+  return requiredKeys(source, tool).every((name) => keyUsable(config, name)) && oneOfMet(config, tool);
+}
+
+/** The source's tools as RAW_TOOLS shows them, key or not. */
+export function shownTools(config: Config, source: KeyedSource): ToolDef[] {
+  return source.tools.filter((t) => config.rawTools || !t.raw);
+}
+
+/** The shown tools that can be called with the keys there are. */
+export function usableTools(config: Config, source: KeyedSource): ToolDef[] {
+  return shownTools(config, source).filter((t) => toolUsable(config, source, t));
+}
+
+/**
+ * A source is of use when one of its tools is; one without tools to show (CLI commands only), when its own keys are
+ * there. This is `enabled` in `dutch_data_sources`, which is about tools: the CLI commands of a source whose tools are
+ * all locked still run.
+ */
+export function sourceUsable(config: Config, source: KeyedSource): boolean {
+  if (shownTools(config, source).length) return usableTools(config, source).length > 0;
+  return requiredKeys(source).every((name) => keyUsable(config, name));
+}
+
+/** The `keys` entry of each name. Throws for a name without one: a bug that a registry test catches. */
+export function keyInfos(source: Pick<Source, "keys"> & Partial<Pick<Source, "id">>, names: readonly SourceEnvName[]): KeyInfo[] {
+  return names.map((name) => {
+    const info = source.keys?.find((k) => k.name === name);
+    if (!info) throw new Error(`source ${source.id ?? "(registry)"} requires ${name} but has no keys entry for it`);
+    return info;
+  });
+}
+
 const NOT_IN_CHAT = "a key does not belong in this chat.";
 const PROXY_HINT = "If a proxy adds the key to the requests, name the variable in KEYS_FROM_PROXY.";
 
+function whereToSet(config: Config): string {
+  return config.processMode === "server"
+    ? `Set a key in the settings of the dutch-data plugin, or in the env block of this server in the MCP client's configuration, then restart the client; ${NOT_IN_CHAT}`
+    : "Set a key in the environment, or put NAME=value in a file and pass --env-file <file>.";
+}
+
 /** One sentence on where a key is set, for whoever reads the message. */
 export function howToSetKey(config: Config): string {
-  if (config.hosted) return `Only the owner of this server can set it, in the server's environment; ${NOT_IN_CHAT}`;
-  const how =
-    config.processMode === "server"
-      ? `Set it in the settings of the dutch-data plugin, or in the env block of this server in the MCP client's configuration, then restart the client; ${NOT_IN_CHAT}`
-      : "Set it in the environment, or put NAME=value in a file and pass --env-file <file>.";
-  return `${how} ${PROXY_HINT}`;
+  if (config.hosted) return `Only the owner of this server can set a key, in the server's environment; ${NOT_IN_CHAT}`;
+  return `${whereToSet(config)} ${PROXY_HINT}`;
 }
 
 function missing(key: KeyInfo, status = ""): string {
@@ -63,25 +117,36 @@ export function keyNeeded(config: Config, keys: readonly KeyInfo[], what: string
   return new ToolInputError({ message: `${what} needs an API key${enough}: ${keys.map((k) => missing(k)).join(" ")}`, hint: howToSetKey(config) });
 }
 
-/** The note in a partial answer on the `part` left out for want of `key`. Only for a key that is not set. */
+/** The note in a partial answer on the `part` left out for want of `key`. Why and how to set it only for a key that is not set. */
 export function keyGap(config: Config, key: KeyInfo, part: string): string {
-  const state = keyState(config, key.name);
-  // a bug in the caller: it would tell a user to set a key that is there
-  if (state !== "not set") throw new Error(`keyGap: ${key.name} is ${state}`);
-  return `Not checked: ${part}. ${missing(key)} ${howToSetKey(config)}`;
+  const gap = `Not checked: ${part}.`;
+  return keyState(config, key.name) === "not set" ? `${gap} ${missing(key)} ${howToSetKey(config)}` : gap;
 }
 
-const REFUSED: Readonly<Record<KeyState, (key: KeyInfo, status: number) => string>> = {
-  set: (key, status) => `the API refused the key in ${key.name} (HTTP ${status}): check it, or request a new one at ${key.request}`,
-  proxy: (key, status) =>
-    `the API answered HTTP ${status}: no valid key arrived. KEYS_FROM_PROXY says a proxy adds ${key.name}; this program cannot see whether it did or whether the API refused the key. Key request: ${key.request}`,
-  "not set": (key, status) => missing(key, ` (HTTP ${status})`),
+/** What a refusal says per state of the key. On a hosted server the reader cannot act: say first who can. */
+const REFUSED: Readonly<Record<KeyState, (config: Config, key: KeyInfo, status: number) => string>> = {
+  set: (config, key, status) => {
+    const head = `the API refused the key in ${key.name} (HTTP ${status})`;
+    if (config.hosted) return `${head}. Only the owner of this server can replace it (request page: ${key.request}).`;
+    return `${head}: check it, or request a new one at ${key.request}. ${howToSetKey(config)}`;
+  },
+  proxy: (config, key, status) => {
+    const head = `the API answered HTTP ${status}: no valid key arrived. KEYS_FROM_PROXY says a proxy adds ${key.name}; this program cannot see whether it did or whether the API refused the key.`;
+    if (config.hosted) return `${head} Only the owner of this server can check it (request page: ${key.request}).`;
+    // not howToSetKey: it would tell to name the variable in KEYS_FROM_PROXY, which is done
+    return `${head} Key request: ${key.request}. Check the proxy, or set the key here. ${whereToSet(config)}`;
+  },
+  "not set": (config, key, status) => `${missing(key, ` (HTTP ${status})`)} ${howToSetKey(config)}`,
 };
 
-/** A source's error for an answer that means "no valid key": `refused`, so never retried, counted or served stale. */
-export function keyRefused(config: Config, key: KeyInfo, spec: Pick<RequestSpec, "source" | "url">, status: number): UpstreamError {
-  const text = REFUSED[keyState(config, key.name)](key, status);
-  const message = config.hosted ? `${text.replace(/\.$/, "")}. Only the owner of this server can change it.` : text;
+/**
+ * A source's error for an answer that means "no valid key": `refused`, so never retried, counted or served stale.
+ * `note` is a last sentence of the source's own. `Upstream` drops the key header on a redirect to another origin, also
+ * between two hosts of the same key, so a 401 after such a redirect can mean "not sent".
+ */
+export function keyRefused(config: Config, key: KeyInfo, spec: Pick<RequestSpec, "source" | "url">, status: number, note?: string): UpstreamError {
+  const text = REFUSED[keyState(config, key.name)](config, key, status);
+  const message = note === undefined ? text : `${text.replace(/\.?$/, ".")} ${note}`;
   return new UpstreamError({ source: spec.source, status, message, url: spec.url, reason: "refused" });
 }
 

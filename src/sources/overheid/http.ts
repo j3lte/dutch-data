@@ -14,7 +14,7 @@ import { AppConfig, type Config } from "../../core/config.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
-import { howToSetKey, keyState, keyUsable, type KeyInfo, type KeyState } from "../../core/keys.ts";
+import { everyRequired, howToSetKey, keyInfos, keyState, keyUsable, shownTools, usableTools, type KeyInfo, type KeyState } from "../../core/keys.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
 import { LUCHT_THROTTLE } from "../lucht/client.ts";
 import { RAAD_THROTTLE } from "../raad/client.ts";
@@ -84,12 +84,17 @@ function sourceKeyHint(url: string, config: Config, bronnen: readonly Bron[]): s
   const target = URL.canParse(url) ? new URL(url) : undefined;
   if (target?.protocol !== "https:") return undefined;
   for (const b of bronnen) {
-    const keys = b.sleutels?.filter((k) => k.hosts.includes(target.host));
-    if (!keys?.length) continue;
+    const { keyed } = b;
+    if (!keyed) continue;
+    const keys = keyInfos(keyed, everyRequired(keyed)).filter((k) => k.hosts.includes(target.host));
+    if (!keys.length) continue;
     const states = keys.map((k) => STATE_EN[keyState(config, k.name)](k)).join(", ");
-    // without a usable key the tools are hidden: don't send the agent to them
-    if (!keys.some((k) => keyUsable(config, k.name))) return `${NEVER_SENT}, and ${states}. ${howToSetKey(config)}`;
-    return `${NEVER_SENT}: use the ${b.naam} tools (${b.skill?.tools ?? b.id}). ${states}.`;
+    const usable = usableTools(config, keyed);
+    // without a key for this host or a tool to call, don't send the agent to the tools
+    if (!usable.length || !keys.some((k) => keyUsable(config, k.name))) return `${NEVER_SENT}, and ${states}. ${howToSetKey(config)}`;
+    const all = usable.length === shownTools(config, keyed).length;
+    const tools = all ? (b.skill?.tools ?? b.id) : usable.map((t) => t.name).join(", ");
+    return `${NEVER_SENT}: use the ${b.naam} tools (${tools}). ${states}.`;
   }
   return undefined;
 }

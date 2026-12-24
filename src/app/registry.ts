@@ -8,7 +8,7 @@ import type { SourceEnvName } from "../core/config.ts";
 import { CacheStore } from "../core/cache/store.ts";
 import { AppConfig, type Config } from "../core/config.ts";
 import { ConfigError } from "../core/errors.ts";
-import { howToSetKey, type KeyInfo, keyState, keyUsable } from "../core/keys.ts";
+import { everyRequired, howToSetKey, keyInfos, keyState, keyUsable, oneOfMet, requiredKeys, shownTools, sourceUsable, toolUsable, usableTools } from "../core/keys.ts";
 import { optBool } from "../core/schema.ts";
 import { defineTool, type Source, type ToolDef } from "../core/tool.ts";
 import { DISCLAIMER } from "./disclaimer.ts";
@@ -49,46 +49,6 @@ const META_ID = "dutch-data";
 function selected(config: Config, s: Source): boolean {
   const ids = config.sources;
   return ids === undefined || s.id === META_ID || ids.includes(s.id);
-}
-
-/** The keys without which `tool` (or, without it, anything of the source) cannot work. */
-export function requiredKeys(source: Source, tool?: ToolDef): SourceEnvName[] {
-  return [...new Set([...(source.requiresEnv ?? []), ...(tool?.requiresEnv ?? [])])];
-}
-
-/** True when one of the tool's `requiresOneOf` keys is there, or it has none. */
-export function oneOfMet(config: Config, tool: ToolDef): boolean {
-  return !tool.requiresOneOf || tool.requiresOneOf.some((name) => keyUsable(config, name));
-}
-
-/** True when the tool can be called: every `requiresEnv` key is there, and one of `requiresOneOf`. */
-export function toolUsable(config: Config, source: Source, tool: ToolDef): boolean {
-  return requiredKeys(source, tool).every((name) => keyUsable(config, name)) && oneOfMet(config, tool);
-}
-
-/** The `keys` entry of each name. Throws for a name without one: a bug that a registry test catches. */
-export function keyInfos(source: Source, names: readonly SourceEnvName[]): KeyInfo[] {
-  return names.map((name) => {
-    const info = source.keys?.find((k) => k.name === name);
-    if (!info) throw new Error(`source ${source.id} requires ${name} but has no keys entry for it`);
-    return info;
-  });
-}
-
-/** The source's tools as RAW_TOOLS shows them, key or not. */
-function shownTools(config: Config, s: Source): ToolDef[] {
-  return s.tools.filter((t) => config.rawTools || !t.raw);
-}
-
-/** A source is of use when one of its tools is; one without tools to show (CLI commands only), when its own keys are there. */
-function sourceUsable(config: Config, s: Source): boolean {
-  const shown = shownTools(config, s);
-  return shown.length ? shown.some((t) => toolUsable(config, s, t)) : requiredKeys(s).every((name) => keyUsable(config, name));
-}
-
-/** Every name the source or one of its tools requires, alone or as one of several. */
-function everyRequired(s: Source): SourceEnvName[] {
-  return [...new Set([...requiredKeys(s), ...s.tools.flatMap((t) => [...(t.requiresEnv ?? []), ...(t.requiresOneOf ?? [])])])];
 }
 
 /** The shown tools that a missing key `name` hides (`tools`) and those that work but do less without it (`partly`). */
@@ -134,8 +94,9 @@ function keyList(config: Config, s: Source) {
 
 /** By default only what picking a source needs: this answer is read before a question, so every field costs tokens. */
 function sourceInfo(config: Config, s: Source, details: boolean) {
-  const notSet = keysNotSet(config, s);
   const on = selected(config, s);
+  // of a source that SOURCES leaves out, no key is missing: setting one would not help
+  const notSet = on ? keysNotSet(config, s) : [];
   return {
     id: s.id,
     ...(details ? { name: s.name, homepage: s.homepage } : {}),
@@ -146,9 +107,7 @@ function sourceInfo(config: Config, s: Source, details: boolean) {
     ...(on ? {} : { disabledBy: "SOURCES" }),
     ...(notSet.length ? { keysNotSet: notSet } : {}),
     ...(details && s.keys?.length ? { keys: keyList(config, s) } : {}),
-    tools: shownTools(config, s)
-      .filter((t) => toolUsable(config, s, t))
-      .map((t) => t.name),
+    tools: usableTools(config, s).map((t) => t.name),
   };
 }
 
@@ -216,7 +175,7 @@ export function enabledSources(config: Config, list: readonly Source[] = sources
  * unique (tests check).
  */
 export function enabledTools(config: Config, list: readonly Source[] = sources): ToolDef[] {
-  return enabledSources(config, list).flatMap((s) => shownTools(config, s).filter((t) => toolUsable(config, s, t)));
+  return enabledSources(config, list).flatMap((s) => usableTools(config, s));
 }
 
 /**

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { soql, soqlUrl } from "../../../src/sources/rdw/client.ts";
-import { json, runDriven, runDrivenExit, text, world, type Route } from "../../support/effect.ts";
+import { json, runDriven, runDrivenExit, testSession, text, world, type Route } from "../../support/effect.ts";
 
 describe("soqlUrl", () => {
   test("fixed parameter order on opendata.rdw.nl", () => {
@@ -74,5 +74,58 @@ describe("soql", () => {
   test("without a cache option every call fetches", async () => {
     await runDriven(Effect.all([soql("keuringen", {}), soql("keuringen", {})]), { route: ok });
     expect(world().calls).toHaveLength(2);
+  });
+});
+
+describe("a token the API refuses", () => {
+  const BAD = { code: "permission_denied", error: true, message: "Invalid app_token specified" };
+  const refuse: Route = () => json(BAD, 403);
+  const TOKEN = { RDW_APP_TOKEN: "fake-token-000000" };
+  const ALSO = "The rdw tools also work without the token: correct it or remove it.";
+
+  async function error(env: Record<string, string>, route: Route = refuse): Promise<UpstreamError> {
+    const e = await runDriven(Effect.flip(soql("keuringen", {})), { route, env });
+    expect(e).toBeInstanceOf(UpstreamError);
+    return e as UpstreamError;
+  }
+
+  test.each([
+    ["set", TOKEN, "the API refused the key in RDW_APP_TOKEN (HTTP 403)"],
+    ["set, prefixed", { DUTCH_DATA_RDW_APP_TOKEN: "fake-token-000000" }, "the API refused the key in RDW_APP_TOKEN (HTTP 403)"],
+    ["from a proxy", { KEYS_FROM_PROXY: "RDW_APP_TOKEN" }, "KEYS_FROM_PROXY says a proxy adds RDW_APP_TOKEN"],
+  ] as const)("%s: refused, and the way out; one request, no retry without the token", async (_name, env, start) => {
+    const e = await error(env);
+    expect([e.status, e.reason]).toEqual([403, "refused"]);
+    expect(e.message).toContain(start);
+    expect(e.message).toEndWith(ALSO);
+    expect(e.message).not.toContain("fake-token-000000");
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("another 403 keeps its error", async () => {
+    const e = await error(TOKEN, () => json({ code: "permission_denied", message: "Not for you" }, 403));
+    expect([e.status, e.reason]).toEqual([403, "status"]);
+    expect(e.message).toContain("Not for you");
+  });
+
+  test("without a token the error stays as it is", async () => {
+    const e = await error({});
+    expect([e.status, e.reason]).toEqual([403, "status"]);
+    expect(e.message).toContain("Invalid app_token specified");
+    expect(e.message).not.toContain("RDW_APP_TOKEN");
+  });
+
+  test("not cached, and a stored copy does not stand in", async () => {
+    let refused = false;
+    const s = testSession({ env: TOKEN, route: (u, c) => (refused ? refuse(u, c) : json([{ a: "1" }])) });
+    try {
+      const get = soql("keuringen", {}, { cache: { key: "k", ttlSeconds: 0, staleSeconds: 3600 } });
+      expect(await s.run(get)).toEqual([{ a: "1" }]);
+      refused = true;
+      for (let i = 0; i < 2; i++) expect((await s.run(Effect.flip(get)) as UpstreamError).reason).toBe("refused");
+      expect(s.world.calls).toHaveLength(3);
+    } finally {
+      await s.dispose();
+    }
   });
 });

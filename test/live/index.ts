@@ -6,7 +6,7 @@
  *
  * Each test/live/<source>.live.ts exports `cases: LiveCase[]`. A case calls tool handlers through `callTool`
  * (test/support/call-tool.ts, same path as the CLI: decode, handler) and throws on a wrong result. A case with
- * `needsKey` is skipped, and says so, when that key is not set.
+ * `needsKey` is skipped, and says so with what is missing, when the keys it names are not set.
  */
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -19,14 +19,20 @@ export { callTool } from "../support/call-tool.ts";
 
 export interface LiveCase {
   name: string;
-  /** The key the calls of this case need. */
-  needsKey?: SourceEnvName;
+  /** The key the calls of this case need: one, all of several, or any one of several. */
+  needsKey?: SourceEnvName | { all: readonly SourceEnvName[] } | { oneOf: readonly SourceEnvName[] };
   run(): Promise<void>;
 }
 
 /** Why the case cannot run here, or undefined. */
 export function skipReason(c: Pick<LiveCase, "needsKey">, config: Config): string | undefined {
-  return c.needsKey && !keyUsable(config, c.needsKey) ? `${c.needsKey} is not set` : undefined;
+  const need = c.needsKey;
+  if (need === undefined) return undefined;
+  if (typeof need === "object" && "oneOf" in need) {
+    return need.oneOf.some((name) => keyUsable(config, name)) ? undefined : `neither of ${need.oneOf.join(", ")} is set`;
+  }
+  const missing = (typeof need === "string" ? [need] : need.all).filter((name) => !keyUsable(config, name));
+  return missing.length ? `${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not set` : undefined;
 }
 
 export function summary(passed: number, failed: number, skipped: number): string {

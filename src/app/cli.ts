@@ -21,10 +21,10 @@ import { cacheLayer } from "../core/cache/cache.ts";
 import { memoLayer } from "../core/memo.ts";
 import { pdfTextLayer } from "../sources/tk/files.ts";
 import { CacheStore, cacheStoreLayer } from "../core/cache/store.ts";
-import { AppConfig, configFromEnv, configLayer, isUnset, parseFormatFlags, type Config, type OutputFormat, type ProcessMode, type SourceEnvName } from "../core/config.ts";
+import { AppConfig, configFromEnv, configLayer, isUnset, keyForms, parseFormatFlags, SOURCE_ENV, type Config, type OutputFormat, type ProcessMode, type SourceEnvName } from "../core/config.ts";
 import { sqliteFilesLayer } from "../core/db.ts";
 import { clientMessage, ConfigError, ToolInputError } from "../core/errors.ts";
-import { keyNeeded, keyUsable } from "../core/keys.ts";
+import { keyInfos, keyNeeded, keyUsable, oneOfMet, requiredKeys, toolUsable } from "../core/keys.ts";
 import { upstreamLayer } from "../core/http/upstream.ts";
 import { loggerLayer, type LogLevel } from "../core/log.ts";
 import { ALIAS_NAMES, aliasTarget } from "../core/param-alias.ts";
@@ -43,7 +43,7 @@ import { stdioProgram } from "./mcp/stdio.ts";
 import { downloadTo } from "./map/download.ts";
 import { mapGet, mapList, mapTool, type MapInput } from "./map/tool.ts";
 import { DISCLAIMER } from "./disclaimer.ts";
-import { checkSourceSelection, keyInfos, oneOfMet, registerLimits, requiredKeys, sources, toolUsable } from "./registry.ts";
+import { checkSourceSelection, registerLimits, sources } from "./registry.ts";
 
 // ---------------------------------------------------------------------------------------------------------------
 // tool commands
@@ -405,7 +405,8 @@ export const runCli = Effect.fn("app.runCli")(function* (sourceId: string, argv:
   if (sourceCommand) return yield* runSourceCommand(source, command, sourceCommand.run, help ? [...args, "--help"] : args, format);
   const tool = findTool(source, command);
   if (!tool) return yield* new CliError({ message: `unknown command "${command}" for ${source.id}\n\n${sourceHelp(config, source)}` });
-  if (help) return { text: usage(source, tool), stale: [] };
+  // the help of a tool whose key is missing ends with what a call would answer
+  if (help) return { text: [usage(source, tool), keyRefusal(config, source, tool.name, tool)].filter(Boolean).join("\n\n"), stale: [] };
   const refused = refusal(config, source, tool.name, tool);
   if (refused) return yield* new CliError({ message: refused });
   const input = yield* parsedInput(tool, args, source);
@@ -753,12 +754,16 @@ function readEnvFile(path: string): Effect.Effect<Record<string, string>, Config
 }
 
 /**
- * `env` with the files' variables. A variable the environment has set wins. An empty value in a file fills nothing, so
- * that it cannot hide what `serve` must refuse (an unexpanded AUTH_TOKEN).
+ * `env` with the files' variables. A variable the environment has set wins; a key and its DUTCH_DATA_ form are one
+ * variable here. An empty value in a file fills nothing, so that it cannot hide what `serve` must refuse (an
+ * unexpanded AUTH_TOKEN).
  */
 const withEnvFiles = Effect.fn("app.withEnvFiles")(function* (env: Record<string, string | undefined>, files: readonly string[]) {
   const fromFiles: Record<string, string> = {};
   for (const path of files) Object.assign(fromFiles, yield* readEnvFile(path));
+  for (const forms of SOURCE_ENV.map(keyForms)) {
+    if (forms.some((name) => !isUnset(env[name]))) for (const name of forms) delete fromFiles[name];
+  }
   const out = { ...env };
   for (const [name, value] of Object.entries(fromFiles)) if (isUnset(env[name]) && value.trim() !== "") out[name] = value;
   return out;

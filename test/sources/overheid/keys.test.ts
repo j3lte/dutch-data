@@ -5,7 +5,7 @@ import { Effect, Schema } from "effect";
 import { loadConfig, type Config, type SourceEnvName } from "../../../src/core/config.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { howToSetKey, type KeyInfo } from "../../../src/core/keys.ts";
-import type { ToolServices } from "../../../src/core/tool.ts";
+import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { BRONNEN, type Bron } from "../../../src/sources/overheid/bronnen.ts";
 import { getText, keyHint } from "../../../src/sources/overheid/http.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
@@ -19,15 +19,19 @@ const VALUE = "fake-key-0123456789";
 const KEY_ONE: KeyInfo = { name: ONE, header: "x-api-key", hosts: ["api.example.org"], unlocks: "the fake tools", request: "https://example.org/request" };
 const KEY_TWO: KeyInfo = { name: TWO, header: "x-api-key", hosts: ["plans.example.org"], unlocks: "the fake plan tools", request: "https://example.org/plans" };
 
+function fakeTool(name: string, requiresEnv: SourceEnvName[], raw = false): ToolDef {
+  return { name, requiresEnv, ...(raw ? { raw } : {}) } as unknown as ToolDef;
+}
+
 const FAKE: Bron = {
   id: "fake",
   naam: "Nepregister",
   beheerder: "Niemand",
   wat: "Nep.",
   trefwoorden: ["nep"],
-  skill: { naam: "fake-data", tools: "fake_*", voorbeelden: ["zoek '<woorden>' met fake_search"] },
+  skill: { naam: "fake-data", tools: "fake_*", voorbeelden: ["fake_search '<woorden>'", "fake_plans bij een adres"] },
   api: { type: "REST", basis: "https://api.example.org/", sleutel: "ja: gratis" },
-  sleutels: [KEY_ONE, KEY_TWO],
+  keyed: { keys: [KEY_ONE, KEY_TWO], tools: [fakeTool("fake_search", [ONE]), fakeTool("fake_plans", [TWO])] },
   geverifieerd: "docs",
   let: "Gebruik de fake-tools.",
 };
@@ -53,9 +57,19 @@ const SLEUTEL: Record<Held, string> = {
   proxy: `FAKE_API_KEY: ingesteld via een proxy · ${NONE_TWO}`,
 };
 const USABLE = ["one", "both", "proxy"] as const;
+const EXAMPLES = FAKE.skill!.voorbeelden;
+/** What is usable per state: the tools text, the examples kept and the advice. */
+const PART = { tools: "fake_search", voorbeelden: [EXAMPLES[0]!], tip: "Gedekt door skill fake-data (tools fake_search): fake_search 'nep'" };
+const SHOWN: Record<(typeof USABLE)[number], typeof PART> = {
+  one: PART,
+  proxy: PART,
+  both: { tools: "fake_*", voorbeelden: EXAMPLES, tip: "Gedekt door skill fake-data (tools fake_*): fake_search 'nep'" },
+};
+const NEEDS_ONE = "FAKE_API_KEY is not set here. It unlocks the fake tools. Request it at https://example.org/request.";
+const NEEDS_TWO = "FAKE_PLANS_API_KEY is not set here. It unlocks the fake plan tools. Request it at https://example.org/plans.";
 
 function locked(config: Config): string {
-  return `Nepregister is hier niet te gebruiken zonder API-sleutel. ${SLEUTEL.none}. ${howToSetKey(config)}`;
+  return `Nepregister needs an API key, one of these is enough: ${NEEDS_ONE} ${NEEDS_TWO} ${howToSetKey(config)}`;
 }
 
 function tips(b: Bron, config: Config): string[] {
@@ -63,12 +77,13 @@ function tips(b: Bron, config: Config): string[] {
 }
 
 describe("a source with keys", () => {
-  test.each([...USABLE])("%s: the state per key, and the tools as usual", (held) => {
+  test.each([...USABLE])("%s: the state per key, and only the usable tools", (held) => {
+    const { tools, voorbeelden, tip } = SHOWN[held];
     const view = bronView(FAKE, cfg(held));
-    expect(view).toMatchObject({ tools: "fake_*", voorbeelden: FAKE.skill!.voorbeelden, let: FAKE.let });
+    expect(view).toMatchObject({ tools, voorbeelden, let: FAKE.let });
     expect((view.api as { sleutel: string }).sleutel).toBe(SLEUTEL[held]);
-    expect(bronRow(FAKE, cfg(held))).toMatchObject({ tools: "fake_*", sleutel: SLEUTEL[held] });
-    expect(tips(FAKE, cfg(held))[0]).toBe("Gedekt door skill fake-data (tools fake_*): zoek 'nep' met fake_search");
+    expect(bronRow(FAKE, cfg(held))).toMatchObject({ tools, sleutel: SLEUTEL[held] });
+    expect(tips(FAKE, cfg(held))[0]).toBe(tip);
   });
 
   test.each([{}, { processMode: "server" }, { processMode: "server", hosted: true }] as const)("no key %o: variables, request pages and how to set them, no tools", (o) => {
@@ -79,6 +94,26 @@ describe("a source with keys", () => {
     expect(bronRow(FAKE, config)).toMatchObject({ tools: null, sleutel: SLEUTEL.none });
     expect(tips(FAKE, config)[0]).toBe(locked(config));
     expect(tips(FAKE, config).join(" ")).not.toContain("fake_");
+  });
+
+  test("no example starts with a usable tool: the advice names the tools only", () => {
+    const b: Bron = { ...FAKE, skill: { ...FAKE.skill!, voorbeelden: ["zoek plannen met fake_search", "fake_searching", "fake_plans hier"] } };
+    expect(bronView(b, cfg("one"))).toMatchObject({ tools: "fake_search", voorbeelden: null });
+    expect(tips(b, cfg("one"))[0]).toBe("Gedekt door skill fake-data (tools fake_search)");
+  });
+
+  test("RAW_TOOLS=false: a source with only a usable raw tool is locked, and a hidden raw tool hides nothing", () => {
+    const b: Bron = { ...FAKE, keyed: { keys: [KEY_ONE, KEY_TWO], tools: [fakeTool("fake_search", [TWO]), fakeTool("fake_raw", [ONE], true)] } };
+    expect(bronView(b, cfg("one"))).toMatchObject({ tools: "fake_raw" });
+    expect(bronView(b, cfg("one", { rawTools: false }))).toMatchObject({ tools: null });
+    const open: Bron = { ...FAKE, keyed: { keys: [KEY_ONE, KEY_TWO], tools: [fakeTool("fake_search", [ONE]), fakeTool("fake_raw", [TWO], true)] } };
+    expect(bronView(open, cfg("one", { rawTools: false }))).toMatchObject({ tools: "fake_*" });
+  });
+
+  test("a source that needs both keys asks for what is missing", () => {
+    const b: Bron = { ...FAKE, keyed: { keys: [KEY_ONE, KEY_TWO], requiresEnv: [ONE, TWO], tools: [fakeTool("fake_search", [])] } };
+    expect(bronView(b, cfg("none")).let).toStartWith(`Nepregister needs an API key: ${NEEDS_ONE} ${NEEDS_TWO}`);
+    expect(bronView(b, cfg("one")).let).toStartWith(`Nepregister needs an API key: ${NEEDS_TWO}`);
   });
 
   test("the key set is that of every other source", () => {
@@ -102,7 +137,7 @@ describe("a source with keys", () => {
 describe("sources without keys", () => {
   test("say what the registry says, whatever is configured", () => {
     for (const b of BRONNEN) {
-      expect(b.sleutels, b.id).toBeUndefined();
+      expect(b.keyed, b.id).toBeUndefined();
       for (const config of [cfg("none"), cfg("both", { hosted: true, processMode: "server" })]) {
         expect(bronView(b, config)).toMatchObject({ tools: b.skill?.tools ?? null, voorbeelden: b.skill?.voorbeelden ?? null, let: b.let ?? null, api: { sleutel: b.api.sleutel } });
         expect(bronRow(b, config)).toEqual({ id: b.id, naam: b.naam, skill: b.skill?.naam ?? null, tools: b.skill?.tools ?? null, api: b.api.type, sleutel: b.api.sleutel, wat: b.wat });
@@ -115,10 +150,17 @@ describe("keyHint for a source with keys", () => {
   const NEVER = " — this API needs a key, which overheid_get never sends";
 
   test.each([
-    ["one", "FAKE_API_KEY is set"],
-    ["proxy", "FAKE_API_KEY is set through a proxy"],
-  ] as const)("%s: use the source's tools", (held, state) => {
-    for (const status of [401, 403]) expect(keyHint("https://api.example.org/a", status, cfg(held), [FAKE])).toBe(`${NEVER}: use the Nepregister tools (fake_*). ${state}.`);
+    ["one", "fake_search", "FAKE_API_KEY is set"],
+    ["both", "fake_*", "FAKE_API_KEY is set"],
+    ["proxy", "fake_search", "FAKE_API_KEY is set through a proxy"],
+  ] as const)("%s: use the source's usable tools", (held, tools, state) => {
+    for (const status of [401, 403]) expect(keyHint("https://api.example.org/a", status, cfg(held), [FAKE])).toBe(`${NEVER}: use the Nepregister tools (${tools}). ${state}.`);
+  });
+
+  test("a key for the host but no usable tool: no tools called out", () => {
+    const b: Bron = { ...FAKE, keyed: { keys: [KEY_ONE, KEY_TWO], requiresEnv: [ONE, TWO], tools: [fakeTool("fake_search", [])] } };
+    const hint = keyHint("https://api.example.org/a", 401, cfg("one"), [b]);
+    expect(hint).toBe(`${NEVER}, and FAKE_API_KEY is set. ${howToSetKey(cfg("one"))}`);
   });
 
   test("no key for that host: how to get one, not the tools", () => {

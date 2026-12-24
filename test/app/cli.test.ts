@@ -890,6 +890,24 @@ describe("a source with a key", () => {
       expect((await run(["keyed", "locked", "--", "--env-file", b!])).code).toBe(1);
     }));
 
+  test("--env-file: a key and its DUTCH_DATA_ form are one variable for the environment", () =>
+    withFiles([`DUTCH_DATA_RDW_APP_TOKEN=${VALUE}\n`, `RDW_APP_TOKEN=${VALUE}\n`], async ([prefixed, bare]) => {
+      for (const [file, env] of [[prefixed!, { RDW_APP_TOKEN: "abc" }], [bare!, { DUTCH_DATA_RDW_APP_TOKEN: "abc" }], [prefixed!, { DUTCH_DATA_RDW_APP_TOKEN: "abc" }]] as const)
+        expect((await run(["keyed", "locked", "--env-file", file, "--json"], env)).out).toContain('"length":3');
+      // an unset one does not count: the file fills in
+      expect((await run(["keyed", "locked", "--env-file", prefixed!, "--json"], { RDW_APP_TOKEN: "" })).out).toContain(`"length":${VALUE.length}`);
+    }));
+
+  test("--help of a tool without its key ends with the refusal", async () => {
+    const refused = (await run(["keyed", "locked"])).err;
+    const help = await run(["keyed", "locked", "--help"]);
+    expect(help).toMatchObject({ code: 0, err: "" });
+    expect(help.out).toStartWith("dutch-data keyed locked");
+    expect(help.out).toEndWith(`\n\n${refused}`);
+    expect((await run(["keyed", "locked", "--help"], { RDW_APP_TOKEN: VALUE })).out).not.toContain("API key");
+    expect((await run(["keyed", "open", "--help"])).out).not.toContain("API key");
+  });
+
   test("--env-file errors: exit 2, the path and the line number, never what is in the file", () =>
     withFiles([`RDW_APP_TOKEN=${VALUE}\n${VALUE}\n`, `RDW_APP_TOKEN=${VALUE} x\n`], async ([bad, spaced]) => {
       expect(await run(["keyed", "locked", "--env-file", bad!])).toEqual({ code: 2, out: "", err: `configuration error: --env-file: ${bad}, line 2: expected NAME=value\n` });

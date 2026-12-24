@@ -158,8 +158,7 @@ Some dutch-data tools can use a key of the user's own: `dutch_data_sources` list
 how to set it. Never ask the user to paste a key into the chat.
 `overheid_route`/`overheid_sources` still list them: `sleutel` says a key is needed and, where there is one, names the
 keyless alternative (DNB: dataset pages with CSV export on dnb.nl; KVK: the open dataset on kvk.nl, or CBS for
-company counts). Without an alternative, say the data needs a key instead of guessing figures. Never ask the user to
-paste a key into the chat. RDW needs no key (an optional app token only raises the rate limit).
+company counts). Without an alternative, say the data needs a key instead of guessing figures. RDW needs no key (an optional app token only raises the rate limit).
 
 ## Then
 

@@ -20,6 +20,14 @@ function expectNoKey(s: string): void {
 }
 
 describe("RequestSpec.secret", () => {
+  test("a key echoed URL-encoded, as in a link to the next page", async () => {
+    const secret = "fake+key/01=23&45";
+    const e = await failure({ ...SPEC, secret }, () => text(`next: /a?key=${encodeURIComponent(secret)}&p=2`, 403));
+    expect(e.message).toEndWith(": next: /a?key=***&p=2");
+    const body = await runTest(Upstream.use((u) => u.text({ ...SPEC, secret })), { route: () => text(`${encodeURIComponent(secret)} ${secret}`) });
+    expect(body).toBe("*** ***");
+  });
+
   test("an error body that echoes the key has ***", async () => {
     const e = await failure(SPEC, () => text(`bad key ${KEY}, again ${KEY}`, 403));
     expect(e.message).toEndWith(": bad key ***, again ***");
