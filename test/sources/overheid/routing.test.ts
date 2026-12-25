@@ -997,6 +997,57 @@ describe("a map word in a question about another subject", () => {
   });
 });
 
+describe("words that are about a map only in some questions", () => {
+  const top = (q: string) => route(q)[0]?.bron.id;
+  const tips = (q: string) => advise(route(q), [], [], terms(q), CONFIG);
+
+  test.each<[string, string]>([
+    ["hinder door wegwerkzaamheden op de A12", "ndw"],
+    ["hinder door file op de A2", "ndw"],
+    ["onrechtmatige hinder artikel 5:37 BW", "wetten"],
+    ["hinder van drugs en overlast", "politie"],
+    ["hinder van bouwwerkzaamheden vergunning", "officiele-publicaties"],
+    ["geluidshinder windturbines Kamervragen", "tweede-kamer"],
+    ["nuisance from road noise", "rivm"],
+    ["nuisance from traffic noise in Utrecht", "rivm"],
+    ["how many people are annoyed by road noise", "rivm"],
+    ["geluidbelasting vergunning evenement", "officiele-publicaties"],
+    ["besluit geluidbelasting wegverkeer", "officiele-publicaties"],
+    ["Besluit hogere waarden geluidsbelasting Utrecht", "officiele-publicaties"],
+    ["bodemkaart bouwvergunning", "officiele-publicaties"],
+    ["noise level limits for a festival permit", "officiele-publicaties"],
+    ["waar kan ik verkoeling zoeken in het water", "rws-water"],
+    ["verkoeling arbeidsmarkt cijfers", "cbs"],
+    ["wanneer komt er verkoeling na de hitte", "knmi-klimatologie"],
+    ["hoeveel geluid mag een warmtepomp maken", "rivm"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+  test.each(["elevation of the bridge over the Maas", "wave elevation", "verkoeling in de kantine", "hoeveel geluid mag een warmtepomp maken"])("%s gets no map call", (q) => {
+    expect(tips(q).join("\n")).not.toContain("point:");
+  });
+  test.each<[string, string]>([
+    ["Hoeveel verkoeling geven de bomen en het water rond Domplein 1 in Utrecht volgens de landelijke kaart?", "30399"],
+    ["verkoeling door bomen op Dam 1", "30399"],
+    ["how much verkoeling from trees at Dam 1", "30399"],
+    ["elevation at Dam 1", "rws/ahn"],
+    ["what is the elevation of my house", "rws/ahn"],
+    ["surface elevation at Dam 1", "rws/ahn"],
+  ])("one place, the map first: %s", (q, dataset) => {
+    expect(top(q)).toBe("kaartlagen");
+    expect(tips(q)[0]).toContain(dataset);
+  });
+
+  test.each<[string, string]>([
+    ["Welke kaartlaag toont de bomenkap op Stadsplateau 1 in Utrecht?", "toont bomenkap"],
+    ["kaartlaag bomenkap bij 52.09, 5.12 en 3511 CE 's-Hertogenbosch", "bomenkap"],
+    ["Bomenkap kaartlaag", "bomenkap"],
+  ])("%s searches without the address", (q, words) => {
+    const tip = tips(q).find((t) => t.startsWith("Kaartlaag (WMS), zoek"));
+    expect(tip).toContain(`overheid_search_datasets {query: "${words}", `);
+  });
+});
+
 describe("the skill's table of known maps", () => {
   test("lists the same dataset and layer pairs as the route's topics", async () => {
     const skill = await Bun.file(new URL("../../../skills/overheid-data/SKILL.md", import.meta.url)).text();

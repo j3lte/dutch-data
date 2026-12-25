@@ -49,8 +49,8 @@ export interface Bron {
   catalogusBron?: string;
   /** words/phrases that mean the question is about another source (e.g. "eerste kamer" for the Tweede Kamer) */
   uitsluiten?: string[];
-  /** keywords that do not count when one of the words in `bij` occurs; the source's other keywords still do */
-  tellenNiet?: readonly { trefwoorden: readonly string[]; bij: readonly string[] }[];
+  /** keywords that do not count when a word of `bij` occurs, or none of `zonder`; the source's other keywords still do */
+  tellenNiet?: readonly { trefwoorden: readonly string[]; bij?: readonly string[]; zonder?: readonly string[] }[];
   geverifieerd: "live" | "docs";
   let?: string;
   /** Map topics of this entry; on a tie of matched words the first wins. */
@@ -75,6 +75,9 @@ const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone"
 // a question for rulings, motions or monuments is about those, also when it names permits nearby or permits to build
 const OTHER_SUBJECT = ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"];
 
+// "verkoeling" alone is also the weather, a swim or the labour market
+const GROEN = ["groen", "green", "bomen", "trees"];
+
 // "geluidbelasting van het wegverkeer" and its other forms
 const WEGVERKEER_GELUID = ["geluidbelasting", "geluidsbelasting"].flatMap((w) => ["", "van ", "van het ", "door ", "door het "].map((v) => `${w} ${v}wegverkeer`));
 
@@ -88,7 +91,7 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
   {
     naam: "verkoeling door groen en water",
     woorden: ["verkoeling", "verkoelend effect", "verkoelende effect", "verkoeling door groen", "cooling effect of green", "cooling effect of water", "cooling by green", "cooling by water"],
-    samen: ["groen", "water", "blauw", "green", "blue"],
+    samen: [...GROEN, "water", "blauw", "blue"],
     dataset: "30399-verkoelend-effect-van-groen-en-blauw",
   },
   {
@@ -105,7 +108,7 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
   },
   {
     naam: "maaiveldhoogte (AHN, m NAP)",
-    woorden: ["maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "ahn", "ground height", "ground elevation", "terrain height", "elevation"],
+    woorden: ["maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "ahn", "ground height", "ground elevation", "surface elevation", "terrain elevation", "terrain height", "elevation at", "elevation of my"],
     dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0",
     layer: "dtm_05m",
   },
@@ -120,6 +123,13 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
 // no ready topic for flood depth: there is a map per flood scenario, and the caller has to choose one
 const OVERSTROMING = ["overstromingsdiepte", "overstromingsdiepten", "waterdiepte bij overstroming", "waterdiepte bij een overstroming", "flood depth", "flood depths"];
 const KAART_WOORDEN = [...KAART_ONDERWERPEN.flatMap((o) => o.woorden), ...OVERSTROMING];
+
+// nuisance that is about noise: "hinder" alone is also roadworks, drugs or the civil code
+const HINDER = [
+  ...["hinder van", "hinder door"].flatMap((h) => ["geluid", "het geluid", "verkeer", "het verkeer", "wegverkeer", "het wegverkeer", "verkeerslawaai"].map((w) => `${h} ${w}`)),
+  ...["road noise", "traffic noise"].flatMap((w) => [`nuisance from ${w}`, `annoyed by ${w}`]),
+  "geluidhinder", "geluidshinder", "noise nuisance", "noise annoyance",
+];
 
 export const BRONNEN: readonly Bron[] = [
   {
@@ -627,9 +637,11 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "RIVM",
     wat: "Volksgezondheid en milieu: gezondheid en leefstijl per wijk en buurt, vaccinatiegraad, doodsoorzaken, levensverwachting en zorgkosten (StatLine); infectieziekten, geluid, stikstofdepositie, Atlas Leefomgeving-kaarten (downloads, WMS/WFS).",
     trefwoorden: ["rivm", "vaccinatie", "vaccinatiegraad", "infectieziekte", "corona", "covid", "stikstof", "depositie", "geluid", "geluidsoverlast", "milieu", "volksgezondheid", "rokers", "roken", "overgewicht", "obesitas", "eenzaamheid", "eenzaam", "doodsoorzaak", "doodsoorzaken", "levensverwachting", "zorgkosten", "gezondheidsmonitor", "ervaren gezondheid"],
-    heleWoorden: ["smokers", "smoking", "loneliness", "lonely", "obesity", "overweight", "vaccination", "vaccination rate", "vaccination coverage", "causes of death", "cause of death", "life expectancy", "healthcare costs", "health care costs", "public health", "infectious diseases", "nitrogen deposition", "smoker", "infectious disease", "hinder", "geluidhinder", "geluidshinder"],
+    heleWoorden: ["smokers", "smoking", "loneliness", "lonely", "obesity", "overweight", "vaccination", "vaccination rate", "vaccination coverage", "causes of death", "cause of death", "life expectancy", "healthcare costs", "health care costs", "public health", "infectious diseases", "nitrogen deposition", "smoker", "infectious disease", ...HINDER],
     skill: { naam: "rivm", tools: "rivm_*", voorbeelden: ["gezondheid, eenzaamheid of roken per gemeente, wijk of buurt (ook trend en ranglijst)", "vaccinatiegraad per gemeente of GGD-regio", "doodsoorzaken, levensverwachting en zorgkosten per gemeente"] },
     api: { type: "Downloads + WMS/WFS (GeoNetwork-catalogus)", basis: "https://data.rivm.nl/geo/<werkruimte>/wfs (bv. alo)", docs: "https://data.rivm.nl/meta/srv/dut/catalog.search", sleutel: "geen" },
+    // who asks for a ruling or what the Kamer asked about it wants that, not the figures
+    tellenNiet: [{ trefwoorden: HINDER, bij: [...OTHER_SUBJECT, "kamervragen", "raadsvragen"] }],
     geverifieerd: "live",
     let: "Cijfers per gebied: rivm_health, rivm_vaccination, rivm_mortality, rivm_care_costs (modelschattingen bij gezondheid). Milieukaarten: overheid_search_datasets met één zoekwoord (bv. geluid), author 'Rijksinstituut voor Volksgezondheid en Milieu' ('rivm' geeft 0 treffers) en formats WFS, dan overheid_dataset en overheid_query. Luchtkwaliteit: Luchtmeetnet.",
   },
@@ -655,7 +667,10 @@ export const BRONNEN: readonly Bron[] = [
     trefwoorden: ["kaartlaag", "kaartlagen"],
     heleWoorden: KAART_WOORDEN,
     // what a plan or the law allows is a rule, not the value on a map
-    tellenNiet: [{ trefwoorden: KAART_WOORDEN, bij: ["omgevingswet", "omgevingsplan", "omgevingsplannen"] }],
+    tellenNiet: [
+      { trefwoorden: KAART_WOORDEN, bij: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "geluid mag"] },
+      { trefwoorden: ["verkoeling"], zonder: GROEN },
+    ],
     onderwerpen: KAART_ONDERWERPEN,
     api: { type: "WMS (GetFeatureInfo)", basis: "datasets met een WMS-resource in de catalogus, en PDOK-kaartdiensten", sleutel: "geen" },
     geverifieerd: "live",

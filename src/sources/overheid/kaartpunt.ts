@@ -73,6 +73,8 @@ interface Dienst {
   alle: string[];
   /** Those of `alle` that an address names. */
   alleUrl: string[];
+  /** The layer names the record's links to other services give. */
+  elders: string[];
 }
 
 interface MapTarget {
@@ -83,10 +85,14 @@ interface MapTarget {
 /** GeoServer answers one workspace at these paths alike. */
 const OWS_OR_WMS = /\/(?:ows|wms)\/?(?=\?|$)/i;
 
-/** Equal for two links of one service: the address without OGC parameters, the host in lower case, http as https. */
+/** The address without OGC parameters, the host in lower case, http as https. */
+function address(endpoint: string): string {
+  return URL.canParse(endpoint) ? new URL(endpoint).href.replace(/^http:/, "https:") : endpoint;
+}
+
+/** Equal for two links of one service. */
 function serviceKey(endpoint: string): string {
-  if (!URL.canParse(endpoint)) return endpoint;
-  return new URL(endpoint).href.replace(/^http:/, "https:").replace(OWS_OR_WMS, "/ows");
+  return URL.canParse(endpoint) ? address(endpoint).replace(OWS_OR_WMS, "/ows") : endpoint;
 }
 
 /** How clearly a link says which layer it is for: by its address, else by its name. */
@@ -105,14 +111,16 @@ function addLink(d: Dienst, l: Pick<WmsLink, "naam" | "lagen">): void {
 
 /** The services behind `links`; each is read over https when one of the record's links (`known`) has that. */
 function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links): Dienst[] {
-  const secure = new Map(known.map((l) => wmsBase(l.url)).filter((e) => /^https:/i.test(e)).map((e) => [serviceKey(e), e]));
+  // by its own address first: the merged key may stand for /ows as well as /wms
+  const https = known.map((l) => wmsBase(l.url)).filter((e) => /^https:/i.test(e));
+  const secure = new Map(https.flatMap((e) => [[serviceKey(e), e], [address(e), e]]));
   const by = new Map<string, Dienst>();
   // the link that names its layer comes first: its address is the one read
   for (const l of [...links].sort((a, b) => naming(b) - naming(a))) {
     const given = wmsBase(l.url);
     const key = serviceKey(given);
-    const endpoint = secure.get(key) ?? given;
-    const d = by.get(key) ?? { endpoint, namen: [], uitUrl: [], resources: [], alle: [], alleUrl: [] };
+    const endpoint = secure.get(address(given)) ?? secure.get(key) ?? given;
+    const d = by.get(key) ?? { endpoint, namen: [], uitUrl: [], resources: [], alle: [], alleUrl: [], elders: [] };
     by.set(key, d);
     addLink(d, l);
     d.resources.push(`${l.nr}=${l.naam || "?"}`);
@@ -122,6 +130,10 @@ function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links):
     if (!d) continue;
     d.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !d.alle.includes(n)));
     d.alleUrl.push(...l.lagen);
+  }
+  for (const [key, d] of by) {
+    const others = known.filter((l) => serviceKey(wmsBase(l.url)) !== key);
+    d.elders = others.flatMap((l) => (layerLike(l.naam) ? [l.naam, ...l.lagen] : l.lagen));
   }
   return [...by.values()];
 }
@@ -190,7 +202,8 @@ function names(d: Dienst, layer: string): boolean {
 type Picked = { dienst: Dienst; service: WmsService };
 
 const FILE_NAME = /\.(zip|gpkg|tiff?|shp|json|xml|gml|csv|pdf)$/i;
-const GENERIC_NAME = /^wms([-_]?(srvc|service))?([-_]?v?\d+(\.\d+)*)?$/i;
+// "wms" as a part of the name: the service, a version of it or a workspace for it
+const GENERIC_NAME = /(?:^|[_.:-])wms(?:srvc|service)?(?:v?\d+)?(?=$|[_.:-])/i;
 
 /** A resource name may be a title, "WMS" or a file name; only one like this is taken for a layer name. */
 function layerLike(name: string): boolean {
@@ -474,26 +487,46 @@ const FIT_NOTES = {
   otherDescribed: "het record beschrijft een andere laag: titel en datum van het record zijn weggelaten",
   version: "titel (en omschrijving, als de laag er zelf geen heeft) zijn van het record, dat meer lagen noemt: ze kunnen over een andere versie of laag gaan",
   dataset: "de omschrijving is van de dataset als geheel, niet van deze laag",
+  datasetDescribed: "titel en datum zijn van de dataset als geheel, niet van deze laag",
 };
 
+const WORKSPACE_PREFIX = /^[^:]*:/;
+
+function bare(name: string): string {
+  return name.replace(WORKSPACE_PREFIX, "").toLowerCase();
+}
+
+/** Another service of the record has a layer that is neither this one nor an older version of it. */
+function namedElsewhere(d: Dienst, layer: string, year: number): boolean {
+  const read = bare(layer);
+  return d.elders.some((n) => bare(n) !== read && !isNewer(read, bare(n), year));
+}
+
 /**
- * By the names first: a name the service lost still says the record is about some layer. A lone newest version of the
- * named layers is what the record describes, and a layer with its own text needs no word on the dataset's.
+ * By the names of this service first: a name it lost still says the record is about some layer. A lone newest version of
+ * the named layers is what the record describes. A record that names none is about the dataset: nothing to say when the
+ * layer has its own text and is the only one.
  */
-function recordFit(service: WmsService, d: Dienst, layer: WmsLayer, year: number): Fit {
+function serviceFit(service: WmsService, d: Dienst, layer: WmsLayer, year: number): Fit {
   const lost = d.alle.some((n) => (d.alleUrl.includes(n) || layerLike(n)) && !findLayer(service, n));
   const named = namedLayers(service, d.alle);
   const all = named.layers.map((l) => l.name);
   if (all.includes(layer.name)) return !lost && all.every((n) => n === layer.name || isNewer(layer.name, n, year)) ? "same" : "version";
   if (lost) return "other";
-  if (!named.found) return layer.abstract ? "same" : "dataset";
+  if (!named.found) return layer.abstract && queryableLayers(service).length < 2 ? "same" : "dataset";
   // a group may hold layers the service does not list
   return named.more ? "version" : "other";
 }
 
+function recordFit(service: WmsService, d: Dienst, layer: WmsLayer, year: number): Fit {
+  const fit = serviceFit(service, d, layer, year);
+  return fit !== "other" && namedElsewhere(d, layer.name, year) ? "version" : fit;
+}
+
 function fitNote(fit: Fit, layer: WmsLayer): string | undefined {
   if (fit === "same") return undefined;
-  return FIT_NOTES[fit === "other" && layer.abstract ? "otherDescribed" : fit];
+  if (fit === "version" || !layer.abstract) return FIT_NOTES[fit];
+  return FIT_NOTES[`${fit}Described`];
 }
 
 /** The titles, description and date: the record's only when it is about this layer. */

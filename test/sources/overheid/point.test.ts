@@ -309,7 +309,7 @@ describe("which WMS service", () => {
     expect(lets(r)).toContain("meer WMS-diensten");
     expect(lets(r)).toContain("2=Heat_2022");
   });
-  test.each([["WMS"], ["WMS service"], ["kaart.zip"], [""], ["WMS_1.3.0"], ["wms-2"]])("services that only share the generic name %j are a choice", async (name) => {
+  test.each([["WMS"], ["WMS service"], ["kaart.zip"], [""], ["WMS_1.3.0"], ["wms-2"], ["geoserver_wms"], ["INSPIRE_WMS"], ["wms_srvc_1"]])("services that only share the generic name %j are a choice", async (name) => {
     const t = await refusal(at(), { record: record([res(name, "WMS", WMS), res(name, "WMS", OTHER)]) });
     expect(t).toContain("`resource`");
     expect(mapCalls()).toHaveLength(0);
@@ -335,6 +335,21 @@ describe("which WMS service", () => {
   ])("%s stays a second map", async (_what, second) => {
     const two = record([res("a", "WMS", `${WORKSPACE}/ows`), res("b", "WMS", second)]);
     expect(await refusal(at(), { record: two })).toContain("several WMS maps");
+  });
+  const named = res("Preview", "WMS", "http://maps.example.nl/geoserver/R/wms?layers=heat");
+  const secure = res("R", "WMS", "https://maps.example.nl/geoserver/R/ows");
+  const secureSame = res("S", "WMS", "https://maps.example.nl/geoserver/R/wms");
+  test.each([
+    ["named first", [named, secure, secureSame]],
+    ["named last", [secureSame, secure, named]],
+  ])("the https form of the named link's own address is read (%s)", async (_order, resources) => {
+    expect((await answer(at(), { record: record(resources) })).endpoint).toBe("https://maps.example.nl/geoserver/R/wms");
+  });
+  test.each([
+    ["named first", [res("Preview", "WMS", `${WORKSPACE}/wms?layers=heat`), res("R", "WMS", `${WORKSPACE}/ows`)]],
+    ["named last", [res("R", "WMS", `${WORKSPACE}/ows`), res("Preview", "WMS", `${WORKSPACE}/wms?layers=heat`)]],
+  ])("the link that names the layer is read (%s)", async (_order, resources) => {
+    expect((await answer(at(), { record: record(resources) })).endpoint).toBe(`${WORKSPACE}/wms`);
   });
   test("the same names, other layers in the address: listed", async () => {
     const two = record([res("map", "WMS", `${WMS}?layers=a`), res("map", "WMS", `${OTHER}?layers=b`)]);
@@ -473,10 +488,16 @@ describe("the description belongs to the layer that was read", () => {
     expect(lets(r)).not.toContain("onbekend (zie laagTitel)");
     expect(lets(r)).toContain("haal ze uit titel/omschrijving");
   });
-  test("its own abstract, a record without layer names: nothing to add", async () => {
+  test("its own abstract in a map of several layers, a record without layer names: title and date are the dataset's", async () => {
     const r = await answer(at({ layer: "b_1" }), { record: rec("Een mooie titel"), caps: withOwn });
     expect(r.titel).toBe("Een kaart");
-    expect(lets(r)).not.toContain("record");
+    expect(r.omschrijving).toBe("Eigen uitleg.");
+    expect(lets(r)).toContain("titel en datum zijn van de dataset als geheel");
+    expect(lets(r)).not.toContain("de omschrijving is van de dataset");
+  });
+  test("its own abstract in a map of one layer: nothing to add", async () => {
+    const r = await answer(at(), { record: rec("Een mooie titel") });
+    expect(lets(r)).not.toContain("dataset als geheel");
   });
 });
 
@@ -496,6 +517,30 @@ describe("names the service lost still say what the record is about", () => {
     expect(r).not.toHaveProperty("titel");
     expect(r).not.toHaveProperty("gewijzigd");
     expect(lets(r)).toContain("het record beschrijft deze laag niet");
+  });
+});
+
+describe("layer names the record gives on another service", () => {
+  const here = { "maps.example.nl": caps([{ name: "noise_2016", abstract: "Geluid 2016." }, { name: "noise_2022" }, { name: "green", abstract: "Groen." }]) };
+  const two = (first: string, second: string) => record([res(first, "WMS", WMS), res(second, "WMS", OTHER)]);
+  const read = (layer: string, resource: string, rec: Obj) => answer(at({ layer, resource }), { record: rec, caps: { ...here, "other.example.nl": caps([{ name: layer }]) } });
+  test.each([
+    ["a newer version there", "noise_2016", "1", two("noise_2016", "noise_2022")],
+    ["another layer there, behind the chosen resource", "noise_2016", "2", two("noise_2022", "noise_2016")],
+    ["another subject there", "green", "1", two("Groenkaart", "trees_2020")],
+    ["a name in the address there", "green", "1", record([res("Groenkaart", "WMS", WMS), res("kaart", "WMS", `${OTHER}?layers=trees_2020`)])],
+  ])("%s: the record may be about that one", async (_what, layer, resource, rec) => {
+    expect(lets(await read(layer, resource, rec))).toContain("een andere versie");
+  });
+  test.each([
+    ["the same name", "noise_2022", two("noise_2022", "noise_2022")],
+    ["the same name with a workspace", "noise_2022", two("noise_2022", "verkeer:noise_2022")],
+    ["an older version", "noise_2022", two("noise_2022", "verkeer:noise_2016")],
+    ["a title", "noise_2022", two("noise_2022", "Geluid in Nederland")],
+  ])("%s there: nothing to add", async (_what, layer, rec) => {
+    const r = await read(layer, "1", rec);
+    expect(r.titel).toBe("Een kaart");
+    expect(lets(r)).not.toContain("record");
   });
 });
 

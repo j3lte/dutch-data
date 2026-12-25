@@ -17,6 +17,8 @@ export interface Match {
   op: string[];
   /** The first map topic of the source that the question names. */
   kaart?: KaartOnderwerp;
+  /** For the map source: the question's words that can be searched for, without what looks like an address. */
+  zoek?: readonly string[];
 }
 
 /** A match with what orders equal scores and weighs catalog points; none of this is in the answer. */
@@ -75,7 +77,8 @@ function hasKeyword(q: Question, k: string): boolean {
 
 /** The keywords of one of the source's lists that count for this question. */
 function countedKeywords(b: Bron, q: Question, keywords: readonly string[]): readonly string[] {
-  const rules = b.tellenNiet?.filter((r) => r.bij.some((k) => hasKeyword(q, k)));
+  const has = (k: string) => hasKeyword(q, k);
+  const rules = b.tellenNiet?.filter((r) => r.bij?.some(has) || (r.zonder && !r.zonder.some(has)));
   if (!rules?.length) return keywords;
   const off = new Set(rules.flatMap((r) => r.trefwoorden));
   return keywords.filter((k) => !off.has(k));
@@ -91,6 +94,8 @@ interface Counted {
   general: boolean;
   /** Offset in the phrase text. */
   at: number;
+  /** The words of the question it took. */
+  woorden: readonly string[];
 }
 
 /** A source's keywords that count for this question. `loose` match by prefix and stem too, `whole` only as written. */
@@ -111,7 +116,7 @@ function bestKeyword(q: Question, { word, parts }: Word, keywords: Keywords): Co
     const keyword = stem !== part && keywords.whole.includes(part) ? part : stem;
     if (!keyword) continue;
     const score = keyword === part ? 2 : 1;
-    if (score > (best?.score ?? 0)) best = { keyword, score, place: PLACE_WORDS.has(part), general: PLACE_WORDS.has(part) || DECISION_WORDS.has(part), at: q.text.indexOf(` ${word} `) };
+    if (score > (best?.score ?? 0)) best = { keyword, score, place: PLACE_WORDS.has(part), general: PLACE_WORDS.has(part) || DECISION_WORDS.has(part), at: q.text.indexOf(` ${word} `), woorden: [word] };
   }
   return best;
 }
@@ -149,7 +154,7 @@ function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords)
     if (content.some((w) => sameAsAny(w.word, taken)) || hits.some((h) => ` ${h.keyword} `.includes(` ${keyword} `))) continue;
     for (const w of content) taken.add(w.word);
     const apart = wordHits(q, content, keywords).reduce((sum, h) => sum + h.score, 0);
-    hits.push({ keyword, score: Math.max(3, apart), place: false, general: false, at: q.text.indexOf(` ${keyword} `) });
+    hits.push({ keyword, score: Math.max(3, apart), place: false, general: false, at: q.text.indexOf(` ${keyword} `), woorden: content.map((w) => w.word) });
   }
   return { hits, taken };
 }
@@ -170,32 +175,34 @@ function countedHits(b: Bron, q: Question): Counted[] {
  * per word. Table order is narrow to broad: more words of a wider topic must not beat a narrower one.
  */
 function mapTopic(b: Bron, q: Question): KaartOnderwerp | undefined {
-  return b.onderwerpen?.find((o) => o.woorden.some((k) => hasKeyword(q, k)));
+  return b.onderwerpen?.find((o) => topicWords(b, q, o).length > 0);
 }
 
 const MAP_ENTRY = "kaartlagen";
+/** Say that a map is meant, once one of its topics is named: "volgens de landelijke kaart" is no other subject. */
+const MAP_ITSELF_TOO = ["kaart", "kaarten", "map", "maps"];
 
-/** The words and phrases of the map topics the question names. */
-function mapWords(q: Question): string[] {
+/** The keywords of a map topic that count for this question; none when the topic is not named. */
+function topicWords(b: Bron, q: Question, o: KaartOnderwerp): string[] {
+  return countedKeywords(b, q, o.woorden).filter((k) => hasKeyword(q, k));
+}
+
+/** The words of the question that are about the map: its topics' keywords and what goes with them. */
+function mapWords(q: Question): ReadonlySet<string> {
   const entry = BRON_BY_ID.get(MAP_ENTRY);
-  const named = (entry?.onderwerpen ?? []).filter((o) => o.woorden.some((k) => hasKeyword(q, k)));
-  const own = (entry?.heleWoorden ?? []).filter((k) => hasKeyword(q, k));
-  return [...own, ...named.flatMap((o) => o.samen ?? []).filter((k) => hasKeyword(q, k))];
+  if (!entry) return new Set();
+  const named = (entry.onderwerpen ?? []).filter((o) => topicWords(entry, q, o).length > 0);
+  const own = countedKeywords(entry, q, entry.heleWoorden ?? []);
+  const found = [...own, ...named.flatMap((o) => o.samen ?? [])].filter((k) => hasKeyword(q, k));
+  return new Set(found.length ? [...found.flatMap((k) => k.split(" ")), ...MAP_ITSELF_TOO] : []);
 }
 
-/** The question without them: what it says beside the map. */
-function besideMap(q: Question): Question {
-  const found = mapWords(q);
-  if (!found.length) return q;
-  const taken = new Set(found.flatMap((k) => k.split(" ")));
-  const words = q.words.filter((w) => !taken.has(w.word));
-  // longest first: a shorter keyword must not break up a longer one
-  const text = found.sort((a, b) => b.length - a.length).reduce((t, k) => t.replaceAll(` ${k} `, " | "), q.text);
-  return { text, tokens: new Set(words.flatMap((w) => w.parts)), words };
-}
-
-function ownPoints(hits: readonly Counted[]): number {
-  return hits.reduce((sum, h) => sum + (h.general ? 0 : h.score), 0);
+/**
+ * Points from what the question says beside the map. Words that say where do not count, decision words do: "besluit
+ * over de geluidbelasting" is about a publication. A phrase counts when one of its words is not the map's.
+ */
+function ownPoints(hits: readonly Counted[], taken: ReadonlySet<string>): number {
+  return hits.filter((h) => !h.place && h.woorden.some((w) => !taken.has(w))).reduce((sum, h) => sum + h.score, 0);
 }
 
 /**
@@ -211,7 +218,7 @@ function mapBelow(ms: readonly Routed[]): Routed[] {
 }
 
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
-function scoreBron(b: Bron, q: Question, beside: Question): Routed | undefined {
+function scoreBron(b: Bron, q: Question, taken: ReadonlySet<string>): Routed | undefined {
   if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
   const hits = countedHits(b, q);
   if (!hits.length) return undefined;
@@ -227,7 +234,7 @@ function scoreBron(b: Bron, q: Question, beside: Question): Routed | undefined {
     match.positie = Math.min(match.positie, h.at);
   }
   match.score -= Math.max(0, place - MAX_PLACE_SCORE);
-  if (b.id !== MAP_ENTRY) match.buiten = beside === q ? match.eigen : ownPoints(countedHits(b, beside));
+  if (b.id !== MAP_ENTRY) match.buiten = ownPoints(hits, taken);
   const kaart = mapTopic(b, q);
   if (kaart) match.kaart = kaart;
   return match;
@@ -242,6 +249,15 @@ function compareMatches(a: Routed, b: Routed): number {
   return b.score - a.score || b.eigen - a.eigen || b.sterkste - a.sterkste || (a.positie === b.positie ? 0 : a.positie - b.positie);
 }
 
+const NAME = /^\P{L}*(?:['’]\p{Ll}-)?\p{Lu}/u;
+const NUMBER = /^\d/;
+
+/** Without numbers and capitalised words (streets, places), except the first word: an address spoils the catalog search. */
+function withoutAddress(q: string, ws: readonly string[]): string[] {
+  const names = new Set(q.trim().split(/\s+/).slice(1).filter((w) => NAME.test(w)).flatMap((w) => terms(w)));
+  return ws.filter((w) => !names.has(w) && !NUMBER.test(w));
+}
+
 /**
  * Score registry sources against the question's words. Multi-word keywords match as phrases.
  * Nested loops over sources × keywords × question words: all three are small constants (~35 sources, a few dozen keywords,
@@ -250,11 +266,13 @@ function compareMatches(a: Routed, b: Routed): number {
 export function route(q: string, ws: readonly string[] = terms(q)): Routed[] {
   const words = [...new Set(ws)].map(toWord);
   const question: Question = { text: phraseText(q), tokens: new Set(words.flatMap((w) => w.parts)), words };
-  const beside = besideMap(question);
+  const taken = mapWords(question);
   const out: Routed[] = [];
   for (const b of BRONNEN) {
-    const m = scoreBron(b, question, beside);
-    if (m) out.push(m);
+    const m = scoreBron(b, question, taken);
+    if (!m) continue;
+    if (b.id === MAP_ENTRY) m.zoek = withoutAddress(q, ws);
+    out.push(m);
   }
   return mapBelow(out.sort(compareMatches));
 }
@@ -466,7 +484,7 @@ const CATALOG_WORD: Readonly<Record<string, string>> = Object.fromEntries(
 /** The topic words to search the catalog with; for a question that only says "map layer", its other words. */
 function searchWords(m: Match, ws: readonly string[]): string {
   const topic = m.op.filter((k) => !MAP_ITSELF.has(k)).map((k) => CATALOG_WORD[k] ?? k);
-  const words = topic.length ? topic : ws.filter((w) => !MAP_ITSELF.has(w));
+  const words = topic.length ? topic : (m.zoek ?? ws).filter((w) => !MAP_ITSELF.has(w));
   return [...new Set(words)].join(" ") || "<onderwerp>";
 }
 
