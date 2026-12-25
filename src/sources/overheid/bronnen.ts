@@ -119,8 +119,14 @@ export const BRONNEN: readonly Bron[] = [
       "publicatie", "verordening", "verkeersbesluit", "verkeersbesluiten", "vergunning", "omgevingsvergunning", "bouwvergunning", "regeling", "besluit", "officiele",
     ],
     heleWoorden: ["permit", "permits", "building permit", "building permits", "environmental permit", "environmental permits", "event permit", "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision", "traffic decisions", "vergunningen in de buurt", "omgevingsvergunningen in de buurt", "official announcement", "official publication"],
-    // a residence or work permit is a figure about people, not a publication
-    tellenNiet: [{ trefwoorden: ["permit", "permits"], bij: ["residence permit", "residence permits", "work permit", "work permits"] }],
+    tellenNiet: [
+      // a residence or work permit is a figure about people, not a publication
+      { trefwoorden: ["permit", "permits"], bij: ["residence permit", "residence permits", "work permit", "work permits"] },
+      // a question for rulings, motions or monuments is about those, also when it names permits nearby
+      { trefwoorden: ["vergunningen in de buurt", "omgevingsvergunningen in de buurt"], bij: ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"] },
+      // "bouw" alone would hit this word by its prefix
+      { trefwoorden: ["bouwvergunning"], bij: ["bouw"] },
+    ],
     skill: { naam: "bekendmakingen", tools: "bekendmakingen_*", voorbeelden: ["bekendmakingen en vergunningen over '<woorden>' in Gemeenteblad of Staatscourant", "omgevingsvergunningen bij een adres of per gemeente (bv. Oudegracht Utrecht)", "tel bekendmakingen per gemeente, soort of blad (groepeerOp)", "tekst van één bekendmaking (bv. gmb-2026-594713)"] },
     api: {
       type: "SRU 2.0 (XML)",
@@ -210,6 +216,8 @@ export const BRONNEN: readonly Bron[] = [
       "gebruiksdoel", "perceel", "percelen", "kadaster", "kadastraal", "kadastrale", "buurtcode", "coordinaten",
     ],
     heleWoorden: ["address", "addresses", "building", "buildings", "year of construction", "construction year", "year built", "floor area", "parcel", "parcels", "land registry", "cadastral", "postal code", "zip code"],
+    // a crop parcel is a farm field in another PDOK dataset, not a cadastral parcel
+    tellenNiet: [{ trefwoorden: ["parcel", "parcels"], bij: ["crop", "crops", "agricultural", "farmland"] }],
     skill: { naam: "pdok", tools: "pdok_*", voorbeelden: ["bouwjaar, oppervlakte en perceel voor '<woorden>' (adres, postcode of coördinaat)", "in welke gemeente, wijk en buurt ligt een punt (bv. 52.3731,4.8926)", "kadastraal perceel bij een adres (bv. Dam 1 Amsterdam)"] },
     api: {
       type: "Solr (Locatieserver) + OGC API Features (BAG v2, BRK kadastrale kaart)",

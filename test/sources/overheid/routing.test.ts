@@ -645,6 +645,11 @@ describe("routing English and Dutch questions", () => {
     ["vergunningen in de buurt", "officiele-publicaties"],
     ["inkomen van een student", "cbs"],
     ["wet over huishouden", "wetten"],
+    ["uitspraken over omgevingsvergunningen in de buurt", "rechtspraak"],
+    ["moties over omgevingsvergunningen in de buurt", "tweede-kamer"],
+    ["omgevingsvergunningen in de buurt van een rijksmonument", "rce"],
+    ["vergunning voor de bouw van een schuur", "dso"],
+    ["parcels in Ede", "bag-brk"],
   ])("%s → %s", (q, want) => {
     expect(top(q)).toBe(want);
   });
@@ -657,6 +662,7 @@ describe("routing English and Dutch questions", () => {
     ["how many residence permits were issued in 2023", "officiele-publicaties"],
     ["how many work permits were issued", "officiele-publicaties"],
     ["30%-ruling voor expats", "rechtspraak"],
+    ["crop parcels", "bag-brk"],
   ])("%s does not name %s", (q, not) => {
     expect(named(q)).not.toContain(not);
   });
