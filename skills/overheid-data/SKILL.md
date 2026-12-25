@@ -101,7 +101,14 @@ Catalog filters (`overheid_route`, `overheid_search_datasets`):
 `toegang.type`: `cbs-odata`/`politie-odata` (with `tabel` + `skill`: use the cbs_* / politie_* tools), `odata` /
 `tweede-kamer` (tk_* tools), `rechtspraak` (rechtspraak_* tools), `ogc-api`, `wfs`, `wms`, `wcs`, `atom`, `socrata`
 (RDW: `endpoint` = SODA resource, `tabel` = 4x4 id), `arcgis` (FeatureServer/MapServer), `sparql`, `download` (direct
-file), `webpagina` (only a landing page — no machine access found).
+file), `webpagina` (only a landing page — no machine access found), `vervallen` (the catalog only links a service
+that no longer exists: don't call it; take the alternative from `let` or look elsewhere).
+
+`pdok` (`overheid_route`, `overheid_search_datasets`): nationwide PDOK OGC APIs matching the words, each with
+`endpoint`. Query that with `overheid_query` (dataset = the endpoint) rather than one province's copy in the catalog.
+`pdok_let` says the list could not be checked. It is left out with filters other than `apiOnly`/`openOnly`, and with
+`recent`. A record of the Nationaal Georegister with dead links, or without a queryable route, points at the PDOK API
+with the same title (`let` says so).
 
 ## `overheid_query`: one interface, five protocols
 

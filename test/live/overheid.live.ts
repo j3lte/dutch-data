@@ -116,6 +116,20 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "route pdok api",
+    async run() {
+      const r = obj(await callTool("overheid_route", { question: "ligt dit in een Natura 2000 gebied" }));
+      assert(arr(r.pdok)[0]?.endpoint === "https://api.pdok.nl/rvo/natura2000/ogc/v1", `pdok ${JSON.stringify(r.pdok ?? r.pdok_let)}`);
+    },
+  },
+  {
+    name: "query record with dead links",
+    async run() {
+      const r = obj(await callTool("overheid_query", { dataset: "11058-indicatieve-aandachtsgebieden-funderingsproblematiek", limit: 2 }));
+      assert(r.type === "ogc-api" && arr(r.rijen).length === 2, `type ${String(r.type)}`);
+    },
+  },
+  {
     name: "dataset url",
     async run() {
       const r = obj(
