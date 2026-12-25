@@ -268,8 +268,9 @@ of bekendmakingen, pdok, wetten, overheid-data and raadsinformatie; 3 runs for t
 ### The `bodem` source (#178): a small loss, and four texts that undid it
 
 Haiku, 2026-12-25, the 238 routing cases that do not ask for soil. Scores are per 476 runs (2 passes); one comparison of
-4 passes has a standard deviation of 5 to 6. The first four passes ran one side after the other; from the fifth on, all
-sides of a round started together. No run ended in a timeout or an error.
+4 passes has a standard deviation of about 5 to 6.5. The first four passes ran one side after the other; from the fifth
+on, all sides of a round started together. No run ended in a timeout or an error. All tools were on, also those that
+need a key. Without a key the instructions end with a line that names `dutch_data_sources`; that setup was not measured.
 
 | | passes per side | main | with `bodem` | with `bodem` and the four texts |
 | --- | --- | --- | --- | --- |
@@ -282,18 +283,24 @@ sides of a round started together. No run ended in a timeout or an error.
   Most of it went to `dutch_data_sources` and `pdok_address` as a first call.
 - **No single part could be singled out.** Without the line in the server instructions: 421.5. Without the skill texts:
   421. Without the four tools: 415.5. The first two differ from the 415 by about one standard deviation.
-- **`dutch_data_sources` came first too often on main already:** 181 of 3,808 runs, on 74 cases, one of which asks for it
-  (route-106). It is loaded before any search and said that it lists "its tools", so it could serve as an index.
+- **`dutch_data_sources` came first too often on main already:** 165 of 3,808 runs, on 73 cases, besides the 16 runs of
+  route-106, which asks for it. It is loaded before any search and said that it lists "its tools", so it could serve as
+  an index.
 - **The four texts:** its title and description say that it is about the server and never a first step for data; one
   sentence in the server instructions says to go straight to the source's tool; the `dutch-data` skill no longer starts
-  with it; `pdok_address` says that a tool that takes an address needs no lookup first. They were measured together and on
-  Haiku only, so none of them can be credited alone.
-- **With the last wording** the overview came first in 34 runs, against 56 on main in the same rounds, and still in 4 of 4
-  for route-106. Wrong first calls of `pdok_address`: 6 against 15.
-- **The soil cases** (7, main has no tool for them): right in 21 of 28 runs before the four texts, 19 with the first wording
-  and 21 with the last.
-- In 11 chosen cases with transcripts, all 21 first calls of `pdok_address` came without a tool search, so on its name and
-  the texts that are always loaded. Its description cannot reach such a call.
+  with it; `pdok_address` says that a tool that takes an address needs no lookup first. They were measured together and
+  on Haiku only, so none of them can be credited alone.
+- **With the last wording** the overview came first in 34 runs, against 56 on main in the same rounds, and still in 4 of
+  4 for route-106. Wrong first calls of `pdok_address`: 6 against 15.
+- **The soil cases** (7, main has no tool for them): right in 21 of 28 runs before the four texts, 19 with the first
+  wording and 21 with the last.
+- In transcripts of 11 chosen cases, made before the four texts, all 21 wrong first calls of `pdok_address` came without
+  a tool search. They come from two cases: route-132 (11, straight away) and route-251 (10, after the `overheid-data`
+  skill was loaded). A description that is not loaded cannot steer such a call.
+- **route-253** (an address with a figure per buurt) ran only in the last round and is in no score above: 4 of 4 on both
+  sides, always with `pdok_address`. So it shows no loss, but also no effect of "Only the area codes: pdok_locate".
+  route-254 (which API keys are missing) was added after the runs and has not run yet.
+- **Still open:** the overview came first in 5 of 8 runs on route-251 and route-252 (a map value at an address).
 
 ## Tasks
 

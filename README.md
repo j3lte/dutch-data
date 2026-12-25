@@ -146,9 +146,9 @@ Each source has a page with its tools, their parameters, the CLI commands, examp
 
 <!-- sources:end -->
 
-To see what this server offers, call the `dutch_data_sources` tool (or run `dutch-data sources`): it lists what is
-enabled, every tool and missing API keys, and with details also each source's licence and the cache state. For a question
-about data, go straight to the source's own tool.
+To see what this server offers, call the `dutch_data_sources` tool (or run `dutch-data sources`): it lists each
+source with its tools, whether it is enabled and which API keys are missing, and with details also the licence and the
+cache state. For a question about data, go straight to the source's own tool.
 
 ## Configuration
 

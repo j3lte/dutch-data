@@ -72,9 +72,10 @@ const MAP_TOOL = "dutch_data_map";
 const MAP_LINE = `- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincies, wijken, buurten and 32 other region types: ${MAP_TOOL}.`;
 
 /**
- * How to read a result, so a model neither retries a real empty answer nor trusts a failed one. Claude Code cuts
- * instructions at 4,096 characters (2,048 before v2.1.296), so the rules come before the source lines: an old client
- * loses only the last of those. A test keeps the rules and the first ten lines under 2,048, the whole under 3,000.
+ * How to read a result, so a model neither retries a real empty answer nor trusts a failed one, and to call the
+ * source's own tool first. Claude Code cuts instructions at 4,096 characters (2,048 before v2.1.296), so the rules come
+ * before the source lines: an old client loses only the last of those. A test keeps the rules and the first ten lines
+ * under 2,048, the whole under 3,000.
  */
 const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +

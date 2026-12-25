@@ -57,6 +57,12 @@ describe("registry", () => {
     expect(JSON.stringify(exit)).toContain("ConfigError");
   });
 
+  test("dutch_data_sources says what it is for, and that it is no first step for data", () => {
+    // measured wording (evals/FINDINGS.md, #178): run the routing evals again before changing it
+    const description = metaSource.tools.find((t) => t.name === "dutch_data_sources")?.description ?? "";
+    for (const part of ["never a first step", "API key", "overheid_route (when listed)"]) expect(description).toContain(part);
+  });
+
   test("dutch_data_sources output shape", async () => {
     const t = enabledTools(cfg({ SOURCES: "cbs", RAW_TOOLS: "false" }), [meta, ...data]).find((x) => x.name === "dutch_data_sources");
     if (!t) throw new Error("missing meta tool");
