@@ -222,9 +222,14 @@ export function commandLine(source: Source | undefined, tool: ToolDef): string {
   return `dutch-data ${command}${positionals.join("")} [flags]`;
 }
 
+/** A boolean is a switch, so it shows both forms and no value. */
+function flagForm(f: ToolFlag): string {
+  if (f.type === "boolean") return `${f.flag} / --no-${f.flag.slice(2)}`;
+  return `${f.flag} <${f.values ? f.values.join("|") : f.type}>`;
+}
+
 function flagLine(f: ToolFlag): string {
-  const hint = f.values ? f.values.join("|") : f.type;
-  return `  ${f.flag} <${hint}>${f.required ? " (required)" : ""}${f.description ? `  ${f.description}` : ""}`;
+  return `  ${flagForm(f)}${f.required ? " (required)" : ""}${f.description ? `  ${f.description}` : ""}`;
 }
 
 /** `commandLine`, the description and one line per flag. */
@@ -292,6 +297,24 @@ function didYouMean(ctx: ArgContext, flag: string): string {
   return near.length === 0 ? "" : `\nDid you mean ${near.map((n) => `--${n}`).join(" or ")}?`;
 }
 
+/**
+ * `--assen true` is refused, not guessed: the word may be the value or the start of the free text that the last
+ * positional takes ("true crime"). yes/no/1/0 stay text.
+ */
+function refuseSeparateValue(name: string, next: string | undefined): void {
+  if (next === undefined || !/^(true|false)$/i.test(next)) return;
+  const flag = kebab(name);
+  throw new CliError({
+    message: `--${flag} takes no separate value: use --${flag} or --no-${flag} (or --${flag}=${next}). For a search text that starts with "${next}", put -- before it`,
+  });
+}
+
+/** A bare boolean flag, `--x` (on) or `--no-x` (off): it uses no other argument. */
+function setSwitch(ctx: ArgContext, name: string, on: boolean, next: string | undefined): void {
+  refuseSeparateValue(name, next);
+  ctx.input[name] = on;
+}
+
 /** Parse the flag at argv[i] into ctx.input. Returns the index of the last argument it used. */
 function readFlag(ctx: ArgContext, argv: readonly string[], i: number): number {
   const { flag, value } = splitFlag(argv[i] as string);
@@ -299,7 +322,7 @@ function readFlag(ctx: ArgContext, argv: readonly string[], i: number): number {
   if (!name) {
     name = negatedName(ctx, flag, value);
     if (name && primaryType(ctx.props[name]) === "boolean") {
-      ctx.input[name] = false;
+      setSwitch(ctx, name, false, argv[i + 1]);
       return i;
     }
   }
@@ -310,7 +333,7 @@ function readFlag(ctx: ArgContext, argv: readonly string[], i: number): number {
     return i;
   }
   if (primaryType(p) === "boolean") {
-    ctx.input[name] = true;
+    setSwitch(ctx, name, true, argv[i + 1]);
     return i;
   }
   const next = argv[i + 1];

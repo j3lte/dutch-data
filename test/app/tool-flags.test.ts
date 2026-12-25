@@ -70,6 +70,24 @@ describe("commandLine", () => {
   });
 });
 
+describe("usage of boolean flags", () => {
+  test("shows both forms and no value", () => {
+    expect(usage(source, tool)).toContain("\n  --full / --no-full  Everything.");
+  });
+
+  test("so does every tool of every source", () => {
+    for (const s of sources) {
+      for (const t of s.tools) {
+        const text = usage(s, t);
+        expect(text).not.toContain("<boolean>");
+        for (const f of toolFlags(t)) {
+          if (f.type === "boolean") expect(text).toContain(`\n  ${f.flag} / --no-${f.flag.slice(2)}`);
+        }
+      }
+    }
+  });
+});
+
 test("the map help is exported for the docs", () => {
   expect(MAP_HELP).toStartWith("dutch-data map:");
 });

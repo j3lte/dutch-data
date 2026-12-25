@@ -57,8 +57,8 @@ const OUTPUT = new Set(["--json", "--toon", "--pretty", "--full"]);
 const HELP = new Set(["--help", "-h"]);
 
 /**
- * `--flag true` parses, but the word becomes a positional argument: it is added to the last one without a word of
- * complaint. So the docs never write it.
+ * The command line refuses `--flag true` and `--flag false`; after `--flag yes|no|1|0` the word becomes a positional
+ * argument, added to the last one without a word of complaint. So the docs write neither.
  */
 function booleanProblem(tool: ToolDef, args: readonly string[]): string | undefined {
   const booleans = new Set(toolFlags(tool).filter((f) => f.type === "boolean").map((f) => f.flag));

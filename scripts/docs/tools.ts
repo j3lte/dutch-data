@@ -60,7 +60,7 @@ function toolTable(tools: readonly ToolDef[]): string {
   return table(["Tool", "What it does"], rows);
 }
 
-// the command line reads `--flag true` as a flag and a stray word
+// the command line refuses `--flag true`: the word could also start a free-text argument
 const SWITCH_OFF = "A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.";
 const LISTS = "Write a list with commas (`--<flag> a,b`) or repeat the flag.";
 
