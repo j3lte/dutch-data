@@ -4,7 +4,7 @@
  * names; and picking stations near a place (`bij`).
  */
 import { Effect } from "effect";
-import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { closest, fold } from "../../lib/closest.ts";
@@ -12,7 +12,7 @@ import { nearest } from "../../lib/geo.ts";
 import { addDays } from "../../lib/dates.ts";
 import type { Provincie } from "../../lib/provinces.ts";
 import { locate, type Loc, type PdokCaller } from "../shared/pdok.ts";
-import { DAY_S, fetchDaily, knmiToday, SOURCE, type FetchOptions } from "./client.ts";
+import { dailyUrl, DAY_S, EMPTY_TTL_S, fetchDaily, knmiToday, SOURCE, type FetchOptions } from "./client.ts";
 import type { KnmiCsv } from "./csv.ts";
 import { historyOf } from "./history.ts";
 import { latestDay, type Period } from "./period.ts";
@@ -30,14 +30,26 @@ export interface Station {
   lat: number;
   lon: number;
   hoogteM: number;
-  /** At least one value in the profile window. */
+  /** At least one value in the profile window; with `profiel` leeg only what the history says (not closed). */
   actief: boolean;
-  /** Groups with a value in the profile window. */
+  /** Groups with a value in the profile window; with `profiel` leeg unknown (empty). */
   meet: ProfileGroup[];
   /** First and last year with data (static history); tot null while active. */
   sinds: number | null;
   tot: number | null;
   provincie: Provincie | null;
+  /** How far the profile answer can be trusted, the same for every station of one list. */
+  profiel: Profiel;
+}
+
+/** actueel: a value in the profile window; oud: only older ones (a stale answer); leeg: none, so what is measured is unknown. */
+export type Profiel = "actueel" | "oud" | "leeg";
+
+function profielOf(csv: KnmiCsv, today: string): Profiel {
+  let newest = "";
+  for (const r of csv.rows) if (r.datum > newest && r.v.some((v) => v !== null)) newest = r.datum;
+  if (newest === "") return "leeg";
+  return newest < addDays(today, -PROFILE_DAYS_BACK) ? "oud" : "actueel";
 }
 
 /** Profile window: the request `knmi_stations` makes (and caches for a day). */
@@ -46,7 +58,8 @@ export function profilePeriod(today: string): Period {
 }
 
 /** Stations from the header and the profile rows of a `stns=ALL` answer. */
-export function buildStations(csv: KnmiCsv): Station[] {
+export function buildStations(csv: KnmiCsv, today: string): Station[] {
+  const profiel = profielOf(csv, today);
   // one pass over the rows: per station the columns that had a value
   const seen = new Map<number, boolean[]>();
   for (const r of csv.rows) {
@@ -65,8 +78,15 @@ export function buildStations(csv: KnmiCsv): Station[] {
       .sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
       .map((c) => PROFILE_GROUPS[c as keyof typeof PROFILE_GROUPS]);
     const h = historyOf(s.code);
-    return { code: s.code, naam: s.naam, lat: s.lat, lon: s.lon, hoogteM: s.hoogteM, actief: groups.length > 0, meet: groups, sinds: h?.sinds ?? null, tot: h?.tot ?? null, provincie: h?.provincie ?? null };
+    // without any value in the whole list, "active" can only come from the history
+    const actief = profiel === "leeg" ? h !== undefined && h.tot === null : groups.length > 0;
+    return { code: s.code, naam: s.naam, lat: s.lat, lon: s.lon, hoogteM: s.hoogteM, actief, meet: groups, sinds: h?.sinds ?? null, tot: h?.tot ?? null, provincie: h?.provincie ?? null, profiel };
   });
+}
+
+function noListError(url: string): UpstreamError {
+  const message = `KNMI returned no station list: probably a temporary fault at KNMI. Try again after ${EMPTY_TTL_S / 60} minutes.`;
+  return new UpstreamError({ source: SOURCE, status: 0, reason: "network", url, message });
 }
 
 /**
@@ -74,9 +94,13 @@ export function buildStations(csv: KnmiCsv): Station[] {
  * with the URL as key a day-old answer would never be found as the stale fallback.
  */
 export const fetchStations = Effect.fn("knmi.fetchStations")(function* (o: Partial<FetchOptions> = {}): Effect.fn.Return<Station[], UpstreamError | SourceUnavailable, Upstream | Cache> {
-  const p = profilePeriod(yield* knmiToday());
-  const csv = yield* fetchDaily("ALL", PROFILE_VARS, p.van, p.tot, { ttlSeconds: DAY_S, key: "stations-profile", ...o });
-  return buildStations(csv);
+  const today = yield* knmiToday();
+  const p = profilePeriod(today);
+  const csv = yield* fetchDaily("ALL", PROFILE_VARS, p.van, p.tot, { ttlSeconds: DAY_S, key: "stations-profile", expect: "any", ...o });
+  const stations = buildStations(csv, today);
+  // without the header's station table every name or code would read as unknown
+  if (!stations.length) return yield* Effect.fail(noListError(dailyUrl("ALL", PROFILE_VARS, p.van, p.tot)));
+  return stations;
 });
 
 /** What a station needs to be found by code or name: the weather stations here, the gauges in rain-stations.ts. */
@@ -205,9 +229,15 @@ export function existedIn(s: Station, p: Period): boolean {
   return s.sinds <= b && (s.tot === null || s.tot >= a);
 }
 
-/** The asked groups an active station has no value for; none for a closed one (its profile is empty: unknown, not lacking). */
+export const UNKNOWN_PROFILE_NOTE = "What the stations measure is unknown now: KNMI returned no recent values, probably temporarily. Try again later.";
+
+export function profileNotes(stations: readonly Station[]): string[] {
+  return stations[0]?.profiel === "leeg" ? [UNKNOWN_PROFILE_NOTE] : [];
+}
+
+/** The asked groups an active station has no value for; none for a closed one or an empty list (unknown, not lacking). */
 export function lackingGroups(s: Station, groups: readonly ProfileGroup[]): ProfileGroup[] {
-  if (!s.actief) return [];
+  if (!s.actief || s.profiel === "leeg") return [];
   const have = new Set(s.meet);
   return groups.filter((g) => !have.has(g));
 }

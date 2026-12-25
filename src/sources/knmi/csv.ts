@@ -102,6 +102,24 @@ export function splitKnmiCsv(text: string, codes: readonly number[]): Map<number
   return new Map([...parts].map(([code, lines]) => [code, lines.join("\n")]));
 }
 
+/** The stations an answer should have rows for; "any": some value, whoever's. */
+export type Expect = readonly number[] | "any";
+
+/** A daily data line with at least one value after station and date. */
+const VALUE_LINE = /^ *\d+,\d{8},.*[^\s,]/m;
+
+/**
+ * The expected stations without one data line, and whether there is no value at all (daily answers only: "any"). KNMI answers a valid header
+ * without rows during a fault (#183): a station open on a day has a row, with empty cells when it does not measure.
+ */
+export function silentIn(text: string, expect: Expect): { any: boolean; stations: number[] } {
+  const seen = new Set<number>();
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("#") && line.trim() !== "") seen.add(Number(line.split(",", 1)[0]));
+  }
+  return { any: !VALUE_LINE.test(text), stations: expect === "any" ? [] : expect.filter((s) => !seen.has(s)) };
+}
+
 /** column code → index into `CsvRow.v`. */
 export function columnIndex(csv: KnmiCsv): Map<string, number> {
   return new Map(csv.columns.map((c, i) => [c, i]));

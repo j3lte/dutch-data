@@ -92,6 +92,8 @@ export interface NoteInput {
   /** Rows shown, after the byte cap. */
   shown: number;
   truncated: boolean;
+  /** A station has no rows although it should, or might: its own note says so. */
+  silent: boolean;
 }
 
 export const RAIN_NOTE =
@@ -111,7 +113,7 @@ function clampNote(c: Clamped): string | null {
 }
 
 function emptyNote(i: NoteInput): string | null {
-  if (i.shown > 0 || i.clamp.period === null) return null;
+  if (i.shown > 0 || i.clamp.period === null || i.silent) return null;
   return EMPTY_NOTE;
 }
 

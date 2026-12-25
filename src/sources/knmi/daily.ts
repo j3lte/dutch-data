@@ -19,7 +19,8 @@ const SPEC: Spec = {
   timeKey: "datum",
   fetcher: (codes, p) => ({
     url: (s) => dailyUrl(s, codes, p.van, p.tot),
-    get: (s) => fetchDaily(s, codes, p.van, p.tot),
+    get: (s, expect) => fetchDaily(s, codes, p.van, p.tot, { expect }),
+    days: p,
     expected: daysInclusive(p.van, p.tot),
   }),
   when: () => (r) => r.datum,

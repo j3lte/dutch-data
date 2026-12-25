@@ -13,6 +13,7 @@ import type { CsvRow } from "./csv.ts";
 import { clampPeriod, latestDay, resolvePeriod, type Clamped, type Period, type PeriodKind } from "./period.ts";
 import { checkChoice, chooseStations, stationCount, variablesGiven, type Chosen, type Fetcher, type PlaceCall, type StationArgs } from "./select.ts";
 import { buildNotes, shapeRows, type Shaped } from "./shape.ts";
+import { dueOf, hasCertain, silentError, silentNotes, spanOf } from "./silent.ts";
 import { fetchStations } from "./stations.ts";
 import { expandVars, legend, requiredGroups, type Kind } from "./vars.ts";
 
@@ -31,8 +32,8 @@ export function checkBytes(kind: "daily" | "hourly", rows: number, codes: readon
 export interface Spec {
   kind: Kind & PeriodKind;
   timeKey: "datum" | "tijd";
-  /** The request for `codes` over the (clamped) period. */
-  fetcher(codes: readonly string[], p: Period): Fetcher;
+  /** The request for `codes` over the (clamped) period; `days` = the UT days it asks for. */
+  fetcher(codes: readonly string[], p: Period): Omit<Fetcher, "due" | "span"> & { days: Period };
   /** CSV row → value of the time key, or null to leave it out; `p` = the local days asked for. */
   when(p: Period): (r: CsvRow) => string | null;
   /** Throws ToolInputError when stations × period (× codes, in bytes) is more than a call may return. */
@@ -46,6 +47,12 @@ export interface QueryInput extends StationArgs {
 }
 
 type Fail = ToolInputError | UpstreamError | SourceUnavailable;
+
+function fetcherOf(spec: Spec, codes: readonly string[], p: Period, today: string): Fetcher {
+  const request = spec.fetcher(codes, p);
+  const groups = requiredGroups(spec.kind, codes);
+  return { ...request, span: spanOf(p), due: (station) => dueOf(station, spec.kind, groups, request.days, today) };
+}
 
 function placeCall(spec: Spec, a: QueryInput, codes: readonly string[], period: Period, today: string): PlaceCall | null {
   if (a.bij === undefined) return null;
@@ -64,7 +71,9 @@ function shape(spec: Spec, chosen: Chosen, codes: readonly string[], period: Per
 
 function output(spec: Spec, a: Assembled, codes: readonly string[], period: Period, clamp: Clamped, today: string): Record<string, unknown> {
   const cut = boundRows(a.shaped.rows, MAX_ROW_BYTES);
-  const notes = [...a.chosen.notes, ...buildNotes({ kind: spec.kind, codes, period, clamp, today, shaped: a.shaped, shown: cut.rows.length, truncated: cut.truncated })];
+  const silent = silentNotes(a.chosen.silent);
+  const rest = buildNotes({ kind: spec.kind, codes, period, clamp, today, shaped: a.shaped, shown: cut.rows.length, truncated: cut.truncated, silent: silent.length > 0 });
+  const notes = [...a.chosen.notes, ...silent, ...rest];
   return {
     ...(a.chosen.plaats ? { plaats: a.chosen.plaats, ...approximate(a.chosen) } : {}),
     stations: a.chosen.stations,
@@ -83,7 +92,9 @@ export const runQuery = Effect.fn("knmi.query")(function* (spec: Spec, input: Qu
   yield* fromPure(() => spec.cap(stationCount(input), period, codes));
   const clamp = clampPeriod(period, latestDay(today));
   const all = yield* fetchStations();
-  const fetcher = clamp.period ? spec.fetcher(codes, clamp.period) : null;
+  const fetcher = clamp.period ? fetcherOf(spec, codes, clamp.period, today) : null;
   const chosen = yield* chooseStations(all, input, placeCall(spec, input, codes, period, today), fetcher, requiredGroups(spec.kind, codes));
-  return output(spec, { chosen, shaped: shape(spec, chosen, codes, clamp.period ?? period) }, codes, period, clamp, today);
+  const shaped = shape(spec, chosen, codes, clamp.period ?? period);
+  if (!shaped.rows.length && hasCertain(chosen.silent)) return yield* Effect.fail(silentError(chosen.silent, chosen.urls[0] ?? ""));
+  return output(spec, { chosen, shaped }, codes, period, clamp, today);
 });

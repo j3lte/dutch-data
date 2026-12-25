@@ -11,7 +11,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { addDays, dayAt } from "../../lib/dates.ts";
-import { looksLikeKnmiCsv, parseKnmiCsv, splitKnmiCsv, type KnmiCsv } from "./csv.ts";
+import { looksLikeKnmiCsv, parseKnmiCsv, silentIn, splitKnmiCsv, type Expect, type KnmiCsv } from "./csv.ts";
 import { compact } from "./period.ts";
 
 export const SOURCE = "knmi";
@@ -21,6 +21,8 @@ const HOUR_S = 3_600;
 const TIMEOUT_MS = 20_000;
 /** Summary chunks are ten years of several stations. */
 export const CHUNK_TIMEOUT_MS = 60_000;
+/** How long an answer that lacks rows it should have is kept: an outage must pass, without a request per call. */
+export const EMPTY_TTL_S = 300;
 
 export const SHUTDOWN_MESSAGE =
   "KNMI's klimatologie script endpoint did not answer with data; KNMI announced it will stop, the data then lives on the KNMI Data Platform (API key needed)";
@@ -76,6 +78,8 @@ export interface FetchOptions {
   timeoutMs?: number;
   /** Cache key when the URL changes while the answer is the same thing (the station list moves its window daily). */
   key?: string;
+  /** The stations that should have rows: an answer without them is kept `EMPTY_TTL_S` only. */
+  expect?: Expect;
 }
 
 /** The body of one request, checked to be CSV. */
@@ -93,10 +97,63 @@ function csvRoute(key: string, ttlSeconds: number) {
   return { source: SOURCE, key, ttlSeconds, valid: looksLikeKnmiCsv };
 }
 
+/**
+ * An answer that lacks rows, raised past the main cache entry so that a stored good answer can stand in. It is raised
+ * outside `Upstream`: the breaker never counts it. The reason makes it eligible for the stale fallback.
+ */
+class SilentAnswer extends UpstreamError {
+  readonly body: string;
+  constructor(body: string, url: string) {
+    super({ source: SOURCE, status: 0, reason: "network", url, message: "KNMI returned no rows, probably a temporary fault at KNMI" });
+    this.body = body;
+  }
+}
+
+function isSilentAnswer(e: unknown): e is SilentAnswer {
+  return e instanceof SilentAnswer;
+}
+
+function expectsRows(expect: Expect | undefined): expect is Expect {
+  return expect === "any" || (expect !== undefined && expect.length > 0);
+}
+
+function lacksRows(body: string, expect: Expect): boolean {
+  const found = silentIn(body, expect);
+  return expect === "any" ? found.any : found.stations.length > 0;
+}
+
+/** The entry of a good answer, and the short one of an answer that lacks rows: a second key, not to overwrite the first. */
+function routesOf(key: string, ttlSeconds: number, expect: Expect) {
+  const lacks = (body: string) => lacksRows(body, expect);
+  return {
+    good: { ...csvRoute(key, ttlSeconds), valid: (body: string) => looksLikeKnmiCsv(body) && !lacks(body) },
+    // never a fallback past its TTL: an empty answer must not stand in for a later real failure
+    empty: { ...csvRoute(`${key}#leeg`, EMPTY_TTL_S), staleSeconds: EMPTY_TTL_S, valid: (body: string) => looksLikeKnmiCsv(body) && lacks(body) },
+    lacks,
+  };
+}
+
+/** Cached under `key`; an answer in which an expected station has no row is kept 5 minutes under `${key}#leeg` instead. */
+const cachedCsv = Effect.fn("knmi.cachedCsv")(function* <E, R>(key: string, ttlSeconds: number, expect: Expect | undefined, fetch: Effect.Effect<string, E, R>) {
+  const cache = yield* Cache;
+  // also without expectations: this call can join the flight of one that has them
+  if (!expectsRows(expect)) return yield* cache.cached(csvRoute(key, ttlSeconds), fetch).pipe(Effect.catchIf(isSilentAnswer, (e) => Effect.succeed(e.body)));
+  const { good, empty, lacks } = routesOf(key, ttlSeconds, expect);
+  const checked = cache.cached(empty, fetch).pipe(Effect.flatMap((body) => (lacks(body) ? Effect.fail(new SilentAnswer(body, key)) : Effect.succeed(body))));
+  return yield* cache.cached(good, checked).pipe(Effect.catchIf(isSilentAnswer, (e) => Effect.succeed(e.body)));
+});
+
+/** Whether `cachedCsv` would answer from the cache. */
+const isStored = Effect.fn("knmi.isStored")(function* (key: string, ttlSeconds: number, expect: Expect) {
+  const cache = yield* Cache;
+  const { good, empty } = routesOf(key, ttlSeconds, expect);
+  if ((yield* cache.peek(good)) !== undefined) return true;
+  return expectsRows(expect) && (yield* cache.peek(empty)) !== undefined;
+});
+
 /** One CSV request, cached by URL for `ttlSeconds`; the parsed answer. */
 export const fetchCsv = Effect.fn("knmi.fetchCsv")(function* (url: string, o: FetchOptions): Effect.fn.Return<KnmiCsv, UpstreamError | SourceUnavailable, Upstream | Cache> {
-  const cache = yield* Cache;
-  return parseKnmiCsv(yield* cache.cached(csvRoute(o.key ?? url, o.ttlSeconds), requestCsv(url, o.timeoutMs)));
+  return parseKnmiCsv(yield* cachedCsv(o.key ?? url, o.ttlSeconds, o.expect, requestCsv(url, o.timeoutMs)));
 });
 
 /** KNMI answers a 500 for a whole request when it does not know one of its stations. */
@@ -115,14 +172,14 @@ export const fetchDailyEach = Effect.fn("knmi.fetchDailyEach")(function* (
   vars: readonly string[],
   van: string,
   tot: string,
-  o: Pick<FetchOptions, "ttlSeconds" | "timeoutMs">,
+  o: Pick<FetchOptions, "ttlSeconds" | "timeoutMs" | "expect">,
   each: (stn: number, csv: KnmiCsv) => void,
 ): Effect.fn.Return<void, UpstreamError | SourceUnavailable, Upstream | Cache> {
-  const cache = yield* Cache;
   const urlOf = (s: readonly number[]) => dailyUrl(s, vars, van, tot);
-  const routeOf = (stn: number) => csvRoute(urlOf([stn]), o.ttlSeconds);
+  const expected = new Set(o.expect === "any" ? stns : o.expect);
+  const expectOf = (stn: number): Expect => (expected.has(stn) ? [stn] : []);
   const missing: number[] = [];
-  for (const stn of stns) if ((yield* cache.peek(routeOf(stn))) === undefined) missing.push(stn);
+  for (const stn of stns) if (!(yield* isStored(urlOf([stn]), o.ttlSeconds, expectOf(stn)))) missing.push(stn);
   // run at most once, by the first station that needs it; a failure is shared, so KNMI down costs one request
   const joint = yield* Effect.cached(requestCsv(urlOf(missing), o.timeoutMs).pipe(Effect.map((body) => splitKnmiCsv(body, missing))));
   const part = (stn: number) => {
@@ -141,11 +198,11 @@ export const fetchDailyEach = Effect.fn("knmi.fetchDailyEach")(function* (
     });
   };
   // one station after the other: the caller bounds how many requests run at once
-  for (const stn of stns) each(stn, parseKnmiCsv(yield* cache.cached(routeOf(stn), part(stn))));
+  for (const stn of stns) each(stn, parseKnmiCsv(yield* cachedCsv(urlOf([stn]), o.ttlSeconds, expectOf(stn), part(stn))));
 });
 
 function optional(o: Partial<FetchOptions>): Partial<FetchOptions> {
-  return { ...(o.timeoutMs === undefined ? {} : { timeoutMs: o.timeoutMs }), ...(o.key === undefined ? {} : { key: o.key }) };
+  return { ...(o.timeoutMs === undefined ? {} : { timeoutMs: o.timeoutMs }), ...(o.key === undefined ? {} : { key: o.key }), ...(o.expect === undefined ? {} : { expect: o.expect }) };
 }
 
 /** Daily values; TTL by the period's end unless given (summary chunks decide their own). */
@@ -161,10 +218,10 @@ export const fetchHourly = Effect.fn("knmi.fetchHourly")(function* (stns: Stns, 
 });
 
 /** Daily rain of the gauges. The caller keeps stations × days under the endpoint's row cap (see rain.ts). */
-export const fetchRain = Effect.fn("knmi.fetchRain")(function* (stns: Stns, van: string, tot: string) {
+export const fetchRain = Effect.fn("knmi.fetchRain")(function* (stns: Stns, van: string, tot: string, expect: Expect = []) {
   const today = yield* knmiToday();
   const ttlSeconds = tot < addDays(today, -RAIN_LAG_DAYS) ? 30 * DAY_S : 3 * HOUR_S;
-  return yield* fetchCsv(rainUrl(stns, van, tot), { ttlSeconds, timeoutMs: CHUNK_TIMEOUT_MS });
+  return yield* fetchCsv(rainUrl(stns, van, tot), { ttlSeconds, timeoutMs: CHUNK_TIMEOUT_MS, expect });
 });
 
 /**
@@ -174,7 +231,7 @@ export const fetchRain = Effect.fn("knmi.fetchRain")(function* (stns: Stns, van:
 export const fetchRainEnd = Effect.fn("knmi.fetchRainEnd")(function* () {
   const today = yield* knmiToday();
   const from = addDays(today, -RAIN_LAG_DAYS);
-  const csv = yield* fetchCsv(rainUrl("ALL", from, today), { ttlSeconds: 3 * HOUR_S, timeoutMs: CHUNK_TIMEOUT_MS, key: "rain-recent" });
+  const csv = yield* fetchCsv(rainUrl("ALL", from, today), { ttlSeconds: 3 * HOUR_S, timeoutMs: CHUNK_TIMEOUT_MS, key: "rain-recent", expect: "any" });
   let end: string | null = null;
   for (const r of csv.rows) if ((end === null || r.datum > end) && (r.v[0] ?? null) !== null) end = r.datum;
   return end;

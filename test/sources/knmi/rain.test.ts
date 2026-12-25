@@ -195,14 +195,13 @@ describe("the end of the data", () => {
     expect(notes(r)).toContain("use knmi_daily");
     expect(r.bron).toEqual([rainUrl([666], "2026-01-01", "2026-11-30")]);
   });
-  test("nothing published in the whole lag window: says so, without a made-up last day", async () => {
+  test("nothing returned in the whole lag window: a fault, without a made-up last day", async () => {
     const route = rainRoute(undefined, { end: "2026-10-01" });
     const all: Route = (u, c) => (u.searchParams.get("stns") === "ALL" ? text(fixtureText("rain.csv").split("\n").filter((l) => l.startsWith("#")).join("\n")) : route(u, c));
-    const later = await rain({ stations: ["666"], van: "2026-12-01", per: "dag" }, all);
-    expect(notes(later)).toContain("KNMI published no gauge data in the last 60 days");
-    expect(notes(later)).not.toContain("run to");
+    const later = await failure({ stations: ["666"], van: "2026-12-01", per: "dag" }, all);
+    expect(later.message).toContain("KNMI returned no gauge data for the last 60 days");
     const year = await rain({ stations: ["666"], van: "2026", per: "jaar" }, all);
-    expect(notes(year)).toContain("data tot 2026-10-22: KNMI published no gauge data");
+    expect(notes(year)).toContain("data tot 2026-10-22: KNMI returned no gauge data for the last 60 days, probably a temporary fault at KNMI");
   });
   test("a gauge that stopped is missing days, not complete up to its own last day", async () => {
     const r = await rain({ stations: ["666"], van: "2026", per: "jaar" }, rainRoute((_s, d) => (d > "2026-03-31" ? undefined : 10)));
@@ -268,7 +267,7 @@ describe("knmi_rain with bij", () => {
   });
   test("a nearer gauge without any value is named too", async () => {
     const first = near[0]?.station.code;
-    const r = await rain({ bij: DAM, van: "2024-07" }, rainRoute((s) => (s === first ? undefined : 10)));
+    const r = await rain({ bij: DAM, van: "2024-07" }, rainRoute((s) => (s === first ? null : 10)));
     expect(notes(r)).toContain(`${first} `);
     expect(notes(r)).toContain(", 0% of the days");
   });
@@ -300,7 +299,7 @@ describe("knmi_rain with bij", () => {
     expect(notes(await rain({ bij: DAM, van: "2024-07" }))).not.toContain("Give an address or postcode");
   });
   test("all candidates empty: an input error that names them", async () => {
-    const e = await failure({ bij: DAM, van: "2024-07" }, rainRoute(() => undefined));
+    const e = await failure({ bij: DAM, van: "2024-07" }, rainRoute(() => null));
     expect(e.message).toContain("none of the nearest KNMI rain gauges has values");
     expect(e.hint).toContain(String(near[0]?.station.code));
   });

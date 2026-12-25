@@ -9,7 +9,7 @@ import { approximate, locate, locateArea, type Area, type Loc } from "../shared/
 import { dailyUrl, knmiToday } from "./client.ts";
 import { locateForGauge } from "./rain-place.ts";
 import { RAIN_STATIONS, type RainStation } from "./rain-stations.ts";
-import { fetchStations, PDOK_CALLER, profilePeriod, rankStations, type Station } from "./stations.ts";
+import { fetchStations, PDOK_CALLER, profileNotes, profilePeriod, rankStations, type Station } from "./stations.ts";
 import { PROFILE_VARS } from "./vars.ts";
 
 export const NETWORKS = ["weer", "neerslag"] as const;
@@ -117,7 +117,7 @@ const weatherList = Effect.fn("knmi.weatherStations")(function* (input: Stations
   const limit = input.limit ?? (place ? DEFAULT_NEAR : rows.length);
   const shown = rows.slice(0, limit);
   const p = profilePeriod(yield* knmiToday());
-  const notes = notesFor(pool, area, rows.length, shown.length);
+  const notes = [...profileNotes(all), ...notesFor(pool, area, rows.length, shown.length)];
   return {
     ...(place ? { plaats: place.naam, ...approximate(place) } : {}),
     ...(area ? { gebied: area.naam } : {}),
