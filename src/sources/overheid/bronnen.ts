@@ -21,7 +21,7 @@ export interface Bron {
   /**
    * Words and phrases that count on whole words only, so plurals are written out. The English ones, because the prefix
    * and stem match of `trefwoorden` would let them hit Dutch words ("court" in "courtage"), and Dutch ones whose
-   * singular and plural would otherwise both score ("vergunning", "vergunningen").
+   * singular and plural would otherwise both score ("omgevingsvergunning", "omgevingsvergunningen").
    */
   heleWoorden?: readonly string[];
   /**
@@ -116,9 +116,11 @@ export const BRONNEN: readonly Bron[] = [
     wat: "Officiële bekendmakingen: Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad en Tractatenblad; verordeningen, regelingen en vergunningen (omgevingsvergunning, evenementenvergunning, verkeersbesluit).",
     trefwoorden: [
       "staatscourant", "staatsblad", "gemeenteblad", "provinciaal", "waterschapsblad", "bekendmaking", "bekendmakingen",
-      "publicatie", "verordening", "verkeersbesluit", "verkeersbesluiten", "regeling", "besluit", "officiele",
+      "publicatie", "verordening", "verkeersbesluit", "verkeersbesluiten", "vergunning", "regeling", "besluit", "officiele",
     ],
-    heleWoorden: ["permit", "permits", "building permit", "building permits", "environmental permit", "environmental permits", "event permit", "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision", "traffic decisions", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "bouwvergunning", "bouwvergunningen", "vergunningverlening", "vergunningaanvraag", "vergunningaanvragen", "official announcement", "official publication"],
+    heleWoorden: ["permit", "permits", "building permit", "building permits", "environmental permit", "environmental permits", "event permit", "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision", "traffic decisions", "omgevingsvergunning", "omgevingsvergunningen", "bouwvergunning", "bouwvergunningen", "omgevingsvergunningaanvraag", "omgevingsvergunningsaanvraag", "omgevingsvergunningaanvragen", "official announcement", "official publication"],
+    // a residence or work permit is a figure about people, not a publication
+    tellenNiet: [{ trefwoorden: ["permit", "permits"], bij: ["residence permit", "residence permits", "work permit", "work permits"] }],
     skill: { naam: "bekendmakingen", tools: "bekendmakingen_*", voorbeelden: ["bekendmakingen en vergunningen over '<woorden>' in Gemeenteblad of Staatscourant", "omgevingsvergunningen bij een adres of per gemeente (bv. Oudegracht Utrecht)", "tel bekendmakingen per gemeente, soort of blad (groepeerOp)", "tekst van één bekendmaking (bv. gmb-2026-594713)"] },
     api: {
       type: "SRU 2.0 (XML)",
@@ -300,7 +302,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "KNMI",
     wat: "Weer en klimaat: radar, modelverwachtingen, 10-minutenwaarnemingen en andere bestanden (NetCDF/HDF5) van het KNMI.",
     trefwoorden: ["knmi", "storm", "radar", "neerslagradar", "verwachting", "verwachtingen", "modelverwachting", "satelliet", "bliksem"],
-    heleWoorden: ["weather forecast", "forecast", "forecasts", "rain radar", "satellite images", "lightning", "satellite image"],
+    heleWoorden: ["weather forecast", "weather forecasts", "rain radar", "satellite images", "lightning", "satellite image"],
     api: {
       type: "REST (bestanden) + OGC EDR",
       basis: "https://api.dataplatform.knmi.nl/open-data/v1/datasets/<dataset>/versions/<versie>/files",
@@ -317,8 +319,13 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Rijkswaterstaat",
     wat: "Waterstanden, debieten, golfhoogte, watertemperatuur, waterkwaliteit per meetlocatie (Waterinfo).",
     trefwoorden: ["waterstand", "waterstanden", "waterhoogte", "waterpeil", "debiet", "golfhoogte", "getij", "eb", "vloed", "watertemperatuur", "waterkwaliteit", "waterinfo", "rijkswaterstaat"],
-    // a water board document is raadsinformatie, not a measurement
-    uitsluiten: ["water board", "water boards"],
+    // "water" in the name of a water board is no measurement: only the measuring words count beside it
+    tellenNiet: [
+      {
+        trefwoorden: ["waterstand", "waterstanden", "waterhoogte", "waterpeil", "watertemperatuur", "waterkwaliteit", "waterinfo"],
+        bij: ["water board", "water boards"],
+      },
+    ],
     heleWoorden: ["water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["meting, reeks of verwachting voor '<woorden>' (waterstand, afvoer, golven, temperatuur)", "waterstand nu (bv. Lobith)", "verwachte waterstand en getij (bv. Hoek van Holland)"] },
     api: {
@@ -336,8 +343,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "BRON verkeersongevallen (Rijkswaterstaat)",
     beheerder: "Rijkswaterstaat",
     wat: "Geregistreerde verkeersongevallen: afloop (dodelijk, letsel, schade), aard, partijen, omstandigheden, plaats; per jaar.",
-    trefwoorden: ["verkeersongevallen", "verkeersongeval", "ongevallen", "ongeluk", "ongelukken", "aanrijding", "bron", "verkeersveiligheid", "dodelijke ongevallen", "verkeersongeluk", "verkeersongelukken", "verkeersdoden"],
-    heleWoorden: ["accident", "accidents", "road accident", "road accidents", "traffic accident", "traffic accidents", "car accident", "car accidents", "crash", "crashes", "fatal accidents", "road deaths", "road safety", "road casualties", "car crash", "car crashes", "traffic deaths", "road fatalities", "traffic fatalities", "road death", "fatal accident", "road casualty"],
+    trefwoorden: ["verkeersongevallen", "verkeersongeval", "ongevallen", "ongeluk", "ongelukken", "aanrijding", "bron", "verkeersveiligheid", "dodelijke ongevallen"],
+    heleWoorden: ["accident", "accidents", "road accident", "road accidents", "traffic accident", "traffic accidents", "car accident", "car accidents", "crash", "crashes", "fatal accidents", "road deaths", "road safety", "road casualties", "car crash", "car crashes", "traffic deaths", "road fatalities", "traffic fatalities", "road death", "fatal accident", "road casualty", "verkeersongeluk", "verkeersongelukken", "verkeersdoden"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["aantal geregistreerde ongevallen voor '<woorden>' (2022-2024, per gemeente, provincie of afloop)", "dodelijke ongevallen per provincie in 2024", "lijst van ongevallen in een gemeente (bv. Utrecht)"] },
     api: {
       type: "WFS 2.0 (GeoServer), CQL-filter",
@@ -373,7 +380,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Raad voor de rechtspraak",
     wat: "Gepubliceerde rechterlijke uitspraken (ECLI-index + volledige tekst).",
     trefwoorden: ["rechtspraak", "uitspraak", "uitspraken", "vonnis", "arrest", "jurisprudentie", "ecli", "rechter", "rechters", "raadsheer", "rechtbank", "hoge raad"],
-    heleWoorden: ["court", "courts", "court ruling", "court rulings", "ruling", "rulings", "judgment", "judgments", "verdict", "judge", "judges", "case law", "supreme court", "district court", "court of appeal", "council of state"],
+    heleWoorden: ["court", "courts", "court ruling", "court rulings", "rulings", "judgment", "judgments", "verdict", "judge", "judges", "case law", "supreme court", "district court", "court of appeal", "council of state"],
     api: {
       type: "REST (Atom/XML)",
       basis: "https://data.rechtspraak.nl/uitspraken/zoeken · https://data.rechtspraak.nl/uitspraken/content?id=<ECLI>",

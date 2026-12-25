@@ -611,4 +611,37 @@ describe("routing English and Dutch questions", () => {
   ])("%s → %s", (q, want) => {
     expect(top(q)).toBe(want);
   });
+
+  test.each<[string, string]>([
+    ["verkeer en files rond Utrecht", "ndw"],
+    ["verkeer op de snelweg", "ndw"],
+    ["wegwerkzaamheden en verkeer in Gelderland", "ndw"],
+    ["snelheid van het verkeer op de A2", "ndw"],
+    ["verkeersongelukken cijfers", "rws-bron"],
+    ["vergunningsvrij", "officiele-publicaties"],
+    ["vergunningplicht", "officiele-publicaties"],
+    ["vergunningstelsel", "officiele-publicaties"],
+    ["omgevingsvergunningaanvraag", "officiele-publicaties"],
+    ["jurisprudentie over vergunningen", "rechtspraak"],
+    ["omgevingswet en vergunningen", "dso"],
+    ["erfgoed en vergunningen", "rce"],
+    ["wetgeving over vergunningen", "wetten"],
+    ["raadsvragen over vergunningen", "ori"],
+    ["water board documents about dikes", "ori"],
+    ["permits in Utrecht", "officiele-publicaties"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+  const named = (q: string) => route(q).map((m) => m.bron.id);
+  test("a water board question about a water level still names Rijkswaterstaat", () => {
+    expect(named("which water board manages the water level in Friesland")).toContain("rws-water");
+  });
+  test.each<[string, string]>([
+    ["economic forecast 2026", "knmi"],
+    ["how many residence permits were issued in 2023", "officiele-publicaties"],
+    ["how many work permits were issued", "officiele-publicaties"],
+    ["30%-ruling voor expats", "rechtspraak"],
+  ])("%s does not name %s", (q, not) => {
+    expect(named(q)).not.toContain(not);
+  });
 });
