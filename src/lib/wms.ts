@@ -3,6 +3,7 @@
  * GetFeatureInfo request and the reading of its JSON answer (MapServer and GeoServer). No hosts here: callers pass
  * their endpoint. The rule for a doubtful case is that no value is better than a wrong one.
  */
+import { decode } from "./xml.ts";
 import { localName } from "./xml-name.ts";
 import { attributes, parseXml, type XmlNode } from "./xml-tree.ts";
 
@@ -69,6 +70,8 @@ const WS_RE = /\s+/g;
 const PIXEL_MM_M = 0.00028;
 const WIDTH = 101;
 const CENTRE = 50;
+const DEGREE_WIDTH = 201;
+const MICRO = 1e6;
 /** A server takes what lies within a few pixels of the point, so the pixel is kept small: MapServer reaches 3. */
 const PIXEL_M = 0.001;
 /** Room for a server that counts at 72 dpi (0.353 mm a pixel) instead of 0.28 mm. */
@@ -227,12 +230,17 @@ function inherit(r: Reader, node: XmlNode, from: Inherited): Inherited {
   };
 }
 
+/** A title or abstract: some services (PDOK's AHN) escape these twice. Never for a name. */
+function proseOf(r: Reader, node: XmlNode | undefined, name: string): string {
+  return decode(child(r, node, name)?.text ?? "").replace(WS_RE, " ").trim();
+}
+
 function toLayer(r: Reader, node: XmlNode, name: string, h: Inherited): WmsLayer {
-  const abstract = textOf(r, node, "Abstract").slice(0, ABSTRACT_CHARS).toWellFormed();
+  const abstract = proseOf(r, node, "Abstract").slice(0, ABSTRACT_CHARS).toWellFormed();
   const dimensions = [...h.dimensions].map(([n, d]) => (d === undefined ? { name: n } : { name: n, default: d }));
   return {
     name,
-    title: textOf(r, node, "Title").slice(0, TEXT_CHARS).toWellFormed(),
+    title: proseOf(r, node, "Title").slice(0, TEXT_CHARS).toWellFormed(),
     ...(abstract ? { abstract } : {}),
     queryable: h.queryable,
     crs: CRS_ORDER.filter((c) => h.crs.has(c) && !(c === "CRS:84" && r.version === "1.1.1")),
@@ -287,7 +295,7 @@ export function parseCapabilities(xml: string): WmsService | undefined {
   const start: Inherited = { queryable: false, crs: new Set(), dimensions: new Map() };
   for (const node of capability ? all(r, capability, "Layer") : []) readLayer(r, node, start);
   const json = jsonFormat(infoFormats);
-  return { version, title: textOf(r, child(r, root, "Service"), "Title").slice(0, TEXT_CHARS).toWellFormed(), ...(json ? { jsonFormat: json } : {}), infoFormats, layers: r.layers };
+  return { version, title: proseOf(r, child(r, root, "Service"), "Title").slice(0, TEXT_CHARS).toWellFormed(), ...(json ? { jsonFormat: json } : {}), infoFormats, layers: r.layers };
 }
 
 /** The first `ServiceException` (WMS) or `Exception` (OWS) of a report: code and text. */
@@ -352,32 +360,52 @@ export interface WmsRequest {
 
 interface Frame {
   at: [number, number];
-  /** The size of one pixel along x and y, in the CRS's units. */
-  step: [number, number];
-  decimals: number;
+  /** West, south, east, north. */
+  box: [number, number, number, number];
+  /** Of the square image, in pixels. */
+  width: number;
+  /** Column and row asked about. */
+  pixel: [number, number];
+  /** The larger side of a pixel on the ground. */
+  pixelM: number;
+}
+
+/** A box in metres that has `at` as the centre of pixel (50, 50); `step` is a pixel in the CRS's units. */
+function metres(at: [number, number], step: number, pixelM: number): Frame {
+  const half = (WIDTH / 2) * step;
+  const [x, y] = at;
+  const box = [x - half, y - half, x + half, y + half].map((v) => Number(v.toFixed(4))) as Frame["box"];
+  return { at, box, width: WIDTH, pixel: [CENTRE, CENTRE], pixelM };
+}
+
+/**
+ * One axis of a degree box. MapServer reads BBOX with 6 decimals, so the edges sit on whole micro-degrees, counted as
+ * integers; `index` is the pixel that holds `v`, from the low edge, and `size` a pixel in degrees.
+ */
+function axis(v: number, step: number): { from: number; to: number; index: number; size: number } {
+  const span = Math.max(2, Math.ceil(DEGREE_WIDTH * step * MICRO));
+  const from = Math.round(v * MICRO - span / 2);
+  const index = Math.floor(((v * MICRO - from) / span) * DEGREE_WIDTH);
+  return { from: from / MICRO, to: (from + span) / MICRO, index: Math.min(DEGREE_WIDTH - 1, Math.max(0, index)), size: span / DEGREE_WIDTH / MICRO };
+}
+
+function degrees(p: WmsPoint, m: number): Frame {
+  const lonM = M_PER_DEGREE * Math.cos(p.lat * RAD);
+  const x = axis(p.lon, m / lonM);
+  const y = axis(p.lat, m / M_PER_DEGREE);
+  return { at: [p.lon, p.lat], box: [x.from, y.from, x.to, y.to], width: DEGREE_WIDTH, pixel: [x.index, DEGREE_WIDTH - 1 - y.index], pixelM: Math.max(x.size * lonM, y.size * M_PER_DEGREE) };
 }
 
 const FRAMES: Record<WmsCrs, (p: WmsPoint, m: number) => Frame> = {
-  "EPSG:28992": (p, m) => ({ at: [p.x, p.y], step: [m, m], decimals: 4 }),
+  "EPSG:28992": (p, m) => metres([p.x, p.y], m, m),
   "CRS:84": degrees,
   "EPSG:4326": degrees,
-  "EPSG:3857": (p, m) => {
-    const step = m / Math.cos(p.lat * RAD);
-    return { at: [MERCATOR_R * p.lon * RAD, MERCATOR_R * Math.log(Math.tan(Math.PI / 4 + (p.lat * RAD) / 2))], step: [step, step], decimals: 4 };
-  },
+  "EPSG:3857": (p, m) => metres([MERCATOR_R * p.lon * RAD, MERCATOR_R * Math.log(Math.tan(Math.PI / 4 + (p.lat * RAD) / 2))], m / Math.cos(p.lat * RAD), m),
 };
 
-function degrees(p: WmsPoint, m: number): Frame {
-  return { at: [p.lon, p.lat], step: [m / (M_PER_DEGREE * Math.cos(p.lat * RAD)), m / M_PER_DEGREE], decimals: 12 };
-}
-
-/** The box that has `at` as the centre of pixel (50, 50); latitude first for EPSG:4326 in 1.3.0. */
-function bbox(f: Frame, latFirst: boolean): string {
-  const half = WIDTH / 2;
-  const [x, y] = f.at;
-  const [dx, dy] = f.step;
-  const c = [x - half * dx, y - half * dy, x + half * dx, y + half * dy].map((v) => String(Number(v.toFixed(f.decimals))));
-  return (latFirst ? [c[1], c[0], c[3], c[2]] : c).join(",");
+/** Latitude first for EPSG:4326 in 1.3.0. */
+function bbox([w, s, e, n]: Frame["box"], latFirst: boolean): string {
+  return (latFirst ? [s, w, n, e] : [w, s, e, n]).join(",");
 }
 
 function pixelFor(layer: WmsLayer): number {
@@ -389,8 +417,7 @@ export function featureInfoRequest(endpoint: string, service: WmsService, layer:
   const old = service.version === "1.1.1";
   const crs = PREFERENCE[p.given].find((c) => layer.crs.includes(c) && !(old && c === "CRS:84"));
   if (!crs || !service.jsonFormat) return undefined;
-  const pixelM = pixelFor(layer);
-  const frame = FRAMES[crs](p, pixelM);
+  const { at, box, width, pixel, pixelM } = FRAMES[crs](p, pixelFor(layer));
   const url = withParams(endpoint, [
     ["service", "WMS"],
     ["version", service.version],
@@ -399,16 +426,16 @@ export function featureInfoRequest(endpoint: string, service: WmsService, layer:
     ["query_layers", layer.name],
     ["styles", ""],
     [old ? "srs" : "crs", crs],
-    ["bbox", bbox(frame, crs === "EPSG:4326" && !old)],
-    ["width", String(WIDTH)],
-    ["height", String(WIDTH)],
+    ["bbox", bbox(box, crs === "EPSG:4326" && !old)],
+    ["width", String(width)],
+    ["height", String(width)],
     ["format", "image/png"],
     ["info_format", service.jsonFormat],
     ["feature_count", String(FEATURE_COUNT)],
-    [old ? "x" : "i", String(CENTRE)],
-    [old ? "y" : "j", String(CENTRE)],
+    [old ? "x" : "i", String(pixel[0])],
+    [old ? "y" : "j", String(pixel[1])],
   ]);
-  return { url, crs, at: frame.at, pixelM };
+  return { url, crs, at, pixelM };
 }
 
 // ------------------------------------------------------------------------------------------------------- answer

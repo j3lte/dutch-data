@@ -76,7 +76,7 @@ describe("wmsValue", () => {
     expect(a.layer.name).toBe("dtm");
     expect(a.service).toEqual({ title: "Test", version: "1.3.0" });
     expect(a.reading).toEqual({ kind: "raster", bands: [{ name: "GRAY_INDEX", value: 2.5, raw: 2.5, status: "value" }] });
-    expect([a.pixelM, a.reachM, a.crs, a.converted, a.params]).toEqual([0.001, 0.003, "EPSG:28992", false, []]);
+    expect([a.pixelM, a.reachM, a.crs, a.converted, a.params]).toEqual([0.001, 0.0035, "EPSG:28992", false, []]);
     expect(a.cut).toBe(false);
     expect(world().calls).toHaveLength(2);
     expect(a.request).toBe(world().calls[1]?.url as string);
@@ -103,6 +103,7 @@ describe("wmsValue", () => {
       const both = caps(layerXml("dtm", "<CRS>CRS:84</CRS>"));
       const r = await runTest(wmsValue(C, URL_, "dtm", { ...P, given }), { route: route(VALUE, both) });
       expect([r.crs, r.converted]).toEqual([crs, converted]);
+      expect(r.reachM).toBeCloseTo(3.5 * r.pixelM, 6);
     });
   }
   test("a point our formula has to convert says so; kept parameters that change the answer are named", async () => {

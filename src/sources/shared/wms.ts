@@ -22,7 +22,7 @@ export interface WmsValue {
   request: string;
   reading: WmsReading;
   pixelM: number;
-  /** How far from the point the server may have looked: 3 pixels. */
+  /** How far from the point the server may have looked: 3 pixels, plus the half that the point can be off its pixel's centre. */
   reachM: number;
   crs: WmsCrs;
   /** Our own formula made the coordinates that were sent: they can be some 0.3 m off. */
@@ -134,7 +134,7 @@ export const wmsValue = Effect.fn("shared.wmsValue")(function* (c: WmsCaller, en
     service: { title: service.title, version: service.version },
     request: req.url,
     pixelM: req.pixelM,
-    reachM: round(3 * req.pixelM, 6),
+    reachM: round(3.5 * req.pixelM, 6),
     crs: req.crs,
     converted: (p.given === "rd") !== (req.crs === "EPSG:28992"),
     params: answerParams(endpoint),

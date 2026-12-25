@@ -123,6 +123,11 @@ describe("parseCapabilities 1.3.0", () => {
     expect(layer(s, "deeper").extent).toEqual([5, 52, 6, 53]);
     expect(layer(s, "badbox").extent).toEqual([3, 50.5, 7.5, 53.7]);
   });
+  test("titles and abstracts escaped twice are decoded twice, names once", () => {
+    const twice = parsed(`<WMS_Capabilities><Service><Title>A &amp;amp; B</Title></Service><Capability><Layer><Name>a&amp;amp;b</Name><Title>&amp;quot;t&amp;quot;</Title><Abstract>het &amp;#x27;AHN&amp;#x27;&amp;#10;x &amp; y &amp;onbekend;</Abstract></Layer></Capability></WMS_Capabilities>`);
+    expect(twice.title).toBe("A & B");
+    expect(twice.layers[0]).toMatchObject({ name: "a&amp;b", title: '"t"', abstract: "het 'AHN' x & y &onbekend;" });
+  });
   test("an abstract is cut at 600 characters", () => {
     const long = parsed(`<WMS_Capabilities><Capability><Layer><Name>a</Name><Abstract>${"x".repeat(900)}</Abstract></Layer></Capability></WMS_Capabilities>`);
     expect(long.layers[0]?.abstract).toHaveLength(600);
@@ -227,23 +232,20 @@ describe("featureInfoRequest", () => {
     expect(Object.fromEntries(q)).toEqual({ service: "WMS", version: "1.3.0", request: "GetFeatureInfo", layers: "a b", query_layers: "a b", styles: "", crs: "EPSG:28992", bbox: "140000.1995,455000.1995,140000.3005,455000.3005", width: "101", height: "101", format: "image/png", info_format: "application/json", feature_count: "50", i: "50", j: "50" });
   });
   test("CRS:84 is lon,lat; 4326 is lat,lon in 1.3.0", () => {
-    const [w, s, e, n] = bbox(featureInfoRequest("https://x.example/wms", BASE, lyr(["CRS:84"]), P));
-    expect((w! + e!) / 2).toBeCloseTo(5.17, 9);
-    expect((s! + n!) / 2).toBeCloseTo(52.08, 9);
-    expect((n! - s!) * 111320).toBeCloseTo(0.101, 3);
-    expect((e! - w!) * 111320 * Math.cos((52.08 * Math.PI) / 180)).toBeCloseTo(0.101, 3);
-    const lat = bbox(featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:4326"]), P));
-    expect((lat[0]! + lat[2]!) / 2).toBeCloseTo(52.08, 9);
-    expect((lat[1]! + lat[3]!) / 2).toBeCloseTo(5.17, 9);
-    expect(params(featureInfoRequest("https://x.example/wms", BASE, lyr(["CRS:84"]), P)).get("bbox")).not.toMatch(/e/i);
+    const lon = featureInfoRequest("https://x.example/wms", BASE, lyr(["CRS:84"]), P);
+    expect(params(lon).get("bbox")).toBe("5.169999,52.079999,5.170002,52.080001");
+    expect([params(lon).get("width"), params(lon).get("height")]).toEqual(["201", "201"]);
+    const lat = featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:4326"]), P);
+    expect(params(lat).get("bbox")).toBe("52.079999,5.169999,52.080001,5.170002");
   });
   test("1.1.1: srs, x, y, 4326 as lon,lat, and no CRS:84", () => {
     const old: WmsService = { ...BASE, version: "1.1.1" };
     const r = featureInfoRequest("https://x.example/wms", old, lyr(["CRS:84", "EPSG:4326"]), P);
     const q = params(r);
-    expect([q.get("srs"), q.get("x"), q.get("y"), q.get("crs"), q.get("i"), q.get("version")]).toEqual(["EPSG:4326", "50", "50", null, null, "1.1.1"]);
+    const i130 = params(featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:4326"]), P));
+    expect([q.get("srs"), q.get("x"), q.get("y"), q.get("crs"), q.get("i"), q.get("version")]).toEqual(["EPSG:4326", i130.get("i"), i130.get("j"), null, null, "1.1.1"]);
     const b = bbox(r);
-    expect((b[0]! + b[2]!) / 2).toBeCloseTo(5.17, 9);
+    expect((b[0]! + b[2]!) / 2).toBeCloseTo(5.17, 5);
     expect(featureInfoRequest("https://x.example/wms", old, lyr(["CRS:84"]), P)).toBeUndefined();
   });
   test("3857: spherical mercator with the pixel divided by cos(lat)", () => {
@@ -277,6 +279,69 @@ describe("featureInfoRequest", () => {
     expect(featureInfoRequest("https://x.example/wms", BASE, lyr([]), P)).toBeUndefined();
     const { jsonFormat: _j, ...noJson } = BASE;
     expect(featureInfoRequest("https://x.example/wms", noJson, lyr(["EPSG:28992"]), P)).toBeUndefined();
+  });
+});
+
+/** Points in the Netherlands: round ones, ones on half a micro-degree, and a fixed series (LCG, seed 179). */
+function dutchPoints(): [lat: number, lon: number][] {
+  let seed = 179;
+  const next = (): number => (seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647;
+  const fixed: [number, number][] = [[52, 5], [53, 7], [52.5, 5.5], [52.1, 5.3], [52.0907, 5.1214], [52.1000005, 5.3], [52.1, 5.3000005], [52.0000015, 4.9999995], [50.7500005, 3.3600005], [53.5, 7.2]];
+  const spread = Array.from({ length: 300 }, (): [number, number] => [50.75 + next() * 2.8, 3.36 + next() * 3.86]);
+  return [...fixed, ...spread];
+}
+
+interface Asked {
+  lat: number;
+  lon: number;
+  wanted: number;
+  r: WmsRequest;
+}
+
+/** What is wrong with a degree request as MapServer reads it (6 decimals); empty when nothing is. */
+function faults({ lat, lon, wanted, r }: Asked): string[] {
+  const q = params(r);
+  const text = (q.get("bbox") ?? "").split(",");
+  const latFirst = r.crs === "EPSG:4326" && q.get("version") === "1.3.0";
+  const [w, s, e, n] = (latFirst ? [1, 0, 3, 2] : [0, 1, 2, 3]).map((k) => Number(text[k])) as [number, number, number, number];
+  const size = Number(q.get("width"));
+  const [i, j] = [Number(q.get("i") ?? q.get("x")), Number(q.get("j") ?? q.get("y"))];
+  const [dx, dy] = [(e - w) / size, (n - s) / size];
+  const east = dx * 111_320 * Math.cos((lat * Math.PI) / 180);
+  const north = dy * 111_320;
+  const checks = {
+    "more than 6 decimals": text.every((t) => /^\d+(\.\d{1,6})?$/.test(t)),
+    "edges collapse or are out of order": Math.round(w * 1e6) < Math.round(e * 1e6) && Math.round(s * 1e6) < Math.round(n * 1e6),
+    "pixel does not hold the point": Math.abs(lon - (w + (i + 0.5) * dx)) <= dx / 2 + 1e-12 && Math.abs(lat - (n - (j + 0.5) * dy)) <= dy / 2 + 1e-12,
+    "pixel outside the image": Number.isInteger(i) && Number.isInteger(j) && i >= 0 && i < size && j >= 0 && j < size && q.get("height") === q.get("width"),
+    "pixel smaller than wanted": Math.min(east, north) >= wanted * (1 - 1e-6),
+    "pixelM is not the larger side": Math.abs(r.pixelM - Math.max(east, north)) < 1e-6 * r.pixelM,
+    "at is not the point": r.at[0] === lon && r.at[1] === lat,
+  };
+  return Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => `${lat},${lon} ${r.crs}: ${name} (${text.join(",")} i=${i} j=${j})`);
+}
+
+describe("featureInfoRequest: degree boxes on whole micro-degrees", () => {
+  for (const [crs, version] of [["CRS:84", "1.3.0"], ["EPSG:4326", "1.3.0"], ["EPSG:4326", "1.1.1"]] as const) {
+    for (const minScale of [undefined, 3, 2_000, 50_000]) {
+      test(`${crs} ${version}, minScale ${minScale}`, () => {
+        const wanted = Math.max(0.001, (minScale ?? 0) * 1.3 * 0.00028);
+        const found = dutchPoints().flatMap(([lat, lon]) => {
+          const r = featureInfoRequest("https://x.example/wms", { ...BASE, version }, lyr([crs], minScale ? { minScale } : {}), { ...W, lat, lon }) as WmsRequest;
+          const near = minScale || r.pixelM < 0.002 ? [] : [`${lat},${lon}: pixel of ${r.pixelM} m`];
+          return [...faults({ lat, lon, wanted, r }), ...near];
+        });
+        expect(found).toEqual([]);
+      });
+    }
+  }
+  test("a point 1 cm west of a cell edge gets the western cell", () => {
+    const r = featureInfoRequest("https://x.example/wms", BASE, lyr(["CRS:84"]), { ...W, lat: 52.0907, lon: 5.1214 }) as WmsRequest;
+    const cos = Math.cos((52.0907 * Math.PI) / 180);
+    const cell = (east: number, v: string) => cellF(5.1214 + east / (111_320 * cos), 52.0907, v);
+    const got = reading(fc(cell(-0.24, "1"), cell(0.26, "2")), r);
+    expect(got.kind === "raster" && got.bands[0]?.value).toBe(1);
+    expect(got.kind === "raster" && got.neighbours?.cells).toBe(2);
   });
 });
 

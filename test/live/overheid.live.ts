@@ -321,6 +321,20 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "point: AHN height by WGS84 point, at a cell edge too (MapServer degree boxes)",
+    async run() {
+      const ahn = { dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0", layer: "dtm_05m" };
+      const at = async (point: string) => obj(await callTool("overheid_query", { ...ahn, point }));
+      const utrecht = await at("52.0907,5.1214");
+      assert(utrecht.waarde === null && String(utrecht.let).includes("geen data"), `waarde ${String(utrecht.waarde)}`);
+      // 4 cm north and 2 cm south of the cell edge at latitude 52.0830653
+      for (const [point, height] of [["52.0830657,5.168370866", 2.0363], ["52.0830651,5.168370866", 2.0371]] as const) {
+        const r = await at(point);
+        assert(Math.abs(Number(r.waarde) - height) < 1e-4, `${point}: waarde ${String(r.waarde)}`);
+      }
+    },
+  },
+  {
     name: "point: a polygon layer",
     async run() {
       const dataset = "81524-groenpercentage-per-gemeente-wijk-buurt";
