@@ -114,10 +114,10 @@ function spansOf(missing: readonly Missing[]): string {
 }
 
 /** The notes of one station's missing parts. */
-export function missingNotes(station: Silent["station"], missing: readonly Missing[]): string[] {
+export function missingNotes(station: Silent["station"], missing: readonly Missing[], gauges = false): string[] {
   return (["yes", "unsure"] as const).flatMap((due) => {
     const these = missing.filter((m) => m.due === due);
-    return these.length ? silentNotes([{ station, due }], spansOf(these)).map((n) => `${n} Rows that touch these dates are left out.`) : [];
+    return these.length ? silentNotes([{ station, due }], spansOf(these), gauges).map((n) => `${n} Rows that touch these dates are left out.`) : [];
   });
 }
 
@@ -126,4 +126,12 @@ export function missingError(entries: readonly { station: Silent["station"]; mis
   const certain = entries.filter((e) => hasCertain(e.missing));
   const spans = certain.flatMap((e) => e.missing.filter((m) => m.due === "yes"));
   return silentError(certain.map((e) => ({ station: e.station, due: "yes" })), spansOf(spans), url, gauges);
+}
+
+const NO_GAUGE_DATA = `KNMI returned no gauge data for the last ${RAIN_LAG_DAYS} days`;
+/** The note when earlier days still answer: the whole network without a value for that long is always a fault. */
+export const NETWORK_NOTE = `${NO_GAUGE_DATA}, probably a temporary fault at KNMI`;
+
+export function networkError(url: string): UpstreamError {
+  return new UpstreamError({ source: SOURCE, status: 0, reason: "network", url, message: `${NO_GAUGE_DATA}: probably a temporary fault at KNMI, not an absence of data. Try again in a few minutes.` });
 }
