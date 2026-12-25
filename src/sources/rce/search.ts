@@ -6,7 +6,7 @@ import { Clock, Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
 import { boxAround } from "../../lib/geo.ts";
 import { locate, type Loc } from "../shared/pdok.ts";
-import { ATTRIBUTION, NATIONAL_NOTE, PDOK_CALLER, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
+import { ATTRIBUTION, eachOnce, NATIONAL_NOTE, PDOK_CALLER, select, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
 import { hasFilter, resolveFilters, surnameOnly, type Applied, type FilterInput } from "./filters.ts";
 import { boxQuery, searchQuery, SHOWN_ARCHITECTS, shortQuery } from "./queries.ts";
 import { byMonument, listRow, within, type ListRow } from "./shape.ts";
@@ -68,7 +68,8 @@ function answer(applied: Applied, totaal: number, rows: unknown[], extra: Record
 }
 
 const page = Effect.fn("rce.page")(function* (applied: Applied, limit: number): Effect.fn.Return<{ rows: Row[]; totaal: number }, RceError, RceServices> {
-  const rows = yield* select(searchQuery(applied.filters, limit), { narrow: "Please narrow the filters or lower limit.", check: (r) => totalOf(r, "a") });
+  const check = (all: readonly Row[]) => totalOf(all, "a").pipe(Effect.andThen(eachOnce(all.filter((r) => r.k === "architect"), (r) => r.a ?? "")));
+  const rows = yield* select(searchQuery(applied.filters, limit), { narrow: "Please narrow the filters or lower limit.", check });
   return { rows, totaal: yield* totalOf(rows, "a") };
 });
 

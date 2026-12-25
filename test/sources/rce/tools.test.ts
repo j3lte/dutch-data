@@ -300,7 +300,7 @@ describe("rce_count", () => {
 
   /** Answers a count query: no hits while the query still holds `miss`. */
   const architectFake = (miss: string): Fake => ({
-    register: (q) => (q.includes(miss) ? table([{ k: "totaal", n: "0" }]) : table([{ k: "totaal", n: "2" }, { k: "architect", a: "Rietveld, G.Th.", n: "2" }])),
+    register: (q) => (q.includes(miss) ? table([{ k: "totaal", n: "0" }]) : table([{ k: "rij", a: "Utrecht", n: "2" }, { k: "totaal", n: "2" }, { k: "architect", a: "Rietveld, G.Th.", n: "2" }])),
   });
 
   test("architect of several words without a hit: the surname only, as a whole word, and it says so", async () => {
@@ -363,7 +363,7 @@ describe("rce_count", () => {
 
   test("more than eight architects: says that only eight are listed", async () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ k: "architect", a: `Cuypers ${i}`, n: String(9 - i) }));
-    const r = await call("rce_count", { architect: "Cuypers" }, { register: () => table([{ k: "totaal", n: "45" }, ...many]) });
+    const r = await call("rce_count", { architect: "Cuypers" }, { register: () => table([{ k: "rij", a: "Utrecht", n: "45" }, { k: "totaal", n: "45" }, ...many]) });
     expect(r.architecten).toHaveLength(8);
     expect((r.notities as string[]).join(" ")).toContain("8 architects with the most monuments");
   });
@@ -403,6 +403,20 @@ describe("rce_count", () => {
     expect(e.message).toContain(message);
   });
 
+  test("rows that add up to less than the total miss monuments: an error", async () => {
+    const rows = table([{ k: "rij", a: "Winkel", n: "1" }, { k: "totaal", n: "2" }]);
+    const e = await fails("rce_count", { per: "functie" }, { register: () => rows });
+    expect(e._tag).toBe("UpstreamError");
+    expect(e.message).toContain("groups of 1 monuments for a total of 2");
+  });
+
+  test("rce_search refuses an architect in two rows as well", async () => {
+    const row = { k: "architect", a: "Berlage, H.P. ; Utrecht", b: "1" };
+    const e = await fails("rce_search", { architect: "Berlage" }, { register: () => table([row, row, { k: "totaal", a: "2" }]) });
+    expect(e._tag).toBe("UpstreamError");
+    expect(e.message).toContain('"Berlage, H.P. ; Utrecht" twice');
+  });
+
   test("the woonplaats note: monuments without a gemeente, and no gemeente under 1 % of them", async () => {
     const places = table([
       { a: "Hoorn", b: "Hoorn", n: "900" },
@@ -418,7 +432,7 @@ describe("rce_count", () => {
   });
 
   test("a woonplaats in two gemeenten: counted together, with the number per gemeente", async () => {
-    const register = (q: string) => (q.includes('"totaal"') ? table([{ k: "totaal", n: "121" }]) : undefined);
+    const register = (q: string) => (q.includes('"totaal"') ? table([{ k: "rij", a: "Laren", n: "121" }, { k: "totaal", n: "121" }]) : undefined);
     const r = await call("rce_count", { woonplaats: "Laren" }, { register });
     expect((r.notities as string[]).join(" ")).toContain("Laren 85, Lochem 36");
     const one = await call("rce_count", { woonplaats: "Laren", gemeente: "Enschede" }, { register });
@@ -617,7 +631,7 @@ test.each<[string, Obj]>([
 describe("rules of every register query", () => {
   const PROTECTED = /\?s ceo:heeftJuridischeStatus rm:b2d9a59a-fe1e-4552-9a05-3c2acddff864 \./g;
   const times = (q: string, re: RegExp) => q.match(re)?.length ?? 0;
-  const page = table([{ k: "totaal", a: "1", n: "1" }, { k: "nr", a: "1" }]);
+  const page = table([{ k: "rij", a: "Enschede", n: "1" }, { k: "totaal", a: "1", n: "1" }, { k: "nr", a: "1" }]);
   const fake: Fake = { register: (q) => (q.includes('"totaal"') ? page : undefined) };
   const at = { response: { numFound: 1, docs: [{ type: "adres", weergavenaam: "Dam 9, 1012JS Amsterdam", centroide_ll: "POINT(4.894385 52.372729)" }] } };
   const near: Fake = { pdok: () => at, register: (q) => (q.includes("geof:sfWithin") ? table([{ nr: "1", a: "POINT(4.894385 52.372729)" }]) : undefined) };

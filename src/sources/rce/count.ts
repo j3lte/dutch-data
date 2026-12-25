@@ -1,7 +1,7 @@
 /** rce_count: protected monuments per gemeente, provincie, function or aard, in one request. */
 import { Clock, Effect } from "effect";
 import { UpstreamError } from "../../core/errors.ts";
-import { ATTRIBUTION, NATIONAL_NOTE, select, SOURCE, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
+import { ATTRIBUTION, eachOnce, NATIONAL_NOTE, select, SOURCE, totalOf, type RceError, type RceServices, type Row } from "./client.ts";
 import { resolveFilters, surnameOnly, type Applied, type FilterInput } from "./filters.ts";
 import { countQuery, type Per } from "./queries.ts";
 import { architects } from "./search.ts";
@@ -39,23 +39,19 @@ function groupsOf(rows: readonly Row[], per: Per): { groups: Group[]; missing: n
   return { groups, missing };
 }
 
-/**
- * A group in two rows means the register grouped wrongly. Its figure would be too low, and adding the rows is no way
- * out: the same monument can be in both.
- */
-function eachOnce(rows: readonly Row[], per: Per): Effect.Effect<void, UpstreamError> {
-  const seen = new Set<string>();
-  for (const { k, a } of rows) {
-    const naam = k === "rij" ? groupName(a, per) : (a ?? k);
-    const group = `${k}|${naam}`;
-    if (seen.has(group)) return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: `the register answered "${naam}" twice; try other filters` }));
-    seen.add(group);
-  }
-  return Effect.void;
+/** Every monument is in at least one row, so rows that add up to less than the total miss some. */
+function allCounted(rows: readonly Row[], totaal: number): Effect.Effect<void, UpstreamError> {
+  const sum = rows.reduce((n, r) => (r.k === "rij" ? n + Number(r.n ?? 0) : n), 0);
+  if (sum >= totaal) return Effect.void;
+  return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: `the register answered groups of ${sum} monuments for a total of ${totaal}; try other filters` }));
 }
 
 const counted = Effect.fn("rce.counted")(function* (applied: Applied, per: Per): Effect.fn.Return<{ rows: Row[]; totaal: number }, RceError, RceServices> {
-  const check = (rows: readonly Row[]) => totalOf(rows, "n").pipe(Effect.andThen(eachOnce(rows, per)));
+  const check = (rows: readonly Row[]) =>
+    eachOnce(rows, (r) => (r.k === "rij" ? groupName(r.a, per) : (r.a ?? r.k ?? ""))).pipe(
+      Effect.andThen(totalOf(rows, "n")),
+      Effect.flatMap((n) => allCounted(rows, n)),
+    );
   const rows = yield* select(countQuery(applied.filters, per), { narrow: "Add a filter or choose another per.", check });
   return { rows, totaal: yield* totalOf(rows, "n") };
 });
