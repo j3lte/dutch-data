@@ -5,7 +5,7 @@
  */
 import type { Config, SourceEnvName } from "../../core/config.ts";
 import { everyRequired, keyInfos, keyNeeded, keyState, missingKeys, missingOneOf, oneOfMet, shownTools, sourceUsable, usableTools, type KeyedSource, type KeyNeed, type KeyState } from "../../core/keys.ts";
-import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron, type KaartOnderwerp } from "./bronnen.ts";
+import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, OVERSTROMING, type Bron, type KaartOnderwerp } from "./bronnen.ts";
 import type { Toegang } from "./access.ts";
 import type { Hit } from "./catalog.ts";
 import { MAP_ITSELF, topicOnly } from "./kaartzoek.ts";
@@ -471,7 +471,7 @@ function mapTopicTip(m: Match | undefined): string | undefined {
 
 /** The catalog is Dutch: how it calls what has no ready topic. */
 const CATALOG_WORD: Readonly<Record<string, string>> = Object.fromEntries(
-  ["overstromingsdiepte", "overstromingsdiepten", "waterdiepte bij overstroming", "waterdiepte bij een overstroming", "flood depth", "flood depths"].map((k) => [k, "overstromingsdiepte"]),
+  OVERSTROMING.map((k) => [k, "overstromingsdiepte"]),
 );
 
 /** The topic words to search the catalog with; for a question that only says "map layer", its other words. */
