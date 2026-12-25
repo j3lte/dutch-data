@@ -291,7 +291,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:RH&start=20251201&end=20251203&fmt=json",
     },
     geverifieerd: "live",
-    let: "De knmi_* tools beantwoorden dit: knmi_stations (stations, wat ze meten, het dichtstbijzijnde bij een plaats), knmi_daily, knmi_hourly en knmi_summary (maand/jaar/seizoen-aggregaten) en knmi_rain (neerslag per plaats van de neerslagstations, 3 tot 5 weken achter). Reeksen zijn niet gehomogeniseerd (geen trendclaims), data loopt ongeveer 2 dagen achter, licentie CC BY 4.0 (bron KNMI). Risico: KNMI heeft aangekondigd dat deze scripts stoppen ('stopt binnenkort'); de data staat dan alleen nog op het KNMI Data Platform (sleutel nodig).",
+    let: "De knmi_* tools beantwoorden dit: knmi_stations (stations, wat ze meten, het dichtstbijzijnde bij een plaats), knmi_daily, knmi_hourly en knmi_summary (maand/jaar/seizoen-aggregaten) en knmi_rain (neerslag per plaats van de neerslagstations, tot ongeveer een maand achter). Reeksen zijn niet gehomogeniseerd (geen trendclaims), data loopt ongeveer 2 dagen achter, licentie CC BY 4.0 (bron KNMI). Risico: KNMI heeft aangekondigd dat deze scripts stoppen ('stopt binnenkort'); de data staat dan alleen nog op het KNMI Data Platform (sleutel nodig).",
   },
   {
     id: "knmi",

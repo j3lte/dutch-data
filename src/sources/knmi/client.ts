@@ -51,8 +51,10 @@ export function rainUrl(stns: Stns, van: string, tot: string): string {
 }
 
 /**
- * KNMI validates the gauges per ten days and adds them up to three weeks later (checked 2026-12-21: latest 11-30), so
- * the newest day can be about a month old. Older than this many days, what is not there will not come.
+ * KNMI validates the gauges per ten days and publishes them at most three weeks later ("maximaal drie weken"), so the
+ * newest day runs up to about a month behind (at most about 31 days). Measured 2026-12-25: gauges 11, 328, 550 and 666
+ * all end on 11-30 (25 days); De Bilt's file written 12-19 ended 11-30 too (19 days), the one written 10-12 ended
+ * 09-20 (22 days). Older than this many days, what is not there will not come.
  */
 export const RAIN_LAG_DAYS = 60;
 

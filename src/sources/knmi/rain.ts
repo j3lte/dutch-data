@@ -1,7 +1,7 @@
 /**
  * knmi_rain: daily rain of the KNMI rain gauges (`monv/reeksen`, variable RD), per day or aggregated with the
  * arithmetic of knmi_summary. Three things differ from the weather stations: a value covers 08-08 UTC, the data is
- * validated first and so runs weeks behind, and the choice of a gauge near a place can be strict, there are plenty.
+ * validated first and so runs up to about a month behind, and the choice of a gauge near a place can be strict, there are plenty.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
@@ -45,7 +45,7 @@ const MAX_SKIPPED_LISTED = 4;
 
 const WINDOW_NOTE =
   "A value dated D is the rain from 08 UTC on the day before to 08 UTC on D, so a month or year is shifted by 16 hours too; knmi_daily and knmi_summary (RH, weather stations) count 00-24 UTC and differ per day.";
-const LAG_NOTE = "KNMI adds the gauges after validation, per ten days and up to about a month late; for the latest weeks use knmi_daily (weather stations, 2 days behind).";
+const LAG_NOTE = "KNMI adds the gauges after validation, per ten days, so they run up to about a month behind; for the latest weeks use knmi_daily (weather stations, 2 days behind).";
 const HOMOGENEITY_NOTE = "Series are not homogenised (gauge moves, observer changes): no trend claims from them.";
 const CALENDAR_NOTE = "kalendermaand: sums and day counts averaged per year over the months without a missing day (jaren = months used); rdMax over all data with its date.";
 const EMPTY_NOTE = "No values: the gauge may be closed, not open yet, or have a gap in this period; bij picks a gauge that has the data.";

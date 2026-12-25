@@ -39,7 +39,7 @@ https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:TN:TX:
 - KNMI has announced that the keyless service used here will stop. The other KNMI platform needs a key and is not
   supported.
 - Past weather only: no forecasts, radar or 10-minute data.
-- Daily data runs about two days behind. Rain gauge data comes after validation, 3 to 5 weeks late.
+- Daily data runs about two days behind. Rain gauge data comes after validation and runs up to about a month behind.
 - The series are not homogenised (stations moved, methods changed). Do not read a trend from them.
 - One call covers at most 366 days of daily weather values or 31 days of hourly values. It returns at most 1,000 daily
   rows, 1,500 hourly rows or 1,000 daily rain gauge rows. A row is one station on one day or hour.
@@ -125,7 +125,7 @@ dutch-data knmi summary [flags]
 
 ### `knmi_rain`
 
-Rain at a place from KNMI's ~310 manual rain gauges (neerslagstations; some from the 1850s), much denser than the ~33 weather stations with rain: sum, wettest day and wet days per month, year, season, calendar month or period, or mm per day. First choice for rain in a town. Runs 3 to 5 weeks behind: for yesterday or last week use knmi_daily. A day runs 08-08 UTC. bij takes the nearest gauge with the data.
+Rain at a place from KNMI's ~310 manual rain gauges (neerslagstations; some from the 1850s), much denser than the ~33 weather stations with rain: sum, wettest day and wet days per month, year, season, calendar month or period, or mm per day. First choice for rain in a town. Runs up to about a month behind: for yesterday or last week use knmi_daily. A day runs 08-08 UTC. bij takes the nearest gauge with the data.
 
 ```text
 dutch-data knmi rain [flags]
