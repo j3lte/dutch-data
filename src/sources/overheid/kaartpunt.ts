@@ -134,14 +134,12 @@ function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links):
     d.resources.push(`${l.nr}=${l.naam || "?"}`);
   }
   for (const l of known) {
-    const d = by.get(serviceKey(wmsBase(l.url)));
-    if (!d) continue;
-    d.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !d.alle.includes(n)));
-    d.alleUrl.push(...l.lagen);
-  }
-  for (const [key, d] of by) {
-    const others = known.filter((l) => serviceKey(wmsBase(l.url)) !== key);
-    d.elders = others.flatMap(layerNames);
+    const own = by.get(serviceKey(wmsBase(l.url)));
+    const names = layerNames(l);
+    for (const d of by.values()) if (d !== own) d.elders.push(...names);
+    if (!own) continue;
+    own.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !own.alle.includes(n)));
+    own.alleUrl.push(...l.lagen);
   }
   return [...by.values()];
 }
