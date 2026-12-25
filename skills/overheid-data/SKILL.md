@@ -1,6 +1,6 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the source's own skill when one covers it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Also reads the value of a map layer (WMS) at one address or point, such as heat, noise, height, soil or flood depth ("hitte-eiland op mijn adres", "geluidbelasting volgens de kaart bij …"). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat and officiële publicaties. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the source's own skill when one covers it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Also reads the value of a map layer (WMS) at one address or point, such as heat, noise or flood depth ("hitte-eiland op mijn adres", "geluidbelasting volgens de kaart bij …"). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat and officiële publicaties. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
@@ -38,6 +38,10 @@ omgevingsvergunningen and evenementenvergunningen; verkeersbesluiten) go to the 
 Building and planning rules at an address (omgevingsplan, verordeningen, old bestemmingsplannen, drafts ter inzage;
 the DSO and Ruimtelijke plannen APIs, each with a free key) go to the `omgevingswet` skill (`dso_documents`,
 `dso_rules`, `dso_zoning`, `dso_text`).
+
+Soil type and groundwater depth at an address (soil map, groundwater model, ground height), soil drillings, cone
+penetration tests and groundwater levels (BRO) go to the `bodem` skill (`bodem_place`, `bodem_nearby`,
+`bodem_drilling`, `bodem_groundwater`).
 
 Council documents (gemeenteraad, Provinciale Staten, waterschap: raadsvoorstellen, agendas, moties, votes, minutes) go to the
 `raadsinformatie` skill (`raad_search`, `raad_document`, `raad_sources`).
@@ -166,8 +170,8 @@ a bare name that fits several layers is an error that lists their full names.
 
 ## One place on a map: `point`
 
-For "what does the map say here": heat, noise, height, soil, flood depth and other WMS layers. It reads one place; it
-gives no rows, counts or totals.
+For "what does the map say here": heat, noise, flood depth and other WMS layers (soil, groundwater and ground height:
+`bodem`). It reads one place; it gives no rows, counts or totals.
 
 Known maps, no search needed (`overheid_route` gives the same calls):
 
@@ -177,11 +181,9 @@ Known maps, no search needed (`overheid_route` gives the same calls):
 | Cooling by green and water | `30399-verkoelend-effect-van-groen-en-blauw` | |
 | Noise, all sources (Lden) | `7133-geluid-in-nederland--lden-` | `rivm_Geluid_lden_allebronnen_actueel` |
 | Road traffic noise (Lden) | `5589-geluid-in-nederland-van-wegverkeer--lden-` | `rivm_20250101_Geluid_lden_wegverkeer_2022` |
-| Ground height (AHN, m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0` | `dtm_05m` |
-| Soil type (bodemkaart; larger older built-up areas are mapped as built-up, without a soil type) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0` | `soilarea` |
 
-1. Other topics: find the dataset with topic words only, without the address: an address in the question makes the catalog search
-   worse (`overheid_route` question `"<topic> kaart"`).
+1. Other topics: find the dataset with topic words only, without the address: an address in the question makes the
+   catalog search worse (`overheid_route` question `"<topic> kaart"`).
 2. `overheid_query` dataset `"<naam>"` (or a WMS URL), point `"<address>"`, `"lat,lon"` or RD `"x,y"`. An area name
    such as a gemeente is refused. When the error lists several layers or services, pass `layer` or `resource`; of
    several map versions of a record, take the newest that fits and say which year.
@@ -227,7 +229,7 @@ company counts). Without an alternative, say the data needs a key instead of gue
   bouwjaar in a gemeente) stay here.
 - Covered by a sibling → switch to its tools (cbs_* for cbs-data: CBS StatLine statistics; politie_* for
   politie-data: crime figures, wanted/missing persons; tk_* for tweede-kamer: votes, motions, MPs, parliamentary
-  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station; tenderned_* for tenderned: public tenders, notices, buyers; bekendmakingen_* for bekendmakingen: Gemeenteblad, Staatscourant and permit announcements; raad_* for raadsinformatie: council documents, moties and meetings; algoritmes_* for algoritmeregister: registered government algorithms and AI; rijksfin_* for rijksfinancien: rijksbegroting, subsidy recipients; rivm_* for rivm: health, vaccination, mortality and care cost figures); don't hand-roll queries against those APIs.
+  papers; rechtspraak_* for rechtspraak: court rulings by ECLI; pdok_* for pdok: one address, building or parcel; lucht_* for luchtmeetnet: air quality; knmi_* for knmi: weather history per station; tenderned_* for tenderned: public tenders, notices, buyers; bekendmakingen_* for bekendmakingen: Gemeenteblad, Staatscourant and permit announcements; raad_* for raadsinformatie: council documents, moties and meetings; algoritmes_* for algoritmeregister: registered government algorithms and AI; rijksfin_* for rijksfinancien: rijksbegroting, subsidy recipients; rivm_* for rivm: health, vaccination, mortality and care cost figures; bodem_* for bodem: soil type, groundwater, ground height, drillings and CPTs (BRO)); don't hand-roll queries against those APIs.
 - Otherwise use `overheid_query`; for protocols it doesn't speak (SRU) call `api.basis` with `overheid_get` (`body` makes it a POST, e.g. Rijkswaterstaat's DD-API). Request patterns: [references/apis.md](references/apis.md).
 - Catalog query syntax, fields and quirks (for `overheid_ckan`): [references/catalogus.md](references/catalogus.md).
 

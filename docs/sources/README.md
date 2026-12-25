@@ -32,6 +32,7 @@ The examples write `dutch-data …`. Without installing, run it as `bunx --bun @
 | [Register van Overheidsorganisaties](roo.md) (`roo`) | Dutch government organisations: names, codes (KvK, OIN), addresses, contact, Woo index, and mergers or renames. | 3 | no |
 | [CBG (registered medicines)](cbg.md) (`cbg`) | Medicines registered in the Netherlands: substances, excipients, holder, prescription status, leaflet and SmPC links. | 2 | no |
 | [Omgevingswet (DSO) and Ruimtelijke plannen](dso.md) (`dso`) | Building and planning rules at an address: omgevingsplan, verordeningen, drafts ter inzage and old bestemmingsplannen. | 4 | required |
+| [BRO (ondergrond)](bodem.md) (`bodem`) | BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers and groundwater levels. | 4 | no |
 | [data.overheid.nl](overheid.md) (`overheid`) | Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. | 8 | no |
 | [Boundary maps](map.md) (`dutch_data_map`) | Boundary map of the Netherlands (kaart, grenzen) as GeoJSON or TopoJSON: returns a direct download URL, never the file. | 1 | no |
 
@@ -39,13 +40,13 @@ The examples write `dutch-data …`. Without installing, run it as `bunx --bun @
 
 | Tool | What it does |
 |---|---|
-| [`dutch_data_sources`](#dutch_data_sources) | List Dutch data sources |
+| [`dutch_data_sources`](#dutch_data_sources) | Status of this server |
 
 A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
 
 ### `dutch_data_sources`
 
-Which Dutch data sources this server has, whether each is enabled, and its tools. For questions about this server itself; not needed before a source tool: call that directly. Not for government data outside these sources: use overheid_route.
+About this server itself: which sources it has, which are enabled and which miss an API key. Holds no data: never a first step for a question about the Netherlands. For that, find the source's own tool and call it; if no source fits, overheid_route (when listed).
 
 ```text
 dutch-data sources [flags]

@@ -54,6 +54,8 @@ describe("formatReport", () => {
     const tools = [{ name: "a_one", source: "a", bytes: 4000 }];
     const report = formatReport(sumBySource(tools, {}), tools, 4002).split("\n");
     expect(report[1]).toMatch(/^a\s+1\s+4000\s+-$/);
+    const roomy = formatReport(sumBySource(tools, { a: 5000 }), tools, 4002).split("\n");
+    expect(roomy[1]).toMatch(/^a\s+1\s+4000\s+5000\s+25 %$/);
     expect(report[2]).toMatch(/^total\s+1\s+4002\s+\(4\.0 KB, ~1001 tokens\)$/);
     expect(report.at(-1)).toMatch(/^\s*4000\s+a\s+a_one$/);
   });

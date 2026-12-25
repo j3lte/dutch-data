@@ -143,7 +143,7 @@ dutch-data overheid sources [<query>] [flags]
 
 ### `overheid_query`
 
-Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. With `point`: the value of a WMS map layer at that place (height, heat, noise, soil, …); pick the layer with `layer`. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw\_\* first. Call `schema: true` first when you don't know the field names. Several resources/layers: pass `resource`/`layer` (the error lists them). Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, charging points per city: dataset 'hilversum-agol-laadpalen-voorkeurslocaties', filter ['charging_points>=1'], group ['city'].
+Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. With `point`: the value of a WMS map layer at that place (heat, noise, flood depth, …); pick the layer with `layer`. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw\_\* first. Call `schema: true` first when you don't know the field names. Several resources/layers: pass `resource`/`layer` (the error lists them). Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, charging points per city: dataset 'hilversum-agol-laadpalen-voorkeurslocaties', filter ['charging_points>=1'], group ['city'].
 
 ```text
 dutch-data overheid query <dataset> [flags]

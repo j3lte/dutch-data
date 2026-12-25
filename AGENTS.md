@@ -15,7 +15,9 @@ Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl +
 **Officiële bekendmakingen** (`bekendmakingen`), **Raadsinformatie** (`raad`, OpenBesluitvorming; see the exception in SCOPE.md), **Algoritmeregister** (`algoritmes`), **Rijksfinanciën** (`rijksfin`: rijksbegroting and subsidy recipients), **Woo documents** (`woo`: published government documents on open.overheid.nl), **DUO Onderwijsdata** (`duo`: schools, pupils, exam results, students), **RIVM** (`rivm`: health per neighbourhood, vaccination, causes of death, care costs; StatLine on dataderden.cbs.nl), **Kiesraad** (`kiesraad`: election results; verkiezingsuitslagen.nl JSON routes are experimental and undocumented), **Rijksmonumenten** (`rce`: the national monuments register of the Rijksdienst voor het Cultureel Erfgoed, over SPARQL), **Register van Overheidsorganisaties** (`roo`: government
 bodies, their codes and addresses, mergers; GET only, no people), **CBG medicines** (`cbg`: registered medicines from
 the one CSV the Geneesmiddeleninformatiebank publishes; no medical advice), **Omgevingswet** (`dso`: omgevingsplan,
-verordeningen, drafts and old bestemmingsplannen at a place; two free keys, one per API, no legal advice).
+verordeningen, drafts and old bestemmingsplannen at a place; two free keys, one per API, no legal advice),
+**BRO (ondergrond)** (`bodem`: soil map, groundwater model and ground height at a point, drillings, CPTs and measured
+groundwater levels near it, over publiek.broservices.nl and PDOK; no advice on foundations or pollution).
 All read-only and public. Only `dso` needs API keys; RDW's app token (`RDW_APP_TOKEN`, a higher request limit for the
 `rdw_*` tools) is optional; every other source has no key. An API that needs a key (DNB, KNMI Data Platform, KVK, …) gets its own source and skill, with
 its key, rather than a key on a raw tool.

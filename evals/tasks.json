@@ -2461,5 +2461,63 @@
         "regels"
       ]
     ]
+  },
+  {
+    "id": "task-bod-01",
+    "vraag": "Wat was in 2022 de gemiddelde grondwaterstand, in meter t.o.v. NAP, van de grondwaterreeks GLD000000013726 uit de Basisregistratie Ondergrond?",
+    "skills": [
+      "bodem"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 0.509,
+          "tolerance": 0.02
+        }
+      ],
+      "tools": [
+        "bodem_groundwater"
+      ]
+    },
+    "check": [
+      [
+        "bodem",
+        "groundwater",
+        "GLD000000013726",
+        "--van",
+        "2022",
+        "--tot",
+        "2022"
+      ]
+    ]
+  },
+  {
+    "id": "task-bod-02",
+    "vraag": "Hoe diep ging boring BHR000000378640 uit de Basisregistratie Ondergrond, en op welke diepte werd tijdens het boren grondwater aangetroffen?",
+    "skills": [
+      "bodem"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 4.2,
+          "tolerance": 0.01
+        },
+        {
+          "value": 2.7,
+          "tolerance": 0.01
+        }
+      ],
+      "tools": [
+        "bodem_drilling"
+      ]
+    },
+    "check": [
+      [
+        "bodem",
+        "drilling",
+        "BHR000000378640"
+      ]
+    ]
   }
 ]

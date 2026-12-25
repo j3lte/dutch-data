@@ -1896,7 +1896,8 @@
     "eerste_tool": [
       "overheid_route",
       "overheid_search_datasets",
-      "overheid_sources", "roo_search"
+      "overheid_sources",
+      "roo_search"
     ]
   },
   {
@@ -2454,6 +2455,76 @@
     ]
   },
   {
+    "id": "route-242",
+    "vraag": "Welk bodemtype geeft de bodemkaart bij Dorpsstraat 1 in Zegveld?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_place"
+    ]
+  },
+  {
+    "id": "route-243",
+    "vraag": "What are the average highest and lowest groundwater levels at 52.0907, 5.1214?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_place"
+    ]
+  },
+  {
+    "id": "route-244",
+    "vraag": "Welke peilbuizen liggen er rond het stadhuis van Delft, Markt 87?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_nearby"
+    ]
+  },
+  {
+    "id": "route-245",
+    "vraag": "Zijn er na 2020 grondboringen uitgevoerd binnen 300 meter van Domplein 29 in Utrecht?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_nearby"
+    ]
+  },
+  {
+    "id": "route-246",
+    "vraag": "Geef per jaar de gemiddelde stand van grondwaterreeks GLD000000013726.",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_groundwater"
+    ]
+  },
+  {
+    "id": "route-247",
+    "vraag": "Welke grondlagen zijn beschreven in boring BHR000000378640?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_drilling"
+    ]
+  },
+  {
+    "id": "route-248",
+    "vraag": "What is underground to 30 metres near Coolsingel 40 in Rotterdam?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_nearby"
+    ]
+  },
+  {
     "id": "route-251",
     "vraag": "Hoe sterk is het hitte-eilandeffect op Stadsplateau 1 in Utrecht?",
     "skills": [
@@ -2477,6 +2548,28 @@
       "overheid_search_datasets",
       "overheid_query",
       "overheid_sources"
+    ]
+  },
+  {
+    "id": "route-253",
+    "vraag": "Wat is de gemiddelde WOZ-waarde in de buurt waar Dam 1 in Amsterdam ligt?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "pdok_locate",
+      "politie_address",
+      "pdok_address"
+    ]
+  },
+  {
+    "id": "route-254",
+    "vraag": "Welke API-sleutels ontbreken er op deze server?",
+    "skills": [
+      "dutch-data"
+    ],
+    "eerste_tool": [
+      "dutch_data_sources"
     ]
   }
 ]

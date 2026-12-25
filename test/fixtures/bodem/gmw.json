@@ -1,0 +1,193 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_pk": 78600,
+    "bro_id": "GMW000000094580",
+    "delivery_accountable_party": "00000002",
+    "quality_regime": "IMBRO/A",
+    "object_registration_time": "2025-06-11T19:44:08+02:00",
+    "latest_addition_time": null,
+    "registration_completion_time": null,
+    "latest_correction_time": null,
+    "under_review_time": null,
+    "deregistration_time": null,
+    "number_of_monitoring_tubes": 1,
+    "nitg_code": "B31H0769",
+    "well_code": "GMW31H000769",
+    "owner": "00000001",
+    "well_construction_date": "1963-07-15",
+    "well_removal_date": null,
+    "construction_standard": "onbekend",
+    "initial_function": "stand",
+    "well_head_protector": "geen",
+    "local_vertical_reference_point": "NAP",
+    "ground_level_position": 4.98,
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gmw/v1/objects/GMW000000094580",
+    "delivered_location": "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/28992\" srsDimension=\"2\">\n  <gml:pos>136650.000 455740.000</gml:pos>\n</gml:Point>"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.119454827,
+     52.089615664
+    ]
+   },
+   "id": "41ad5908-7789-5d38-9f16-80a990775986"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_pk": 78487,
+    "bro_id": "GMW000000094467",
+    "delivery_accountable_party": "00000002",
+    "quality_regime": "IMBRO/A",
+    "object_registration_time": "2025-06-11T19:38:43+02:00",
+    "latest_addition_time": null,
+    "registration_completion_time": null,
+    "latest_correction_time": null,
+    "under_review_time": null,
+    "deregistration_time": null,
+    "number_of_monitoring_tubes": 1,
+    "nitg_code": "B31H0763",
+    "well_code": "GMW31H000763",
+    "owner": "00000001",
+    "well_construction_date": "1959-07-28",
+    "well_removal_date": null,
+    "construction_standard": "onbekend",
+    "initial_function": "stand",
+    "well_head_protector": "geen",
+    "local_vertical_reference_point": "NAP",
+    "ground_level_position": 1.56,
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gmw/v1/objects/GMW000000094467",
+    "delivered_location": "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/28992\" srsDimension=\"2\">\n  <gml:pos>136950.000 456950.000</gml:pos>\n</gml:Point>"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.123768112,
+     52.100500928
+    ]
+   },
+   "id": "8cb8f600-cfca-50fc-82e8-3024a6527052"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_pk": 78460,
+    "bro_id": "GMW000000094440",
+    "delivery_accountable_party": "00000002",
+    "quality_regime": "IMBRO/A",
+    "object_registration_time": "2025-06-11T19:37:27+02:00",
+    "latest_addition_time": null,
+    "registration_completion_time": null,
+    "latest_correction_time": null,
+    "under_review_time": null,
+    "deregistration_time": null,
+    "number_of_monitoring_tubes": 1,
+    "nitg_code": "B31H0772",
+    "well_code": "GMW31H000772",
+    "owner": "00000001",
+    "well_construction_date": "1960-05-28",
+    "well_removal_date": null,
+    "construction_standard": "onbekend",
+    "initial_function": "stand",
+    "well_head_protector": "geen",
+    "local_vertical_reference_point": "NAP",
+    "ground_level_position": 3.11,
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gmw/v1/objects/GMW000000094440",
+    "delivered_location": "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/28992\" srsDimension=\"2\">\n  <gml:pos>137000.000 455310.000</gml:pos>\n</gml:Point>"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.124584345,
+     52.085762314
+    ]
+   },
+   "id": "18e75256-5c64-5cf2-87b5-c44879bc396d"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_pk": 978,
+    "bro_id": "GMW000000005119",
+    "delivery_accountable_party": "00000001",
+    "quality_regime": "IMBRO/A",
+    "object_registration_time": "2019-03-27T15:50:04+01:00",
+    "latest_addition_time": null,
+    "registration_completion_time": null,
+    "latest_correction_time": null,
+    "under_review_time": null,
+    "deregistration_time": null,
+    "number_of_monitoring_tubes": 1,
+    "nitg_code": "B31H0777",
+    "well_code": "GMW31H000777",
+    "owner": "00000001",
+    "well_construction_date": "1962-01-14",
+    "well_removal_date": null,
+    "construction_standard": "NEN5104",
+    "initial_function": "onbekend",
+    "well_head_protector": "onbekend",
+    "local_vertical_reference_point": "NAP",
+    "ground_level_position": 1.91,
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gmw/v1/objects/GMW000000005119",
+    "delivered_location": "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/28992\" srsDimension=\"2\">\n  <gml:pos>135608.800 454181.000</gml:pos>\n</gml:Point>"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.10435129,
+     52.07556805
+    ]
+   },
+   "id": "5bfc1463-bc21-5b7c-bd37-c1cebefc1572"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_pk": 65747,
+    "bro_id": "GMW000000076925",
+    "delivery_accountable_party": "00000001",
+    "quality_regime": "IMBRO",
+    "object_registration_time": "2023-08-16T11:57:54+02:00",
+    "latest_addition_time": null,
+    "registration_completion_time": null,
+    "latest_correction_time": null,
+    "under_review_time": null,
+    "deregistration_time": null,
+    "number_of_monitoring_tubes": 1,
+    "nitg_code": null,
+    "well_code": "GMW31H139957",
+    "owner": "00000001",
+    "well_construction_date": "2021-04-15",
+    "well_removal_date": null,
+    "construction_standard": "geen",
+    "initial_function": "kwaliteitStand",
+    "well_head_protector": "geen",
+    "local_vertical_reference_point": "NAP",
+    "ground_level_position": 2.167,
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gmw/v1/objects/GMW000000076925",
+    "delivered_location": "<gml:Point xmlns:gml=\"http://www.opengis.net/gml/3.2\" srsName=\"http://www.opengis.net/def/crs/EPSG/0/28992\" srsDimension=\"2\">\n  <gml:pos>136022.390 455055.320</gml:pos>\n</gml:Point>"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.110335463,
+     52.083440684
+    ]
+   },
+   "id": "b20469bb-ad2b-54c2-8173-e560cc0bfc3e"
+  }
+ ],
+ "links": [
+  {
+   "rel": "self",
+   "title": "This document as GeoJSON",
+   "type": "application/geo+json",
+   "href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw/items?bbox=5.09%2C52.075%2C5.13%2C52.105&f=json&limit=500"
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+  "type": "FeatureCollection",
+  "timeStamp": "2026-12-25T09:14:51Z",
+  "links": [
+    {
+      "rel": "self",
+      "title": "This document as GeoJSON",
+      "type": "application/geo+json",
+      "href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gld/items?bro_id=GLD000000013726&f=json"
+    }
+  ],
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "gm_gld_pk": 11615,
+        "gm_gmw_monitoringtube.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw_monitoringtube/items/6941514a-c7b0-55ff-b00f-e0e976667a9c",
+        "gm_gmw_monitoringtube_fk": 1137,
+        "bro_id": "GLD000000013726",
+        "quality_regime": "IMBRO",
+        "object_registration_time": "2022-04-08T09:45:18+02:00",
+        "latest_addition_time": "2026-12-16T13:10:50+01:00",
+        "registration_completion_time": null,
+        "latest_correction_time": "2026-12-09T14:38:17+01:00",
+        "under_review_time": null,
+        "number_of_observations": 131,
+        "research_first_date": "2021-04-28",
+        "research_last_date": "2026-12-13",
+        "imbro_xml_url": "https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000013726",
+        "series_unknown_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000013726?rapportagetype=compact&observatietype=onbekend",
+        "series_preliminary_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000013726?rapportagetype=compact&observatietype=regulier_voorlopig",
+        "series_fully_assessed_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000013726?rapportagetype=compact&observatietype=regulier_beoordeeld"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          5.12233485,
+          52.09114114
+        ]
+      },
+      "id": "da261cf5-7124-50e7-8320-c03baf9c8405"
+    }
+  ],
+  "numberReturned": 1
+}

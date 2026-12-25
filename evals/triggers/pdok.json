@@ -124,5 +124,11 @@
     "vraag": "Welke regels uit het omgevingsplan gelden voor het perceel van Abdij 4 in Middelburg?",
     "verwacht": "omgevingswet",
     "soort": "bijna"
+  },
+  {
+    "id": "pdok-bijna-10",
+    "vraag": "Zit er klei of zand onder het gemeentehuis op Markt 1 in Gouda?",
+    "verwacht": "bodem",
+    "soort": "bijna"
   }
 ]

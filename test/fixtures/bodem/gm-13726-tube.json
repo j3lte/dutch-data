@@ -1,0 +1,40 @@
+{
+  "type": "FeatureCollection",
+  "timeStamp": "2026-12-25T09:14:52Z",
+  "links": [
+    {
+      "rel": "self",
+      "title": "This document as GeoJSON",
+      "type": "application/geo+json",
+      "href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw_monitoringtube/items?f=json&gm_gmw_monitoringtube_pk=1137"
+    }
+  ],
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "gm_gmw_monitoringtube_pk": 1137,
+        "gm_gmw.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw/items/5e506fb4-8d42-55c2-be50-8bf8b37489aa",
+        "gm_gmw_fk": 894,
+        "gmw_bro_id": "GMW000000005035",
+        "tube_number": 2,
+        "tube_status": "gebruiksklaar",
+        "tube_in_use": "ja",
+        "tube_top_diameter": null,
+        "screen_top_position": 0.53,
+        "screen_bottom_position": -0.47,
+        "electrode_top_position": null,
+        "electrode_bottom_position": null
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          5.12233485,
+          52.09114114
+        ]
+      },
+      "id": "6941514a-c7b0-55ff-b00f-e0e976667a9c"
+    }
+  ],
+  "numberReturned": 1
+}

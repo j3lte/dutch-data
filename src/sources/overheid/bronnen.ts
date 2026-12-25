@@ -81,7 +81,7 @@ const GROEN = ["groen", "green", "bomen", "trees"];
 // "geluidbelasting van het wegverkeer" and its other forms
 const WEGVERKEER_GELUID = ["geluidbelasting", "geluidsbelasting"].flatMap((w) => ["", "van ", "van het ", "door ", "door het "].map((v) => `${w} ${v}wegverkeer`));
 
-// road noise comes before all noise: its phrases are the narrower ones
+// road noise comes before all noise: its phrases are the narrower ones; soil, groundwater and ground height are bodem's
 const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
   {
     naam: "stedelijk hitte-eiland",
@@ -106,18 +106,6 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
     dataset: "7133-geluid-in-nederland--lden-",
     layer: "rivm_Geluid_lden_allebronnen_actueel",
   },
-  {
-    naam: "maaiveldhoogte (AHN, m NAP)",
-    woorden: ["maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "ahn", "ground height", "ground elevation", "surface elevation", "terrain elevation", "terrain height", "elevation at", "elevation of my"],
-    dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0",
-    layer: "dtm_05m",
-  },
-  {
-    naam: "grondsoort (bodemkaart)",
-    woorden: ["bodemkaart", "grondsoort", "grondsoorten", "bodemtype", "bodemtypen", "soil type", "soil types", "soil map", "soil maps"],
-    dataset: "https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0",
-    layer: "soilarea",
-  },
 ];
 
 // no ready topic for flood depth: there is a map per flood scenario, and the caller has to choose one
@@ -129,6 +117,12 @@ const HINDER = [
   ...["hinder van", "hinder door"].flatMap((h) => ["geluid", "het geluid", "verkeer", "het verkeer", "wegverkeer", "het wegverkeer", "verkeerslawaai"].map((w) => `${h} ${w}`)),
   ...["road noise", "traffic noise"].flatMap((w) => [`nuisance from ${w}`, `annoyed by ${w}`]),
   "geluidhinder", "geluidshinder", "noise nuisance", "noise annoyance",
+];
+
+/** What is in the soil or the groundwater: no source of the BRO tools has it. */
+const POLLUTION = [
+  "bodemverontreiniging", "verontreiniging", "verontreinigd", "verontreinigde", "pfas", "asbest", "asbestos", "lood", "lead", "olie", "diesel", "sanering", "bodemsanering", "vervuiling", "vervuild", "vervuilde", "pollution", "polluted", "contamination", "contaminated",
+  "nitraat", "nitrate", "schoon", "clean", "metals", "metalen",
 ];
 
 export const BRONNEN: readonly Bron[] = [
@@ -279,6 +273,85 @@ export const BRONNEN: readonly Bron[] = [
     geverifieerd: "live",
     skill: { naam: "omgevingswet", tools: "dso_*", voorbeelden: ["dso_documents: welke plannen en regels op een adres gelden, ook ontwerpen ter inzage", "dso_rules: welke artikelen van het omgevingsplan op een adres gelden", "dso_zoning: bestemming, bouwvlak en maximale hoogte in oude bestemmingsplannen", "dso_text: de tekst van een artikel of plan lezen"] },
     keyed: dso,
+  },
+  {
+    id: "bodem",
+    naam: "BRO (ondergrond)",
+    beheerder: "TNO Geologische Dienst Nederland",
+    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model) en maaiveldhoogte op een punt, grondboringen met bodemlagen, sonderingen (CPT) en grondwaterstanden uit meetputten (peilbuizen) bij een plek. Geen advies over fundering, bouwen of verontreiniging.",
+    // phrases are matched without punctuation: "t o v nap" is t.o.v. NAP
+    trefwoorden: [
+      "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
+      "in de grond", "onder de grond", "voor ondergrond", "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in", "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground", "what is underground",
+      "klei of veen", "veen of klei", "klei of zand", "zand of klei", "veen of zand", "zand of veen", "zit er veen", "zit er klei", "zit er zand", "is er veen", "is er klei", "veen onder mijn", "klei onder mijn", "zand onder mijn",
+      "huis op veen", "huis op klei", "huis op zand", "woning op veen", "woning op klei", "woning op zand", "gebouwd op veen", "gebouwd op klei", "gebouwd op zand",
+      "clay or sand", "sand or clay", "clay or peat", "peat or clay", "peat or sand", "sand or peat", "built on peat", "built on clay", "built on sand",
+      "stand on peat", "stand on clay", "stand on sand", "is there peat", "is there clay", "is there sand", "peat under", "clay under", "sand under",
+      // whole questions that no rule below switches off: a permit or a river beside them does not change what is asked
+      "hoe diep is het grondwater", "hoe diep zit het grondwater", "hoe hoog staat het grondwater", "hoe hoog komt het grondwater", "how deep is the groundwater", "groundwater level", "groundwater levels",
+      "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn",
+      "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
+      "huis boven nap", "huis onder nap", "adres boven nap", "meter boven nap", "meter onder nap", "t o v nap", "ten opzichte van nap", "above nap", "below nap",
+      "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
+      "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
+    ],
+    // the bare words "bodem", "grond", "ground" and "peil" are the start of these and say too little
+    heleWoorden: [
+      "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem", "soil",
+      "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
+      "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
+    ],
+    // KLIC, the constitution and a floor of a building
+    uitsluiten: ["kabels en leidingen", "grondwet", "grondwettelijk", "begane grond", "ground floor"],
+    // other subjects that share a word: only the weak words stop counting, so "grondwaterstand bij de tunnel" stays here
+    tellenNiet: [
+      // what is in the soil or the groundwater is not in the BRO tools
+      {
+        trefwoorden: [
+          "soil", "in de grond", "onder de grond", "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in", "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground", "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells",
+        ],
+        bij: [...POLLUTION, "kwaliteit", "quality"],
+      },
+      // not beside "quality": a question on the quality of a level series is still about the levels
+      { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand"], bij: POLLUTION },
+      { trefwoorden: ["soil", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"], bij: ["price", "prices", "prijs", "prijzen", "hectare"] },
+      { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
+      { trefwoorden: ["boringen", "drillings"], bij: ["aardgas", "gaswinning", "natural gas", "gas extraction"] },
+      { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground"], bij: ["bodemdaling", "subsidence", "waterbodem", "kabels", "leidingen", "cables"] },
+      { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground", "in de ondergrond", "grondwaterstand", "boringen", "drillings", "welke bodem", "wat voor bodem"], bij: ["archeologie", "archeologisch", "archeologische", "opgraving", "opgravingen", "archaeology", "archaeological", "excavation", "excavations"] },
+      // what a plan or permit allows is a rule, and the height of a building is not that of the ground
+      {
+        trefwoorden: [
+          "maaiveld", "maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "onder maaiveld", "onder het maaiveld", "ground height", "grondwater", "grondwaterstand", "grondwaterpeil", "groundwater", "boringen", "grondboringen", "drillings",
+        ],
+        bij: [
+          "omgevingswet", "omgevingsplan", "omgevingsplannen", "omgevingsverordening", "bestemmingsplan", "bestemmingsplannen", "bouwhoogte", "goothoogte", "zoning plan", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "permit", "permits",
+          "hoogte van het gebouw", "hoogte van een gebouw", "gebouwhoogte",
+        ],
+      },
+      { trefwoorden: ["elevation"], bij: ["wave", "waves", "sea", "water", "tide", "tides", "tidal", "river", "rivers", "lake", "flood", "bridge", "bridges", "lock", "locks", "dike", "dikes", "dyke", "dykes", "building", "buildings", "roof", "tower"] },
+      // heights of water and of works on it are for the water sources
+      {
+        trefwoorden: ["t o v nap", "ten opzichte van nap", "meter boven nap", "meter onder nap", "above nap", "below nap", "boven zeeniveau", "boven de zeespiegel", "above sea level"],
+        bij: [
+          "waterstand", "waterstanden", "waterpeil", "waterhoogte", "peil", "streefpeil", "hoogwater", "getij", "afvoer", "rivier", "rijn", "maas", "waal", "ijssel", "lek", "ijsselmeer", "markermeer", "brug", "sluis", "doorvaarthoogte", "dijk",
+          "water level", "water levels", "river", "rhine", "meuse", "bridge", "lock", "dike", "tide", "clearance",
+        ],
+      },
+      // the level of the sea itself; "how high above sea level is my house" stays here
+      { trefwoorden: ["t o v nap", "ten opzichte van nap", "meter boven nap", "meter onder nap", "above nap", "below nap"], bij: ["zeespiegel", "zeeniveau", "sea level"] },
+      // one point is answered, not how much of the country or how many people
+      {
+        trefwoorden: ["meter boven nap", "meter onder nap", "above nap", "below nap", "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"],
+        // "Nederland" alone is dropped from the words of a question
+        bij: ["van nederland", "netherlands", "country", "procent", "woningen", "houses", "steden", "cities", "gemeenten", "municipalities", "provincies", "provinces", "inwoners", "mensen", "people", "inhabitants", "percentage"],
+      },
+      { trefwoorden: ["boringen", "drillings", "in de grond", "in the ground", "under the ground", "onder de grond", "meter onder nap"], bij: ["tunnel", "tunnels", "maastunnel", "metro", "parkeergarage"] },
+      { trefwoorden: ["ghg"], bij: ["emissions", "emissie", "emissies", "uitstoot", "greenhouse", "broeikasgas", "broeikasgassen", "co2"] },
+    ],
+    api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1", docs: "https://www.broloket.nl", sleutel: "geen" },
+    geverifieerd: "live",
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte en maaiveldhoogte op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag"] },
   },
   {
     id: "bag-brk",
@@ -663,7 +736,7 @@ export const BRONNEN: readonly Bron[] = [
     id: "kaartlagen",
     naam: "Kaartlagen op één plek (WMS)",
     beheerder: "Overheden (RIVM, PDOK, provincies, gemeenten)",
-    wat: "De waarde van een kaartlaag op één plek: hitte-eiland, verkoeling door groen, geluidbelasting, maaiveldhoogte, grondsoort en andere WMS-kaarten. Geen rijen, tellingen of gemiddelden.",
+    wat: "De waarde van een kaartlaag op één plek: hitte-eiland, verkoeling door groen, geluidbelasting en andere WMS-kaarten. Geen rijen, tellingen of gemiddelden.",
     trefwoorden: ["kaartlaag", "kaartlagen"],
     heleWoorden: KAART_WOORDEN,
     // what a plan or the law allows is a rule, not the value on a map
@@ -674,7 +747,7 @@ export const BRONNEN: readonly Bron[] = [
     onderwerpen: KAART_ONDERWERPEN,
     api: { type: "WMS (GetFeatureInfo)", basis: "datasets met een WMS-resource in de catalogus, en PDOK-kaartdiensten", sleutel: "geen" },
     geverifieerd: "live",
-    let: "overheid_query met `point` (adres, lat,lon of RD): één plek. Eenheid en jaar staan niet in de waarde: haal ze uit de omschrijving. Andere onderwerpen: overheid_search_datasets met formats WMS.",
+    let: "overheid_query met `point` (adres, lat,lon of RD): één plek. Eenheid en jaar staan niet in de waarde: haal ze uit de omschrijving. Andere onderwerpen: overheid_search_datasets met formats WMS. Grondsoort, grondwater en maaiveldhoogte: bodem_place.",
   },
   {
     id: "gemeenten",

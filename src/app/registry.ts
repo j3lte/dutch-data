@@ -37,12 +37,13 @@ import { source as rce } from "../sources/rce/index.ts";
 import { source as roo } from "../sources/roo/index.ts";
 import { source as cbg } from "../sources/cbg/index.ts";
 import { source as dso } from "../sources/dso/index.ts";
+import { source as bodem } from "../sources/bodem/index.ts";
 import { source as rws } from "../sources/rws/index.ts";
 import { source as wetten } from "../sources/wetten/index.ts";
 import { VERSION } from "../version.ts";
 
 /** Data sources, in the order tools are listed. */
-const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, cbg, dso, overheid];
+const DATA_SOURCES: readonly Source[] = [cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, cbg, dso, bodem, overheid];
 
 const META_ID = "dutch-data";
 
@@ -93,7 +94,7 @@ function keyList(config: Config, s: Source) {
   return (s.keys ?? []).map(({ name, unlocks, request }) => ({ name, state: keyState(config, name), required: required.includes(name), unlocks, request }));
 }
 
-/** By default only what picking a source needs: this answer is read before a question, so every field costs tokens. */
+/** By default only what tells the sources and their tools apart: every field costs tokens. */
 function sourceInfo(config: Config, s: Source, details: boolean) {
   const on = selected(config, s);
   // of a source that SOURCES leaves out, no key is missing: setting one would not help
@@ -121,11 +122,11 @@ const cacheBlock = Effect.fn("app.cacheBlock")(function* () {
 export function makeMetaSource(data: readonly Source[]): Source {
   const sourcesTool = defineTool({
     name: "dutch_data_sources",
-    title: "List Dutch data sources",
+    title: "Status of this server",
     description:
-      "Which Dutch data sources this server has, whether each is enabled, and its tools. For questions " +
-      "about this server itself; not needed before a source tool: call that directly. Not for government data " +
-      "outside these sources: use overheid_route.",
+      "About this server itself: which sources it has, which are enabled and which miss an API key. Holds no data: " +
+      "never a first step for a question about the Netherlands. For that, find the source's own tool and call it; if no " +
+      "source fits, overheid_route (when listed).",
     parameters: Schema.Struct({ details: optBool("Add licence, homepage, keys, cache.") }),
     readOnly: true,
     alwaysLoad: true,

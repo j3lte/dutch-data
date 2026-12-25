@@ -61,6 +61,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   roo: "ROO: government organisations, their codes, addresses, mergers.",
   cbg: "CBG: geneesmiddelen/medicijnen (werkzame stof, hulpstoffen, zonder recept, firma), bijsluiter; list them from it, not memory.",
   dso: "DSO: building and planning rules at an address (omgevingsplan, bestemmingsplan).",
+  bodem: "BRO: soil type, groundwater, ground height (NAP), drillings, CPTs at a place.",
   overheid: "data.overheid.nl: other government datasets and APIs.",
 };
 
@@ -71,14 +72,16 @@ const MAP_TOOL = "dutch_data_map";
 const MAP_LINE = `- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincies, wijken, buurten and 32 other region types: ${MAP_TOOL}.`;
 
 /**
- * How to read a result, so a model neither retries a real empty answer nor trusts a failed one. Claude Code cuts
- * instructions at 4,096 characters (2,048 before v2.1.296), so the rules come before the source lines: an old client
- * loses only the last of those. A test keeps the rules and the first ten lines under 2,048, the whole under 3,000.
+ * How to read a result, so a model neither retries a real empty answer nor trusts a failed one, and to call the
+ * source's own tool first. Claude Code cuts instructions at 4,096 characters (2,048 before v2.1.296), so the rules come
+ * before the source lines: an old client loses only the last of those. A test keeps the rules and the first ten lines
+ * under 2,048, the whole under 3,000.
  */
 const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
   "Zero results without isError is a real empty answer, not a failure: this source holds no match, which is no proof that nothing exists. A `fout` field marks one part that failed " +
-  "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
+  "(a bijlage, a video, an unknown ECLI); the rest of that result is valid. " +
+  "Go straight to the fitting source's tool, without an overview; a tool that takes an address needs no lookup first.";
 
 /** A source's entry in the key line: its name when no tool of it is left, else its name and the hidden tools. */
 function hiddenByKey(config: Config, s: Source): { text: string; named: boolean }[] {

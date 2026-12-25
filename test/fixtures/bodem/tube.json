@@ -1,0 +1,138 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_monitoringtube_pk": 104344,
+    "gm_gmw.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw/items/41ad5908-7789-5d38-9f16-80a990775986",
+    "gm_gmw_fk": 78600,
+    "gmw_bro_id": "GMW000000094580",
+    "tube_number": 1,
+    "tube_status": "onbekend",
+    "tube_in_use": "onbekend",
+    "tube_top_diameter": 37,
+    "screen_top_position": 1.33,
+    "screen_bottom_position": -2.67,
+    "electrode_top_position": null,
+    "electrode_bottom_position": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.119454827,
+     52.089615664
+    ]
+   },
+   "id": "fdf8348b-cce4-531a-8392-474cdeadf35a"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_monitoringtube_pk": 104152,
+    "gm_gmw.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw/items/8cb8f600-cfca-50fc-82e8-3024a6527052",
+    "gm_gmw_fk": 78487,
+    "gmw_bro_id": "GMW000000094467",
+    "tube_number": 1,
+    "tube_status": "onbekend",
+    "tube_in_use": "onbekend",
+    "tube_top_diameter": 37,
+    "screen_top_position": 0.96,
+    "screen_bottom_position": -3.04,
+    "electrode_top_position": null,
+    "electrode_bottom_position": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.123768112,
+     52.100500928
+    ]
+   },
+   "id": "c72422cf-1468-5801-bdf7-73ca1917eeb6"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_monitoringtube_pk": 104105,
+    "gm_gmw.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw/items/18e75256-5c64-5cf2-87b5-c44879bc396d",
+    "gm_gmw_fk": 78460,
+    "gmw_bro_id": "GMW000000094440",
+    "tube_number": 1,
+    "tube_status": "onbekend",
+    "tube_in_use": "onbekend",
+    "tube_top_diameter": 37,
+    "screen_top_position": 0.11,
+    "screen_bottom_position": -3.89,
+    "electrode_top_position": null,
+    "electrode_bottom_position": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.124584345,
+     52.085762314
+    ]
+   },
+   "id": "814fb967-0617-55bd-b79c-ffc5a9791c27"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_monitoringtube_pk": 1251,
+    "gm_gmw.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw/items/5bfc1463-bc21-5b7c-bd37-c1cebefc1572",
+    "gm_gmw_fk": 978,
+    "gmw_bro_id": "GMW000000005119",
+    "tube_number": 2,
+    "tube_status": "gebruiksklaar",
+    "tube_in_use": "ja",
+    "tube_top_diameter": null,
+    "screen_top_position": -3.17,
+    "screen_bottom_position": -4.17,
+    "electrode_top_position": null,
+    "electrode_bottom_position": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.10435129,
+     52.07556805
+    ]
+   },
+   "id": "c2c9c295-139e-55f7-81e4-0513d2d0c4b9"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gmw_monitoringtube_pk": 88534,
+    "gm_gmw.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw/items/b20469bb-ad2b-54c2-8173-e560cc0bfc3e",
+    "gm_gmw_fk": 65747,
+    "gmw_bro_id": "GMW000000076925",
+    "tube_number": 3,
+    "tube_status": "gebruiksklaar",
+    "tube_in_use": "ja",
+    "tube_top_diameter": 40,
+    "screen_top_position": -1.53,
+    "screen_bottom_position": -2.53,
+    "electrode_top_position": null,
+    "electrode_bottom_position": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.110335463,
+     52.083440684
+    ]
+   },
+   "id": "4e7772d3-5df7-5458-a274-7ca345c2ed6d"
+  }
+ ],
+ "links": [
+  {
+   "rel": "self",
+   "title": "This document as GeoJSON",
+   "type": "application/geo+json",
+   "href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw_monitoringtube/items?bbox=5.09%2C52.075%2C5.13%2C52.105&f=json&limit=500"
+  }
+ ]
+}
