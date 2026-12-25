@@ -1,0 +1,287 @@
+/** nearbyInvestigations: CPTs and drillings around a place. */
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { nearbyInvestigations, type NearbyInput, type NearbyResult, type PutResult } from "../../../src/sources/bodem/nearby.ts";
+import type { Bodem } from "../../../src/sources/bodem/types.ts";
+import { json, runTest, world, type Route } from "../../support/effect.ts";
+import { kindOf, refused, searches, searchXml, xml, type Obj } from "./helpers.ts";
+import { collections, areaRoute, PUNT } from "./wells-helpers.ts";
+
+const PLACE = "52.0868,5.1184";
+/** One degree of latitude is about 111 km: metres north of the place. */
+const north = (m: number) => 52.0868 + m / 111_195;
+
+function obj(n: number, m: number, more: Partial<Obj> = {}): Obj {
+  return { id: `X${String(n).padStart(3, "0")}`, lat: north(m), lon: 5.1184, depth: 10, date: "2020-05-01", ...more };
+}
+
+function input(more: Partial<NearbyInput> = {}): NearbyInput {
+  return { locatie: PLACE, soort: "sondering", straalM: 500, limit: 20, ...more };
+}
+
+const cpt = (...o: Obj[]): Route => searches({ cpt: searchXml("cpt", o) });
+const drillings = (gt: Obj[], g: Obj[] = [], p: Obj[] = []): Route => searches({ bhrgt: searchXml("bhrgt", gt), bhrg: searchXml("bhrg", g), bhrp: searchXml("bhrp", p) });
+const objects = (i: NearbyInput) => nearbyInvestigations(i) as Bodem<NearbyResult>;
+const wells = (i: NearbyInput) => nearbyInvestigations(i) as Bodem<PutResult>;
+const flip = <A, E, R>(e: Effect.Effect<A, E, R>) => Effect.flip(e);
+const ids = (r: { items: Record<string, unknown>[] }) => r.items.map((x) => x.bron);
+const notes = (r: { opmerkingen?: string[] }) => (r.opmerkingen ?? []).join("\n");
+
+describe("nearbyInvestigations", () => {
+  test("nearest first, ties by id, outside the circle dropped, counted against shown", async () => {
+    const r = await runTest(objects(input({ limit: 2 })), { route: cpt(obj(3, 100), obj(2, 100), obj(1, 300), obj(4, 520), obj(5, 0, { deregistered: true })) });
+    expect(r.gevonden).toBe(3);
+    expect(r.getoond).toBe(2);
+    expect(ids(r)).toEqual(["X002", "X003"]);
+    expect(r.items[0]).toMatchObject({ register: "CPT", afstandM: 100, einddiepteM: 10, datum: "2020-05-01", hoogteMNAP: 1.5, kwaliteitsregime: "IMBRO" });
+    expect(r.items[0]).not.toHaveProperty("referentie");
+    expect(r.items[0]).not.toHaveProperty("inOnderzoek");
+    expect(r.registers).toEqual([{ register: "CPT", gevonden: 3, objectLink: "https://publiek.broservices.nl/sr/cpt/v1/objects/{bron}" }]);
+    expect(r.soortGegeven).toBe("meting");
+    expect(r.bron).toContain("BRO");
+    expect(r).not.toHaveProperty("onvolledig");
+  });
+
+  test("a drilling search merges three registers", async () => {
+    const r = await runTest(objects(input({ soort: "boring" })), { route: drillings([obj(1, 200)], [obj(2, 100)], [obj(3, 150)]) });
+    expect(ids(r)).toEqual(["X002", "X003", "X001"]);
+    expect(r.items.map((x) => x.register)).toEqual(["BHR-G", "BHR-P", "BHR-GT"]);
+    expect(r.registers.map((x) => x.register)).toEqual(["BHR-GT", "BHR-G", "BHR-P"]);
+  });
+
+  test("columns appear only when a row needs them, on every row", async () => {
+    const r = await runTest(objects(input()), { route: cpt(obj(1, 10, { referentie: "waterbodem", underReview: true }), obj(2, 20)) });
+    expect(r.items.map((x) => [x.referentie, x.inOnderzoek])).toEqual([
+      ["waterbodem", true],
+      ["maaiveld", false],
+    ]);
+  });
+
+  test("IMBRO/A is explained once and a height of 0.00 is doubted", async () => {
+    const r = await runTest(objects(input()), { route: cpt(obj(1, 10, { regime: "IMBRO/A", offset: "0.000" }), obj(2, 20, { regime: "IMBRO/A" })) });
+    expect(r.opmerkingen?.filter((n) => n.startsWith("IMBRO/A"))).toHaveLength(1);
+    expect(notes(r)).toContain("0.00");
+  });
+
+  test("minDiepteM filters drillings, counts unknown depths and keeps BHR-P when at most 5", async () => {
+    const r = await runTest(objects(input({ soort: "boring", minDiepteM: 5 })), { route: drillings([obj(1, 10, { depth: 5 }), obj(2, 20, { depth: 4 }), obj(3, 30, { depth: undefined })]) });
+    expect(ids(r)).toEqual(["X001"]);
+    expect(r.zonderBekendeDiepte).toBe(1);
+    expect(r).not.toHaveProperty("diepste");
+    expect(r.registers.find((x) => x.register === "BHR-P")).toMatchObject({ gevonden: 0 });
+  });
+
+  test("BHR-P is skipped above 5 m and the answer says so", async () => {
+    const r = await runTest(objects(input({ soort: "boring", minDiepteM: 6 })), { route: drillings([obj(1, 10)]) });
+    expect(world().calls.map((c) => kindOf(new URL(c.url))).sort()).toEqual(["bhrg", "bhrgt"]);
+    expect(r.registers.find((x) => x.register === "BHR-P")?.overgeslagen).toContain("5 m");
+    expect(notes(r)).toContain("BHR-P");
+  });
+
+  test("when minDiepteM removes everything the deepest one is given", async () => {
+    const r = await runTest(objects(input({ soort: "boring", minDiepteM: 30 })), { route: drillings([obj(1, 10, { depth: 12 }), obj(2, 20, { depth: 25 }), obj(3, 900, { depth: 80 })]) });
+    expect(r.gevonden).toBe(0);
+    expect(r.diepste).toMatchObject({ bron: "X002", einddiepteM: 25, afstandM: 20 });
+    expect(notes(r)).toContain("Nothing found reaches 30 m");
+    expect(notes(r)).toContain("straalM");
+  });
+
+  test("with a register down the answer claims only what was found, and says it is incomplete", async () => {
+    const route = searches({ bhrgt: searchXml("bhrgt", [obj(1, 10, { depth: 12 })]), bhrg: () => xml("<html/>") });
+    const r = await runTest(objects(input({ soort: "boring", minDiepteM: 30 })), { route });
+    expect(r.onvolledig).toBe(true);
+    expect(notes(r)).toContain("Nothing found reaches 30 m");
+    expect(notes(r)).not.toContain("Nothing in this circle");
+  });
+
+  test("CPT: BRO filters the depth; with nothing left it asks again without for the deepest", async () => {
+    const route: Route = (_u, c) => xml(searchXml("cpt", c.body?.includes("depthInterval") ? [] : [obj(1, 10, { depth: 12 })]));
+    const r = await runTest(objects(input({ minDiepteM: 30 })), { route });
+    expect(world().calls).toHaveLength(2);
+    expect(r.gevonden).toBe(0);
+    expect(r.diepste).toMatchObject({ bron: "X001", einddiepteM: 12 });
+  });
+
+  test("CPT: a filtered answer with hits is one request", async () => {
+    const r = await runTest(objects(input({ minDiepteM: 8 })), { route: cpt(obj(1, 10)) });
+    expect(world().calls).toHaveLength(1);
+    expect(r.gevonden).toBe(1);
+    expect(notes(r)).toContain("without a known end depth are not counted");
+  });
+
+  test("CPT: the second search refused leaves no diepste and says so", async () => {
+    const route: Route = (_u, c) => (c.body?.includes("depthInterval") ? xml(searchXml("cpt", [])) : refused());
+    const r = await runTest(objects(input({ minDiepteM: 30 })), { route });
+    expect(r.gevonden).toBe(0);
+    expect(r).not.toHaveProperty("diepste");
+    expect(notes(r)).toContain("deepest");
+  });
+
+  test.each<[string, string[], number]>([
+    ["2020", ["X001", "X002", "X003"], 1],
+    ["2020-03", ["X001", "X002", "X003"], 1],
+    ["2020-04-01", ["X001", "X003"], 1],
+    ["2021-01-01", [], 1],
+  ])("vanaf %s", async (vanaf, want, unknown) => {
+    const route = cpt(obj(1, 10, { date: "2020" }), obj(2, 20, { date: "2020-03" }), obj(3, 30, { date: "2020-05-01" }), obj(4, 40, { date: "2019-12-31" }), obj(5, 50, { date: undefined }));
+    const r = await runTest(objects(input({ vanaf })), { route });
+    expect(ids(r)).toEqual(want);
+    expect(r.zonderBekendeDatum).toBe(unknown);
+  });
+
+  test("the treatment of a partial date is said only when one passes on it", async () => {
+    const partial = await runTest(objects(input({ vanaf: "2020-04-01" })), { route: cpt(obj(1, 10, { date: "2020" })) });
+    expect(notes(partial)).toContain("year or month");
+    const full = await runTest(objects(input({ vanaf: "2020-04-01" })), { route: cpt(obj(1, 10, { date: "2021-01-01" })) });
+    expect(notes(full)).not.toContain("year or month");
+  });
+
+  test.each(["20-01-01", "2020-13-01", "2020-02-30", "spring"])("vanaf %s is an input error", async (vanaf) => {
+    const e = await runTest(flip(nearbyInvestigations(input({ vanaf }))));
+    expect(e).toMatchObject({ _tag: "ToolInputError" });
+    expect(world().calls).toHaveLength(0);
+  });
+
+  test("a street or town is no place", async () => {
+    const e = await runTest(flip(nearbyInvestigations(input({ locatie: "Damstraat, Amsterdam" }))), {
+      route: () => new Response(JSON.stringify({ response: { docs: [{ type: "weg", weergavenaam: "Damstraat, Amsterdam", centroide_ll: "POINT(4.89 52.37)" }] } })),
+    });
+    expect((e as { message: string }).message).toStartWith('locatie "Damstraat, Amsterdam" is not an address');
+  });
+
+  test("one register failing or refused leaves the others, marked", async () => {
+    const route = searches({ bhrgt: searchXml("bhrgt", [obj(1, 10)]), bhrg: refused, bhrp: () => xml("<html/>") });
+    const r = await runTest(objects(input({ soort: "boring" })), { route });
+    expect(ids(r)).toEqual(["X001"]);
+    expect(r.onvolledig).toBe(true);
+    expect(r.registers.find((x) => x.register === "BHR-G")?.fout).toContain("more than 2000");
+    expect(r.registers.find((x) => x.register === "BHR-P")?.fout).toBeString();
+    expect(r.registers.find((x) => x.register === "BHR-P")).not.toHaveProperty("gevonden");
+  });
+
+  test("all refused is an input error", async () => {
+    const e = await runTest(flip(nearbyInvestigations(input({ soort: "boring" }))), { route: searches({ bhrgt: refused, bhrg: refused, bhrp: refused }) });
+    expect(e).toMatchObject({ _tag: "ToolInputError" });
+  });
+
+  test("all failing is that error, also next to a refusal", async () => {
+    const down = () => xml("<html/>");
+    const e = await runTest(flip(nearbyInvestigations(input({ soort: "boring" }))), { route: searches({ bhrgt: refused, bhrg: down, bhrp: down }) });
+    expect(e).toMatchObject({ _tag: "UpstreamError" });
+  });
+});
+
+describe("nearbyInvestigations soort=put", () => {
+  const place = `${PUNT.lat},${PUNT.lon}`;
+  const c = collections([{ pk: 1, northM: 800, tubes: [{ n: 1, top: -1, series: [["GLD000000000001", "2010-01-01", "2026-11-01"]] }] }]);
+  const put = (more: Partial<NearbyInput> = {}): NearbyInput => ({ locatie: place, soort: "put", limit: 20, ...more });
+
+  test("searches 1 000 m by default and answers like the other kinds", async () => {
+    const r = await runTest(wells(put()), { route: areaRoute(c) });
+    expect(r).toMatchObject({ locatie: place, soort: "put", straalM: 1000, gevonden: 1, punt: { lat: PUNT.lat, lon: PUNT.lon } });
+    expect(r.punt.x).toBeNumber();
+    expect(r.reeksen[0]?.gld).toBe("GLD000000000001");
+  });
+
+  test("a postcode says which of its addresses was taken, for every soort", async () => {
+    const found = { response: { docs: [{ type: "adres", weergavenaam: "Domplein 21, 3512JE Utrecht", centroide_ll: `POINT(${PUNT.lon} ${PUNT.lat})`, id: "adr-1", score: 12 }] } };
+    const located = (rest: Route): Route => (u, init) => (u.pathname.includes("locatieserver") ? json(found) : rest(u, init));
+    const note = "A postcode covers several addresses; this is about one of them: Domplein 21, 3512JE Utrecht.";
+    const well = await runTest(wells(put({ locatie: "3512JE" })), { route: located(areaRoute(c)) });
+    expect(well.opmerkingen?.[0]).toBe(note);
+    const cpts = await runTest(objects(input({ locatie: "3512 je" })), { route: located(cpt(obj(1, 10))) });
+    expect(cpts.opmerkingen?.[0]).toBe(note);
+  });
+
+  test("keeps the notes of the place", async () => {
+    const r = await runTest(wells(put({ locatie: `${PUNT.lon},${PUNT.lat}`, straalM: 900 })), { route: areaRoute(c) });
+    expect(r.straalM).toBe(900);
+    expect(r.opmerkingen?.[0]).toContain("swapped");
+  });
+
+  test("the default radius of the other kinds is 500 m", async () => {
+    const r = await runTest(objects(input({ straalM: undefined })), { route: cpt(obj(1, 10)) });
+    expect(r.straalM).toBe(500);
+  });
+
+  test.each<[NearbyInput, string]>([
+    [put({ vanaf: "2020" }), "vanaf"],
+    [put({ minDiepteM: 5 }), "minDiepteM"],
+    [input({ reeksVanaf: "2020" }), "reeksVanaf"],
+    [input({ soort: "boring", reeksVanaf: "2020" }), "reeksVanaf"],
+  ])("a parameter of another soort is an input error (%#)", async (i, param) => {
+    const e = await runTest(flip(nearbyInvestigations(i)));
+    expect(e).toMatchObject({ _tag: "ToolInputError" });
+    expect((e as { message: string }).message).toContain(param);
+    expect((e as { hint?: string }).hint).toBeString();
+    expect(world().calls).toHaveLength(0);
+  });
+});
+
+/** BRO leaves out CPTs that miss the depth (and those without one); the fake does too. */
+function cptByDepth(objects: readonly Obj[], without?: () => Response): Route {
+  return (_u, init) => {
+    const from = (JSON.parse(String(init?.body)) as { depthInterval?: { beginDepth: number } }).depthInterval?.beginDepth;
+    if (from === undefined && without) return without();
+    return xml(searchXml("cpt", from === undefined ? objects : objects.filter((o) => (o.depth ?? -1) >= from)));
+  };
+}
+
+describe("why the list is empty: minDiepteM x vanaf x what was found x soort", () => {
+  const shallow = obj(1, 10, { depth: 12, date: "2022-03-01" });
+  const old = obj(2, 20, { depth: 40, date: "1998-05-01" });
+  const blank = obj(3, 30, { depth: undefined, date: undefined });
+  const undated = obj(4, 40, { depth: 40, date: undefined });
+
+  const since = "2020-01-01";
+  const tooShallow = "Nothing found reaches 30 m in this circle; diepste is the deepest one found. A larger straalM may find a deeper one.";
+  const tooShallowSince = `Nothing found that was done on or after ${since} reaches 30 m in this circle; diepste is the deepest of those. A larger straalM may find a deeper one.`;
+  const allOld = (n: number) => `None of the ${n} found in this circle is dated on or after ${since}: the newest dated one is of 1998-05-01.`;
+  const noDates = `None of the 1 found in this circle has a known date, so none can be shown to be on or after ${since}.`;
+  const noDepth = "None of the 1 found has a known end depth, so none can be shown to reach 30 m.";
+  const older = "1 older one reaches 30 m: leave vanaf out to list it.";
+  const unknown = "1 without a known date reaches 30 m.";
+  const none = "None of them is known to reach 30 m.";
+
+  /** [found, minDiepteM, vanaf, gevonden, notes] */
+  type Row = [string, Obj[], boolean, boolean, number, string[]];
+  const sets: [string, Obj[], [number, string[]], [number, string[]], [number, string[]], [number, string[]]][] = [
+    // name, objects, neither, vanaf only, minDiepteM only, both
+    ["nothing", [], [0, []], [0, []], [0, []], [0, []]],
+    ["only too shallow", [shallow], [1, []], [1, []], [0, [tooShallow]], [0, [tooShallowSince]]],
+    ["only too old", [old], [1, []], [0, [allOld(1)]], [1, []], [0, [allOld(1), older]]],
+    ["only without date or depth", [blank], [1, []], [0, [noDates]], [0, [noDepth]], [0, [noDates, none]]],
+    ["only deep without date", [undated], [1, []], [0, [noDates]], [1, []], [0, [noDates, unknown]]],
+    ["old deep and new shallow", [old, shallow], [2, []], [1, []], [1, []], [0, [tooShallowSince, older]]],
+  ];
+  const rows: Row[] = sets.flatMap(([name, o, a, b, c, d]): Row[] => [
+    [name, o, false, false, ...a],
+    [name, o, false, true, ...b],
+    [name, o, true, false, ...c],
+    [name, o, true, true, ...d],
+  ]);
+  const fixed = (n: string) => n.startsWith("For CPTs") || n.startsWith("BHR-P");
+
+  test.each(rows.flatMap((r) => (["sondering", "boring"] as const).map((soort) => [soort, ...r] as const)))(
+    "%s, %s (minDiepteM %p, vanaf %p)",
+    async (soort, _name, found, deep, dated, gevonden, expected) => {
+      const i = input({ soort, ...(deep ? { minDiepteM: 30 } : {}), ...(dated ? { vanaf: "2020" } : {}) });
+      const r = await runTest(objects(i), { route: soort === "sondering" ? cptByDepth(found) : drillings(found) });
+      expect(r.gevonden).toBe(gevonden);
+      expect((r.opmerkingen ?? []).filter((n) => !fixed(n))).toEqual(expected);
+    },
+  );
+
+  const refusedAgain = () => refused();
+
+  test("BRO refuses the search without depth: the date note counts only the CPTs that reach it", async () => {
+    const r = await runTest(objects(input({ minDiepteM: 30, vanaf: "2020" })), { route: cptByDepth([old, shallow], refusedAgain) });
+    expect(r.opmerkingen?.slice(0, 2)).toEqual([`None of the 1 CPTs found that reach 30 m is dated on or after ${since}: the newest dated one is of 1998-05-01.`, "Leave vanaf out to list them."]);
+  });
+
+  test("BRO refuses the search without depth and none reaches it: that is said", async () => {
+    const r = await runTest(objects(input({ minDiepteM: 30, vanaf: "2020" })), { route: cptByDepth([shallow], refusedAgain) });
+    expect(r.gevonden).toBe(0);
+    expect(r.opmerkingen?.[0]).toBe("No CPT found in this circle reaches 30 m.");
+  });
+});

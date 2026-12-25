@@ -49,6 +49,7 @@ export const ID_PREFIX: Readonly<Record<string, string>> = {
   geneesmiddelen: "med",
   "overheid-data": "ovh",
   omgevingswet: "ow",
+  bodem: "bod",
   "dutch-data": "dd",
 };
 

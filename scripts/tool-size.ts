@@ -84,6 +84,9 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   cbg: 2_750, // 2 500
   // 2026-12-24 (#146): four tools on the Omgevingswet and the old plans, with when to take which
   dso: 2_900, // 2 632
+  // 2026-12-25 (#178): bodem_nearby 1 408 bytes (7 parameters for three kinds), groundwater 798, drilling 615, place 546;
+  // measured + ~10 %
+  bodem: 3_700, // 3 367
 };
 
 export interface ToolSize {

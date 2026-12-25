@@ -349,13 +349,12 @@ export const cases: LiveCase[] = [
   {
     name: "point: the ready call of every other map topic answers",
     async run() {
-      // heat and AHN have their own cases above, with values
-      const topics = (BRON_BY_ID.get("kaartlagen")?.onderwerpen ?? []).filter((o) => !/30398|ahn/.test(o.dataset));
-      assert(topics.length === 4, `${topics.length} topics`);
+      // heat has its own case above, with a value
+      const topics = (BRON_BY_ID.get("kaartlagen")?.onderwerpen ?? []).filter((o) => !o.dataset.startsWith("30398"));
+      assert(topics.length === 3, `${topics.length} topics`);
       for (const { naam, dataset, layer } of topics) {
         const r = obj(await callTool("overheid_query", { dataset, point: "52.0907,5.1214", ...(layer ? { layer } : {}) }));
         assert(r.type === "wms" && (!layer || r.laag === layer) && ("waarde" in r || "waarden" in r || "objecten" in r), `${naam}: ${JSON.stringify(r).slice(0, 300)}`);
-        if (dataset.startsWith("https:")) continue;
         const record = (await callTool("overheid_ckan", { action: "package_show", params: `id=${dataset}` })) as CkanPackage;
         const newer = wmsLinks(record).flatMap((l) => [l.naam, ...l.lagen]).filter((n) => isNewer(n, String(r.laag), new Date().getFullYear()));
         assert(!newer.length, `${naam}: the record names a newer layer (${newer.join(", ")}) than the topic's "${String(r.laag)}": update KAART_ONDERWERPEN and the SKILL.md table`);

@@ -24,7 +24,7 @@ function cacheBytes(dir: string): string {
 
 describe("the dso source", () => {
   test("is registered before the catalogue, with its licence, keys and limits", () => {
-    expect(sources.map((s) => s.id).slice(-3)).toEqual(["cbg", "dso", "overheid"]);
+    expect(sources.map((s) => s.id).slice(-4)).toEqual(["cbg", "dso", "bodem", "overheid"]);
     expect(source).toMatchObject({ id: "dso", licence: "CC BY 4.0 (Kadaster / DSO-LV)", licenceUrl: "https://creativecommons.org/licenses/by/4.0/", defaultTtlSeconds: 21_600, cacheMaxMb: 200 });
     expect(source.keys?.map((k) => k.name)).toEqual(["DSO_API_KEY", "DSO_PLANNEN_API_KEY"]);
     expect(source.tools.map((t) => t.name)).toEqual(["dso_documents", "dso_rules", "dso_zoning", "dso_text"]);

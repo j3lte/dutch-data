@@ -1,0 +1,27 @@
+/**
+ * BRO (Basisregistratie Ondergrond): cone penetration tests, soil drillings and groundwater monitoring wells that
+ * government bodies delivered, and the national soil map and groundwater depth model (with the AHN ground height).
+ * Keyless: publiek.broservices.nl, the PDOK groundwater monitoring API and PDOK WMS maps.
+ *
+ * Licence: CC0 1.0, as the national catalogue states for the BRO datasets CPT, BHR-GT, BHR-G, BHR-P, GLD and
+ * grondwatermonitoring (https://data.overheid.nl/data/api/3/action/package_search?q=title:BRO, and the licence link of
+ * https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1, both checked 2026-12-25).
+ * The soil map and the groundwater depth model are CC BY 4.0: their records in the national register ask for
+ * attribution (checked 2026-12-25; the WMS capabilities say CC0, the stricter one is followed). AHN: CC0.
+ *
+ * No raw tool: overheid_get is the passthrough for anything the bodem_* tools do not cover.
+ */
+import type { Source } from "../../core/tool.ts";
+import { tools } from "./tools.ts";
+
+export const source: Source = {
+  id: "bodem",
+  name: "BRO (ondergrond)",
+  homepage: "https://www.broloket.nl",
+  licence: "CC0 1.0; soil map and groundwater depth model CC BY 4.0",
+  licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.nl",
+  description: "BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers and groundwater levels",
+  defaultTtlSeconds: 86_400,
+  cacheMaxMb: 50,
+  tools,
+};

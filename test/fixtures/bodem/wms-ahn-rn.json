@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","bbox":[140000.25,455000.25,140000.25,455000.25],"geometry":{"type":"Point","coordinates":[140000.25,455000.25]},"properties":{"value_list":"2.036299944"}}],"crs":{"properties":{"name":"urn:ogc:def:crs:EPSG::28992"},"type":"name"}}

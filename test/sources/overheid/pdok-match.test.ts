@@ -165,7 +165,11 @@ describe("every API is found by its own title", () => {
 });
 
 /** Eval questions for which a PDOK API is the right offer. */
-const EVAL_HITS = new Set(["Ik zoek de BGT-kaartlaag van wegdelen in Nederland. Via welke API kan ik die downloaden?"]);
+const EVAL_HITS = new Set([
+  "Ik zoek de BGT-kaartlaag van wegdelen in Nederland. Via welke API kan ik die downloaden?",
+  // the API that bodem_nearby and bodem_groundwater read; the bodem source itself comes first in the answer
+  "Is het grondwater bij het Domplein in Utrecht de afgelopen jaren gezakt? Kijk naar een meetput in de buurt.",
+]);
 const EVAL_QUESTION = /"(?:query|question|prompt|vraag|q)":\s*"((?:[^"\\]|\\.)*)"/g;
 
 function evalQuestions(): string[] {

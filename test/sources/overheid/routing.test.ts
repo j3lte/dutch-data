@@ -187,7 +187,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|kiesraad|rce|roo|cbg|dso|wetten|rws|ndw)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|kiesraad|rce|roo|cbg|dso|bodem|wetten|rws|ndw)_\*$/);
     }
   });
   test("every data source with its own tools is named by a registry source", () => {
@@ -202,6 +202,231 @@ describe("routing", () => {
     expect(knmi).toMatchObject({ skill: null });
     expect((knmi.api as { sleutel: string }).sleutel).toContain("dutch-data ondersteunt die sleutel (nog) niet");
     expect(Object.keys(knmi).filter((k) => k.startsWith("sleutel"))).toEqual([]); // no key status: dutch-data sends none
+  });
+});
+
+describe("routing to the BRO (bodem)", () => {
+  test.each([
+    "welke grondsoort zit onder dit adres",
+    "hoe hoog komt het grondwater",
+    "hoe veranderde het grondwater bij de dichtstbijzijnde peilbuis sinds 2020",
+    "wat zit er in de grond tot 30 meter",
+    "welke boringen en sonderingen zijn er in de buurt",
+    "what soil type is under this address",
+    "how high does the groundwater get",
+    "how did groundwater change at the nearest well since 2020",
+    "what is in the ground to 30 m",
+    "which drillings and CPTs are nearby",
+    "sonderingen in de waterbodem van het IJ",
+    "grondwaterstand rond de tunnel bij Leidsche Rijn",
+    "grondwaterstand bij bodemdaling in Gouda",
+    "hoe diep het grondwater zit voordat ik leidingen leg",
+    "boringen langs het trace van de kabels bij Borssele",
+    "CPT near Dam 1, Amsterdam",
+    "grondonderzoek bij het stadhuis van Delft",
+    "zit er klei of zand onder het gemeentehuis",
+    "welke grondsoort heeft de grond bij de kerk",
+    "hoe hoog ligt mijn huis boven NAP",
+    "height above sea level of an address",
+    "welke bodemsoort is er in Gouda",
+    "wat zit er in de ondergrond van Gouda",
+    "hoe hoog ligt Dam 1 t.o.v. NAP",
+    "hoogte van mijn adres ten opzichte van NAP",
+    "grondwaterstand t.o.v. NAP bij de dijk in Lent",
+    "Welke grondsoort heeft de grond onder mijn woning?",
+    "Wat voor grond zit er onder mijn huis?",
+    "Zit er veen onder Dorpsstraat 1 Zegveld?",
+    "Sta ik op kleigrond of veengrond?",
+    "Is there clay or sand under Dam 1 Amsterdam?",
+    "Is my house built on peat?",
+    "Ligt mijn huis onder zeeniveau?",
+    "Hoeveel meter onder NAP ligt mijn straat?",
+    "How far below sea level is Dam 1 Amsterdam?",
+    "height above NAP at Dam 1",
+    "water table depth at Dam 1 Amsterdam",
+    "cone penetration tests near Dam 1",
+    "Which monitoring wells are near Zegveld",
+    "grondwaterstanden in Zegveld",
+    "bodemsoorten in Utrecht",
+    "Wat is de bodem bij Dam 1 Amsterdam?",
+    "Wat voor bodem heb ik in mijn tuin?",
+    "Welke bodem ligt er onder Gouda?",
+    "How high above sea level is my house?",
+    "height above sea level of Dam 1 Amsterdam",
+    "hoogte boven zeeniveau van Dam 1 Amsterdam",
+    "Hoe hoog ligt mijn adres boven zeeniveau?",
+    "Hoe hoog ligt Dam 1 boven de zeespiegel?",
+    "Staat mijn woning op veen?",
+    "Is there peat under my house?",
+    "Does my house stand on clay?",
+    "Welke grond zit er onder mijn huis?",
+    "Op welke grond staat mijn huis?",
+    "Op welke grond is mijn huis gebouwd?",
+    "Welke grond heb ik in de tuin?",
+    "Uit welke grond bestaat mijn tuin?",
+    "What is under the ground at Domplein 29 Utrecht?",
+    "Is het hier een klei- of veenbodem?",
+    // a permit, quality, a river or a dike beside the question does not take it away
+    "Hoe diep is het grondwater, ik vraag een omgevingsvergunning aan voor een kelder",
+    "Zijn er boringen bij mijn huis, volgens de vergunning voor de buren?",
+    "quality of the groundwater level series near Zegveld",
+    "Hoe hoog ligt mijn huis aan de Maas ten opzichte van NAP?",
+    "Hoeveel meter boven NAP ligt mijn huis aan de dijk?",
+    "Ligt mijn huis in Nederland onder zeeniveau?",
+    "Tot hoe dicht onder het maaiveld staat het water in een natte winter bij het gemeentehuis van Zegveld?",
+  ])("%s", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("bodem");
+  });
+  // soil, groundwater and ground height at a place: bodem_place is the first call, and no map call competes with it
+  test.each([
+    "maaiveldhoogte op een punt",
+    "wat is de maaiveldhoogte op Coolsingel 40",
+    "hoogte van het maaiveld bij Neude 11",
+    "AHN hoogte op Dam 1",
+    "ground height at an address",
+    "elevation at Dam 1",
+    "what is the elevation of my house",
+    "surface elevation at Dam 1",
+    "elevation of Dam 1 Amsterdam",
+    "elevation for Dam 1",
+    "What is the elevation in Utrecht?",
+    "bodemkaart op mijn adres",
+    "bodemtype op Dam 1",
+    "what is the soil type at this address",
+    "soil type at 52.09, 5.12",
+    "soil map at Dam 1",
+    "grondwaterstand op mijn adres",
+    "groundwater depth at my address",
+    "Hoe diep zit het water onder de grond in de polder bij Zegveld, volgens de peilbuizen daar?",
+  ])("one place, bodem_place first: %s", (q) => {
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    const ms = route(q);
+    expect(ms[0]?.bron.id).toBe("bodem");
+    expect(rank(ms, Array(8).fill(cbsHit))[0]?.bron.id).toBe("bodem");
+    const tips = advise(ms, [], [], terms(q), CONFIG);
+    expect(tips[0]).toStartWith("Gedekt door skill bodem (tools bodem_*): bodem_place");
+    expect(tips.join("\n")).not.toContain("overheid_query");
+  });
+  test.each([
+    "waterstand Lobith",
+    "waterbodem kwaliteit van de Maas",
+    "bodemverontreiniging op dit perceel",
+    "soil pollution near the school",
+    "grondprijs per vierkante meter",
+    "bouwgrond te koop in Ede",
+    "bodemdaling in Gouda",
+    "boring van een tunnel onder de Schelde",
+    "ondergrondse parkeergarage Utrecht",
+    "GHG emissions of industry",
+    "greenhouse gas GHG inventory",
+    "boringen voor een tunnel onder de Schelde",
+    "verontreinigd grondwater bij de fabriek",
+    "kabels en leidingen in de grond",
+    "artikel 12 van de Grondwet",
+    "restaurant op de begane grond van Grote Markt 1",
+    "onder welk bestuur valt deze school",
+    "PFAS in de grond",
+    "PFAS in grondwater",
+    "asbest in de grond",
+    "verontreinigde grond",
+    "soil samples lead",
+    "archeologische opgravingen in de grond",
+    "waterstand boven NAP bij Lobith",
+    "peil van de Rijn bij Lobith boven NAP",
+    "peil van de Rijn t.o.v. NAP",
+    "doorvaarthoogte brug boven NAP",
+    "height of the Rhine above sea level",
+    "welke gemeenten liggen boven NAP",
+    "inwoners die onder NAP wonen",
+    "hoeveel lood zit er in de grond",
+    "sanering in de grond olie",
+    "ondergrond van het voetbalveld",
+    "wave elevation",
+    "sea surface elevation",
+    "elevation at the bridge",
+    "elevation of the bridge over the Maas",
+    // the bare words bodem, grond and ground say too little
+    "Is de bodem vervuild bij Dam 1 Amsterdam?",
+    "Zit er PFAS in de bodem bij mijn huis?",
+    "lood in de bodem in Amsterdam",
+    "bodem van de Noordzee",
+    "erfpacht grond Amsterdam",
+    "eigenaar van de grond",
+    "ground lease Amsterdam",
+    "Hoeveel nitraat zit er in het grondwater?",
+    "groundwater quality in Brabant",
+    "cpt inflation",
+    "boringen naar aardgas",
+    "soil prices",
+    "soil subsidence in Gouda",
+    "archeologische boringen in Utrecht",
+    "How much of the Netherlands is below sea level?",
+    "Hoeveel mensen wonen onder zeeniveau?",
+    "Hoeveel procent van Nederland ligt onder zeeniveau?",
+    "Welk deel van Nederland ligt onder zeeniveau?",
+    "Hoeveel woningen liggen onder zeeniveau?",
+    "How many houses are below sea level?",
+    "Hoeveel mensen wonen op kleigrond?",
+    "Hoe hoog staat de zeespiegel ten opzichte van NAP?",
+    "Hoeveel meter boven NAP staat de zeespiegel bij Vlissingen?",
+    "PFAS groundwater levels Dordrecht",
+    "Is er veen vervuild met PFAS?",
+    // "op welke grond" also asks for a legal ground
+    "Op welke grond kan de gemeente mijn aanvraag weigeren?",
+    "Welke grond heb ik om bezwaar te maken?",
+    "cables under the ground at Dam 1",
+    "Hoe hoog ligt mijn inkomen vergeleken met de buurt?",
+    "Welke grond verkoopt de gemeente Utrecht?",
+    "Welke grond is van de gemeente?",
+    "Welke grond heeft Staatsbosbeheer?",
+    "Is the soil clean at my address?",
+    "heavy metals in the soil Amsterdam",
+    "wat zit er in de grond bij mijn huis aan zware metalen",
+    "wat voor bodem met PFAS ligt er in Dordrecht",
+    "prijs van kleigrond per hectare",
+    "archaeology in the ground Dam 1",
+    "Hoeveel meter onder NAP ligt de Maastunnel?",
+    "parkeergarage onder de grond Utrecht",
+    "politiek akkoord veen onder stikstof",
+    "Hoeveel zand onder de weg A2",
+    "Hoeveel meter boven NAP staat de Rijn bij Lobith",
+    "water level above NAP at Lobith",
+  ])("not: %s", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("bodem");
+  });
+  test.each([
+    "maximale bouwhoogte boven maaiveld",
+    "maaiveldhoogte in het omgevingsplan",
+    "bouwhoogte ten opzichte van het maaiveld volgens het bestemmingsplan",
+  ])("a height in a plan is dso's: %s", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("dso");
+  });
+  test.each([
+    ["regels voor maaiveld ophogen in de omgevingsverordening", "dso"],
+    ["kelder onder grondwaterstand mag dat volgens omgevingsplan", "dso"],
+    ["boringen vergunning Waddenzee", "officiele-publicaties"],
+    ["groundwater permit", "officiele-publicaties"],
+    ["Op welke grond kan de rechter een contract ontbinden?", "rechtspraak"],
+    ["hoogte van het gebouw boven maaiveld", "bag-brk"],
+  ])("a rule, a permit or a building: %s is for %s", (q, id) => {
+    const ms = route(q);
+    expect(ms[0]?.bron.id).toBe(id);
+    expect(ms.map((m) => m.bron.id)).not.toContain("bodem");
+  });
+  test("a dataset on publiek.broservices.nl names the bodem tools", () => {
+    const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000013726"] };
+    expect(classify(d)).toMatchObject({ type: "bro", skill: expect.stringContaining("bodem_*") });
+    expect(bronVoor(toHit(d))).toBe("bodem");
+  });
+  test.each(["https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0", "https://service.pdok.nl/tno/bro-model-grondwaterspiegeldiepte/wms/v2_0", "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1"])("the maps and wells at PDOK name them too: %s", (url) => {
+    const d = { name: "x", res_format: [`${FT}WMS`], res_url: [url] };
+    // the route stays: overheid_query can still read it
+    expect(classify(d)).toMatchObject({ type: url.includes("/ogc/") ? "ogc-api" : "wms", endpoint: url, skill: expect.stringContaining("bodem_place") });
+    expect(bronVoor(toHit(d))).toBe("bodem");
+  });
+  test("a BRO map that no bodem tool reads stays with PDOK", () => {
+    expect(classify({ name: "x", res_format: [`${FT}WMS`], res_url: ["https://service.pdok.nl/tno/bro-geomorfologischekaart/wms/v2_0"] }).skill).toBeNull();
+    expect(classify({ name: "x", res_format: [`${FT}WMS`], res_url: ["https://service.pdok.nl/tno/bro-grondwatermonitoringnetten/wms/v1_0"] }).skill).toBeNull();
   });
 });
 
@@ -481,6 +706,7 @@ describe("routing English and Dutch questions", () => {
     ["rivm", "hoeveel mensen roken in Enschede", "what is the smoking rate in Enschede"],
     ["ndw", "staat er file op de A12", "is there a traffic jam on the A12"],
     ["kaartlagen", "wat is de geluidbelasting op mijn adres", "what does the noise map show here"],
+    ["bodem", "welke grondsoort zit onder dit adres", "what soil type is under this address"],
     ["gemeenten", "waar staan de afvalcontainers", "where are the waste containers"],
     ["dataoverheid", "welke datasets staan in de catalogus", "what is in the Dutch data catalogue"],
     ["api-register", "welke openapi specificaties zijn er voor developers", "which APIs are in the API register"],
@@ -862,8 +1088,6 @@ describe("one place on a map: the ready call", () => {
   const COOL = 'dataset: "30399-verkoelend-effect-van-groen-en-blauw", point:';
   const NOISE = 'dataset: "7133-geluid-in-nederland--lden-", layer: "rivm_Geluid_lden_allebronnen_actueel", point:';
   const ROAD = 'dataset: "5589-geluid-in-nederland-van-wegverkeer--lden-", layer: "rivm_20250101_Geluid_lden_wegverkeer_2022", point:';
-  const AHN = 'dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0", layer: "dtm_05m", point:';
-  const SOIL = 'dataset: "https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0", layer: "soilarea", point:';
   const tips = (q: string) => advise(route(q), [], [], terms(q), CONFIG);
 
   test.each<[string, string]>([
@@ -876,11 +1100,6 @@ describe("one place on a map: the ready call", () => {
     ["how many decibel is it at this address", NOISE],
     ["how loud is road traffic noise at my house", ROAD],
     ["geluidbelasting van wegverkeer op mijn adres", ROAD],
-    ["maaiveldhoogte op een punt", AHN],
-    ["maaiveldhoogte op mijn adres", AHN],
-    ["ground height at an address", AHN],
-    ["bodemkaart op mijn adres", SOIL],
-    ["what is the soil type at this address", SOIL],
   ])("%s", (q, call) => {
     expect(tips(q)[0]).toContain(`overheid_query {${call} "<adres of lat,lon>"}`);
   });
@@ -977,10 +1196,6 @@ describe("a map word in a question about another subject", () => {
     ["geluidsbelasting door wegverkeer op Dam 1", "5589"],
     ["geluidsbelasting wegverkeer op Dam 1", "5589"],
     ["road noise at Dam 1", "5589"],
-    ["wat is de maaiveldhoogte op Coolsingel 40", "rws/ahn"],
-    ["elevation at Dam 1", "rws/ahn"],
-    ["soil type at 52.09, 5.12", "bro-bodemkaart"],
-    ["bodemtype op Dam 1", "bro-bodemkaart"],
   ])("one place, the map first: %s", (q, dataset) => {
     expect(ids(route(q))[0]).toBe("kaartlagen");
     expect(ids(rank(route(q), Array(8).fill(cbsHit)))[0]).toBe("kaartlagen");
@@ -1014,7 +1229,7 @@ describe("words that are about a map only in some questions", () => {
     ["geluidbelasting vergunning evenement", "officiele-publicaties"],
     ["besluit geluidbelasting wegverkeer", "officiele-publicaties"],
     ["Besluit hogere waarden geluidsbelasting Utrecht", "officiele-publicaties"],
-    ["bodemkaart bouwvergunning", "officiele-publicaties"],
+    ["geluidkaart bouwvergunning", "officiele-publicaties"],
     ["noise level limits for a festival permit", "officiele-publicaties"],
     ["waar kan ik verkoeling zoeken in het water", "rws-water"],
     ["verkoeling arbeidsmarkt cijfers", "cbs"],
@@ -1030,9 +1245,6 @@ describe("words that are about a map only in some questions", () => {
     ["Hoeveel verkoeling geven de bomen en het water rond Domplein 1 in Utrecht volgens de landelijke kaart?", "30399"],
     ["verkoeling door bomen op Dam 1", "30399"],
     ["how much verkoeling from trees at Dam 1", "30399"],
-    ["elevation at Dam 1", "rws/ahn"],
-    ["what is the elevation of my house", "rws/ahn"],
-    ["surface elevation at Dam 1", "rws/ahn"],
   ])("one place, the map first: %s", (q, dataset) => {
     expect(top(q)).toBe("kaartlagen");
     expect(tips(q)[0]).toContain(dataset);

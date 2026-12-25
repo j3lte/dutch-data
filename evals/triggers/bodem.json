@@ -1,0 +1,62 @@
+[
+  {
+    "id": "bod-raak-01",
+    "vraag": "Op wat voor ondergrond staat het stadhuis aan de Markt 87 in Delft: is dat veen of klei?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-02",
+    "vraag": "Tot hoe dicht onder het maaiveld staat het water in een natte winter bij het gemeentehuis van Zegveld?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-03",
+    "vraag": "Is het grondwater bij het Domplein in Utrecht de afgelopen jaren gezakt? Kijk naar een meetput in de buurt.",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-04",
+    "vraag": "Zijn er bij Stationsplein 1 in Amersfoort sonderingen gedaan, en hoe diep gingen die?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-05",
+    "vraag": "Which layers would a drill go through down to 25 metres near Rotterdam City Hall, Coolsingel 40?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-06",
+    "vraag": "How many metres above or below Amsterdam ordnance datum is the ground at Wageningen town hall?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-bijna-01",
+    "vraag": "Hoe hoog staat de IJssel op dit moment bij Deventer?",
+    "verwacht": "rws",
+    "soort": "bijna"
+  },
+  {
+    "id": "bod-bijna-02",
+    "vraag": "Van welk jaar is het stadhuis aan de Markt 87 in Delft en hoe groot is het kadastrale perceel eronder?",
+    "verwacht": "pdok",
+    "soort": "bijna"
+  },
+  {
+    "id": "bod-bijna-03",
+    "vraag": "Hoeveel millimeter regen is er de afgelopen maand in Zegveld en omgeving gevallen?",
+    "verwacht": "knmi",
+    "soort": "bijna"
+  },
+  {
+    "id": "bod-bijna-04",
+    "vraag": "Mag ik volgens het omgevingsplan een kelder graven onder het pand aan Grote Markt 1 in Groningen?",
+    "verwacht": "omgevingswet",
+    "soort": "bijna"
+  }
+]

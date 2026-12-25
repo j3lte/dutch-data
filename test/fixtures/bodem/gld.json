@@ -1,0 +1,168 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gld_pk": 105486,
+    "gm_gmw_monitoringtube.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw_monitoringtube/items/fdf8348b-cce4-531a-8392-474cdeadf35a",
+    "gm_gmw_monitoringtube_fk": 104344,
+    "bro_id": "GLD000000132990",
+    "delivery_accountable_party": "00000002",
+    "quality_regime": "IMBRO/A",
+    "object_registration_time": "2025-10-28T13:50:33+01:00",
+    "latest_addition_time": "2025-10-29T11:44:04+01:00",
+    "registration_completion_time": null,
+    "latest_correction_time": null,
+    "under_review_time": null,
+    "number_of_observations": 1,
+    "research_first_date": "1963-07-15",
+    "research_last_date": "1964-05-28",
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000132990",
+    "series_unknown_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000132990?rapportagetype=compact&observatietype=onbekend",
+    "series_preliminary_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000132990?rapportagetype=compact&observatietype=regulier_voorlopig",
+    "series_fully_assessed_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000132990?rapportagetype=compact&observatietype=regulier_beoordeeld"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.119454827,
+     52.089615664
+    ]
+   },
+   "id": "7b78954b-a515-58ea-83a1-b0a38d9149e6"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gld_pk": 105489,
+    "gm_gmw_monitoringtube.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw_monitoringtube/items/c72422cf-1468-5801-bdf7-73ca1917eeb6",
+    "gm_gmw_monitoringtube_fk": 104152,
+    "bro_id": "GLD000000132993",
+    "delivery_accountable_party": "00000002",
+    "quality_regime": "IMBRO/A",
+    "object_registration_time": "2025-10-28T13:50:42+01:00",
+    "latest_addition_time": "2025-10-29T11:44:06+01:00",
+    "registration_completion_time": null,
+    "latest_correction_time": null,
+    "under_review_time": null,
+    "number_of_observations": 1,
+    "research_first_date": "1959-07-29",
+    "research_last_date": "1965-01-14",
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000132993",
+    "series_unknown_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000132993?rapportagetype=compact&observatietype=onbekend",
+    "series_preliminary_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000132993?rapportagetype=compact&observatietype=regulier_voorlopig",
+    "series_fully_assessed_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000132993?rapportagetype=compact&observatietype=regulier_beoordeeld"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.123768112,
+     52.100500928
+    ]
+   },
+   "id": "238a6516-70d5-5ab8-a7b1-d74aac062acb"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gld_pk": 105528,
+    "gm_gmw_monitoringtube.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw_monitoringtube/items/814fb967-0617-55bd-b79c-ffc5a9791c27",
+    "gm_gmw_monitoringtube_fk": 104105,
+    "bro_id": "GLD000000133032",
+    "delivery_accountable_party": "00000002",
+    "quality_regime": "IMBRO/A",
+    "object_registration_time": "2025-10-28T13:51:12+01:00",
+    "latest_addition_time": "2025-10-29T11:49:10+01:00",
+    "registration_completion_time": null,
+    "latest_correction_time": null,
+    "under_review_time": null,
+    "number_of_observations": 1,
+    "research_first_date": "1960-05-29",
+    "research_last_date": "1966-08-29",
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000133032",
+    "series_unknown_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000133032?rapportagetype=compact&observatietype=onbekend",
+    "series_preliminary_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000133032?rapportagetype=compact&observatietype=regulier_voorlopig",
+    "series_fully_assessed_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000133032?rapportagetype=compact&observatietype=regulier_beoordeeld"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.124584345,
+     52.085762314
+    ]
+   },
+   "id": "642c1080-03e6-549b-91e1-907264186d8b"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gld_pk": 115409,
+    "gm_gmw_monitoringtube.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw_monitoringtube/items/c2c9c295-139e-55f7-81e4-0513d2d0c4b9",
+    "gm_gmw_monitoringtube_fk": 1251,
+    "bro_id": "GLD000000149728",
+    "delivery_accountable_party": "00000001",
+    "quality_regime": "IMBRO",
+    "object_registration_time": "2026-04-29T12:39:16+02:00",
+    "latest_addition_time": "2026-12-16T13:11:56+01:00",
+    "registration_completion_time": null,
+    "latest_correction_time": "2026-12-09T14:39:22+01:00",
+    "under_review_time": null,
+    "number_of_observations": 311,
+    "research_first_date": "2021-05-04",
+    "research_last_date": "2026-12-13",
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000149728",
+    "series_unknown_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000149728?rapportagetype=compact&observatietype=onbekend",
+    "series_preliminary_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000149728?rapportagetype=compact&observatietype=regulier_voorlopig",
+    "series_fully_assessed_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000149728?rapportagetype=compact&observatietype=regulier_beoordeeld"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.10435129,
+     52.07556805
+    ]
+   },
+   "id": "09d9f861-d7df-54d6-9225-f22d59d08b0a"
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "gm_gld_pk": 115413,
+    "gm_gmw_monitoringtube.href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gmw_monitoringtube/items/4e7772d3-5df7-5458-a274-7ca345c2ed6d",
+    "gm_gmw_monitoringtube_fk": 88534,
+    "bro_id": "GLD000000149732",
+    "delivery_accountable_party": "00000001",
+    "quality_regime": "IMBRO",
+    "object_registration_time": "2026-04-29T12:39:19+02:00",
+    "latest_addition_time": "2026-12-16T13:11:56+01:00",
+    "registration_completion_time": null,
+    "latest_correction_time": "2026-12-09T14:39:20+01:00",
+    "under_review_time": null,
+    "number_of_observations": 333,
+    "research_first_date": "2021-04-22",
+    "research_last_date": "2026-12-13",
+    "imbro_xml_url": "https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000149732",
+    "series_unknown_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000149732?rapportagetype=compact&observatietype=onbekend",
+    "series_preliminary_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000149732?rapportagetype=compact&observatietype=regulier_voorlopig",
+    "series_fully_assessed_csv_url": "https://publiek.broservices.nl/gm/gld/v1/objectsAsCsv/GLD000000149732?rapportagetype=compact&observatietype=regulier_beoordeeld"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.110335463,
+     52.083440684
+    ]
+   },
+   "id": "099597ff-7c1b-5534-8103-40af1096905e"
+  }
+ ],
+ "links": [
+  {
+   "rel": "self",
+   "title": "This document as GeoJSON",
+   "type": "application/geo+json",
+   "href": "https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gld/items?bbox=5.09%2C52.075%2C5.13%2C52.105&f=json&limit=500"
+  }
+ ]
+}

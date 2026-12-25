@@ -44,7 +44,7 @@ export interface CkanPackage {
 
 /** Access route. Same key set for every dataset (null when absent). */
 export interface Toegang {
-  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | bekendmakingen | raad | rijksfin | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend | vervallen (only services that no longer exist) */
+  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | bekendmakingen | raad | rijksfin | bro | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend | vervallen (only services that no longer exist) */
   type: string;
   /** What to call: API base or the best download URL. */
   endpoint: string | null;
@@ -70,6 +70,10 @@ const TENDERNED_API = /www\.tenderned\.nl\/papi\//i;
 const RIJKSFIN_API = /rijksfinancien\.nl\/open-data\/api\//i;
 const BEKENDMAKINGEN_HOST = /repository\.overheid\.nl\/frbr\/officielepublicaties\/(?:gmb|prb|wsb|bgr|stcrt|stb|trb)\b|officielebekendmakingen\.nl/i;
 const RAAD_HOST = /(?:openbesluitvorming|openraadsinformatie)\.nl/i;
+const BRO_HOST = /publiek\.broservices\.nl/i;
+/** The BRO maps and wells at PDOK that the bodem_* tools read: these name the tools and keep their own access route. */
+const BRO_PDOK = /(?:service|api)\.pdok\.nl\/(?:tno|bzk)\/bro-(?:bodemkaart|model-grondwaterspiegeldiepte|grondwatermonitoring-in-samenhang)/i;
+const BRO_SKILL = "bodem: bodem_* tools (bodem_place, bodem_nearby, bodem_drilling, bodem_groundwater)";
 const OGC = /\/ogc\/v\d/;
 const QUERY_OR_HASH = /[?#].*$/;
 const QUERY = /\?.*$/;
@@ -276,6 +280,11 @@ function raad(r: Rec): Toegang | undefined {
   return toegang("raad", "https://openbesluitvorming.nl/api", undefined, "raad: raad_* tools (raad_search, raad_document, raad_sources)");
 }
 
+function bro(r: Rec): Toegang | undefined {
+  if (!find(r, BRO_HOST)) return undefined;
+  return toegang("bro", "https://publiek.broservices.nl", undefined, BRO_SKILL);
+}
+
 /** "csv" in the path or query; the host says nothing about the file. */
 const CSV_ADDRESS = /^[a-z]+:\/\/[^/?#]*[/?][^#]*csv/i;
 
@@ -295,7 +304,7 @@ function atomUrl(r: Rec): string | undefined {
 }
 
 /** Sources with their own tools (sibling skills) and RDW: checked first, in this order. */
-const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned, bekendmakingen, raad, rijksfin];
+const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned, bekendmakingen, raad, rijksfin, bro];
 
 /**
  * Then the access routes, in order of preference (OGC API over WFS, a file over a web service). The URL may be ""
@@ -320,7 +329,7 @@ function routeOf(r: Rec): Toegang | undefined {
   }
   for (const [type, url] of ROUTES) {
     const u = url(r);
-    if (u !== undefined) return toegang(type, u);
+    if (u !== undefined) return toegang(type, u, undefined, BRO_PDOK.test(u) ? BRO_SKILL : undefined);
   }
   return undefined;
 }

@@ -1,0 +1,28 @@
+/** What the bodem modules share: the source id, one breaker key per API, cache times, attribution and reading a place. */
+import { Effect } from "effect";
+import type { PdokCaller } from "../shared/pdok.ts";
+import { isPostcodeOnly, placeOf, type Place } from "../shared/point.ts";
+import type { BodemFn } from "./types.ts";
+
+export const SOURCE = "bodem";
+/** Addresses: the PDOK Locatieserver. */
+const LOC_CALLER: PdokCaller = { source: SOURCE, breakerKey: "bodem-loc" };
+/** publiek.broservices.nl: searches, drilling objects and groundwater series. */
+export const BRO_BREAKER = "bodem-bro";
+/** The PDOK OGC API with groundwater wells, tubes and series. */
+export const WELLS_BREAKER = "bodem-wells";
+/** The PDOK WMS maps (soil, groundwater model, AHN): their outage does not stop the BRO tools. */
+export const MAPS_BREAKER = "bodem-kaart";
+
+/** The place of a `locatie`. A postcode is geocoded to one of its addresses, which the answer has to say. */
+export const placeIn = Effect.fn("bodem.placeIn")(function* (locatie: string): BodemFn<Place> {
+  const place = yield* placeOf(LOC_CALLER, locatie, "locatie");
+  if (!isPostcodeOnly(locatie)) return place;
+  return { ...place, notes: [`A postcode covers several addresses; this is about one of them: ${place.naam}.`, ...place.notes] };
+});
+
+export const DAY_S = 86_400;
+/** The whole BRO answers heavy searches and long series in 4 to 6 s: one longer try and one retry fit the deadline. */
+export const HEAVY = { timeoutMs: 25_000, retries: 1 } as const;
+
+export const BRON_BRO = "Basisregistratie Ondergrond (BRO), publiek.broservices.nl";

@@ -162,6 +162,11 @@ Lists of ontvangers hold private persons, unmarked: use `rijksfin_instruments`, 
 `overheid_search_datasets` / `overheid_route` builds this for you.
 Kiesraad's election results sit under organization `data-overheid-nl`, not `kiesraad`.
 
+## BRO (soil and groundwater)
+Use the `bodem_*` tools (skill `bodem`, which lists the requests): `bodem_place` for the soil map, the groundwater model
+and the ground height at a point, the others for measurements. `overheid_get` on `publiek.broservices.nl` or
+`service.pdok.nl` only for what they don't cover.
+
 ## Not open / key required
 Omgevingswet and old plans (DSO-LV, Ruimtelijke plannen: two free keys; skill `omgevingswet`), BRP (persons), CBS microdata, KVK API (paid), DNB Statistics API (free registration), developer.overheid.nl API register (free key, `X-Api-Key`), KNMI (free personal key; shared anonymous key often 429).
 `overheid_get` sends no key, so the keyed APIs answer 401/403 through it; use their keyless alternative (`let`/`sleutel` in `overheid_sources`) where there is one.

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<WMS_Capabilities xmlns="http://www.opengis.net/wms" xmlns:sld="http://www.opengis.net/sld" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:inspire_common="http://inspire.ec.europa.eu/schemas/common/1.0" xmlns:inspire_vs="http://inspire.ec.europa.eu/schemas/inspire_vs/1.0" version="1.3.0" xsi:schemaLocation="http://www.opengis.net/wms http://schemas.opengis.net/wms/1.3.0/capabilities_1_3_0.xsd http://www.opengis.net/sld http://schemas.opengis.net/sld/1.1.0/sld_capabilities.xsd http://inspire.ec.europa.eu/schemas/inspire_vs/1.0 http://inspire.ec.europa.eu/schemas/inspire_vs/1.0/inspire_vs.xsd">
+	<Service>
+		<Name>WMS</Name>
+		<Title>BRO Bodemkaart (SGM) WMS</Title>
+		<Fees>NONE</Fees>
+		<AccessConstraints>https://creativecommons.org/publicdomain/zero/1.0/deed.nl</AccessConstraints>
+		<MaxWidth>4000</MaxWidth>
+		<MaxHeight>4000</MaxHeight>
+	</Service>
+	<Capability>
+		<Request>
+			<GetCapabilities>
+				<Format>text/xml</Format>
+			</GetCapabilities>
+			<GetMap>
+				<Format>image/png</Format>
+				<Format>image/jpeg</Format>
+				<Format>image/png; mode=8bit</Format>
+				<Format>image/vnd.jpeg-png</Format>
+				<Format>image/vnd.jpeg-png8</Format>
+			</GetMap>
+			<GetFeatureInfo>
+				<Format>application/json</Format>
+				<Format>application/json; subtype=geojson</Format>
+				<Format>application/vnd.ogc.gml</Format>
+				<Format>text/html</Format>
+				<Format>text/plain</Format>
+				<Format>text/xml</Format>
+				<Format>text/xml; subtype=gml/3.1.1</Format>
+			</GetFeatureInfo>
+		</Request>
+		<Exception>
+			<Format>XML</Format>
+			<Format>INIMAGE</Format>
+			<Format>BLANK</Format>
+		</Exception>
+		<Layer queryable="1">
+			<Title>BRO Bodemkaart (SGM) WMS</Title>
+			<CRS>EPSG:28992</CRS>
+			<CRS>CRS:84</CRS>
+			<EX_GeographicBoundingBox>
+				<westBoundLongitude>2.52713</westBoundLongitude>
+				<eastBoundLongitude>7.37403</eastBoundLongitude>
+				<southBoundLatitude>50.2129</southBoundLatitude>
+				<northBoundLatitude>55.7212</northBoundLatitude>
+			</EX_GeographicBoundingBox>
+			<MaxScaleDenominator>1.5e+07</MaxScaleDenominator>
+			<Layer queryable="1">
+				<Name>soilarea</Name>
+				<Title>Bodemvlakken</Title>
+				<CRS>EPSG:28992</CRS>
+				<CRS>CRS:84</CRS>
+				<EX_GeographicBoundingBox>
+					<westBoundLongitude>2.52713</westBoundLongitude>
+					<eastBoundLongitude>7.37403</eastBoundLongitude>
+					<southBoundLatitude>50.2129</southBoundLatitude>
+					<northBoundLatitude>55.7212</northBoundLatitude>
+				</EX_GeographicBoundingBox>
+			</Layer>
+			<Layer queryable="1">
+				<Name>areaofpedologicalinterest</Name>
+				<Title>Vlakken van bodemkundig belang</Title>
+				<CRS>EPSG:28992</CRS>
+				<CRS>CRS:84</CRS>
+				<EX_GeographicBoundingBox>
+					<westBoundLongitude>2.52713</westBoundLongitude>
+					<eastBoundLongitude>7.37403</eastBoundLongitude>
+					<southBoundLatitude>50.2129</southBoundLatitude>
+					<northBoundLatitude>55.7212</northBoundLatitude>
+				</EX_GeographicBoundingBox>
+			</Layer>
+		</Layer>
+	</Capability>
+</WMS_Capabilities>
