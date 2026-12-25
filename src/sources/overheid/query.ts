@@ -12,7 +12,7 @@ import { arcgis, arcgisSchema } from "./arcgis.ts";
 import { ckan } from "./catalog.ts";
 import { alternative, indexFor, NO_INDEX, swapNote } from "./pdok-answer.ts";
 import { pdokApis, type PdokIndex } from "./pdok-index.ts";
-import { pdokByTitle } from "./pdok-match.ts";
+import { pdokByTitle, sameData } from "./pdok-match.ts";
 import { csv, csvSchema } from "./csv.ts";
 import { cachedDerived, canonical, DAY, HOUR } from "./http.ts";
 import { ogc, ogcSchema } from "./ogc.ts";
@@ -116,16 +116,24 @@ function liveResources(rs: readonly CkanResource[], list: readonly string[]): st
   return list.filter((_, i) => !goneService(rs[i]?.url ?? ""));
 }
 
-/** The catalog only links services that are gone: say so, with the best other way on. */
+/** The best other way on: the API with the record's exact title, else one that only resembles it, else a search. */
+function deadHint(d: CkanPackage, index: PdokIndex): string {
+  const same = sameData(d, pdokByTitle(index.apis));
+  if (same) return `The national PDOK API with the same title: overheid_query {dataset: "${same.endpoint}", schema: true}`;
+  const alt = alternative(d, index);
+  return alt ? `Possibly related, by title (not checked to be the same data): overheid_query {dataset: "${alt.endpoint}", schema: true} ("${alt.titel}")` : ELSEWHERE_HINT;
+}
+
+/** The asked resource, or all the record links, is on a service that is gone. */
 const goneError = Effect.fn("overheid.goneError")(function* (d: CkanPackage, scoped: CkanPackage, list: readonly string[]): Effect.fn.Return<never, ToolFailure, Upstream | Cache> {
   const index = yield* pdokApis();
-  const alt = alternative(d, index);
-  const others = scoped === d ? [] : liveResources(d.resources ?? [], list);
-  const hints = [
-    ...(others.length ? [`Other resources (\`resource\`): ${others.join(" · ")}`] : []),
-    alt ? `Possibly related, by title (not checked to be the same data): overheid_query {dataset: "${alt.endpoint}", schema: true} ("${alt.titel}")` : ELSEWHERE_HINT,
-  ];
-  return yield* inputError(`the catalogue only links a service that no longer exists for ${d.name}`, hints.join(". "));
+  const [one] = scoped === d ? [] : (scoped.resources ?? []);
+  const others = one ? liveResources(d.resources ?? [], list) : [];
+  const hints = [...(others.length ? [`Other resources (\`resource\`): ${others.join(" · ")}`] : []), deadHint(d, index)];
+  const what = one
+    ? `resource ${(d.resources ?? []).indexOf(one) + 1} of ${d.name} is on a service that no longer exists`
+    : `the catalogue only links a service that no longer exists for ${d.name}`;
+  return yield* inputError(what, hints.join(". "));
 });
 
 /** The record's access route. Only without `resource` and `type` may it become the PDOK API of the same title. */

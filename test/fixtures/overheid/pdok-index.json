@@ -1,620 +1,141 @@
-{
-  "title": "PDOK APIs",
-  "description": "Reduced copy of https://api.pdok.nl/index.json (2026-12-25) for tests; descriptions are cut.",
-  "apis": [
-    {
-      "title": "BGT Terugmeldingen (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/bgt-terugmeldingen/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "De BGT terugmeldingenservice bevat alle recente meldingen op BGT objecten waar twijfel over de juistheid bestaat.De service toont de locatie, inhoud en status van de meldingen. Ook een vermoedelijke fout in de BGT gecons",
-      "keywords": [
-        "Basisregistratie Grootschalige Topografie",
-        "BGT",
-        "terugmeldingen"
-      ]
-    },
-    {
-      "title": "BRT Achtergrondkaart (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/brt-achtergrondkaart/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "De BRT Achtergrondkaart is afgeleid uit TOP10NL uit de Basisregistratie Topografie (BRT).",
-      "keywords": [
-        "kadaster",
-        "brt",
-        "brt-a"
-      ]
-    },
-    {
-      "title": "BRT TOP10NL (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1/",
-          "rel": "root"
-        }
-      ],
-      "description": "TOP10NL is een digitaal objectgericht kaartbestand wat ten grondslag ligt aan de topografische kaart 1:10000 en wat veelvuldig in diverse GIS- en CAD-systemen wordt gebruikt voor ondergrond, analyse-, en beheers- en plan",
-      "keywords": [
-        "basisregistratie topografie",
-        "BRT",
-        "TOP10NL"
-      ]
-    },
-    {
-      "title": "Basisregistratie Adressen en Gebouwen (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/bag/ogc/v2/",
-          "rel": "root"
-        }
-      ],
-      "description": "De gegevens bestaan uit BAG-panden inclusief panden met de status 'gesloopt' en een deel van BAG-gegevens van deze panden met de zich daarin bevindende verblijfsobjecten en adresinformatie. Ook de ligplaatsen en standpla",
-      "keywords": [
-        "bag",
-        "basisregistratie",
-        "adressen"
-      ]
-    },
-    {
-      "title": "Basisregistratie Gewaspercelen (BRP) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/gewaspercelen/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "De BRP - Gewaspercelen bestaat uit de locatie van landbouwpercelen in Nederland met daaraan gekoppeld het geteelde gewas. Het bestand is een selectie van informatie uit de Basisregistratie Percelen (BRP) van Rijksdienst ",
-      "keywords": [
-        "Bodem",
-        "Landgebruik",
-        "Nationaal"
-      ]
-    },
-    {
-      "title": "Basisregistratie Grootschalige Topografie (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/bgt/ogc/v1/",
-          "rel": "root"
-        }
-      ],
-      "description": "De Basisregistratie Grootschalige Topografie (BGT) is de gedetailleerde grootschalige basiskaart (digitaal) van Nederland, waarin de ligging van alle fysieke objecten zoals gebouwen, wegen, water, spoorlijnen en (landbou",
-      "keywords": [
-        "bgt",
-        "basisregistratie",
-        "gebouwen"
-      ]
-    },
-    {
-      "title": "Beschermde Gebieden - Cultuurhistorie (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rce/beschermde-gebieden-cultuurhistorie/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "In deze dataset zijn de gegevens samengevoegd van een drietal datasets, namelijk: de dataset van de monumenten in Nederland die door het Rijk zijn aangewezen als beschermd monument, de dataset van de gebieden die zijn aa",
-      "keywords": [
-        "rijksmonument",
-        "monument",
-        "kunstgeschiedenis"
-      ]
-    },
-    {
-      "title": "Bestuurlijke Gebieden (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/",
-          "rel": "root"
-        }
-      ],
-      "description": "Overzicht van de bestuurlijke indeling van Nederland in gemeenten en provincies alsmede de rijksgrens. Gegevens zijn afgeleid uit de Basisregistratie Kadaster (BRK). Lees meer over de Bestuurlijke gebieden en bekijk de v",
-      "keywords": [
-        "Nationaal",
-        "Globaal",
-        "Lokaal"
-      ]
-    },
-    {
-      "title": "Bevindingen BGT-Kwaliteitsdashboard (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/bgt-kwaliteitsbevindingen/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "De Basisregistratie Grootschalige Topografie (BGT) is een gedetailleerde digitale kaart van Nederland. In de BGT worden objecten zoals gebouwen, wegen, water, spoorlijnen en groen op eenduidige manier vastgelegd. Heeft u",
-      "keywords": [
-        "Basisregistraties Grootschalige Topografie",
-        "BGT",
-        "Topografie"
-      ]
-    },
-    {
-      "title": "Bodemgebruik - Land Cover (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/brt-bodemgebruik/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "INSPIRE thema Bodemgebruik, gevuld met relevante objecten uit top10nl, beheerd door het Kadaster.",
-      "keywords": [
-        "Fysiek",
-        "Bedekking",
-        "Aardoppervlak"
-      ]
-    },
-    {
-      "title": "CBS Bestand Bodemgebruik 2010 (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/cbs/bestand-bodemgebruik-2010/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Het Bestand Bodemgebruik 2010 bevat digitale geometrie van het bodemgebruik in Nederland. Voorbeelden van het bodemgebruik zijn verkeersterreinen, bebouwing, recreatieterreinen en binnen- en buitenwater. De begrenzingen ",
-      "keywords": [
-        "bodemgebruik",
-        "land use",
-        "bodemfunctie"
-      ]
-    },
-    {
-      "title": "CBS Bestand Bodemgebruik 2015 (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/cbs/bestand-bodemgebruik-2015/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Het Bestand Bodemgebruik 2015 bevat digitale geometrie van het bodemgebruik in Nederland. Voorbeelden van het bodemgebruik zijn verkeersterreinen, bebouwing, recreatieterreinen en binnen- en buitenwater. De begrenzingen ",
-      "keywords": [
-        "bodemgebruik",
-        "land use",
-        "bodemfunctie"
-      ]
-    },
-    {
-      "title": "CBS Bestand Bodemgebruik 2017 (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/cbs/bestand-bodemgebruik-2017/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Het Bestand Bodemgebruik 2017 bevat digitale geometrie van het bodemgebruik in Nederland. Voorbeelden van het bodemgebruik zijn verkeersterreinen, bebouwing, recreatieterreinen en binnen- en buitenwater. De begrenzingen ",
-      "keywords": [
-        "Landgebruik",
-        "Nationaal",
-        "CBS"
-      ]
-    },
-    {
-      "title": "CBS Existing Land Use (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/cbs/landuse/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "This is the INSPIRE Existing Land Use data set of the Netherlands. It is based on the topographical map of the Netherlands (BRT) and aerial photo's of summer of 2017.",
-      "keywords": [
-        "Landgebruik",
-        "Nationaal",
-        "CBS"
-      ]
-    },
-    {
-      "title": "CBS Wijken en Buurten 2025 (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Het Bestand Wijk- en Buurtkaart 2025 bevat de geometrie van alle gemeenten, wijken en buurten in Nederland met als attribuut een aantal statistische kerncijfers. De begrenzingen van wijken en buurten zijn voor een groot ",
-      "keywords": [
-        "CBS",
-        "Wijken",
-        "Buurten"
-      ]
-    },
-    {
-      "title": "Gebieden met natuurrisico's - Overstromingen - Gevarengebied - Richtlijn Overstromingsrisico's (ROR) (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rws/overstromingen-gevarengebied/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Naar INSPIRE thema Gebieden met natuurrisico's - Overstromingen - Gevarengebied geharmoniseerde data bevat gebieden met potentieel significant overstromingsrisico in Nederland uit het rapport 'Overstromingsrisico's in Ne",
-      "keywords": [
-        "Richtlijn Overstromingsrisico",
-        "Natuurrisico",
-        "Overstroming"
-      ]
-    },
-    {
-      "title": "Gebieden met natuurrisico's - Overstromingen - Risicogebied - Richtlijn Overstromingsrisico's (ROR) (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rws/overstromingen-risicogebied/ogc/v2",
-          "rel": "root"
-        }
-      ],
-      "description": "Naar INSPIRE thema Gebieden met natuurrisico's - Overstromingen - Risicogebied geharmoniseerde data bevat gebieden met potentieel significant overstromingsrisico in Nederland uit het rapport 'Overstromingsrisico's in Ned",
-      "keywords": [
-        "Overstromingsgevaar gebieden - grote kans (Richtlijn Overstromingsrisico's)",
-        "Nationaal",
-        "Richtlijn Overstromingsrisico"
-      ]
-    },
-    {
-      "title": "Gewaspercelen (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/gewaspercelen-geharmoniseerd/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "De Gewaspercelen bestaan uit de locatie van landbouwpercelen in Nederland met daaraan gekoppeld het geteelde gewas. Het bestand is een selectie van informatie uit de Basisregistratie Percelen (BRP) van Rijksdienst voor O",
-      "keywords": [
-        "Nationaal",
-        "IACS",
-        "GSA"
-      ]
-    },
-    {
-      "title": "Hoofd spoorwegen volgens Richtlijn Omgevingslawaai 2022 (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/ienw/hoofdspoorwegen-omgevingslawaai-geharmoniseerd/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Het gaat om gegevens over de geluidbron 'Hoofd Spoorwegen'. Met deze data wordt invulling gegeven aan de eisen uit de Wet milieubeheer die voortvloeien uit de Europese richtlijn omgevingslawaai (2002/49/EG). De dataset, ",
-      "keywords": [
-        "Omgevingslawaai",
-        "Europese richtlijn omgevingslawaai",
-        "Environmental noise directive"
-      ]
-    },
-    {
-      "title": "Indicatieve aandachtsgebieden funderingsproblematiek (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/indicatieve-aandachtsgebieden-funderingsproblematiek/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Deze kaart toont het aantal woningen met een bouwjaar van voor 1970 in regio’s met een minder draagkrachtige bodem. De kaart vraagt aandacht voor mogelijke funderingsproblemen bij woningen van voor 1970. De kaart doet ge",
-      "keywords": [
-        "Bodem",
-        "Locatie",
-        "Ruimtelijke ordening/planning"
-      ]
-    },
-    {
-      "title": "Kadastrale Kaart (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/",
-          "rel": "root"
-        }
-      ],
-      "description": "Overzicht van de ligging van de kadastrale percelen in Nederland. Fungeert als schakel tussen terrein en registratie, vervult voor externe gebruiker vaak een referentiefunctie, een ondergrond ten opzichte waarvan de gebr",
-      "keywords": [
-        "Kadaster",
-        "Kadastrale percelen",
-        "Kadastrale grens"
-      ]
-    },
-    {
-      "title": "Maritieme grenzen - zeegrenzen Noordzee  (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/dienst-der-hydrografie/maritieme-grenzen-zeegrenzen-noordzee/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Maritieme grens tussen België en Nederland; Maritieme grens tussen Duitsland en Nederland op het Continentaal Plat voor het gedeelte nabij de kustlijn; Maritieme grens tussen Duitsland en Nederland op het Continentaal Pl",
-      "keywords": [
-        "Maritieme grens",
-        "basisset NOVEX",
-        "Nationaal"
-      ]
-    },
-    {
-      "title": "Nationaal wegenbestand - vaarwegen - Vaarwegvakken en kilometerpunten (NWB) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rws/nationaal-wegenbestand-vaarwegen/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Deze dataset bevat alleen de vaarwegvakken en kilometermarkeringen van het NWB - Vaarwegen. Het NWB - Vaarwegen bevat informatie van alle bevaarbare waterwegen voor de beroeps- en recreatievaart in Nederland met een mini",
-      "keywords": [
-        "Vervoersnetwerken",
-        "HVD",
-        "Mobiliteit"
-      ]
-    },
-    {
-      "title": "Nationaal wegenbestand - wegen - Wegvakken en hectometerpunten (NWB) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rws/nationaal-wegenbestand-wegen/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Deze dataset bevat alleen de wegvakken en hectometerpunten van het NWB - Wegen. Het NWB - Wegen is een digitaal geografisch bestand van alle wegen in Nederland. Opgenomen zijn alle wegen die worden beheerd door wegbeheer",
-      "keywords": [
-        "Vervoersnetwerken",
-        "Nationaal",
-        "voertuigen"
-      ]
-    },
-    {
-      "title": "Nationale Parken (INSPIRE Geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/nationale-parken-geharmoniseerd/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "In dit bestand zijn de grenzen opgenomen van de 21 Nationale Parken in Nederland, zoals die op diverse momenten zijn gepubliceerd in de Staatscourant (laatste wijziging: 16 oktober, WJZ/87108044). De toenmalige Minister ",
-      "keywords": [
-        "HVD",
-        "Aardobservatie en milieu",
-        "Nationaal"
-      ]
-    },
-    {
-      "title": "Nationale Parken (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/nationale-parken/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "In dit bestand zijn de grenzen opgenomen van Nationale Parken, zoals die op diverse momenten zijn gepubliceerd in de Staatscourant. Het bestand bevat in totaal 22 Nationale Parken: de toenmalige Minister van Landbouw, Na",
-      "keywords": [
-        "Beschermde gebieden",
-        "HVD",
-        "Aardobservatie en milieu"
-      ]
-    },
-    {
-      "title": "Natura 2000 (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/natura2000-geharmoniseerd/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Natura 2000 is het samenhangend netwerk van beschermde natuurgebieden in de Europese Unie bestaande uit Vogelrichtlijn- en Habitatrichtlijngebieden. Natura 2000-gebieden zijn een samenvoeging van beide. Bij de overgang n",
-      "keywords": [
-        "HVD",
-        "Aardobservatie en milieu",
-        "Nationaal"
-      ]
-    },
-    {
-      "title": "Natura 2000 (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/natura2000/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Natura 2000 is het samenhangend netwerk van beschermde natuurgebieden in de Europese Unie bestaande uit Vogelrichtlijn- en Habitatrichtlijngebieden. Natura 2000-gebieden zijn een samenvoeging van beide. Bij de overgang n",
-      "keywords": [
-        "Beschermde gebieden",
-        "HVD",
-        "Aardobservatie en milieu"
-      ]
-    },
-    {
-      "title": "Population Distribution (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/cbs/population-distribution/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "This dataset contains SDMX files with total population of the Netherlands according to the INSPIRE datamodel for Population Distribution version 3.0.",
-      "keywords": [
-        "CBS",
-        "grid",
-        "PD"
-      ]
-    },
-    {
-      "title": "Potentieel koude en warmte uit open en gesloten WKO systemen (GJ/ha.jaar) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/potentieel-warmte-koude-opslagsystemen/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Deze kaart is een weergave van het potentieel aan koude/warmte in GJ/(ha.jaar) dat uit open en gesloten WKO systemen gehaald kan worden.",
-      "keywords": [
-        "Energiebronnen",
-        "Nationaal",
-        "opslag van warmte"
-      ]
-    },
-    {
-      "title": "Spoorwegen (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/prorail/spoorwegen/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Deze service bevat de spoorverbindingen, inclusief kilometreringspunten, stations en overwegen.",
-      "keywords": [
-        "basisset NOVEX",
-        "Vervoersnetwerken"
-      ]
-    },
-    {
-      "title": "Stedelijk Water (Riolering) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rioned/beheer-stedelijk-watersystemen-gwsw/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Systemen voor stedelijk water met kenmerken gericht op beheeractiviteiten. Deze dataset omvat informatie over rioleringsgebieden bestaande uit riool-, transportstelsels  bestaande uit putten, (aansluit)leidingen, lozings",
-      "keywords": [
-        "Gwsw",
-        "Stedelijk water",
-        "Afvalwaterketen"
-      ]
-    },
-    {
-      "title": "Vervoersnetwerken - Wegen - Netwerk (INSPIRE geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rws/vervoersnetwerken-wegen-netwerk/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "De OGC API Features service Vervoersnetwerken - Wegen - Netwerk bevat het transportnetwerk en fysieke objecten die verbonden zijn aan transport over wegen.",
-      "keywords": [
-        "Vervoersnetwerken",
-        "Nationaal",
-        "Hoofdwegen (richtlijn omgevingslawaai)"
-      ]
-    },
-    {
-      "title": "Waterschappen Keringen IMWA (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/hwh/waterschappen-keringen-imwa/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Deze dataset is gebaseerd op (niet geharmoniseerde) data van alle waterschappen in Nederland conform het Informatiemodel water (IMWA). De data is gestructureerd volgens het Informatiemodel Water (IMWA), onderdeel van de ",
-      "keywords": [
-        "Basismateriaal",
-        "Bodemlaag",
-        "FilterVlijlaag"
-      ]
-    },
-    {
-      "title": "Waterschappen Kunstwerken IMWA (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/hwh/waterschappen-kunstwerken-imwa/ogc/v2",
-          "rel": "root"
-        }
-      ],
-      "description": "Deze dataset is gebaseerd op (niet geharmoniseerde) data van alle waterschappen in Nederland conform het Informatiemodel water (IMWA). De data is gestructureerd volgens het Informatiemodel Water (IMWA), onderdeel van de ",
-      "keywords": [
-        "waterstaatswerken",
-        "HVD",
-        "Aardobservatie en milieu"
-      ]
-    },
-    {
-      "title": "Waterschappen Waterbeheergebieden IMWA (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/hwh/waterschappen-waterbeheergebieden-imwa/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Deze dataset is gebaseerd op (niet geharmoniseerde) data van alle waterschappen in Nederland conform het Informatiemodel water (IMWA). De data is gestructureerd volgens het Informatiemodel Water (IMWA), onderdeel van de ",
-      "keywords": [
-        "peilbesluit",
-        "watersysteem",
-        "oppervlaktewaterregime"
-      ]
-    },
-    {
-      "title": "Wetlands (INSPIRE Geharmoniseerd) (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/wetlands-geharmoniseerd/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Wetlands zijn de natte natuurgebieden in Nederland. Het Wetland verdrag is op 2 februari 1971 te Ramsar in Iran ondertekend. Nederland was één van de zestien landen die het Verdrag toen ondertekende. In 1980 heeft Nederl",
-      "keywords": [
-        "HVD",
-        "Aardobservatie en milieu",
-        "Nationaal"
-      ]
-    },
-    {
-      "title": "Wetlands (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/wetlands/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Wetlands zijn de natte natuurgebieden in Nederland. Het Wetland verdrag is op 2 februari 1971 te Ramsar in Iran ondertekend. Nederland was één van de zestien landen die het Verdrag toen ondertekende. In 1980 heeft Nederl",
-      "keywords": [
-        "HVD",
-        "Aardobservatie en milieu",
-        "Nationaal"
-      ]
-    },
-    {
-      "title": "Windsnelheden 100m hoogte (OGC API)",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/rvo/windsnelheden/ogc/v1",
-          "rel": "root"
-        }
-      ],
-      "description": "Potentiekaart voor productie van duurzame elektriciteit. Deze bevat de kaart met gemiddelde windsnelheden op 100m hoogte.",
-      "keywords": [
-        "energiebronnen",
-        "wind",
-        "klimaat"
-      ]
-    },
-    {
-      "title": "BGT Download API",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/lv/bgt/download/v1_0/ui/",
-          "rel": "root"
-        }
-      ],
-      "description": "Met deze API is het mogelijk om gegevens uit de BGT dataset te downloaden. Deze BGT-gegevens zijn te downloaden voor gebruik in eigen GIS-software. De BGT-gegevens zijn als extract in GML of GML-light  of Stuf-geo formaa",
-      "keywords": [
-        "bgt",
-        "basisregistratie",
-        "gebouwen"
-      ]
-    },
-    {
-      "title": "PDOK Locatieserver",
-      "links": [
-        {
-          "href": "https://api.pdok.nl/bzk/locatieserver/search/v3_1/ui/",
-          "rel": "root"
-        }
-      ],
-      "description": "De PDOK Locatieserver is een open en gratis geocodeerservice waarmee gezocht kan worden op gegevens uit verschillende overheidsregistraties (bijvoorbeeld adressen, percelen en rijkswegen) om vervolgens doorgestuurd te wo",
-      "keywords": [
-        "Locatie",
-        "geocoderen",
-        "suggesties"
-      ]
-    }
-  ]
-}
+{"description":"Copy of https://api.pdok.nl/index.json (2026-12-25) for tests; descriptions are cut at 200 characters.","apis":[
+{"title":"3D Basisvoorziening (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/3d-basisvoorziening/ogc/v1","rel":"root"}],"description":"De 3D Basisvoorziening is een verzameling van ruimtelijke bestanden die hoogte informatie bevatten. Deze bestanden (collecties) worden op verschillende manieren gegenereerd. Er zijn acht collecties be"},
+{"title":"3D Geluid (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/3d-geluid/ogc/v1","rel":"root"}],"description":"Berekening aan geluid vanwege weg- en railverkeer en industrie vereisen een 3D omgevingsmodel. Op deze pagina vindt u datasets om u te ondersteunen met het opstellen van het model. De dataset is in op"},
+{"title":"3D Terugmeldingen (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/3d-basisvoorziening-terugmeldingen/ogc/v1","rel":"root"}],"description":"De 3D terugmeldingenservice bevat alle recente meldingen op 3D objecten waar twijfel over de juistheid bestaat.De service toont de locatie, inhoud en status van de meldingen. Ook een vermoedelijke fou"},
+{"title":"Aansluitende zone volgens UNCLOS - Noordzee (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/aansluitende-zone-volgens-unclos-noordzee/ogc/v1","rel":"root"}],"description":"Aansluitende zone van Nederland (12 tot 24 mijl uit de kust)"},
+{"title":"Administratieve Eenheden (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brk-administratieve-eenheden/ogc/v1","rel":"root"}],"description":"Overzicht van de bestuurlijke indeling van Nederland in gemeenten en provincies. Gegevens zijn gebaseerd op de dataset Bestuurlijke Gebieden, welke afgeleid is uit de Basisregistratie Kadaster (BRK)."},
+{"title":"Adressen (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/adressen-geharmoniseerd/ogc/v1","rel":"root"}],"description":"INSPIRE Adressen themalaag, gevuld met relevante objecten uit de Basisregistratie Adressen en Gebouwen (BAG), beheerd door het Kadaster."},
+{"title":"Agglomeraties gemeenten inclusief bevolkingsaantallen volgens Richtlijn Omgevingslawaai 2022 (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/ienw/agglomeraties-omgevingslawaai-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Gegevens over de geluidbron 'agglomeraties' omvatten stedelijke gebieden van aangewezen gemeenten. Met deze data wordt invulling gegeven aan de eisen uit de Wet milieubeheer die voortvloeien uit de Eu"},
+{"title":"Amplitude van het getij - ALAT boven ETRS89 (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/amplitude-getij-noordzee-alat-boven-etrs89/ogc/v1","rel":"root"}],"description":"Amplitude van het getij: verschil tussen ALAT en ETRS89 ellipsoïde"},
+{"title":"Amplitude van het getij - NAP boven ALAT (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/amplitude-getij-noordzee-nap-boven-alat/ogc/v1","rel":"root"}],"description":"Amplitude van het getij: verschil tussen (NAP boven ETRS89) - (ALAT boven ETRS89)"},
+{"title":"Amplitude van het getij - NAP boven ETRS89 (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/amplitude-getij-noordzee-nap-boven-etrs89/ogc/v1","rel":"root"}],"description":"Amplitude van het getij: verschil tussen NAP boven ETRS89"},
+{"title":"BAG Terugmeldingen (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/bag-terugmeldingen/ogc/v1","rel":"root"}],"description":"De BAG terugmeldingenservice bevat recente meldingen op informatie uit de Basisregistratie Adressen en Gebouwen (BAG) waarover twijfel bestaat. De service toont de locatie, inhoud en status van de mel"},
+{"title":"BGT Terugmeldingen (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/bgt-terugmeldingen/ogc/v1","rel":"root"}],"description":"De BGT terugmeldingenservice bevat alle recente meldingen op BGT objecten waar twijfel over de juistheid bestaat.De service toont de locatie, inhoud en status van de meldingen. Ook een vermoedelijke f"},
+{"title":"BRO - Grondwatermonitoring (GM) in samenhang - karakteristieken (OGC API)","links":[{"href":"https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1","rel":"root"}],"description":"Deze dataset bevat de gegevens van nederlandse grondwatermonitoring afkomstig uit de Basisregistratie Ondergrond (BRO). Het betreft de meest karakteristieke (ken)gegevens van grondwatermonitoringputte"},
+{"title":"BRT Achtergrondkaart (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brt-achtergrondkaart/ogc/v1","rel":"root"}],"description":"De BRT Achtergrondkaart is afgeleid uit TOP10NL uit de Basisregistratie Topografie (BRT)."},
+{"title":"BRT TOP10NL (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1/","rel":"root"}],"description":"TOP10NL is een digitaal objectgericht kaartbestand wat ten grondslag ligt aan de topografische kaart 1:10000 en wat veelvuldig in diverse GIS- en CAD-systemen wordt gebruikt voor ondergrond, analyse-,"},
+{"title":"BRT Terugmeldingen (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brt-terugmeldingen/ogc/v1","rel":"root"}],"description":"De BRT terugmeldingenservice bevat alle recente meldingen op BRT objecten waar twijfel over de juistheid bestaat. Zowel terugmeldingen op de TOP10 als meldingen die gemaakt zijn op de gegeneraliseerde"},
+{"title":"Basisregistratie Adressen en Gebouwen (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/bag/ogc/v2/","rel":"root"}],"description":"De gegevens bestaan uit BAG-panden inclusief panden met de status 'gesloopt' en een deel van BAG-gegevens van deze panden met de zich daarin bevindende verblijfsobjecten en adresinformatie. Ook de lig"},
+{"title":"Basisregistratie Gewaspercelen (BRP) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/gewaspercelen/ogc/v1","rel":"root"}],"description":"De BRP - Gewaspercelen bestaat uit de locatie van landbouwpercelen in Nederland met daaraan gekoppeld het geteelde gewas. Het bestand is een selectie van informatie uit de Basisregistratie Percelen (B"},
+{"title":"Basisregistratie Grootschalige Topografie (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/bgt/ogc/v1/","rel":"root"}],"description":"De Basisregistratie Grootschalige Topografie (BGT) is de gedetailleerde grootschalige basiskaart (digitaal) van Nederland, waarin de ligging van alle fysieke objecten zoals gebouwen, wegen, water, spo"},
+{"title":"Beschermde Gebieden - Cultuurhistorie (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rce/beschermde-gebieden-cultuurhistorie/ogc/v1","rel":"root"}],"description":"In deze dataset zijn de gegevens samengevoegd van een drietal datasets, namelijk: de dataset van de monumenten in Nederland die door het Rijk zijn aangewezen als beschermd monument, de dataset van de "},
+{"title":"Bestuurlijke Gebieden (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brk-bestuurlijke-gebieden/ogc/v1/","rel":"root"}],"description":"Overzicht van de bestuurlijke indeling van Nederland in gemeenten en provincies alsmede de rijksgrens. Gegevens zijn afgeleid uit de Basisregistratie Kadaster (BRK). Lees meer over de Bestuurlijke geb"},
+{"title":"Bevindingen BGT-Kwaliteitsdashboard (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/bgt-kwaliteitsbevindingen/ogc/v1","rel":"root"}],"description":"De Basisregistratie Grootschalige Topografie (BGT) is een gedetailleerde digitale kaart van Nederland. In de BGT worden objecten zoals gebouwen, wegen, water, spoorlijnen en groen op eenduidige manier"},
+{"title":"Blokindeling van het Nederlands Continentaal Plat volgens de Mijnbouwwet en Grensgebied volgens de Aanvullende Overeenkomst bij het Eems-Dollardverdrag (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/blokindeling-nederlands-continentaal-plat/ogc/v1","rel":"root"}],"description":"Blokindeling van het Nederlands Continentaal Plat volgens de Mijnbouwwet en Grensgebied volgens de Aanvullende Overeenkomst bij het Eems-Dollardverdrag."},
+{"title":"Bodemgebruik - Land Cover (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brt-bodemgebruik/ogc/v1","rel":"root"}],"description":"INSPIRE thema Bodemgebruik, gevuld met relevante objecten uit top10nl, beheerd door het Kadaster."},
+{"title":"CBS Bestand Bodemgebruik 2010 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/bestand-bodemgebruik-2010/ogc/v1","rel":"root"}],"description":"Het Bestand Bodemgebruik 2010 bevat digitale geometrie van het bodemgebruik in Nederland. Voorbeelden van het bodemgebruik zijn verkeersterreinen, bebouwing, recreatieterreinen en binnen- en buitenwat"},
+{"title":"CBS Bestand Bodemgebruik 2015 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/bestand-bodemgebruik-2015/ogc/v1","rel":"root"}],"description":"Het Bestand Bodemgebruik 2015 bevat digitale geometrie van het bodemgebruik in Nederland. Voorbeelden van het bodemgebruik zijn verkeersterreinen, bebouwing, recreatieterreinen en binnen- en buitenwat"},
+{"title":"CBS Bestand Bodemgebruik 2017 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/bestand-bodemgebruik-2017/ogc/v1","rel":"root"}],"description":"Het Bestand Bodemgebruik 2017 bevat digitale geometrie van het bodemgebruik in Nederland. Voorbeelden van het bodemgebruik zijn verkeersterreinen, bebouwing, recreatieterreinen en binnen- en buitenwat"},
+{"title":"CBS Bevolkingskernen 2011 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/bevolkingskernen-2011/ogc/v1","rel":"root"}],"description":"Het bestand bevolkingskernen 2011 bevat statistische kerncijfers per bevolkingskern. Lees voor meer informatie: https://www.cbs.nl/nl-nl/achtergrond/2014/13/bevolkingskernen-in-nederland-2011 Data en "},
+{"title":"CBS Bevolkingskernen 2021 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/bevolkingskernen-2021/ogc/v1","rel":"root"}],"description":"Het bestand bevolkingskernen 2021 bevat statistische kerncijfers per bevolkingskern."},
+{"title":"CBS Existing Land Use (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/landuse/ogc/v1","rel":"root"}],"description":"This is the INSPIRE Existing Land Use data set of the Netherlands. It is based on the topographical map of the Netherlands (BRT) and aerial photo's of summer of 2017."},
+{"title":"CBS Gebiedsindelingen 1995-2015 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/gebiedsindelingen-historisch/ogc/v1","rel":"root"}],"description":"Deze service bevat de CBS Gebiedsindelingen van 1995 t/m 2015. De volgende gebiedsindelingen kunnen voorkomen: Gemeente, Landsdeel, Provincie, Buurt, COROP-gebied, GGD-regio, NUTS1, NUTS2, NUTS3, Wijk"},
+{"title":"CBS Gebiedsindelingen 2016 t/m heden (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/gebiedsindelingen/ogc/v1","rel":"root"}],"description":"Deze service bevat de CBS Gebiedsindelingen vanaf 2016. De volgende gebiedsindelingen kunnen voorkomen: Gemeente, Landsdeel, Provincie, Buurt, COROP-gebied, GGD-regio, NUTS1, NUTS2, NUTS3, Wijk, COROP"},
+{"title":"CBS Postcode4 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/postcode4/ogc/v1","rel":"root"}],"description":"Het bestand CBSpostcode4 bevat statistische gegevens naar numeriek deel van een postcode (1234). In juni 2025 zijn gegevens over de jaren 2022 en 2023 aangevuld, het jaar 2024 is toegevoegd. Deze jare"},
+{"title":"CBS Postcode6 statistieken (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/postcode6/ogc/v1","rel":"root"}],"description":"Het bestand CBSpostcode6 bevat statistische gegevens voor afzonderlijke postcodes vanaf 2015. Met ingang van het tweede kwartaal 2025 zijn gegevens over het jaar 2024 toegevoegd en zijn het aantal geg"},
+{"title":"CBS Vierkantstatistieken 100m (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/vierkantstatistieken100m/ogc/v1","rel":"root"}],"description":"Het bestand CBS vierkanten 100m bevat statistische gegevens per 100 meter bij 100 meter vierkant. Met ingang van juni 2025 is het jaar 2024 toegevoegd en zijn het aantal kerncijfers van de jaren 2023 "},
+{"title":"CBS Vierkantstatistieken 500m (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/vierkantstatistieken500m/ogc/v1","rel":"root"}],"description":"Het bestand CBS vierkanten 500m bevat statistische gegevens per 500 meter bij 500 meter vierkant. Met ingang van juni 2025 is het jaar 2024 toegevoegd en zijn het aantal kerncijfers van de jaren 2023 "},
+{"title":"CBS Wijken en Buurten 2023 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/wijken-en-buurten-2023/ogc/v1","rel":"root"}],"description":"Het Bestand Wijk- en Buurtkaart 2023 bevat de geometrie van alle gemeenten, wijken en buurten in Nederland met als attribuut een aantal statistische kerncijfers. De begrenzingen van wijken en buurten "},
+{"title":"CBS Wijken en Buurten 2024 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/wijken-en-buurten-2024/ogc/v1","rel":"root"}],"description":"Het Bestand Wijk- en Buurtkaart 2024 bevat de geometrie van alle gemeenten, wijken en buurten in Nederland met als attribuut een aantal statistische kerncijfers. De begrenzingen van wijken en buurten "},
+{"title":"CBS Wijken en Buurten 2025 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/wijken-en-buurten-2025/ogc/v1","rel":"root"}],"description":"Het Bestand Wijk- en Buurtkaart 2025 bevat de geometrie van alle gemeenten, wijken en buurten in Nederland met als attribuut een aantal statistische kerncijfers. De begrenzingen van wijken en buurten "},
+{"title":"CBS Wijken en Buurten 2026 versie 0 (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/wijken-en-buurten-2026/ogc/v1","rel":"root"}],"description":"Het Bestand Wijk- en Buurtkaart 2026 bevat de geometrie van alle gemeenten, wijken en buurten in Nederland. De begrenzingen van wijken en buurten zijn gebaseerd op wat de gemeenten aan het CBS doorgev"},
+{"title":"CBS Wijken en Buurten historisch (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/wijken-en-buurten-historisch/ogc/v1","rel":"root"}],"description":"Het CBS Wijken en Buurten historisch bevat de geometrie van alle gemeenten, wijken en buurten in Nederland met als attribuut een aantal statistische kerncijfers. De begrenzingen van wijken en buurten "},
+{"title":"Eems-Dollardverdragsgebied (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/eemsmonding-volgens-eems-dollardverdrag/ogc/v1","rel":"root"}],"description":"Eemsmonding volgens het Eems-Dollardverdrag"},
+{"title":"Exclusieve Economische Zone volgens UNCLOS - Noordzee (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/exclusieve-economische-zone-volgens-unclos-noordzee/ogc/v1","rel":"root"}],"description":"Exclusieve Economische Zone van Nederland (tot 200 mijl uit de kust)"},
+{"title":"Faciliteiten voor productie en industrie - Productie-installaties - REV (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/productie-en-industrie-productie-installaties/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Faciliteiten voor productie en industrie geharmoniseerde data vanuit het thema SEVESO-inrichtingen uit het Register Externe Veiligheidsrisico's (REV) Een SEVESO-installatie is een t"},
+{"title":"Faciliteiten voor productie en industrie - Productiefaciliteiten - REV (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/productie-en-industrie-productiefaciliteiten/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Faciliteiten voor productie en industrie geharmoniseerde data vallend onder NACE versie 2 (Nomenclature statistique des activités économiques dans la Communauté européenne). In deze"},
+{"title":"Fysisch Geografische Regio's 2013 (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/fysisch-geografische-regios/ogc/v1","rel":"root"}],"description":"Indeling van Nederland in Fysisch-Geografische Regio's. Voor de omgrenzing van de Regio's is een zo consistent mogelijke lijst van beslisregels gehanteerd, vooral gebaseerd op de bodemtypen. Dit besta"},
+{"title":"Gebieden met natuurrisico's - Overstromingen - Gevarengebied - Richtlijn Overstromingsrisico's (ROR) (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/overstromingen-gevarengebied/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Gebieden met natuurrisico's - Overstromingen - Gevarengebied geharmoniseerde data bevat gebieden met potentieel significant overstromingsrisico in Nederland uit het rapport 'Overstr"},
+{"title":"Gebieden met natuurrisico's - Overstromingen - Risicogebied - Richtlijn Overstromingsrisico's (ROR) (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/overstromingen-risicogebied/ogc/v2","rel":"root"}],"description":"Naar INSPIRE thema Gebieden met natuurrisico's - Overstromingen - Risicogebied geharmoniseerde data bevat gebieden met potentieel significant overstromingsrisico in Nederland uit het rapport 'Overstro"},
+{"title":"Gebiedsbeheer eenheden - Kwetsbaar gebied - Agglomeraties - RSA (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/kwetsbaar-gebied-agglomeraties/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Gebiedsbeheer, gebieden waar beperkingen gelden, gereguleerde gebieden en rapportage-eenheden geharmoniseerde agglomeraties zoals gerapporteerd naar de Europese Commissie tbv EU rap"},
+{"title":"Gebiedsbeheer eenheden - Kwetsbaar gebied - RSA (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/kwetsbaar-gebied/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Gebiedsbeheer, gebieden waar beperkingen gelden, gereguleerde gebieden en rapportage-eenheden geharmoniseerd kwetsbaar gebied zoals gerapporteerd naar de Europese Commissie tbv EU r"},
+{"title":"Gebouwen (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/gebouwen-geharmoniseerd/ogc/v1","rel":"root"}],"description":"INSPIRE Gebouwen, geharmoniseerd, gevuld met relevante gebouwen afkomstig uit de Basisregistratie Adressen en Gebouwen (BAG), beheerd door het Kadaster."},
+{"title":"Geografische Namen (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brt-geografische-namen/ogc/v1","rel":"root"}],"description":"INSPIRE Geografische Namen themalaag, geharmoniseerd, gevuld met relevante objecten uit TOP10NL (onderdeel van de Basisregistratie Topografie (BRT)), geproduceerd en beheerd door het Kadaster. Het is "},
+{"title":"Geografische Namen (Nat) - Nederland (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/geografische-namen-nat-nederland/ogc/v1","rel":"root"}],"description":"Geografische Namen van het Nederlandse Continentaal Plat, de Waddenzee, het IJsselmeer en Randmeren en de Zeeuwse en Zuidhollandse Wateren onderhouden door de Dienst der Hydrografie."},
+{"title":"Geometrieën Omgevingswet API (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/omgevingswet-geometrieen/ogc/v2","rel":"root"}],"description":"De Geometrieën Omgevingswet API ontsluit twee vector tile-datasets met daarin de geometrieën uit omgevingsdocumenten en vergunningen. De geometrieën zijn beschikbaar in RD-formaat en kennen elk één at"},
+{"title":"Gewaspercelen (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/gewaspercelen-geharmoniseerd/ogc/v1","rel":"root"}],"description":"De Gewaspercelen bestaan uit de locatie van landbouwpercelen in Nederland met daaraan gekoppeld het geteelde gewas. Het bestand is een selectie van informatie uit de Basisregistratie Percelen (BRP) va"},
+{"title":"Habitatrichtlijn verspreiding van habitattypen (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/habitatrichtlijn-verspreiding-typen/ogc/v1","rel":"root"}],"description":"Kaart met de verspreiding van habitattypen voor de Artikel 17 rapportage Habitatrichtlijn voor periode 2007 - 2012"},
+{"title":"Habitatrichtlijn verspreiding van soorten (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/habitatrichtlijn-verspreiding-soorten/ogc/v1","rel":"root"}],"description":"Kaart met de verspreiding van soorten voor de Artikel 17 rapportage Habitatrichtlijn voor periode 2007 - 2012"},
+{"title":"Hoofd Luchtvervoersnetwerk volgens Richtlijn Omgevingslawaai 2022 (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/ienw/hoofd-luchtvervoersnetwerk-omgevingslawaai-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Het gaat om gegevens over de geluidbron 'Hoofd Luchtvervoersnetwerk'. Met deze data wordt invulling gegeven aan de eisen uit de Wet milieubeheer die voortvloeien uit de Europese richtlijn omgevingslaw"},
+{"title":"Hoofd spoorwegen volgens Richtlijn Omgevingslawaai 2022 (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/ienw/hoofdspoorwegen-omgevingslawaai-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Het gaat om gegevens over de geluidbron 'Hoofd Spoorwegen'. Met deze data wordt invulling gegeven aan de eisen uit de Wet milieubeheer die voortvloeien uit de Europese richtlijn omgevingslawaai (2002/"},
+{"title":"Hoofdwegen volgens Richtlijn Omgevingslawaai 2022 (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/ienw/hoofdwegen-omgevingslawaai-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Het gaat om gegevens over de geluidbron 'Hoofdwegen'. Met deze data wordt invulling gegeven aan de eisen uit de Wet milieubeheer die voortvloeien uit de Europese richtlijn omgevingslawaai (2002/49/EG)"},
+{"title":"Human Health Statistics Netherlands (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/human-health-statistics/ogc/v1","rel":"root"}],"description":"This meta data record refers to SDMX files with human Health data like total number of death per 100.000 people or number of doctors in the Netherlands per NUTS2 region."},
+{"title":"Hydrografie (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brt-hydrografie/ogc/v1","rel":"root"}],"description":"INSPIRE Hydrografie zoals bedoeld in de beschrijving van de zee, meren, rivieren en andere wateren, met hun verschijningsvormen."},
+{"title":"Hydrografie - Netwerk - NHI (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/hydrografie-netwerk/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Hydrography - Network geharmoniseerd Nationaal Hydrologisch Instrumentarium netwerkschematisaties (NHI). Het netwerk applicatie schema bevat ruimtelijke objecten verbonden met een h"},
+{"title":"Indicatieve aandachtsgebieden funderingsproblematiek (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/indicatieve-aandachtsgebieden-funderingsproblematiek/ogc/v1","rel":"root"}],"description":"Deze kaart toont het aantal woningen met een bouwjaar van voor 1970 in regio’s met een minder draagkrachtige bodem. De kaart vraagt aandacht voor mogelijke funderingsproblemen bij woningen van voor 19"},
+{"title":"Invasieve Exoten (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/invasieve-exoten-geharmoniseerd/ogc/v2","rel":"root"}],"description":"Verspreidingskaart van soorten die op de Unielijst voor zorgwekkende invasieve uitheemse soorten staan en die in Nederland voorkomen (peildatum 31 12 2024). Zoektermen: invasieve exoten, invasieve uit"},
+{"title":"KRM Beschermde Gebieden (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/krm-beschermde-gebieden/ogc/v1","rel":"root"}],"description":"Deze dataset bevat de gebieden die zijn beschermd op basis van de Kaderrichtlijn Mariene Strategie (KRM) ten behoeve van de bescherming van de zeebodem en het zeebodemhabitat. De KRM heeft tot doel om"},
+{"title":"KRM beschermde gebieden (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/kaderrichtlijn-mariene-strategie-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Deze dataset bevat de gebieden die zijn beschermd op basis van de Kaderrichtlijn Mariene Strategie (KRM) ten behoeve van de bescherming van de zeebodem en het zeebodemhabitat. De KRM heeft tot doel om"},
+{"title":"Kadastrale Kaart (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brk-kadastrale-kaart/ogc/v1/","rel":"root"}],"description":"Overzicht van de ligging van de kadastrale percelen in Nederland. Fungeert als schakel tussen terrein en registratie, vervult voor externe gebruiker vaak een referentiefunctie, een ondergrond ten opzi"},
+{"title":"Kadastrale Percelen (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brk-kadastrale-percelen/ogc/v1","rel":"root"}],"description":"Overzicht van de ligging van de kadastrale percelen in Nederland. Fungeert als schakel tussen terrein en registratie, vervult voor externe gebruiker vaak een referentiefunctie, een ondergrond ten opzi"},
+{"title":"Kaderrichtlijn Mariene Strategie Nederland (OGC API)","links":[{"href":"https://api.pdok.nl/rws/kaderrichtlijn-mariene-strategie/ogc/v1","rel":"root"}],"description":"De OGC API Features service Kaderrichtlijn Mariene Strategie bevat het toepassingsgebied, de rapportage-eenheden en de bevroren monitoringsdata voor de Kaderrichtlijn Mariene Strategie."},
+{"title":"Maritieme grenzen - basislijn Noordzee (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/maritieme-grenzen-basislijn-noordzee/ogc/v1","rel":"root"}],"description":"Basislijn van de Nederlandse kust voor de Noordzee, dit is de basis voor de lijn op 1 Nautische Mijl (M) vanaf de basislijn van de Nederlandse kust, lijn op 3 Nautische Mijl (M) vanaf de basislijn van"},
+{"title":"Maritieme grenzen - zeegrenzen Noordzee  (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/maritieme-grenzen-zeegrenzen-noordzee/ogc/v1","rel":"root"}],"description":"Maritieme grens tussen België en Nederland; Maritieme grens tussen Duitsland en Nederland op het Continentaal Plat voor het gedeelte nabij de kustlijn; Maritieme grens tussen Duitsland en Nederland op"},
+{"title":"Mossel- en oesterhabitats (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/mossel-en-oesterhabitats/ogc/v1","rel":"root"}],"description":"Dit betreft een bestandsopname van het areaal mossel en oesterbanken op de droogvallende platen in de Waddenzee. Deze bestandsopname wordt 1 maal per jaar in het voorjaar uitgevoerd door Wageningen Ma"},
+{"title":"Mosselzaadinvanginstallaties (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/mosselzaadinvanginstallaties/ogc/v1","rel":"root"}],"description":"Percelen, in rijkseigendom, waarop mosselzaadinvanginstallatie's zijn toegestaan. Een mosselzaadinvanginstallatie (MZI) is een in de bodem verankerde constructie bestaande uit touwen en netwerk, waarm"},
+{"title":"Nationaal Beschermde Gebieden (CDDA) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/nationaal-beschermde-gebieden-cdda/ogc/v1","rel":"root"}],"description":"In deze dataset is de zogeheten common database of designated areas (cdda) weergegeven. Deze database is onderdeel van de jaarlijkse rapportage vanuit Nederland aan de EEA. De cdda bestaat uit de natu"},
+{"title":"Nationaal Hydrologisch Instrumentarium (NHI) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/nationaal-hydrologisch-instrumentarium-netwerkschematisatie/ogc/v1","rel":"root"}],"description":"Nationaal Hydrologisch Instrumentarium (NHI) - netwerkschematisatie"},
+{"title":"Nationaal wegenbestand - vaarwegen - Vaarwegvakken en kilometerpunten (NWB) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/nationaal-wegenbestand-vaarwegen/ogc/v1","rel":"root"}],"description":"Deze dataset bevat alleen de vaarwegvakken en kilometermarkeringen van het NWB - Vaarwegen. Het NWB - Vaarwegen bevat informatie van alle bevaarbare waterwegen voor de beroeps- en recreatievaart in Ne"},
+{"title":"Nationaal wegenbestand - wegen - Wegvakken en hectometerpunten (NWB) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/nationaal-wegenbestand-wegen/ogc/v1","rel":"root"}],"description":"Deze dataset bevat alleen de wegvakken en hectometerpunten van het NWB - Wegen. Het NWB - Wegen is een digitaal geografisch bestand van alle wegen in Nederland. Opgenomen zijn alle wegen die worden be"},
+{"title":"Nationale Parken (INSPIRE Geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/nationale-parken-geharmoniseerd/ogc/v1","rel":"root"}],"description":"In dit bestand zijn de grenzen opgenomen van de 21 Nationale Parken in Nederland, zoals die op diverse momenten zijn gepubliceerd in de Staatscourant (laatste wijziging: 16 oktober, WJZ/87108044). De "},
+{"title":"Nationale Parken (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/nationale-parken/ogc/v1","rel":"root"}],"description":"In dit bestand zijn de grenzen opgenomen van Nationale Parken, zoals die op diverse momenten zijn gepubliceerd in de Staatscourant. Het bestand bevat in totaal 22 Nationale Parken: de toenmalige Minis"},
+{"title":"Natura 2000 (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/natura2000-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Natura 2000 is het samenhangend netwerk van beschermde natuurgebieden in de Europese Unie bestaande uit Vogelrichtlijn- en Habitatrichtlijngebieden. Natura 2000-gebieden zijn een samenvoeging van beid"},
+{"title":"Natura 2000 (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/natura2000/ogc/v1","rel":"root"}],"description":"Natura 2000 is het samenhangend netwerk van beschermde natuurgebieden in de Europese Unie bestaande uit Vogelrichtlijn- en Habitatrichtlijngebieden. Natura 2000-gebieden zijn een samenvoeging van beid"},
+{"title":"Natuurmeting op Kaart 2014 (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/natuurmeting-op-kaart-2014/ogc/v1","rel":"root"}],"description":"De Natuurmeting Op Kaart 2014 (NOK2014) geeft een landelijk beeld van de realisatie van de Ecologische Hoofdstructuur (EHS), Recreatie om de Stad (RodS) en Robuuste Ecologische VerbindingsZones (REVZ)"},
+{"title":"Nederlands deel Particularly Sensitive Sea Area (PSSA) Waddenzee (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/nederlands-deel-particularly-sensitive-sea-area-waddenzee/ogc/v1","rel":"root"}],"description":"Nederlands deel Particularly Sensitive Sea Area (PSSA) Waddenzee vastgesteld door IMO"},
+{"title":"Nuts- en Overheidsdiensten - Milieu management voorziening - Rioolnetwerk - RSA (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/rioolnetwerk-milieumanagementvoorziening/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Nutsdiensten en overheidsdiensten geharmoniseerde riool water zuiveringsinstallaties (RWZI's) zoals gerapporteerd naar de Europese Commissie tbv EU rapportage Stedelijk Afvalwater 2"},
+{"title":"Nuts- en Overheidsdiensten - Rioolnetwerk - Leidingelementen - RSA (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/rioolnetwerk-leidingelementen/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Nutsdiensten en overheidsdiensten geharmoniseerde lozingspunten zoals gerapporteerd naar de Europese Commissie tbv EU rapportage Stedelijk Afvalwater 2020."},
+{"title":"Overheidsdiensten (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kvk/overheidsdiensten-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Het handelsregister is een door de overheid gehouden register, waarin rechtspersonen en ondernemingen vermeld staan met hun gegevens. Dit betreft een geharmoniseerde subset in het kader van INSPIRE an"},
+{"title":"Population Distribution (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/population-distribution/ogc/v1","rel":"root"}],"description":"This dataset contains SDMX files with total population of the Netherlands according to the INSPIRE datamodel for Population Distribution version 3.0."},
+{"title":"Potentieel koude en warmte uit open en gesloten WKO systemen (GJ/ha.jaar) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/potentieel-warmte-koude-opslagsystemen/ogc/v1","rel":"root"}],"description":"Deze kaart is een weergave van het potentieel aan koude/warmte in GJ/(ha.jaar) dat uit open en gesloten WKO systemen gehaald kan worden."},
+{"title":"Potentiekaart Omgevingswarmte (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/potentiekaart-omgevingswarmte/ogc/v1","rel":"root"}],"description":"De WarmteAtlas Nederland is een digitale, geografische kaart waarop warmteaanbod en -vraag in ons land zijn aangegeven. Aan de aanbodkant gaat het om (potentieel) geschikte locaties van warmte- en kou"},
+{"title":"Potentiekaart Reststromen: Potentieel biogas & Potentieel houtachtige biomassa per gemeente (GJ/ha.jaar) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/potentiekaart-reststromen/ogc/v1","rel":"root"}],"description":"Deze kaart geeft het totale potentieel weer voor biogas productie op basis van potentiele reststromen uit Mest, Akkerbouw en Groente,Fruit en Tuinafval in GJ/(ha.jaar). Gegevens per gemeente."},
+{"title":"Potentiekaart Restwarmte (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/potentiekaart-restwarmte/ogc/v1","rel":"root"}],"description":"Ligging Industrie (met restwarmte potentie) en CO2 emissies"},
+{"title":"Publiekrechtelijke Beperkingen Wkpb (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brk-publiekrechtelijke-beperkingen-wkpb/ogc/v1/","rel":"root"}],"description":"Wet kenbaarheid publiekrechtelijke beperkingen onroerende zaken betreft door overheid opgelegde beperkingen op een stuk grond of een gebouw. Lees meer over WKPB en bekijk de WKPB vector tiles in de Ve"},
+{"title":"RD info (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/rdinfo/ogc/v1","rel":"root"}],"description":"Overzicht van de ligging van de RD-punten, GNSS-referentiestations en GNSS-kernnetpunten in Nederland met de bijbehorende omschrijvingen en coordinaten in het stelsel van de Rijksdriehoeksmeting (RD) "},
+{"title":"Referentiepercelen (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/referentiepercelen-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Nederland. De geometrie is afgeleid van de Basisregistratie Grootschalige Topografie (BGT) en is geharmoniseerd volgens INSPIRE-richtlijnen voor referentiepercelen. De dataset is een afgeleide, landsd"},
+{"title":"Referentiepercelen (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/referentiepercelen/ogc/v1","rel":"root"}],"description":"Geografische afbakening (gebaseerd op de BGT) van landbouwgrond en landschapselementen in Nederland. Gronden die worden gebruikt als bouwland, blijvend grasland, teelt van blijvende gewassen of landsc"},
+{"title":"Richtlijn Stedelijk Afvalwater (RSA) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/richtlijn-stedelijk-afvalwater/ogc/v1","rel":"root"}],"description":"Deze Richtlijn Stedelijk Afvalwater API bevat de meest actuele versie van agglomeraties, rioolwaterzuiveringsinstallaties (RWZI's), lozingspunten en kwetsbare gebieden zoals gerapporteerd naar de Euro"},
+{"title":"Scheepvaart Verkeersscheidingsstelsel Noordzee (Nederlands Continentaal Plat) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/scheepvaart-verkeersscheidingsstelsel-noordzee/ogc/v1","rel":"root"}],"description":"Het Scheepvaart Verkeersscheidingsstelsel Noordzee bevat kilometerpunten op de as van de vaargeulen op het Nederlands Continentaal Plat, Ankergebieden, vaargeulen, begrenzing en zonering. Deze dataset"},
+{"title":"Schelpdierpercelen (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/schelpdierpercelen-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Percelen, in rijkseigendom, in de Kustwateren en het Grevelingenmeer, waar de huurder mosselen dan wel oesters mag kweken en oogsten."},
+{"title":"Schelpdierpercelen (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/schelpdierpercelen/ogc/v1","rel":"root"}],"description":"Percelen, in rijkseigendom, in de Kustwateren en het Grevelingenmeer, waar de huurder mosselen dan wel oesters mag kweken en oogsten."},
+{"title":"Spoorwegen (OGC API)","links":[{"href":"https://api.pdok.nl/prorail/spoorwegen/ogc/v1","rel":"root"}],"description":"Deze service bevat de spoorverbindingen, inclusief kilometreringspunten, stations en overwegen."},
+{"title":"Statistical Units Vector (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/statistical-units-vector/ogc/v1","rel":"root"}],"description":"This dataset contains the statistical Units of the Netherlands according to the INSPIRE datamodel for Statistical Units version 4.0. It contains the following SU-types: buurt, wijk, gemeente, provinci"},
+{"title":"Stedelijk Water (Riolering) (OGC API)","links":[{"href":"https://api.pdok.nl/rioned/beheer-stedelijk-watersystemen-gwsw/ogc/v1","rel":"root"}],"description":"Systemen voor stedelijk water met kenmerken gericht op beheeractiviteiten. Deze dataset omvat informatie over rioleringsgebieden bestaande uit riool-, transportstelsels  bestaande uit putten, (aanslui"},
+{"title":"Territoriale Zee volgens UNCLOS - Noordzee (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/territoriale-zee-volgens-unclos-noordzee/ogc/v1","rel":"root"}],"description":"Territoriale Zee van Nederland (tot 12 mijl uit de kust)"},
+{"title":"Terugmeldingen op luchtvaartobstakels (AERO) (OGC API)","links":[{"href":"https://api.pdok.nl/defensie/luchtvaartobstakels-terugmeldingen/ogc/v1","rel":"root"}],"description":"Deze terugmeldingenservice bevat alle recente meldingen op aeronautische (luchtvaart) obstakels (AERO). Dit zijn obstakels voor de luchtvaart met een minimale hoogte van 15 meter/50 feet vanaf de gron"},
+{"title":"Vaarweg Netwerk Data Service - bevaarbaarheid (OGC API)","links":[{"href":"https://api.pdok.nl/rws/vaarweg-netwerk-data-service-bevaarbaarheid/ogc/v1","rel":"root"}],"description":"Vaarweg Netwerk Data Service (VNDS) - bevaarbaarheid is de selectie bevaarbaarheid van de vaarwegen uit Fairway Information Services (FIS). In FIS-VNDS is voor iedere haven, vaarweg of een deel daarva"},
+{"title":"Vaarwegmarkeringen Nederland (OGC API)","links":[{"href":"https://api.pdok.nl/rws/vaarwegmarkeringen-nederland/ogc/v1","rel":"root"}],"description":"Vaste en drijvende markeringen (boeien en bakens) van Nederland incl. Nederlands Continentaal Plat van de Noordzee. Deze dataset is aangemerkt als As-Is bron voor EU-doelen."},
+{"title":"Vervoersnetwerken (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brt-vervoersnetwerken/ogc/v1","rel":"root"}],"description":"INSPIRE transportnetwerken, geharmoniseerd, gevuld met relevante objecten uit TOP10NL (onderdeel van de Basisregistreatie Topografie BRT), geproduceerd en beheerd door het Kadaster."},
+{"title":"Vervoersnetwerken - Vaarwegen - Netwerk (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/vervoersnetwerken-vaarwegen-netwerk/ogc/v1","rel":"root"}],"description":"Naar INSPIRE thema Vervoersnetwerken - Vaarwegen geharmoniseerde datasets van alleen de vaarwegvakken en kilometermarkeringen uit het NWB - Vaarwegen. Het Nationaal Wegen Bestand (NWB) - Vaarwegen bev"},
+{"title":"Vervoersnetwerken - Wegen - Netwerk (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/vervoersnetwerken-wegen-netwerk/ogc/v1","rel":"root"}],"description":"De OGC API Features service Vervoersnetwerken - Wegen - Netwerk bevat het transportnetwerk en fysieke objecten die verbonden zijn aan transport over wegen."},
+{"title":"Vierkant 1 kilometer bij 1 kilometer Nederland LAEA (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/vierkant-1km-laea/ogc/v1","rel":"root"}],"description":"Het bestand vierkant 1 kilometer bij 1 kilometer Nederland LAEA bevat alle vierkanten van 1 kilometer bij 1 kilometer gelegen boven land van Nederland, afgeleid door Eurostat, met hun codering."},
+{"title":"Vierkant 500 meter bij 500 meter Nederland (OGC API)","links":[{"href":"https://api.pdok.nl/cbs/vierkant-500m/ogc/v1","rel":"root"}],"description":"Het bestand Vierkant 500 meter bij 500 meter bevat alle vierkanten op land van Nederland, aangevuld met groter wateren. Vierkanten bevatten een codering."},
+{"title":"Visserijmaatregelen Noordzee (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/visserijmaatregelen-noordzee-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Deze dataset bevat alle gebieden waar visserijmaatregelen gelden op de Noordzee (exclusief de Delta en de Waddenzee). De maatregelen zijn getroffen op basis van het Gemeenschappelijk Visserijbeleid (G"},
+{"title":"Visserijmaatregelen Noordzee (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/visserijmaatregelen-noordzee/ogc/v1","rel":"root"}],"description":"Deze dataset bevat alle gebieden waar visserijmaatregelen gelden op de Noordzee (exclusief de Delta en de Waddenzee). De maatregelen zijn getroffen op basis van het Gemeenschappelijk Visserijbeleid (G"},
+{"title":"Vogelrichtlijn verspreiding van soorten (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/vogelrichtlijn-verspreiding-soorten/ogc/v1","rel":"root"}],"description":"Kaart met de verspreiding van soorten voor de Artikel 12 rapportage Vogelrichtlijn periode 2007 - 2012"},
+{"title":"Vogelrichtlijn verspreidingsgebied van soorten (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/vogelrichtlijn-verspreidingsgebied-soorten/ogc/v1","rel":"root"}],"description":"Kaart met het verspreidinggebied van soorten voor de Artikel 12 Vogelrichtlijn rapportage periode 2007 - 2012"},
+{"title":"Waterschappen Hydrografie (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/hwh/waterschappen-hydrografie/ogc/v1","rel":"root"}],"description":"Hydrografie waterschappen INSPIRE bevat Annex I objecten: - Overkruising, d.w.z. aquaduct/brug/duiker/sifon (Crossing) - Peilgebied (DrainageBasin) - Dam/stuw (DamOrWeir) - Schutsluis (Lock) - Sluis o"},
+{"title":"Waterschappen Keringen IMWA (OGC API)","links":[{"href":"https://api.pdok.nl/hwh/waterschappen-keringen-imwa/ogc/v1","rel":"root"}],"description":"Deze dataset is gebaseerd op (niet geharmoniseerde) data van alle waterschappen in Nederland conform het Informatiemodel water (IMWA). De data is gestructureerd volgens het Informatiemodel Water (IMWA"},
+{"title":"Waterschappen Kunstwerken IMWA (OGC API)","links":[{"href":"https://api.pdok.nl/hwh/waterschappen-kunstwerken-imwa/ogc/v2","rel":"root"}],"description":"Deze dataset is gebaseerd op (niet geharmoniseerde) data van alle waterschappen in Nederland conform het Informatiemodel water (IMWA). De data is gestructureerd volgens het Informatiemodel Water (IMWA"},
+{"title":"Waterschappen Oppervlaktewateren IMWA (OGC API)","links":[{"href":"https://api.pdok.nl/hwh/waterschappen-oppervlaktewateren-imwa/ogc/v1","rel":"root"}],"description":"Deze dataset is gebaseerd op (niet geharmoniseerde) data van alle waterschappen in Nederland conform het Informatiemodel water (IMWA). De data is gestructureerd volgens het Informatiemodel Water (IMWA"},
+{"title":"Waterschappen Waterbeheergebieden IMWA (OGC API)","links":[{"href":"https://api.pdok.nl/hwh/waterschappen-waterbeheergebieden-imwa/ogc/v1","rel":"root"}],"description":"Deze dataset is gebaseerd op (niet geharmoniseerde) data van alle waterschappen in Nederland conform het Informatiemodel water (IMWA). De data is gestructureerd volgens het Informatiemodel Water (IMWA"},
+{"title":"Waterschappen Waterketen DAMO (OGC API)","links":[{"href":"https://api.pdok.nl/hwh/waterschappen-waterketen-damo/ogc/v1","rel":"root"}],"description":"Deze dataset is gebaseerd op (geharmoniseerde) data van alle waterschappen in Nederland conform DAMO Waterketen waarbij we zoveel mogelijk rekening hebben gehouden met het Gegevenswoordenboek Stedelij"},
+{"title":"Waterschappen Waterstaatskundige zoneringen waterstaatswerk IMWA (OGC API)","links":[{"href":"https://api.pdok.nl/hwh/waterschappen-zoneringen-imwa/ogc/v1","rel":"root"}],"description":"Deze dataset is gebaseerd op (niet geharmoniseerde) data van alle waterschappen in Nederland conform het Informatiemodel water (IMWA). De data is gestructureerd volgens het Informatiemodel Water (IMWA"},
+{"title":"Weggegevens (WEGGEG) (OGC API)","links":[{"href":"https://api.pdok.nl/rws/weggegevens/ogc/v1","rel":"root"}],"description":"Dit is de OGC API Features service van de dataset Weggegevens (WEGGEG). Deze dataset bevat de rijstroken en maximumsnelheden uit de weggegevens van de Nederlandse Rijkswegen. Deze kunnen gekoppeld wor"},
+{"title":"Wetlands (INSPIRE Geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/wetlands-geharmoniseerd/ogc/v1","rel":"root"}],"description":"Wetlands zijn de natte natuurgebieden in Nederland. Het Wetland verdrag is op 2 februari 1971 te Ramsar in Iran ondertekend. Nederland was één van de zestien landen die het Verdrag toen ondertekende. "},
+{"title":"Wetlands (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/wetlands/ogc/v1","rel":"root"}],"description":"Wetlands zijn de natte natuurgebieden in Nederland. Het Wetland verdrag is op 2 februari 1971 te Ramsar in Iran ondertekend. Nederland was één van de zestien landen die het Verdrag toen ondertekende. "},
+{"title":"Windsnelheden 100m hoogte (OGC API)","links":[{"href":"https://api.pdok.nl/rvo/windsnelheden/ogc/v1","rel":"root"}],"description":"Potentiekaart voor productie van duurzame elektriciteit. Deze bevat de kaart met gemiddelde windsnelheden op 100m hoogte."},
+{"title":"Zeegebieden (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/kadaster/brt-zeegebieden/ogc/v1","rel":"root"}],"description":"INSPIRE Zeegebieden themalaag, geharmoniseerd, gevuld met relevante objecten uit TOP10NL (onderdeel van de Basisregistratie Topografie (BRT)), geproduceerd en beheerd door het Kadaster. De dataset bev"},
+{"title":"Zones volgens EU Gemeenschappelijk Visserijbeleid (INSPIRE geharmoniseerd) (OGC API)","links":[{"href":"https://api.pdok.nl/dienst-der-hydrografie/zones-eu-gemeenschappelijk-visserijbeleid/ogc/v1","rel":"root"}],"description":"Gebieden in de Territoriale Zee: Zone 0-3 Mijl zonder toegang volgens het Gemeenschappelijk Visserijbeleid (GVB), Zone 0-6 Mijl zonder toegang volgens het Gemeenschappelijk Visserijbeleid (GVB), Zone "},
+{"title":"BGT Download API","links":[{"href":"https://api.pdok.nl/lv/bgt/download/v1_0/ui/","rel":"root"}],"description":"Met deze API is het mogelijk om gegevens uit de BGT dataset te downloaden. Deze BGT-gegevens zijn te downloaden voor gebruik in eigen GIS-software. De BGT-gegevens zijn als extract in GML of GML-light"},
+{"title":"Kadastralekaart Download API","links":[{"href":"https://api.pdok.nl/kadaster/kadastralekaart/download/v5_0/ui","rel":"root"}],"description":"Met deze API is het mogelijk om gegevens uit de Kadastralekaart dataset te downloaden. Dit document bevat alleen informatie m.b.t. het gebruik van deze API. De Kadastralekaart-modeldocumentatie met bi"},
+{"title":"PDOK Location API","links":[{"href":"https://api.pdok.nl/kadaster/location-api/v1","rel":"root"}],"description":"De PDOK Location API maakt het mogelijk om tekstgebaseerd te zoeken in de opgenomen OGC API Features collections."},
+{"title":"PDOK Locatieserver","links":[{"href":"https://api.pdok.nl/bzk/locatieserver/search/v3_1/ui/","rel":"root"}],"description":"De PDOK Locatieserver is een open en gratis geocodeerservice waarmee gezocht kan worden op gegevens uit verschillende overheidsregistraties (bijvoorbeeld adressen, percelen en rijkswegen) om vervolgen"},
+{"title":"TOP10NL Download API","links":[{"href":"https://api.pdok.nl/brt/top10nl/download/v1_0/ui/","rel":"root"}],"description":"TOP10NL is een digitaal objectgericht topografisch bestand wat ten grondslag ligt aan de topografische kaartseries 1:10.000 en 1:25.000 en wat veelvuldig in diverse GIS- en CAD-systemen wordt gebruikt"},
+{"title":"TOP50NL Download API","links":[{"href":"https://api.pdok.nl/brt/top50nl/download/v1_0/ui/","rel":"root"}],"description":"TOP50NL is een digitaal objectgericht topografisch bestand wat ten grondslag ligt aan de topografische kaartseries 1:50.000 en wat veelvuldig in diverse GIS- en CAD-systemen wordt gebruikt voor onderg"},
+{"title":"TOP100NL Download API","links":[{"href":"https://api.pdok.nl/brt/top100nl/download/v1_0/ui/","rel":"root"}],"description":"TOP100NL is een digitaal objectgericht topografisch bestand wat ten grondslag ligt aan de topografische kaartseries 1:100.000 en wat veelvuldig in diverse GIS- en CAD-systemen wordt gebruikt voor onde"},
+{"title":"TOP250NL Download API","links":[{"href":"https://api.pdok.nl/brt/top250nl/download/v1_0/ui/","rel":"root"}],"description":"TOP250NL is een digitaal objectgericht topografisch bestand wat ten grondslag ligt aan de topografische kaartseries 1:250.000 en wat veelvuldig in diverse GIS- en CAD-systemen wordt gebruikt als onder"},
+{"title":"TOP500NL Download API","links":[{"href":"https://api.pdok.nl/brt/top500nl/download/v1_0/ui/","rel":"root"}],"description":"TOP500NL is een digitaal objectgericht topografisch bestand wat ten grondslag ligt aan de topografische kaartseries 1:500.000 en wat veelvuldig in diverse GIS- en CAD-systemen wordt gebruikt als onder"},
+{"title":"TOP1000NL Download API","links":[{"href":"https://api.pdok.nl/brt/top1000nl/download/v1_0/ui/","rel":"root"}],"description":"TOP1000NL is een digitaal objectgericht topografisch bestand wat ten grondslag ligt aan de topografische kaartseries 1:1.000.000 en wat veelvuldig in diverse GIS- en CAD-systemen wordt gebruikt als on"}
+]}

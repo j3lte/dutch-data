@@ -5,6 +5,7 @@ import { CacheStore } from "../../../src/core/cache/store.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { HostResolver } from "../../../src/core/http/public-url.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
+import { runTool } from "../../../src/core/runner.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { cacheKey } from "../../../src/lib/cache-key.ts";
 import { SOURCE } from "../../../src/sources/overheid/http.ts";
@@ -94,6 +95,21 @@ describe("overheid_route", () => {
     expect(advice(without).join("\n")).toContain("Bevragen (wfs)");
     const with_ = await call("overheid_route", { question: "nationale parken" }, { hits: [PARKEN] });
     expect(advice(with_).join("\n")).not.toContain("Bevragen");
+  });
+  test.each([
+    // [question, PDOK tip first]
+    ["wat is de windsnelheid in De Bilt", false],
+    ["wind speed", false],
+    ["windsnelheid op 100 meter", true],
+  ])("advice order: %s", async (question, first) => {
+    const tips = advice(await call("overheid_route", { question }));
+    const pdok = tips.findIndex((a) => a.startsWith('Landelijke PDOK-API "Windsnelheden'));
+    expect(pdok).toBe(first ? 0 : 1);
+    if (!first) expect(tips[0]).toContain("knmi");
+  });
+  test("the tip says how to pick a collection", async () => {
+    const r = await call("overheid_route", { question: "Natura 2000" });
+    expect(advice(r)[0]).toContain(`overheid_query {dataset: "${NATURA_API}", layer: "<collectie>", limit: 25}`);
   });
   test("a strong source comes first, the PDOK tip right after it", async () => {
     const r = await call("overheid_route", { question: "waterstand bij de dijken" });
@@ -202,7 +218,10 @@ describe("overheid_query", () => {
     const e = await fails("overheid_query", { dataset: FUNDERING.name, resource: "1" }, { records: [FUNDERING] });
     expect(e.message).toContain("no longer exists");
     expect(e.hint).toContain("3=resource 3");
+    expect(e.message).toContain(`resource 1 of ${FUNDERING.name} is on a service that no longer exists`);
     expect(e.hint).not.toContain("2=resource 2");
+    expect(e.hint).toContain(`PDOK API with the same title: overheid_query {dataset: "${FUNDERING_API}", schema: true}`);
+    expect(e.hint).not.toContain("Possibly related");
   });
   test("a direct URL on a retired service is refused without a request", async () => {
     const e = await fails("overheid_query", { dataset: DEAD_WFS });
@@ -258,6 +277,31 @@ describe("the index is down", () => {
         down = true;
         for (let i = 0; i < 2; i++) expect(rows(yield* callE("overheid_route", NATURA), "pdok")).toHaveLength(1);
         expect(indexCalls()).toBe(2);
+      }),
+    );
+  });
+
+  test("a stale list marks its own hits only, not the whole answer", async () => {
+    let down = false;
+    await run(
+      { index: () => (down ? text("down", 503) : json(INDEX_BODY)) },
+      Effect.gen(function* () {
+        const route = source.tools.find((t) => t.name === "overheid_route") as ToolDef;
+        const ask = (question: string) => runTool(route, { question }, { decode: true, deadline: false, format: "json" });
+        const fresh = yield* ask("Natura 2000");
+        expect(fresh.text).not.toContain("De PDOK-lijst is van");
+        const store = yield* CacheStore;
+        const row = yield* store.get(SOURCE, cacheKey("pdok-index", PDOK_INDEX_URL));
+        const now = yield* Clock.currentTimeMillis;
+        const fetchedAt = now - 20 * 86_400_000;
+        yield* store.put(SOURCE, { ...row!, body: row!.read()!, fetchedAt, freshUntil: now - 86_400_000, staleUntil: now + 86_400_000 });
+        down = true;
+        const none = yield* ask("hoeveel inwoners heeft Utrecht");
+        expect(none.stale).toEqual([]);
+        expect(none.text).not.toContain("PDOK-lijst");
+        const hit = yield* ask("Natura 2000");
+        expect(hit.stale).toEqual([]);
+        expect(hit.text).toContain(`De PDOK-lijst is van ${new Date(fetchedAt).toISOString().slice(0, 10)}; api.pdok.nl gaf nu geen antwoord.`);
       }),
     );
   });

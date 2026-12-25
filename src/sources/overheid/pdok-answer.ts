@@ -31,14 +31,19 @@ export interface Listed {
   keys: { pdok?: { titel: string; endpoint: string; wat: string }[]; pdok_let?: string };
 }
 
+function staleText(fetchedAt: number): string {
+  return `De PDOK-lijst is van ${new Date(fetchedAt).toISOString().slice(0, 10)}; api.pdok.nl gaf nu geen antwoord.`;
+}
+
 function listKeys(hits: readonly PdokHit[], index: PdokIndex, listing: boolean): Listed["keys"] {
-  if (hits.length) return { pdok: hits.map(({ titel, endpoint, wat }) => ({ titel, endpoint, wat })) };
+  if (hits.length)
+    return { pdok: hits.map(({ titel, endpoint, wat }) => ({ titel, endpoint, wat })), ...(index.verouderd === undefined ? {} : { pdok_let: staleText(index.verouderd) }) };
   return listing && index.fout ? { pdok_let: NOT_CHECKED } : {};
 }
 
 /**
  * The catalog search and, when `words` can be listed, the index at the same time. Without them the index is read only
- * for a hit that needs it.
+ * for a hit that needs it: then it comes after the catalog, so a hanging index adds up to 3 s, once per 10 minutes.
  */
 export const searchWithPdok = Effect.fn("overheid.searchWithPdok")(function* <E, R>(
   search: Effect.Effect<SearchResult, E, R>,

@@ -12,19 +12,42 @@ function words(s: string): ReadonlySet<string> {
   return new Set(s.split(" "));
 }
 
-/** Words that say nothing about which set is meant. */
-export const GENERIC = words(
+/** Words that say nothing about the subject: dropped from questions and titles. */
+export const IGNORED = words(
   "gebied gebieden gemeente gemeenten provincie provincies wijk wijken buurt buurten kaart kaarten kaartlaag laag " +
-    "nationaal nationale landelijk landelijke ligt liggen lag staat staan heeft hebben zit zitten huis woning woningen " +
-    "adres dichtbij omgeving regio land grens grenzen lengte grootte oppervlakte hoogte meter gemiddelde actueel actuele " +
-    "huidige beschikbaar geografische geo ogc inspire geharmoniseerd wfs wms geojson pdok bestand download volgens " +
-    "netwerk basisregistratie dataset statistieken bevolking inwoners bodem energie klimaat landbouw milieu natuur water " +
-    "wind beheer bescherming area areas zone zones near nearby there any show find get network statistics map maps " +
-    "location locations national netherlands dutch holland my live does this it are what is",
+    "nationaal nationale landelijk landelijke ligt liggen lag staat staan heeft hebben zit zitten dichtbij omgeving regio " +
+    "land grens grenzen lengte grootte oppervlakte hoogte meter gemiddelde actueel actuele huidige beschikbaar " +
+    "geografische geo ogc inspire geharmoniseerd wfs wms geojson pdok bestand download volgens dataset ver afstand " +
+    "dichtstbijzijnde nearest far area areas near nearby there any show find get map maps location locations national " +
+    "netherlands dutch holland my live does this it are what is",
 );
 
-/** Words that count only when the question has no other one. */
-export const WEAK = words("weg wegen waterschap waterschappen road roads");
+/**
+ * Subject words too common to point at one set. In a title they are dropped; in a question they count as a word that
+ * no API covers, so "inwoners per stedelijk gebied" does not find the sewers.
+ */
+export const COMMON = words(
+  "aanvullende adres adressen basisregistratie beheer beperking beperkingen bescherming beschermd beschermde bevolking " +
+    "bevolkingsaantal bevolkingsaantallen bodem deel dienst diensten eenheden eenheid energie europees europese " +
+    "faciliteiten gebruik geometrie gesloten hoofd huis huizen industrie informatie infrastructuur installaties inwoners " +
+    "jaar jaren kilometer kilometers klimaat koude kwetsbaar kwetsbare landbouw maatregelen management milieu namen natuur " +
+    "netwerk netwerken omgevingswet overheid overheden overheidsdiensten productie richtlijn service soorten statistiek statistieken " +
+    "statistics stedelijk stedelijke stelsel systeem systemen verkeer verspreiding voorziening voorzieningen warmte water " +
+    "waterstaat wind woning woningen sea zee zone zones network",
+);
+
+/** Words that count only when the question has no other one; alone they mean this one set (a word of `SYNONYMS`). */
+export const WEAK: ReadonlyMap<string, string> = new Map([
+  ["weg", "wegennet"],
+  ["wegen", "wegennet"],
+  ["road", "wegennet"],
+  ["roads", "wegennet"],
+  ["waterschap", "waterschapsgrens"],
+  ["waterschappen", "waterschapsgrens"],
+]);
+
+/** Subjects that no other word in a question can make doubtful: "nationaal park De Hoge Veluwe". */
+export const CERTAIN = words("natura2000 nationaalpark");
 
 /** Phrases that must stay one word, on both sides (question and title). */
 export const PHRASES: readonly [RegExp, string][] = [
@@ -33,6 +56,9 @@ export const PHRASES: readonly [RegExp, string][] = [
   [/\bland[ -]?use\b/g, "landgebruik"],
   [/\bwind ?speeds?\b/g, "windsnelheid"],
   [/\btrain stations?\b/g, "treinstation"],
+  [/\b100 ?m(?:eter)?\b/g, "100m"],
+  [/\bkaderrichtlijn water\b/g, "krw"],
+  [/\bkaderrichtlijn mariene strategie\b/g, "krm"],
 ];
 
 const LAND_USE = "landgebruik";
@@ -42,7 +68,7 @@ export const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(
   Object.entries({
     "kadaster/bgt": "bgt",
     "rvo/gewaspercelen": "brp gewas gewassen landbouwpercelen akkers crop crops farmland agricultural",
-    "prorail/spoorwegen": "spoor spoorlijn spoorlijnen treinstation treinstations treinspoor rails spoorwegovergang overweg overwegen railway railways railroad railroads rail",
+    "prorail/spoorwegen": "spoor spoorlijn spoorlijnen treinstation treinstations treinspoor rails spoorwegovergang railway railways railroad railroads rail",
     "hwh/waterschappen-keringen-imwa": "waterkering waterkeringen dijk dijken dike dikes dyke dykes levee levees embankments",
     "hwh/waterschappen-waterbeheergebieden-imwa": "waterschapsgrens waterschapsgrenzen",
     "rvo/indicatieve-aandachtsgebieden-funderingsproblematiek": "fundering funderingen funderingsproblemen funderingsrisico funderingsschade paalrot verzakking foundation foundations",

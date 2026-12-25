@@ -290,12 +290,17 @@ export interface PdokAdvice {
 }
 
 function pdokTip({ hit }: PdokAdvice): string {
-  return `Landelijke PDOK-API "${hit.titel}": overheid_query {dataset: "${hit.endpoint}", schema: true} → overheid_query {dataset: "${hit.endpoint}", limit: 25}; meer collecties: de foutmelding noemt ze, kies met \`layer\``;
+  return `Landelijke PDOK-API "${hit.titel}": overheid_query {dataset: "${hit.endpoint}", schema: true} → bij meer collecties noemt de foutmelding ze: overheid_query {dataset: "${hit.endpoint}", layer: "<collectie>", limit: 25}`;
 }
 
-/** Before the top source's tip when the title covers the whole question, or that source is weak or PDOK itself. */
+/**
+ * Before the top source's tip when that source is weak or PDOK itself. A KNMI source stays first unless the API covers
+ * every word: a measured value at a place is KNMI's, where the PDOK set is a static map.
+ */
 function pdokFirst({ hit }: PdokAdvice, top: Match | undefined): boolean {
-  return hit.dekking === 1 || !top || top.score < 2 || top.bron.id === "pdok";
+  if (!top) return true;
+  if (top.bron.id.startsWith("knmi") && !hit.volledig) return false;
+  return top.score < 2 || top.bron.id === "pdok";
 }
 
 /** The top source's tip and, with a PDOK API, its tip before or after. */

@@ -1,5 +1,7 @@
 // The matcher of the PDOK index: which nationwide OGC APIs a question is about (pure, no network).
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { matchPdok, pdokByTitle, sameData } from "../../../src/sources/overheid/pdok-match.ts";
 import { reducePdok } from "../../../src/sources/overheid/pdok-index.ts";
 import { INDEX_BODY, ngr } from "./pdok-fixture.ts";
@@ -9,7 +11,8 @@ const paths = (q: string) => matchPdok(q, APIS).map((h) => h.pad);
 
 describe("reducePdok", () => {
   test("only OGC APIs, without the tile-only one, with clean titles and endpoints", () => {
-    expect(APIS.length).toBe(INDEX_BODY.apis.length - 3); // Locatieserver, BGT download, achtergrondkaart
+    // of 139 entries: 129 are OGC APIs, one of those is tile-only
+    expect(APIS.length).toBe(128);
     expect(APIS.find((a) => a.pad === "kadaster/brt-achtergrondkaart")).toBeUndefined();
     const top10 = APIS.find((a) => a.pad === "kadaster/brt-top10nl");
     expect(top10).toMatchObject({ titel: "BRT TOP10NL", endpoint: "https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1" });
@@ -24,6 +27,12 @@ describe("reducePdok", () => {
     expect(wat).toEndWith("…");
     expect(wat.length).toBeGreaterThan(100);
   });
+  test("a long title is cut for the answer only, matching reads all of it", () => {
+    const long = { titel: `Zwemwater ${"x ".repeat(200)}(INSPIRE geharmoniseerd)`, pad: "a/b", endpoint: "https://api.pdok.nl/a/b/ogc/v1", wat: "d" };
+    const titel = matchPdok("zwemwater inspire", [long])[0]?.titel ?? "";
+    expect(titel.length).toBeLessThanOrEqual(160);
+    expect(titel).toEndWith("…");
+  });
   test.each([
     ["no apis key", {}],
     ["not an object", "<html>"],
@@ -36,6 +45,13 @@ describe("reducePdok", () => {
 describe("matchPdok", () => {
   test.each([
     ["ligt dit in een Natura 2000 gebied", ["rvo/natura2000"]],
+    ["ligt dit in een Natura 2000-gebied", ["rvo/natura2000"]],
+    ["Natura2000-gebieden in Utrecht", ["rvo/natura2000"]],
+    ["BGT-data", ["kadaster/bgt"]],
+    ["BRP-gewaspercelen", ["rvo/gewaspercelen"]],
+    ["wegen in Utrecht", ["rws/nationaal-wegenbestand-wegen"]],
+    ["nationaal park de hoge veluwe", ["rvo/nationale-parken"]],
+    ["dijken langs de Maas", ["hwh/waterschappen-keringen-imwa"]],
     ["natura 2000 inspire", ["rvo/natura2000-geharmoniseerd"]],
     ["funderingsproblematiek", ["rvo/indicatieve-aandachtsgebieden-funderingsproblematiek"]],
     ["risico op funderingsproblemen in Gouda", ["rvo/indicatieve-aandachtsgebieden-funderingsproblematiek"]],
@@ -59,6 +75,13 @@ describe("matchPdok", () => {
     expect(paths(q).slice(0, want.length)).toEqual(want);
   });
 
+  test.each(["waterschappen in Utrecht", "wie is mijn waterschap"])("%s: the water boards' areas only", (q) => {
+    expect(paths(q)).toEqual(["hwh/waterschappen-waterbeheergebieden-imwa"]);
+  });
+  test("volledig: every word is covered, a place included", () => {
+    expect(matchPdok("windsnelheid op 100 meter", APIS)[0]?.volledig).toBe(true);
+    expect(matchPdok("wat is de windsnelheid in De Bilt", APIS)[0]?.volledig).toBe(false);
+  });
   test("the newest year of a family wins when the question names none", () => {
     expect(paths("bodemgebruik")).toContain("cbs/bestand-bodemgebruik-2017");
     expect(paths("bodemgebruik")).not.toContain("cbs/bestand-bodemgebruik-2015");
@@ -92,8 +115,37 @@ describe("matchPdok", () => {
     "wijken en buurten",
     "laadpalen Rotterdam",
     "aanbestedingen",
+    "In welk jaar is het huis aan de Kerkstraat 12 in Zwolle gebouwd?",
+    "Zoek in de datacatalogus van de overheid naar datasets over aanbestedingen",
+    "In welke wijk wonen de meeste mensen met een beperking?",
+    "inwoners per stedelijk gebied",
+    "kwetsbare wijken",
+    "kaderrichtlijn water",
+    "misdrijven per jaar",
+    "wat is de postcode van mijn adres",
+    "In welke provincie is de verspreiding van corona het grootst?",
   ])("no PDOK API for '%s'", (q) => {
     expect(paths(q)).toEqual([]);
+  });
+});
+
+/** Eval questions for which a PDOK API is the right offer. */
+const EVAL_HITS = new Set(["Ik zoek de BGT-kaartlaag van wegdelen in Nederland. Via welke API kan ik die downloaden?"]);
+const EVAL_QUESTION = /"(?:query|question|prompt|vraag|q)":\s*"((?:[^"\\]|\\.)*)"/g;
+
+function evalQuestions(): string[] {
+  const dir = join(import.meta.dirname, "..", "..", "..", "evals");
+  const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith(".json") && !f.includes("baseline"));
+  return files.flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(EVAL_QUESTION)].map((m) => JSON.parse(`"${m[1]}"`) as string));
+}
+
+describe("the eval questions against the full index", () => {
+  test("only the allowlisted ones get a PDOK API", () => {
+    const questions = [...new Set(evalQuestions())];
+    expect(questions.length).toBeGreaterThan(100);
+    const hits = questions.filter((q) => paths(q).length);
+    const unexpected = hits.filter((q) => !EVAL_HITS.has(q)).map((q) => `${q} -> ${paths(q).join(", ")}`);
+    expect(unexpected, "add the question to EVAL_HITS when the hit is right, else fix the matcher").toEqual([]);
   });
 });
 

@@ -85,6 +85,7 @@ const HTML_URL = /\.html?($|\?)/;
 /** Services the catalog still links to that are gone, checked 2026-12-25: the host does not resolve, the path is a 404. */
 const RETIRED: readonly [name: string, url: RegExp][] = [
   ["geodata.nationaalgeoregister.nl", /^https?:\/\/geodata\.nationaalgeoregister\.nl(?=[/:?#]|$)/i],
+  ["test.geodata.nationaalgeoregister.nl", /^https?:\/\/test\.geodata\.nationaalgeoregister\.nl(?=[/:?#]|$)/i],
   ["service.pdok.nl/lvnl/drone-no-flyzones", /^https?:\/\/service\.pdok\.nl\/lvnl\/drone-no-flyzones(?=[/?#]|$)/i],
 ];
 

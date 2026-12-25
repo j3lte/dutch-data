@@ -4,8 +4,9 @@
  * attempt of 3 s, and a failed request is not repeated for 10 minutes while the stored copy (a day fresh, 30 days as
  * fallback) answers.
  */
-import { Effect } from "effect";
+import { Effect, Ref } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
+import { StaleNotes, type StaleNote } from "../../core/cache/stale.ts";
 import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { cachedFor, DAY, requestSpec, SOURCE } from "./http.ts";
@@ -24,6 +25,8 @@ export interface PdokIndex {
   apis: PdokApi[];
   /** Why there is no list at all. */
   fout?: string;
+  /** When the list is a stored copy that stood in for a failed request: when it was fetched (epoch ms). */
+  verouderd?: number;
 }
 
 /** The other entries (downloads, Locatieserver, Location API) don't have this shape. */
@@ -35,15 +38,17 @@ const SPACES = /\s+/g;
 const TILES_ONLY = "kadaster/brt-achtergrondkaart";
 /** 129 OGC APIs measured; far fewer means the body is not the index, and it must not be kept for a day. */
 const MIN_APIS = 20;
-const MAX_WAT = 160;
+const MAX_TEXT = 160;
+/** The index is 145 KB (2026-12-25). */
+const MAX_INDEX_BYTES = 2_000_000;
 
-/** Collapsed whitespace, cut at a word with "…" to at most `MAX_WAT` characters. */
-function shorten(s: string): string {
+/** Collapsed whitespace, cut at a word with "…" to at most `MAX_TEXT` characters: for text shown in an answer. */
+export function shorten(s: string): string {
   const flat = s.replace(SPACES, " ").trim();
-  if (flat.length <= MAX_WAT) return flat;
-  const head = flat.slice(0, MAX_WAT);
+  if (flat.length <= MAX_TEXT) return flat;
+  const head = flat.slice(0, MAX_TEXT);
   const space = head.lastIndexOf(" ");
-  return `${head.slice(0, space > 0 ? space : MAX_WAT - 1)}…`;
+  return `${head.slice(0, space > 0 ? space : MAX_TEXT - 1)}…`;
 }
 
 interface Entry {
@@ -81,7 +86,7 @@ const NOT_INDEX = "unexpected answer: not the PDOK API index";
 
 const downloadIndex = Effect.fn("overheid.downloadPdokIndex")(function* (): Effect.fn.Return<PdokApi[], UpstreamError, Upstream> {
   const upstream = yield* Upstream;
-  const spec = { ...requestSpec(PDOK_INDEX_URL, { trusted: true, retries: 0, timeoutMs: 3000 }), breakerKey: `${SOURCE}:pdok-index` };
+  const spec = { ...requestSpec(PDOK_INDEX_URL, { trusted: true, retries: 0, timeoutMs: 3000 }), breakerKey: `${SOURCE}:pdok-index`, maxBytes: MAX_INDEX_BYTES };
   const body = yield* upstream.json<unknown>(spec).pipe(Effect.mapError((e: UpstreamError | SourceUnavailable) => indexOutage(e.message)));
   return reducePdok(body) ?? (yield* indexOutage(NOT_INDEX));
 });
@@ -97,10 +102,17 @@ const fetchIndex = Effect.fn("overheid.fetchPdokIndex")(function* (): Effect.fn.
   return yield* downloadIndex().pipe(Effect.tapError((e) => cache.cached(FAILED, Effect.succeed(e.message))));
 });
 
-/** The nationwide PDOK OGC APIs. Never fails: without an index and without a stored copy, `fout` says why. */
+/**
+ * The nationwide PDOK OGC APIs. Never fails: without an index and without a stored copy, `fout` says why. It keeps its
+ * stale notes to itself: an old list must not mark the whole answer (catalog, sources) as stale.
+ */
 export const pdokApis = Effect.fn("overheid.pdokApis")(function* (): Effect.fn.Return<PdokIndex, never, Upstream | Cache> {
-  return yield* cachedFor("pdok-index", PDOK_INDEX_URL, DAY, fetchIndex()).pipe(
+  const notes = yield* Ref.make<StaleNote[]>([]);
+  const index = yield* cachedFor("pdok-index", PDOK_INDEX_URL, DAY, fetchIndex()).pipe(
     Effect.map((apis): PdokIndex => ({ apis })),
     Effect.catch((e) => Effect.succeed<PdokIndex>({ apis: [], fout: e.message })),
+    Effect.provideService(StaleNotes, notes),
   );
+  const [stale] = yield* Ref.get(notes);
+  return stale ? { ...index, verouderd: stale.fetchedAt } : index;
 });

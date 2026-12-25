@@ -106,9 +106,9 @@ that no longer exists: don't call it; take the alternative from `let` or look el
 
 `pdok` (`overheid_route`, `overheid_search_datasets`): nationwide PDOK OGC APIs matching the words, each with
 `endpoint`. Query that with `overheid_query` (dataset = the endpoint) rather than one province's copy in the catalog.
-A note in its place says when the list could not be checked. The list is left out with filters other than `apiOnly`/`openOnly`, and with
-`recent`. A record of the Nationaal Georegister with dead links, or without a queryable route, points at the PDOK API
-with the same title (`let` says so).
+A note in its place says when the list could not be checked; next to it, that it is an older copy. The list is left out
+with filters other than `apiOnly`/`openOnly`, and with `recent`. A record of the Nationaal Georegister with dead links,
+or without a queryable route, points at the PDOK API with the same title (`let` says so).
 
 ## `overheid_query`: one interface, five protocols
 
