@@ -23,8 +23,8 @@ export const IGNORED = words(
 );
 
 /**
- * Subject words too common to point at one set. In a title they are dropped; in a question they count as a word that
- * no API covers, so "inwoners per stedelijk gebied" does not find the sewers.
+ * Subject words too common to point at one set. They count only next to another word of the same title (in the
+ * question); on their own no API covers them, so "inwoners per stedelijk gebied" does not find the sewers.
  */
 export const COMMON = words(
   "aanvullende adres adressen basisregistratie beheer beperking beperkingen bescherming beschermd beschermde bevolking " +
@@ -57,6 +57,12 @@ export const PHRASES: readonly [RegExp, string][] = [
   [/\bwind ?speeds?\b/g, "windsnelheid"],
   [/\btrain stations?\b/g, "treinstation"],
   [/\b100 ?m(?:eter)?\b/g, "100m"],
+  [/\bn2000\b/g, "natura2000"],
+  [/\bbeschermde? gebied(?:en)?\b/g, "beschermdgebied"],
+  [/\bgeografische namen\b/g, "geografischenamen"],
+  [/\b(?:rijks)?beschermde? (?=(?:stads|dorps)(?:gezicht|-))/g, ""],
+  [/\bstads-(?= ?en dorpsgezicht)/g, "stadsgezicht "],
+  [/\bwarmte[ -]?koude[ -]?opslag\b/g, "wko"],
   [/\bkaderrichtlijn water\b/g, "krw"],
   [/\bkaderrichtlijn mariene strategie\b/g, "krm"],
 ];
@@ -68,7 +74,7 @@ export const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(
   Object.entries({
     "kadaster/bgt": "bgt",
     "rvo/gewaspercelen": "brp gewas gewassen landbouwpercelen akkers crop crops farmland agricultural",
-    "prorail/spoorwegen": "spoor spoorlijn spoorlijnen treinstation treinstations treinspoor rails spoorwegovergang railway railways railroad railroads rail",
+    "prorail/spoorwegen": "spoor spoorlijn spoorlijnen treinstation treinstations treinspoor rails spoorwegovergang railway railways railroad railroads rail spoorovergang spoorovergangen",
     "hwh/waterschappen-keringen-imwa": "waterkering waterkeringen dijk dijken dike dikes dyke dykes levee levees embankments",
     "hwh/waterschappen-waterbeheergebieden-imwa": "waterschapsgrens waterschapsgrenzen",
     "rvo/indicatieve-aandachtsgebieden-funderingsproblematiek": "fundering funderingen funderingsproblemen funderingsrisico funderingsschade paalrot verzakking foundation foundations",
@@ -82,6 +88,7 @@ export const SYNONYMS: ReadonlyMap<string, readonly string[]> = new Map(
     "rws/nationaal-wegenbestand-vaarwegen": "nwb waterway waterways",
     "rce/beschermde-gebieden-cultuurhistorie": "werelderfgoed unesco stadsgezicht stadsgezichten dorpsgezicht dorpsgezichten",
     "rvo/windsnelheden": "windenergie",
+    "rvo/wetlands": "ramsar",
     "rvo/natura2000": "natuurgebied natuurgebieden",
   }).map(([pad, s]) => [pad, s.split(" ")]),
 );

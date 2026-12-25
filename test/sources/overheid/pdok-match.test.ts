@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { matchPdok, pdokByTitle, sameData } from "../../../src/sources/overheid/pdok-match.ts";
+import { ELSEWHERE } from "../../../src/sources/overheid/pdok-words.ts";
 import { reducePdok } from "../../../src/sources/overheid/pdok-index.ts";
 import { INDEX_BODY, ngr } from "./pdok-fixture.ts";
 
@@ -52,6 +53,17 @@ describe("matchPdok", () => {
     ["wegen in Utrecht", ["rws/nationaal-wegenbestand-wegen"]],
     ["nationaal park de hoge veluwe", ["rvo/nationale-parken"]],
     ["dijken langs de Maas", ["hwh/waterschappen-keringen-imwa"]],
+    ["beschermde gebieden", ["rvo/krm-beschermde-gebieden", "rvo/nationaal-beschermde-gebieden-cdda", "rce/beschermde-gebieden-cultuurhistorie"]],
+    ["geografische namen", ["kadaster/brt-geografische-namen"]],
+    ["publiekrechtelijke beperkingen op mijn perceel", []],
+    ["is mijn huis een beschermd stadsgezicht", ["rce/beschermde-gebieden-cultuurhistorie"]],
+    ["beschermde stads- en dorpsgezichten", ["rce/beschermde-gebieden-cultuurhistorie"]],
+    ["rijksbeschermd stadsgezicht", ["rce/beschermde-gebieden-cultuurhistorie"]],
+    ["N2000 gebieden", ["rvo/natura2000"]],
+    ["warmte-koudeopslag", ["rvo/potentieel-warmte-koude-opslagsystemen"]],
+    ["warmte koude opslag bij mij", ["rvo/potentieel-warmte-koude-opslagsystemen"]],
+    ["ramsar", ["rvo/wetlands"]],
+    ["spoorovergangen in Ede", ["prorail/spoorwegen"]],
     ["natura 2000 inspire", ["rvo/natura2000-geharmoniseerd"]],
     ["funderingsproblematiek", ["rvo/indicatieve-aandachtsgebieden-funderingsproblematiek"]],
     ["risico op funderingsproblemen in Gouda", ["rvo/indicatieve-aandachtsgebieden-funderingsproblematiek"]],
@@ -124,8 +136,20 @@ describe("matchPdok", () => {
     "misdrijven per jaar",
     "wat is de postcode van mijn adres",
     "In welke provincie is de verspreiding van corona het grootst?",
+    "stadsbus",
+    "bomen in de stad",
+    "stads",
   ])("no PDOK API for '%s'", (q) => {
     expect(paths(q)).toEqual([]);
+  });
+});
+
+describe("every API is found by its own title", () => {
+  /** Its title has only COMMON words: none says what the set is about. */
+  const NOT_BY_TITLE = new Set(["kvk/overheidsdiensten-geharmoniseerd"]);
+  test("or by the plain version of it", () => {
+    const missed = APIS.filter((a) => !ELSEWHERE.test(a.pad) && !matchPdok(a.titel.replace(/\s*\(inspire.*?\)/i, ""), APIS).length).map((a) => a.pad);
+    expect(missed.filter((p) => !NOT_BY_TITLE.has(p))).toEqual([]);
   });
 });
 

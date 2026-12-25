@@ -59,6 +59,8 @@ interface Candidate {
   words: string[];
   /** Stems of the title words and the synonyms. */
   stems: ReadonlySet<string>;
+  /** Stems of the title's COMMON words: they fit only next to another word of this API. */
+  common: ReadonlySet<string>;
   inspire: boolean;
   year: number;
   /** The title without INSPIRE marker and year: versions of one set share it. */
@@ -71,11 +73,13 @@ function baseTitle(titel: string): string {
 }
 
 function candidate(api: PdokApi): Candidate {
-  const words = content(api.titel).filter((w) => !COMMON.has(w));
+  const all = content(api.titel);
+  const words = all.filter((w) => !COMMON.has(w));
   return {
     api,
     words,
     stems: new Set([...words, ...(SYNONYMS.get(api.pad) ?? [])].map(stem)),
+    common: new Set(all.filter((w) => COMMON.has(w)).map(stem)),
     inspire: INSPIRE_MARKER.test(api.titel),
     year: Number(TITLE_YEAR.exec(api.titel.replace(NATURA, ""))?.[0] ?? 0),
     family: baseTitle(api.titel).replace(YEARS, "").replace(SPACES, " ").trim(),
@@ -140,7 +144,8 @@ interface Scored {
 
 /** Undefined when the API covers less than half of what was asked. */
 function score(c: Candidate, asked: Asked): Scored | undefined {
-  const fits = asked.words.map((w) => ({ w, fit: fit(w, c), place: asked.optional.has(w) }));
+  const own = asked.words.some((w) => fit(w, c) > 0);
+  const fits = asked.words.map((w) => ({ w, fit: own && c.common.has(stem(w)) && COMMON.has(w) ? 1 : fit(w, c), place: asked.optional.has(w) }));
   const hits = fits.reduce((n, f) => n + f.fit, 0);
   // place words are free only next to a subject: "in welke wijk ..." has none before the preposition
   const subject = fits.some((f) => f.fit > 0 && !f.place);
