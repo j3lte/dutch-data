@@ -15,10 +15,11 @@ import { Upstream } from "../../core/http/upstream.ts";
 import { boxAround, distanceToGeometry, representativePoint, type Geometry, type Position } from "../../lib/geo.ts";
 import { round } from "../../lib/numbers.ts";
 import { qs } from "../../lib/odata.ts";
-import { inNetherlands, parsePoint, wgs84ToRd } from "../../lib/rd.ts";
-import { locate, reversePage } from "../shared/pdok.ts";
+import { wgs84ToRd } from "../../lib/rd.ts";
+import { reversePage } from "../shared/pdok.ts";
+import { GEOMETRY_DECIMALS, placeOf, puntFromRd, puntFromWgs84, RD_DECIMALS, type Punt } from "../shared/point.ts";
 import { BAG, NOTE_BOUWJAAR, UNKNOWN_BOUWJAAR, splitDoelen } from "./address.ts";
-import { BAG_BREAKER, BRK_BREAKER, CRS_GEOMETRY, CRS_PUNT, DAY_S, GEOMETRY_DECIMALS, LOC_CALLER, RD_DECIMALS, SOURCE, puntFromRd, puntFromWgs84, thinGeometry, type Punt } from "./client.ts";
+import { BAG_BREAKER, BRK_BREAKER, CRS_GEOMETRY, CRS_PUNT, DAY_S, LOC_CALLER, SOURCE, thinGeometry } from "./client.ts";
 import { PERCEEL_FL, toPerceel, type PerceelDoc } from "./parcel.ts";
 import type { Pdok, PdokFn } from "./types.ts";
 
@@ -262,22 +263,10 @@ function checkBox(b: readonly number[]): Bbox {
   return [minLon, minLat, maxLon, maxLat];
 }
 
-const BIJ_HINT = "Give an address with a number ('Dam 1, Amsterdam') or a point ('52.3731,4.8926' or RD '121000,487000'); landmarks, streets and places are not in the Locatieserver as a point.";
-
 /** A point given as coordinates is used as it is (no request); anything else is geocoded. */
 const centreOf = Effect.fn("pdok.featuresCentre")(function* (bij: string, radius: number): PdokFn<Where> {
-  const s = bij.trim();
-  const p = parsePoint(s);
-  if (p && inNetherlands(p)) {
-    const centre = p.kind === "rd" ? puntFromRd(p.x, p.y) : puntFromWgs84(p.lat, p.lon);
-    const notes = p.kind === "wgs84" && p.swapped ? ["read as lon,lat and swapped to lat,lon"] : [];
-    return { mode: "bij", centre, naam: s, box: circleBox(centre, radius), notes };
-  }
-  const loc = yield* locate(LOC_CALLER, s);
-  // a place, street or landmark would silently become a centre point somewhere else: only an exact address is a centre
-  if (loc.type !== "adres" || loc.benadering) return yield* inputError(`bij "${s}" is not an address the Locatieserver knows (${loc.benadering ? `closest match: ${loc.naam}` : `read as ${loc.type} ${loc.naam}`})`, BIJ_HINT);
-  const centre = puntFromWgs84(loc.lat, loc.lon);
-  return { mode: "bij", centre, naam: loc.naam, box: circleBox(centre, radius), notes: [] };
+  const { punt, naam, notes } = yield* placeOf(LOC_CALLER, bij, "bij");
+  return { mode: "bij", centre: punt, naam, box: circleBox(punt, radius), notes };
 });
 
 function whereOf(input: FeaturesInput): Pdok<Where> {
