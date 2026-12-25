@@ -135,6 +135,8 @@ Connect the server:
 
 ## Gotchas
 
+- "KNMI returned no rows" (error or note) is probably a fault at KNMI, not an absence of data: say so, never "there was
+  no rain" or a sum over the rest. Try again after 5 minutes.
 - Data runs about 2 days behind: yesterday is usually not there yet. The result notes the last available day.
 - The series are not homogenised (station moves, method changes) and KNMI calls them unfit for trend analysis. Do not
   claim a warming trend or a record "since measurements began" from them. Homogenised temperature series exist for

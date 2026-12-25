@@ -39,6 +39,8 @@ https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:TN:TX:
 - KNMI has announced that the keyless service used here will stop. The other KNMI platform needs a key and is not
   supported.
 - Past weather only: no forecasts, radar or 10-minute data.
+- During a fault KNMI can answer without any rows. When a station or gauge should have had rows, the tools report a
+  fault or name it in a note, and ask again after 5 minutes. They cannot always tell: a real gap looks the same.
 - Daily data runs about two days behind. Rain gauge data comes after validation and runs up to about a month behind.
 - The series are not homogenised (stations moved, methods changed). Do not read a trend from them.
 - One call covers at most 366 days of daily weather values or 31 days of hourly values. It returns at most 1,000 daily
