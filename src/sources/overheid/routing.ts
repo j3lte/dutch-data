@@ -72,17 +72,15 @@ interface Question {
   words: readonly Word[];
 }
 
-function hasKeyword(q: Question, k: string): boolean {
+function hasKeyword(q: Pick<Question, "text" | "tokens">, k: string): boolean {
   return k.includes(" ") ? q.text.includes(` ${k} `) : q.tokens.has(k);
 }
 
-/** The keywords of one of the source's lists that count for this question. */
-function countedKeywords(b: Bron, q: Question, keywords: readonly string[]): readonly string[] {
+/** The source's keywords that do not count for this question. */
+function switchedOff(b: Bron, q: Question): ReadonlySet<string> {
   const has = (k: string) => hasKeyword(q, k);
-  const rules = b.tellenNiet?.filter((r) => !r.behalve?.some(has) && (r.bij?.some(has) || (r.zonder && !r.zonder.some(has))));
-  if (!rules?.length) return keywords;
-  const off = new Set(rules.flatMap((r) => r.trefwoorden));
-  return keywords.filter((k) => !off.has(k));
+  const rules = (b.tellenNiet ?? []).filter((r) => !r.behalve?.some(has) && (r.bij?.some(has) || (r.zonder && !r.zonder.some(has))));
+  return new Set(rules.flatMap((r) => r.trefwoorden));
 }
 
 /** What counts once in a source's score: a phrase of the question, or one word of it with its best keyword. */
@@ -115,10 +113,10 @@ function sameAsAny(word: string, others: ReadonlySet<string>): boolean {
 function bestKeyword(q: Question, { word, parts }: Word, keywords: Keywords): Counted | undefined {
   let best: Counted | undefined;
   for (const part of parts) {
-    const stem = keywords.loose.find((k) => tokMatch(part, k) === 2) ?? keywords.loose.find((k) => tokMatch(part, k) === 1);
-    const keyword = stem !== part && keywords.whole.includes(part) ? part : stem;
+    const exact = keywords.loose.includes(part) || keywords.whole.includes(part);
+    const keyword = exact ? part : keywords.loose.find((k) => tokMatch(part, k) === 1);
     if (!keyword) continue;
-    const score = keyword === part ? 2 : 1;
+    const score = exact ? 2 : 1;
     if (score <= (best?.score ?? 0)) continue;
     const place = PLACE_WORDS.has(part);
     const decision = DECISION_WORDS.has(part);
@@ -169,9 +167,9 @@ function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords)
 }
 
 /** The phrases and words that count for this source, each word of the question at most once. */
-function countedHits(b: Bron, q: Question): Counted[] {
-  const loose = countedKeywords(b, q, b.trefwoorden);
-  const whole = countedKeywords(b, q, b.heleWoorden ?? []);
+function countedHits(b: Bron, q: Question, off: ReadonlySet<string>): Counted[] {
+  const loose = b.trefwoorden.filter((k) => !off.has(k));
+  const whole = (b.heleWoorden ?? []).filter((k) => !off.has(k));
   const single: Keywords = { loose: loose.filter((k) => !k.includes(" ")), whole: whole.filter((k) => !k.includes(" ")) };
   const phrases = [...loose, ...whole].filter((k) => k.includes(" "));
   const { hits, taken } = phraseHits(q, phrases, single);
@@ -183,25 +181,25 @@ function countedHits(b: Bron, q: Question): Counted[] {
  * The map topic the question names, matched against the question itself and not against `op`, which holds one keyword
  * per word. Table order is narrow to broad: more words of a wider topic must not beat a narrower one.
  */
-function mapTopic(b: Bron, q: Question): KaartOnderwerp | undefined {
-  return b.onderwerpen?.find((o) => topicWords(b, q, o).length > 0);
+function mapTopic(b: Bron, q: Question, off: ReadonlySet<string>): KaartOnderwerp | undefined {
+  return b.onderwerpen?.find((o) => isNamed(o, q, off));
 }
 
 const MAP_ENTRY = "kaartlagen";
 /** Say that a map is meant, once one of its topics is named: "volgens de landelijke kaart" is no other subject. */
 const MAP_ITSELF_TOO = ["kaart", "kaarten", "map", "maps"];
 
-/** The keywords of a map topic that count for this question; none when the topic is not named. */
-function topicWords(b: Bron, q: Question, o: KaartOnderwerp): string[] {
-  return countedKeywords(b, q, o.woorden).filter((k) => hasKeyword(q, k));
+function isNamed(o: KaartOnderwerp, q: Question, off: ReadonlySet<string>): boolean {
+  return o.woorden.some((k) => !off.has(k) && hasKeyword(q, k));
 }
 
 /** The words of the question that are about the map: its topics' keywords and what goes with them. */
 function mapWords(q: Question): ReadonlySet<string> {
   const entry = BRON_BY_ID.get(MAP_ENTRY);
   if (!entry) return new Set();
-  const named = (entry.onderwerpen ?? []).filter((o) => topicWords(entry, q, o).length > 0);
-  const own = countedKeywords(entry, q, entry.heleWoorden ?? []);
+  const off = switchedOff(entry, q);
+  const named = (entry.onderwerpen ?? []).filter((o) => isNamed(o, q, off));
+  const own = (entry.heleWoorden ?? []).filter((k) => !off.has(k));
   const found = [...own, ...named.flatMap((o) => o.samen ?? [])].filter((k) => hasKeyword(q, k));
   return new Set(found.length ? [...found.flatMap((k) => k.split(" ")), ...MAP_ITSELF_TOO] : []);
 }
@@ -229,7 +227,8 @@ function mapBelow(ms: readonly Routed[]): Routed[] {
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
 function scoreBron(b: Bron, q: Question, taken: ReadonlySet<string>): Routed | undefined {
   if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
-  const hits = countedHits(b, q);
+  const off = switchedOff(b, q);
+  const hits = countedHits(b, q, off);
   if (!hits.length) return undefined;
   const match: Routed = { bron: b, score: 0, op: [], eigen: 0, buiten: 0, sterkste: 0, positie: Infinity };
   let place = 0;
@@ -244,7 +243,7 @@ function scoreBron(b: Bron, q: Question, taken: ReadonlySet<string>): Routed | u
   }
   match.score -= Math.max(0, place - MAX_PLACE_SCORE);
   if (b.id !== MAP_ENTRY) match.buiten = ownPoints(hits, taken);
-  const kaart = mapTopic(b, q);
+  const kaart = mapTopic(b, q, off);
   if (kaart) match.kaart = kaart;
   return match;
 }
@@ -279,13 +278,8 @@ export function route(q: string, ws: readonly string[] = terms(q)): Routed[] {
 
 /** Explanations for closed data (BRP, microdata, individual income) the question asks about. */
 export function nietOpen(q: string): string[] {
-  const text = phraseText(q);
-  const ws = new Set(terms(q));
-  const out: string[] = [];
-  for (const n of NIET_OPEN) {
-    if (n.trefwoorden.some((k) => (k.includes(" ") ? text.includes(` ${k} `) : ws.has(k)))) out.push(n.uitleg);
-  }
-  return out;
+  const asked = { text: phraseText(q), tokens: new Set(terms(q)) };
+  return NIET_OPEN.filter((n) => n.trefwoorden.some((k) => hasKeyword(asked, k))).map((n) => n.uitleg);
 }
 
 // catalog organisation / bronhouder label → registry id (first registry entry wins, as before)
