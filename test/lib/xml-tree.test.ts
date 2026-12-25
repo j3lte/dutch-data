@@ -22,3 +22,24 @@ describe("parseXml", () => {
     test(`${name} gives undefined`, () => expect(parseXml(xml)).toBeUndefined());
   }
 });
+
+describe("hostile and odd input", () => {
+  test("a 2 MB open tag without '=' is refused quickly", () => {
+    const started = performance.now();
+    expect(parseXml(`<a><Layer ${"a".repeat(2_000_000)}></Layer></a>`)).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+  test("attributes are read in one pass: 60 000 characters without '=' take no time", () => {
+    const started = performance.now();
+    const root = parseXml(`<a ${"a".repeat(60_000)} b="1"></a>`);
+    expect(attributes(root?.open ?? "").get("b")).toBe("1");
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+  test("a tag of up to 64 KB is read, a longer one is not", () => {
+    expect(parseXml(`<a x="${"y".repeat(60_000)}"/>`)?.name).toBe("a");
+    expect(parseXml(`<a x="${"y".repeat(66_000)}"/>`)).toBeUndefined();
+  });
+  test("an apostrophe in a comment inside a DOCTYPE", () => {
+    expect(parseXml(`<!DOCTYPE a [ <!-- the server's own --> <?pi it's ?> <!ELEMENT a EMPTY> ]><a/>`)?.name).toBe("a");
+  });
+});

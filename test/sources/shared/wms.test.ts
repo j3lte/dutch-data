@@ -7,7 +7,7 @@ import { runTest, text, world, type Route } from "../../support/effect.ts";
 
 const C: WmsCaller = { source: "overheid", spec: (url) => ({ source: "overheid", url, retries: 0 }) };
 const URL_ = "https://x.example/wms?request=GetCapabilities";
-const P = { x: 140000.25, y: 455000.25, lat: 52.08, lon: 5.17 };
+const P = { x: 140000.25, y: 455000.25, lat: 52.08, lon: 5.17, given: "rd" as const };
 
 function layerXml(name: string, inner = "", attr = ' queryable="1"'): string {
   return `<Layer${attr}><Name>${name}</Name><Title>T ${name}</Title><CRS>EPSG:28992</CRS>${inner}</Layer>`;
@@ -69,7 +69,7 @@ describe("wmsValue", () => {
     expect(a.layer.name).toBe("dtm");
     expect(a.service).toEqual({ title: "Test", version: "1.3.0" });
     expect(a.reading).toEqual({ kind: "raster", bands: [{ name: "GRAY_INDEX", value: 2.5, raw: 2.5, status: "value" }] });
-    expect(a.pixelM).toBe(0.01);
+    expect([a.pixelM, a.reachM, a.crs, a.converted, a.params]).toEqual([0.001, 0.003, "EPSG:28992", false, []]);
     expect(a.cut).toBe(false);
     expect(world().calls).toHaveLength(2);
     expect(a.request).toBe(world().calls[1]?.url as string);
@@ -91,6 +91,24 @@ describe("wmsValue", () => {
       expect(world().calls).toHaveLength(1);
     });
   }
+  for (const [given, crs, converted] of [["wgs84", "CRS:84", false], ["rd", "EPSG:28992", false]] as const) {
+    test(`a ${given} point is asked in ${crs}`, async () => {
+      const both = caps(layerXml("dtm", "<CRS>CRS:84</CRS>"));
+      const r = await runTest(wmsValue(C, URL_, "dtm", { ...P, given }), { route: route(VALUE, both) });
+      expect([r.crs, r.converted]).toEqual([crs, converted]);
+    });
+  }
+  test("a point our formula has to convert says so; kept parameters that change the answer are named", async () => {
+    const r = await runTest(wmsValue(C, "https://x.example/wms?map=a&time=2020", "dtm", { ...P, given: "wgs84" }), { route: route(VALUE) });
+    expect([r.crs, r.converted, r.params]).toEqual(["EPSG:28992", true, ["time"]]);
+    expect(r.request).toContain("map=a&time=2020&");
+  });
+  test("long names do not make a long message", async () => {
+    const long = caps(Array.from({ length: 40 }, (_, i) => layerXml(`${"n".repeat(290)}${i}`)).join(""));
+    const e = await fail(wmsValue(C, URL_, "nothing".repeat(200), P), route(VALUE, long));
+    expect(e.message.length).toBeLessThan(500);
+    expect((e as ToolInputError).hint?.length).toBeLessThan(2000);
+  });
   test("a long layer list in the hint stops at 30", async () => {
     const many = caps(Array.from({ length: 40 }, (_, i) => layerXml(`q${String(i).padStart(2, "0")}`)).join(""));
     const e = await fail(wmsValue(C, URL_, "nothing", P), route(VALUE, many));

@@ -39,6 +39,8 @@ export interface Place {
   punt: Punt;
   /** Not rounded: for a reading where 0.1 m can cross a raster cell edge. */
   precise: Punt;
+  /** Which system `precise` was given in; the other is our conversion. A geocoded address is in WGS84. */
+  given: "rd" | "wgs84";
   naam: string;
   /** Typed as coordinates, not geocoded. */
   exact: boolean;
@@ -50,17 +52,17 @@ const ADDRESS_HINT = "Give an address with a number ('Dam 1, Amsterdam') or a po
 function typed(p: ParsedPoint, naam: string): Place {
   const precise = p.kind === "rd" ? { ...rdToWgs84(p.x, p.y), x: p.x, y: p.y } : { lat: p.lat, lon: p.lon, ...wgs84ToRd(p.lat, p.lon) };
   const notes = p.kind === "wgs84" && p.swapped ? ["read as lon,lat and swapped to lat,lon"] : [];
-  return { punt: rounded(precise), precise, naam, exact: true, notes };
+  return { punt: rounded(precise), precise, given: p.kind, naam, exact: true, notes };
 }
 
-/** `param` is the tool parameter the text came in, named in the error. */
-export const placeOf = Effect.fn("shared.placeOf")(function* (c: PdokCaller, text: string, param: string): Effect.fn.Return<Place, ToolInputError | UpstreamError | SourceUnavailable, Upstream | Cache> {
+/** `param` is the tool parameter the text came in, named in the error; `hint` says what to give instead. */
+export const placeOf = Effect.fn("shared.placeOf")(function* (c: PdokCaller, text: string, param: string, hint = ADDRESS_HINT): Effect.fn.Return<Place, ToolInputError | UpstreamError | SourceUnavailable, Upstream | Cache> {
   const s = text.trim();
   const p = parsePoint(s);
   if (p && inNetherlands(p)) return typed(p, s);
   const loc = yield* locate(c, s);
   // a place, street or landmark would silently become a point somewhere else: only an exact address is one
-  if (loc.type !== "adres" || loc.benadering) return yield* inputError(`${param} "${s}" is not an address the Locatieserver knows (${loc.benadering ? `closest match: ${loc.naam}` : `read as ${loc.type} ${loc.naam}`})`, ADDRESS_HINT);
+  if (loc.type !== "adres" || loc.benadering) return yield* inputError(`${param} "${s}" is not an address the Locatieserver knows (${loc.benadering ? `closest match: ${loc.naam}` : `read as ${loc.type} ${loc.naam}`})`, hint);
   const precise = { lat: loc.lat, lon: loc.lon, ...wgs84ToRd(loc.lat, loc.lon) };
-  return { punt: rounded(precise), precise, naam: loc.naam, exact: false, notes: [] };
+  return { punt: rounded(precise), precise, given: "wgs84", naam: loc.naam, exact: false, notes: [] };
 });

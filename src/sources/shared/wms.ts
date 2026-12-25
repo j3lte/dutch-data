@@ -8,7 +8,8 @@ import { Cache } from "../../core/cache/cache.ts";
 import { inputError, isTooLarge, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { closest } from "../../lib/closest.ts";
-import { capabilitiesUrl, featureInfoRequest, findLayer, insideExtent, parseCapabilities, parseFeatureInfo, serviceException, type WmsLayer, type WmsPoint, type WmsReading, type WmsRequest, type WmsService } from "../../lib/wms.ts";
+import { round } from "../../lib/numbers.ts";
+import { answerParams, capabilitiesUrl, featureInfoRequest, findLayer, insideExtent, parseCapabilities, parseFeatureInfo, serviceException, type WmsCrs, type WmsLayer, type WmsPoint, type WmsReading, type WmsRequest, type WmsService } from "../../lib/wms.ts";
 
 export interface WmsCaller {
   source: string;
@@ -21,6 +22,13 @@ export interface WmsValue {
   request: string;
   reading: WmsReading;
   pixelM: number;
+  /** How far from the point the server may have looked: 3 pixels. */
+  reachM: number;
+  crs: WmsCrs;
+  /** Our own formula made the coordinates that were sent: they can be some 0.3 m off. */
+  converted: boolean;
+  /** Parameters of the endpoint that change the answer (time, cql_filter, …). */
+  params: string[];
   /** The server stopped at its feature limit: there may be more objects. */
   cut: boolean;
 }
@@ -32,6 +40,8 @@ const MAX_BYTES = 8 * 1024 * 1024;
 const CAPS_TTL_S = 86_400;
 const VALUE_TTL_S = 3_600;
 const MAX_NAMES = 30;
+const NAMES_CHARS = 1_500;
+const ASKED_CHARS = 100;
 
 function hostOf(url: string): string {
   return URL.canParse(url) ? new URL(url).host : url;
@@ -62,25 +72,28 @@ export const wmsService = Effect.fn("shared.wmsService")(function* (c: WmsCaller
     const problem = unusable(body, service);
     return problem === undefined ? (service as WmsService) : yield* refusal(c, url, problem);
   });
-  return yield* (yield* Cache).cached({ source: c.source, key: `wmscaps1:${url}`, ttlSeconds: CAPS_TTL_S }, fetch);
+  return yield* (yield* Cache).cached({ source: c.source, key: `wmscaps2:${url}`, ttlSeconds: CAPS_TTL_S }, fetch);
 });
 
-function names(list: readonly string[]): string {
-  const shown = list.slice(0, MAX_NAMES).join(", ");
-  return list.length > MAX_NAMES ? `${shown} (and ${list.length - MAX_NAMES} more)` : shown;
+/** A list for a message: at most 30 names and 1 500 characters. */
+function names(list: readonly string[], total = list.length): string {
+  const shown = list.slice(0, MAX_NAMES);
+  const text = shown.join(", ");
+  const cut = text.length > NAMES_CHARS ? `${text.slice(0, NAMES_CHARS).toWellFormed()}…` : text;
+  return total > shown.length ? `${cut} (and ${total - shown.length} more)` : cut;
 }
 
 function unknownLayer(service: WmsService, name: string): ToolInputError {
   const all = service.layers.map((l) => l.name);
   const near = closest(name, all, { max: MAX_NAMES });
-  return inputError(`the WMS service has no layer "${name}"`, near.length ? `Near: ${near.join(", ")}` : `Layers: ${names(all)}`);
+  return inputError(`the WMS service has no layer "${name.slice(0, ASKED_CHARS).toWellFormed()}"`, near.length ? `Near: ${names(near)}` : `Layers: ${names(all)}`);
 }
 
 /** The layer asked for when it can be read at the point, else the input error that says why not. */
 function readable(service: WmsService, name: string, p: WmsPoint): WmsLayer | ToolInputError {
   const layer = findLayer(service, name);
   if (!layer) return unknownLayer(service, name);
-  if (layer.children) return inputError(`layer "${layer.name}" is a group of layers`, `Ask one of them: ${names(layer.children)}`);
+  if (layer.childCount) return inputError(`layer "${layer.name}" is a group of layers`, `Ask one of its ${layer.childCount}: ${names(layer.children ?? [], layer.childCount)}`);
   if (!layer.queryable) return inputError(`layer "${layer.name}" is not queryable: the service only draws it`, "Pick another layer, or a dataset with rows.");
   if (!insideExtent(layer, p)) return inputError(`the point is outside the area of layer "${layer.name}"`, `The layer covers (west, south, east, north): ${(layer.extent as number[]).join(", ")}`);
   return layer;
@@ -101,7 +114,7 @@ const read = Effect.fn("shared.wmsRead")(function* (c: WmsCaller, req: WmsReques
     if (answer.cut && answer.reading.kind === "raster") return yield* refusal(c, req.url, CUT_RASTER);
     return { reading: answer.reading, cut: answer.cut };
   });
-  return yield* (yield* Cache).cached({ source: c.source, key: `wmsfi1:${req.url}`, ttlSeconds: VALUE_TTL_S }, fetch);
+  return yield* (yield* Cache).cached({ source: c.source, key: `wmsfi2:${req.url}`, ttlSeconds: VALUE_TTL_S }, fetch);
 });
 
 export const wmsValue = Effect.fn("shared.wmsValue")(function* (c: WmsCaller, endpoint: string, layer: string, p: WmsPoint): Effect.fn.Return<WmsValue, WmsError, Upstream | Cache> {
@@ -111,5 +124,15 @@ export const wmsValue = Effect.fn("shared.wmsValue")(function* (c: WmsCaller, en
   const req = featureInfoRequest(endpoint, service, found, p);
   if (!req) return yield* noRequest(service, found);
   const answer = yield* read(c, req);
-  return { layer: found, service: { title: service.title, version: service.version }, request: req.url, pixelM: req.pixelM, ...answer };
+  return {
+    layer: found,
+    service: { title: service.title, version: service.version },
+    request: req.url,
+    pixelM: req.pixelM,
+    reachM: round(3 * req.pixelM, 6),
+    crs: req.crs,
+    converted: (p.given === "rd") !== (req.crs === "EPSG:28992"),
+    params: answerParams(endpoint),
+    ...answer,
+  };
 });

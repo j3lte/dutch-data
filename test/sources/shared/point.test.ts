@@ -20,7 +20,7 @@ describe("punt", () => {
 describe("placeOf", () => {
   test("RD coordinates: no request, exact, and `precise` keeps them as typed", async () => {
     const p = await runTest(placeOf(C, " 140000.25,455000.49 ", "point"));
-    expect(p).toMatchObject({ naam: "140000.25,455000.49", exact: true, notes: [], punt: { x: 140000.3, y: 455000.5 }, precise: { x: 140000.25, y: 455000.49 } });
+    expect(p).toMatchObject({ naam: "140000.25,455000.49", exact: true, given: "rd", notes: [], punt: { x: 140000.3, y: 455000.5 }, precise: { x: 140000.25, y: 455000.49 } });
     expect(world().calls).toHaveLength(0);
   });
   test("lon,lat is swapped and said so", async () => {
@@ -28,10 +28,15 @@ describe("placeOf", () => {
     expect(p.punt).toMatchObject({ lat: 52.3731, lon: 4.8926 });
     expect(p.precise).toMatchObject({ lat: 52.3731, lon: 4.8926 });
     expect(p.notes).toEqual(["read as lon,lat and swapped to lat,lon"]);
+    expect(p.given).toBe("wgs84");
   });
   test("an address is geocoded: not exact", async () => {
     const p = await runTest(placeOf(C, "Dam 1, Amsterdam", "point"), { route: doc("adres", "Dam 1, 1012JS Amsterdam") });
-    expect(p).toMatchObject({ naam: "Dam 1, 1012JS Amsterdam", exact: false, notes: [], punt: { lat: 52.3731, lon: 4.8926 } });
+    expect(p).toMatchObject({ naam: "Dam 1, 1012JS Amsterdam", exact: false, given: "wgs84", notes: [], punt: { lat: 52.3731, lon: 4.8926 } });
+  });
+  test("a caller can give its own hint for what is not an address", async () => {
+    const e = await runTest(Effect.flip(placeOf(C, "Amsterdam", "point", "Give coordinates.")), { route: doc("woonplaats", "Woonplaats Amsterdam") });
+    expect(e).toMatchObject({ hint: "Give coordinates." });
   });
   test("a place is no point; the message names the parameter", async () => {
     const e = await runTest(Effect.flip(placeOf(C, "Amsterdam", "point")), { route: doc("woonplaats", "Woonplaats Amsterdam") });

@@ -17,8 +17,11 @@ export interface XmlNode {
 
 /** Deeper than any real document; keeps a recursive reader of the tree off the stack limit. */
 const MAX_DEPTH = 200;
+/** A longer tag is not read: no real one comes near. */
+const MAX_TAG = 64 * 1024;
 const NAME_RE = /^[^\s/>]+/;
-const ATTR_RE = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+/** The value is optional so that a name without one is consumed at once: with it required, a long one is quadratic. */
+const ATTR_RE = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
 
 interface Scan {
   xml: string;
@@ -29,7 +32,10 @@ interface Scan {
 
 export function attributes(open: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of open.matchAll(ATTR_RE)) out.set(m[1] as string, decode(m[2] ?? m[3] ?? ""));
+  for (const m of open.matchAll(ATTR_RE)) {
+    const value = m[2] ?? m[3];
+    if (value !== undefined) out.set(m[1] as string, decode(value));
+  }
   return out;
 }
 
@@ -39,7 +45,16 @@ function after(xml: string, end: string, from: number): number {
   return at < 0 ? -1 : at + end.length;
 }
 
-/** The index of the `>` that ends a tag or declaration: not one inside quotes or a DOCTYPE's `[…]`; -1 without one. */
+/** The position after a comment or processing instruction that starts at `i`, `i` when none does, -1 if unending. */
+function skipped(xml: string, i: number): number {
+  if (xml.startsWith("<!--", i)) return after(xml, "-->", i + 4);
+  return xml.startsWith("<?", i) ? after(xml, "?>", i + 2) : i;
+}
+
+/**
+ * The index of the `>` that ends a tag or declaration: not one inside quotes or a DOCTYPE's `[…]`, whose comments may
+ * hold either; -1 without one.
+ */
 function tagEnd(xml: string, from: number): number {
   let quote = "";
   let subset = 0;
@@ -48,7 +63,11 @@ function tagEnd(xml: string, from: number): number {
     if (quote) {
       if (c === quote) quote = "";
     } else if (c === '"' || c === "'") quote = c;
-    else if (c === "[") subset++;
+    else if (c === "<") {
+      const end = skipped(xml, i);
+      if (end < 0) return -1;
+      if (end > i) i = end - 1;
+    } else if (c === "[") subset++;
     else if (c === "]") subset--;
     else if (c === ">" && subset <= 0) return i;
   }
@@ -83,7 +102,7 @@ function close(s: Scan, at: number): number {
 
 function element(s: Scan, at: number): number {
   const gt = tagEnd(s.xml, at + 1);
-  if (gt < 0) return -1;
+  if (gt < 0 || gt - at > MAX_TAG) return -1;
   const selfClosing = s.xml[gt - 1] === "/";
   const inner = s.xml.slice(at + 1, selfClosing ? gt - 1 : gt);
   const name = NAME_RE.exec(inner)?.[0];

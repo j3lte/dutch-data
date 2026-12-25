@@ -3,6 +3,7 @@
  * GetFeatureInfo request and the reading of its JSON answer (MapServer and GeoServer). No hosts here: callers pass
  * their endpoint. The rule for a doubtful case is that no value is better than a wrong one.
  */
+import { localName } from "./xml-name.ts";
 import { attributes, parseXml, type XmlNode } from "./xml-tree.ts";
 
 export type WmsCrs = "EPSG:28992" | "CRS:84" | "EPSG:4326" | "EPSG:3857";
@@ -14,8 +15,10 @@ export interface WmsLayer {
   abstract?: string;
   /** Inherited; false by default. */
   queryable: boolean;
-  /** Names of the named descendants: the layer is a group. */
+  /** A group: the names of its first 30 named descendants. */
   children?: string[];
+  /** A group: how many named descendants it has. */
+  childCount?: number;
   /** The usable ones, in the order of `WmsCrs`; inherited and own. */
   crs: WmsCrs[];
   /** West, south, east, north in degrees; inherited unless the layer has its own. */
@@ -39,11 +42,25 @@ export interface WmsPoint {
   y: number;
   lat: number;
   lon: number;
+  /** Which pair the caller had: the other one comes from our formula, which is up to some 0.3 m off. */
+  given: "rd" | "wgs84";
 }
 
 const CRS_ORDER: readonly WmsCrs[] = ["EPSG:28992", "CRS:84", "EPSG:4326", "EPSG:3857"];
+const USABLE_CRS: ReadonlySet<string> = new Set(CRS_ORDER);
+/** Which CRS to ask in: the one the point was given in first, so that the server does any conversion. */
+const PREFERENCE: Record<WmsPoint["given"], readonly WmsCrs[]> = {
+  rd: CRS_ORDER,
+  wgs84: ["CRS:84", "EPSG:4326", "EPSG:28992", "EPSG:3857"],
+};
 const ABSTRACT_CHARS = 600;
 const MESSAGE_CHARS = 300;
+const CODE_CHARS = 100;
+const TEXT_CHARS = 300;
+const MAX_LAYERS = 5_000;
+const MAX_CHILDREN = 30;
+const MAX_DIMENSIONS = 10;
+const MAX_FORMATS = 50;
 const EXTENT_MARGIN_DEG = 0.01;
 const WS_RE = /\s+/g;
 
@@ -51,8 +68,10 @@ const WS_RE = /\s+/g;
 const PIXEL_MM_M = 0.00028;
 const WIDTH = 101;
 const CENTRE = 50;
-const PIXEL_M = 0.01;
-const MINSCALE_MARGIN = 1.01;
+/** A server takes what lies within a few pixels of the point, so the pixel is kept small: MapServer reaches 3. */
+const PIXEL_M = 0.001;
+/** Room for a server that counts at 72 dpi (0.353 mm a pixel) instead of 0.28 mm. */
+const MINSCALE_MARGIN = 1.3;
 const FEATURE_COUNT = 50;
 const M_PER_DEGREE = 111_320;
 const MERCATOR_R = 6_378_137;
@@ -60,7 +79,9 @@ const RAD = Math.PI / 180;
 
 // ---------------------------------------------------------------------------------------------------------- URLs
 
-const OGC_PARAMS = new Set("service version request layers query_layers styles crs srs bbox width height format transparent info_format i j x y feature_count exceptions".split(" "));
+const OGC_PARAMS = new Set("service version request layers query_layers styles crs srs bbox width height format transparent info_format i j x y feature_count exceptions buffer".split(" "));
+/** Kept parameters that change what the server answers; `dim_*` too. */
+const ANSWER_PARAMS = new Set("time elevation cql_filter filter featureid viewparams sld sld_body env".split(" "));
 
 function paramName(pair: string): string {
   const eq = pair.indexOf("=");
@@ -72,16 +93,25 @@ function paramName(pair: string): string {
   }
 }
 
-/** The endpoint without the OGC parameters and the fragment; others (`map=`) stay as written. */
-export function wmsBase(endpoint: string): string {
+function urlParts(endpoint: string): { path: string; pairs: string[] } {
   const url = endpoint.split("#", 1)[0] as string;
   const q = url.indexOf("?");
-  if (q < 0) return url;
-  const kept = url
-    .slice(q + 1)
-    .split("&")
-    .filter((p) => p !== "" && !OGC_PARAMS.has(paramName(p)));
-  return kept.length ? `${url.slice(0, q)}?${kept.join("&")}` : url.slice(0, q);
+  if (q < 0) return { path: url, pairs: [] };
+  return { path: url.slice(0, q), pairs: url.slice(q + 1).split("&").filter((p) => p !== "") };
+}
+
+/** The endpoint without the OGC parameters and the fragment; others (`map=`) stay as written. */
+export function wmsBase(endpoint: string): string {
+  const { path, pairs } = urlParts(endpoint);
+  const kept = pairs.filter((p) => !OGC_PARAMS.has(paramName(p)));
+  return kept.length ? `${path}?${kept.join("&")}` : path;
+}
+
+/** The names (lower case) of the endpoint's parameters that are kept and change the answer. */
+export function answerParams(endpoint: string): string[] {
+  return urlParts(endpoint)
+    .pairs.map(paramName)
+    .filter((n) => ANSWER_PARAMS.has(n) || n.startsWith("dim_"));
 }
 
 function withParams(endpoint: string, params: readonly (readonly [string, string])[]): string {
@@ -101,6 +131,8 @@ interface Reader {
   prefix: string;
   version: WmsService["version"];
   layers: WmsLayer[];
+  /** Named layers seen, those left out of `layers` included. */
+  named: number;
 }
 
 function all(r: Reader, node: XmlNode, name: string): XmlNode[] {
@@ -130,7 +162,9 @@ function ownCrs(r: Reader, node: XmlNode, from: ReadonlySet<string>): ReadonlySe
   const own = [...all(r, node, "CRS"), ...all(r, node, "SRS")];
   if (!own.length) return from;
   const out = new Set(from);
-  for (const e of own) for (const code of e.text.split(WS_RE)) out.add(code.toUpperCase());
+  for (const e of own) {
+    for (const code of e.text.toUpperCase().split(WS_RE)) if (USABLE_CRS.has(code)) out.add(code);
+  }
   return out;
 }
 
@@ -167,8 +201,9 @@ function ownDimensions(r: Reader, node: XmlNode, from: Inherited["dimensions"]):
   const out = new Map(from);
   for (const e of own) {
     const a = attributes(e.open);
-    const name = a.get("name");
-    if (name) out.set(name, a.get("default") ?? out.get(name));
+    const name = a.get("name")?.slice(0, TEXT_CHARS);
+    if (!name || (!out.has(name) && out.size >= MAX_DIMENSIONS)) continue;
+    out.set(name, a.get("default")?.slice(0, TEXT_CHARS) ?? out.get(name));
   }
   return out;
 }
@@ -191,11 +226,11 @@ function inherit(r: Reader, node: XmlNode, from: Inherited): Inherited {
 }
 
 function toLayer(r: Reader, node: XmlNode, name: string, h: Inherited): WmsLayer {
-  const abstract = textOf(r, node, "Abstract").slice(0, ABSTRACT_CHARS);
+  const abstract = textOf(r, node, "Abstract").slice(0, ABSTRACT_CHARS).toWellFormed();
   const dimensions = [...h.dimensions].map(([n, d]) => (d === undefined ? { name: n } : { name: n, default: d }));
   return {
     name,
-    title: textOf(r, node, "Title"),
+    title: textOf(r, node, "Title").slice(0, TEXT_CHARS).toWellFormed(),
     ...(abstract ? { abstract } : {}),
     queryable: h.queryable,
     crs: CRS_ORDER.filter((c) => h.crs.has(c) && !(c === "CRS:84" && r.version === "1.1.1")),
@@ -205,22 +240,30 @@ function toLayer(r: Reader, node: XmlNode, name: string, h: Inherited): WmsLayer
   };
 }
 
+/** A name is asked for as it is written, so one that is too long or was not decoded is left out, never changed. */
+function usableName(name: string): boolean {
+  return name !== "" && name.length <= TEXT_CHARS && name.isWellFormed() && !name.includes("\ufffd");
+}
+
 /** Adds the named layers of `node` and below to `r.layers`, in document order. A nameless layer only passes on. */
 function readLayer(r: Reader, node: XmlNode, from: Inherited): void {
   const h = inherit(r, node, from);
   const name = (child(r, node, "Name")?.text ?? "").trim();
-  const layer = name ? toLayer(r, node, name, h) : undefined;
+  if (name) r.named++;
+  const layer = usableName(name) && r.layers.length < MAX_LAYERS ? toLayer(r, node, name, h) : undefined;
   if (layer) r.layers.push(layer);
   const first = r.layers.length;
+  const before = r.named;
   for (const sub of all(r, node, "Layer")) readLayer(r, sub, h);
-  if (layer && r.layers.length > first) layer.children = r.layers.slice(first).map((l) => l.name);
+  if (!layer || r.named === before) return;
+  layer.childCount = r.named - before;
+  layer.children = r.layers.slice(first, first + MAX_CHILDREN).map((l) => l.name);
 }
 
-const ROOTS: Record<string, WmsService["version"]> = { WMS_Capabilities: "1.3.0", WMT_MS_Capabilities: "1.1.1" };
-
-function localName(name: string): string {
-  return name.slice(name.indexOf(":") + 1);
-}
+const ROOTS: ReadonlyMap<string, WmsService["version"]> = new Map([
+  ["WMS_Capabilities", "1.3.0"],
+  ["WMT_MS_Capabilities", "1.1.1"],
+]);
 
 const JSON_FORMATS = ["application/json", "application/geojson", "application/geo+json"];
 
@@ -233,16 +276,16 @@ function jsonFormat(formats: readonly string[]): string | undefined {
 /** undefined: not a whole WMS capabilities document. */
 export function parseCapabilities(xml: string): WmsService | undefined {
   const root = parseXml(xml);
-  const version = root ? ROOTS[localName(root.name)] : undefined;
+  const version = root ? ROOTS.get(localName(root.name)) : undefined;
   if (!root || !version) return undefined;
-  const r: Reader = { prefix: root.name.slice(0, root.name.indexOf(":") + 1), version, layers: [] };
+  const r: Reader = { prefix: root.name.slice(0, root.name.indexOf(":") + 1), version, layers: [], named: 0 };
   const capability = child(r, root, "Capability");
   const info = child(r, child(r, capability, "Request"), "GetFeatureInfo");
-  const infoFormats = info ? all(r, info, "Format").map((f) => f.text.trim()) : [];
+  const infoFormats = info ? all(r, info, "Format").slice(0, MAX_FORMATS).map((f) => f.text.trim().slice(0, TEXT_CHARS)) : [];
   const start: Inherited = { queryable: false, crs: new Set(), dimensions: new Map() };
   for (const node of capability ? all(r, capability, "Layer") : []) readLayer(r, node, start);
   const json = jsonFormat(infoFormats);
-  return { version, title: textOf(r, child(r, root, "Service"), "Title"), ...(json ? { jsonFormat: json } : {}), infoFormats, layers: r.layers };
+  return { version, title: textOf(r, child(r, root, "Service"), "Title").slice(0, TEXT_CHARS).toWellFormed(), ...(json ? { jsonFormat: json } : {}), infoFormats, layers: r.layers };
 }
 
 /** The first `ServiceException` (WMS) or `Exception` (OWS) of a report: code and text. */
@@ -263,14 +306,10 @@ export function serviceException(body: string): string | undefined {
   const e = root && exceptionOf(root);
   if (!e) return undefined;
   const text = e.text.replace(WS_RE, " ").trim().slice(0, MESSAGE_CHARS);
-  return [e.code, text].filter(Boolean).join(": ") || "a service exception without a message";
+  return [e.code?.slice(0, CODE_CHARS), text].filter(Boolean).join(": ") || "a service exception without a message";
 }
 
 // ------------------------------------------------------------------------------------------------- layer, request
-
-function bare(name: string): string {
-  return name.slice(name.indexOf(":") + 1);
-}
 
 function only(layers: readonly WmsLayer[]): WmsLayer | undefined {
   return layers.length === 1 ? layers[0] : undefined;
@@ -287,7 +326,10 @@ export function findLayer(service: WmsService, name: string): WmsLayer | undefin
   const folded = service.layers.filter((l) => l.name.toLowerCase() === lower);
   if (folded.length) return only(folded);
   const prefixed = lower.includes(":");
-  return only(service.layers.filter((l) => l.name.includes(":") !== prefixed && bare(l.name.toLowerCase()) === bare(lower)));
+  // one prefix at most: "a:b:c" is not "c"
+  const short = (n: string): string | undefined => (n.indexOf(":") === n.lastIndexOf(":") ? localName(n) : undefined);
+  const local = short(lower);
+  return only(service.layers.filter((l) => l.name.includes(":") !== prefixed && local !== undefined && short(l.name.toLowerCase()) === local));
 }
 
 /** With a margin of 0.01 degree; true without a usable extent. */
@@ -324,7 +366,7 @@ const FRAMES: Record<WmsCrs, (p: WmsPoint, m: number) => Frame> = {
 };
 
 function degrees(p: WmsPoint, m: number): Frame {
-  return { at: [p.lon, p.lat], step: [m / (M_PER_DEGREE * Math.cos(p.lat * RAD)), m / M_PER_DEGREE], decimals: 10 };
+  return { at: [p.lon, p.lat], step: [m / (M_PER_DEGREE * Math.cos(p.lat * RAD)), m / M_PER_DEGREE], decimals: 12 };
 }
 
 /** The box that has `at` as the centre of pixel (50, 50); latitude first for EPSG:4326 in 1.3.0. */
@@ -337,14 +379,13 @@ function bbox(f: Frame, latFirst: boolean): string {
 }
 
 function pixelFor(layer: WmsLayer): number {
-  const min = layer.minScale ?? 0;
-  return min > PIXEL_M / PIXEL_MM_M ? min * MINSCALE_MARGIN * PIXEL_MM_M : PIXEL_M;
+  return Math.max(PIXEL_M, (layer.minScale ?? 0) * MINSCALE_MARGIN * PIXEL_MM_M);
 }
 
 /** undefined: no usable CRS or no JSON. */
 export function featureInfoRequest(endpoint: string, service: WmsService, layer: WmsLayer, p: WmsPoint): WmsRequest | undefined {
   const old = service.version === "1.1.1";
-  const crs = layer.crs.find((c) => !(old && c === "CRS:84"));
+  const crs = PREFERENCE[p.given].find((c) => layer.crs.includes(c) && !(old && c === "CRS:84"));
   if (!crs || !service.jsonFormat) return undefined;
   const pixelM = pixelFor(layer);
   const frame = FRAMES[crs](p, pixelM);
@@ -387,21 +428,25 @@ export type WmsAnswer = { ok: true; reading: WmsReading; cut: boolean } | { ok: 
 type Props = Record<string, unknown>;
 
 interface Feature {
+  id?: unknown;
   geometry?: unknown;
   properties: Props;
 }
 
-const NODATA_EXACT = new Set([-32768, -2147483648]);
-const DOUBTFUL = new Set([255, -127, -128, -99, -999, 9999, 65535, 32767]);
+const NODATA_EXACT = new Set([-32768, -32767, -2147483648, 2147483647, 4294967295]);
+const HUGE = 1e20;
+/** ArcGIS names a raster's value "Stretch.Pixel Value", "Classify.Pixel Value", … */
+const PIXEL_KEY = /pixel value$/i;
+const DOUBTFUL = new Set([255, -127, -128, -99, -999, 9999, 65535, 32767, 99999, 999999, -999999]);
 const NUMERIC_RE = /^\s*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i;
 /** How a number that is none is written: GeoServer puts NaN and Infinity in strings. */
 const NOT_A_NUMBER = new Set(["", "nan", "-nan", "inf", "-inf", "infinity", "-infinity", "null", "nodata"]);
 
-/** A number that stands for "no data" whatever the layer: huge, -9999(.x), -99999..-99990 and the type minima. */
+/** A number that stands for "no data" whatever the layer: huge, -9999(.x), -99999(.x)..-99990 and the type limits. */
 function isNoData(v: number): boolean {
-  if (!(Math.abs(v) < 1e30)) return true;
+  if (!(Math.abs(v) < HUGE)) return true;
   if (v <= -9999 && v > -10_000) return true;
-  if (v >= -99_999 && v <= -99_990) return true;
+  if (v > -100_000 && v <= -99_990) return true;
   return NODATA_EXACT.has(v);
 }
 
@@ -430,17 +475,26 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 function toFeature(f: unknown): Feature {
   if (!isObject(f)) return { properties: {} };
-  return { geometry: f.geometry, properties: isObject(f.properties) ? f.properties : {} };
+  return { id: f.id, geometry: f.geometry, properties: isObject(f.properties) ? f.properties : {} };
+}
+
+function noGeometry(f: Feature): boolean {
+  return f.geometry === null || f.geometry === undefined;
+}
+
+/** ArcGIS's raster answer: no geometry and a pixel value, as a string. */
+function isArcGisRaster(f: Feature): boolean {
+  return noGeometry(f) && Object.keys(f.properties).some((k) => PIXEL_KEY.test(k));
 }
 
 function isGridValue(v: unknown): boolean {
   return typeof v === "number" || missing(v);
 }
 
-/** GeoServer's raster answer: no geometry and nothing but numbers. */
+/** GeoServer's raster answer: no id, no geometry and nothing but numbers. */
 function isGeoServerRaster(f: Feature): boolean {
   const values = Object.values(f.properties);
-  return (f.geometry === null || f.geometry === undefined) && values.length > 0 && values.every(isGridValue);
+  return (f.id === undefined || f.id === "") && noGeometry(f) && values.length > 0 && values.every(isGridValue);
 }
 
 function refused(reason: string): WmsAnswer {
@@ -451,11 +505,15 @@ function answer(reading: WmsReading, count: number): WmsAnswer {
   return { ok: true, reading, cut: count >= FEATURE_COUNT };
 }
 
-function geoServerRaster(features: readonly Feature[]): WmsAnswer {
+/** A raster answer without positions: its properties, which every feature must agree on. */
+function flatRaster(features: readonly Feature[], isBand: (key: string) => boolean): WmsAnswer {
   const distinct = new Set(features.map((f) => JSON.stringify(f.properties)));
   if (distinct.size > 1) return refused("different values for the same point");
   const entries = Object.entries((features[0] as Feature).properties);
-  return answer({ kind: "raster", bands: entries.map(([name, v]) => band(name, v, entries.length === 1)) }, features.length);
+  const values = entries.filter(([k]) => isBand(k));
+  const label = entries.find(([k, v]) => !isBand(k) && typeof v === "string" && numberOf(v) === undefined && !missing(v))?.[1] as string | undefined;
+  const bands = values.map(([name, v]) => band(name, v, values.length === 1));
+  return answer({ kind: "raster", bands, ...(label ? { label: label.slice(0, TEXT_CHARS) } : {}) }, features.length);
 }
 
 interface Cell {
@@ -486,46 +544,86 @@ function cellsOf(features: readonly Feature[]): Cell[] | string {
   return [...cells.values()];
 }
 
-/** Metres between the request's point and a position in the request's CRS. */
-function metresFrom(req: WmsRequest, x: number, y: number): number {
+/** Metres east and north from the request's point to a position in the request's CRS. */
+function offset(req: WmsRequest, x: number, y: number): [number, number] {
   const [ax, ay] = req.at;
-  if (req.crs === "EPSG:28992") return Math.hypot(x - ax, y - ay);
-  if (req.crs === "EPSG:3857") return Math.hypot(x - ax, y - ay) * Math.cos(2 * Math.atan(Math.exp(ay / MERCATOR_R)) - Math.PI / 2);
-  return Math.hypot((x - ax) * M_PER_DEGREE * Math.cos(ay * RAD), (y - ay) * M_PER_DEGREE);
+  if (req.crs === "EPSG:28992") return [x - ax, y - ay];
+  if (req.crs === "EPSG:3857") {
+    const k = Math.cos(2 * Math.atan(Math.exp(ay / MERCATOR_R)) - Math.PI / 2);
+    return [(x - ax) * k, (y - ay) * k];
+  }
+  return [(x - ax) * M_PER_DEGREE * Math.cos(ay * RAD), (y - ay) * M_PER_DEGREE];
 }
 
 interface Placed {
   cell: Cell;
-  x: number;
-  y: number;
+  east: number;
+  north: number;
   m: number;
 }
 
-/** A cell centre in x,y order with its distance: a server may answer a degree CRS in either order. */
+/** A cell centre's offset from the point: a server may answer a degree CRS in either axis order. */
 function place(req: WmsRequest, cell: Cell, centre: [number, number]): Placed {
   const [a, b] = centre;
-  const m = metresFrom(req, a, b);
-  if (req.crs !== "EPSG:4326" && req.crs !== "CRS:84") return { cell, x: a, y: b, m };
-  const swapped = metresFrom(req, b, a);
-  return swapped < m ? { cell, x: b, y: a, m: swapped } : { cell, x: a, y: b, m };
+  let [east, north] = offset(req, a, b);
+  if (req.crs === "EPSG:4326" || req.crs === "CRS:84") {
+    const [e, n] = offset(req, b, a);
+    if (Math.hypot(e, n) < Math.hypot(east, north)) [east, north] = [e, n];
+  }
+  return { cell, east, north, m: Math.hypot(east, north) };
 }
 
 /** Further than this a centre is not in the request's CRS. */
 const MAX_CELL_M = 100_000;
 const SAME_M = 0.001;
+/** A CRS other than RD shows the grid turned by up to some 2 degrees, or scaled a little. */
+const TURNED_SLACK = 0.06;
+
+/** The least value over `min` among those of every pair; `cells` is at most the feature count. */
+function smallestGap(cells: readonly Placed[], gap: (a: Placed, b: Placed) => number, min: number): number | undefined {
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < cells.length; i++) {
+    for (let j = i + 1; j < cells.length; j++) {
+      const g = gap(cells[i] as Placed, cells[j] as Placed);
+      if (g > min && g < best) best = g;
+    }
+  }
+  return Number.isFinite(best) ? best : undefined;
+}
+
+/**
+ * Whether the point lies in `best`, with the cell size per axis read from how far apart the centres are (an axis on
+ * which they don't differ takes the other's). A server leaves cells without data out, so the nearest centre can be
+ * a neighbour's.
+ */
+function holds(req: WmsRequest, cells: readonly Placed[], best: Placed): boolean {
+  const spacing = smallestGap(cells, (a, b) => Math.hypot(a.east - b.east, a.north - b.north), SAME_M);
+  if (spacing === undefined) return true;
+  const x = smallestGap(cells, (a, b) => Math.abs(a.east - b.east), spacing / 2);
+  const y = smallestGap(cells, (a, b) => Math.abs(a.north - b.north), spacing / 2);
+  const slack = req.crs === "EPSG:28992" ? 0 : TURNED_SLACK;
+  const within = (off: number, size: number | undefined): boolean => size === undefined || Math.abs(off) <= (size / 2) * (1 + slack) + SAME_M;
+  return within(best.east, x ?? y) && within(best.north, y ?? x);
+}
+
+const NO_POSITION = "raster cells without a usable position";
 
 /**
  * The cell that holds the point: the nearest centre; of equally near ones (the point is on an edge) the one with the
- * largest x, then the smallest y, as a raster cell runs from its left edge up to and including its top edge.
+ * largest x, then the smallest y, as a raster cell runs from its left edge up to and including its top edge. null:
+ * the point's own cell is not among them. A string: why there is no telling.
  */
-function pickCell(req: WmsRequest, cells: readonly Cell[]): Cell | string {
-  if (cells.length === 1) return cells[0] as Cell;
+function pickCell(req: WmsRequest, cells: readonly Cell[]): Cell | string | null {
+  if (cells.length > FEATURE_COUNT) return "more raster cells than were asked for";
   const placed: Placed[] = [];
   for (const cell of cells) if (cell.centre) placed.push(place(req, cell, cell.centre));
   const min = placed.reduce((low, p) => Math.min(low, p.m), Number.POSITIVE_INFINITY);
-  if (placed.length !== cells.length || !(min <= MAX_CELL_M)) return "several raster cells without a usable position";
-  const near = placed.filter((p) => p.m <= min + SAME_M).sort((a, b) => b.x - a.x || a.y - b.y);
-  return (near[0] as Placed).cell;
+  if (placed.length && !(min <= MAX_CELL_M)) return NO_POSITION;
+  if (cells.length === 1) return cells[0] as Cell;
+  if (placed.length !== cells.length) return NO_POSITION;
+  const near = placed.filter((p) => p.m <= min + SAME_M).sort((a, b) => b.east - a.east || a.north - b.north);
+  const best = near[0] as Placed;
+  return holds(req, placed, best) ? best.cell : null;
 }
 
 function bandsOf(values: string): WmsBand[] {
@@ -552,6 +650,7 @@ function mapServerRaster(features: readonly Feature[], req: WmsRequest): WmsAnsw
   if (typeof cells === "string") return refused(cells);
   const cell = pickCell(req, cells);
   if (typeof cell === "string") return refused(cell);
+  if (cell === null) return answer({ kind: "empty" }, features.length);
   const around = neighbours(cells);
   const reading: WmsReading = {
     kind: "raster",
@@ -567,16 +666,24 @@ function isGeometry(v: unknown): boolean {
   return isObject(v) && typeof v.type === "string" && (Array.isArray(v.coordinates) || Array.isArray(v.geometries));
 }
 
+/** As `isNoData`, but a string without a decimal point is not judged by its size: "25E31" and long ids are codes. */
+function noDataAttribute(v: unknown): boolean {
+  const n = numberOf(v);
+  if (n === undefined) return false;
+  if (typeof v === "string" && !v.includes(".") && Math.abs(n) >= HUGE) return false;
+  return isNoData(n);
+}
+
+/** `Object.fromEntries`: a key such as `__proto__` stays an ordinary one. */
 function attributesOf(props: Props, noData: Set<string>): Props {
-  const out: Props = {};
+  const entries: [string, unknown][] = [];
   for (const [k, v] of Object.entries(props)) {
     if (isGeometry(v)) continue;
-    const n = numberOf(v);
-    const none = n !== undefined && isNoData(n);
+    const none = noDataAttribute(v);
     if (none) noData.add(k);
-    out[k] = none ? null : v;
+    entries.push([k, none ? null : v]);
   }
-  return out;
+  return Object.fromEntries(entries);
 }
 
 function vector(features: readonly Feature[]): WmsAnswer {
@@ -593,6 +700,14 @@ function notJson(body: string): string {
   return /<html[\s>]/i.test(body.slice(0, 1000)) ? "an HTML page" : "text that is not JSON";
 }
 
+/** What an answer says went wrong: an `error` or the first of `exceptions`. */
+function serverError(json: Record<string, unknown>): string | undefined {
+  const e: unknown = json.error || (Array.isArray(json.exceptions) ? json.exceptions[0] : json.exceptions);
+  if (!e) return undefined;
+  const text = isObject(e) ? (e.message ?? e.text ?? e.code) : e;
+  return (typeof text === "string" && text.slice(0, MESSAGE_CHARS)) || "an error in the answer";
+}
+
 function featureList(body: string): unknown[] | string {
   let json: unknown;
   try {
@@ -600,7 +715,8 @@ function featureList(body: string): unknown[] | string {
   } catch {
     return notJson(body);
   }
-  return isObject(json) && Array.isArray(json.features) ? json.features : "JSON without features";
+  if (!isObject(json)) return "JSON without features";
+  return serverError(json) ?? (Array.isArray(json.features) ? json.features : "JSON without features");
 }
 
 export function parseFeatureInfo(body: string, req: WmsRequest): WmsAnswer {
@@ -608,7 +724,8 @@ export function parseFeatureInfo(body: string, req: WmsRequest): WmsAnswer {
   if (typeof list === "string") return refused(list);
   const features = list.map(toFeature);
   if (!features.length) return answer({ kind: "empty" }, 0);
-  if (features.every(isGeoServerRaster)) return geoServerRaster(features);
+  if (features.every(isArcGisRaster)) return flatRaster(features, (k) => PIXEL_KEY.test(k));
+  if (features.every(isGeoServerRaster)) return flatRaster(features, () => true);
   if (features.every((f) => "value_list" in f.properties)) return mapServerRaster(features, req);
   return vector(features);
 }

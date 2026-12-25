@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { capabilitiesUrl, featureInfoRequest, findLayer, insideExtent, parseCapabilities, parseFeatureInfo, serviceException, wmsBase, type WmsAnswer, type WmsCrs, type WmsLayer, type WmsRequest, type WmsService } from "../../src/lib/wms.ts";
+import { answerParams, capabilitiesUrl, featureInfoRequest, findLayer, insideExtent, parseCapabilities, parseFeatureInfo, serviceException, wmsBase, type WmsAnswer, type WmsCrs, type WmsLayer, type WmsRequest, type WmsService } from "../../src/lib/wms.ts";
 
 const BOX = `<EX_GeographicBoundingBox><westBoundLongitude>3.0</westBoundLongitude><eastBoundLongitude>7.5</eastBoundLongitude><southBoundLatitude>50.5</southBoundLatitude><northBoundLatitude>53.7</northBoundLatitude></EX_GeographicBoundingBox>`;
 
@@ -72,6 +72,7 @@ describe("wmsBase and capabilitiesUrl", () => {
     ["https://x.example/geo/wms", "https://x.example/geo/wms"],
     ["https://x.example/wms?", "https://x.example/wms"],
     ["https://x.example/wms?SERVICE=WMS&Request=GetCapabilities&VERSION=1.1.1#top", "https://x.example/wms"],
+    ["https://x.example/wms?buffer=10&map=a&Time=2020", "https://x.example/wms?map=a&Time=2020"],
     ["https://x.example/cgi?map=/a/b.map&service=wms&layers=a&QUERY_LAYERS=a&bbox=1,2,3,4&info_format=x&i=1&J=2&X=1&y=2&feature_count=1&exceptions=x&styles=&crs=a&srs=b&width=1&height=1&format=x&transparent=true&key=v", "https://x.example/cgi?map=/a/b.map&key=v"],
   ] as const) {
     test(from, () => expect(wmsBase(from)).toBe(to));
@@ -79,6 +80,13 @@ describe("wmsBase and capabilitiesUrl", () => {
   test("capabilitiesUrl appends to the base with ? or &", () => {
     expect(capabilitiesUrl("https://x.example/wms?request=GetMap")).toBe("https://x.example/wms?service=WMS&version=1.3.0&request=GetCapabilities");
     expect(capabilitiesUrl("https://x.example/wms?map=a")).toBe("https://x.example/wms?map=a&service=WMS&version=1.3.0&request=GetCapabilities");
+  });
+});
+
+describe("answerParams", () => {
+  test("the kept parameters that change the answer", () => {
+    expect(answerParams("https://x.example/wms?map=a&TIME=2020&dim_height=2&CQL_FILTER=a%3D1&sld_body=x&env=a&key=v&elevation=0&filter=f&featureid=1&viewparams=a&SLD=u&layers=q#f")).toEqual(["time", "dim_height", "cql_filter", "sld_body", "env", "elevation", "filter", "featureid", "viewparams", "sld"]);
+    expect(answerParams("https://x.example/wms?map=a")).toEqual([]);
   });
 });
 
@@ -187,7 +195,8 @@ describe("findLayer", () => {
   }
 });
 
-const P = { x: 140000.25, y: 455000.25, lat: 52.08, lon: 5.17 };
+const P = { x: 140000.25, y: 455000.25, lat: 52.08, lon: 5.17, given: "rd" as const };
+const W = { ...P, given: "wgs84" as const };
 const BASE: WmsService = { version: "1.3.0", title: "t", infoFormats: ["application/json"], jsonFormat: "application/json", layers: [] };
 function lyr(crs: WmsCrs[], extra: Partial<WmsLayer> = {}): WmsLayer {
   return { name: "a b", title: "a", queryable: true, crs, ...extra };
@@ -208,21 +217,21 @@ describe("insideExtent", () => {
 });
 
 describe("featureInfoRequest", () => {
-  test("28992: 101x101, point in the centre of pixel 50,50, 0.01 m", () => {
+  test("28992: 101x101, point in the centre of pixel 50,50, 1 mm", () => {
     const r = featureInfoRequest("https://x.example/wms?request=GetCapabilities", BASE, lyr(["EPSG:28992", "CRS:84"]), P);
     expect(r?.crs).toBe("EPSG:28992");
     expect(r?.at).toEqual([140000.25, 455000.25]);
-    expect(r?.pixelM).toBe(0.01);
+    expect(r?.pixelM).toBe(0.001);
     expect(r?.url).toContain("layers=a%20b&query_layers=a%20b&styles=&");
     const q = params(r);
-    expect(Object.fromEntries(q)).toEqual({ service: "WMS", version: "1.3.0", request: "GetFeatureInfo", layers: "a b", query_layers: "a b", styles: "", crs: "EPSG:28992", bbox: "139999.745,454999.745,140000.755,455000.755", width: "101", height: "101", format: "image/png", info_format: "application/json", feature_count: "50", i: "50", j: "50" });
+    expect(Object.fromEntries(q)).toEqual({ service: "WMS", version: "1.3.0", request: "GetFeatureInfo", layers: "a b", query_layers: "a b", styles: "", crs: "EPSG:28992", bbox: "140000.1995,455000.1995,140000.3005,455000.3005", width: "101", height: "101", format: "image/png", info_format: "application/json", feature_count: "50", i: "50", j: "50" });
   });
   test("CRS:84 is lon,lat; 4326 is lat,lon in 1.3.0", () => {
     const [w, s, e, n] = bbox(featureInfoRequest("https://x.example/wms", BASE, lyr(["CRS:84"]), P));
     expect((w! + e!) / 2).toBeCloseTo(5.17, 9);
     expect((s! + n!) / 2).toBeCloseTo(52.08, 9);
-    expect((n! - s!) * 111320).toBeCloseTo(1.01, 3);
-    expect((e! - w!) * 111320 * Math.cos((52.08 * Math.PI) / 180)).toBeCloseTo(1.01, 3);
+    expect((n! - s!) * 111320).toBeCloseTo(0.101, 3);
+    expect((e! - w!) * 111320 * Math.cos((52.08 * Math.PI) / 180)).toBeCloseTo(0.101, 3);
     const lat = bbox(featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:4326"]), P));
     expect((lat[0]! + lat[2]!) / 2).toBeCloseTo(52.08, 9);
     expect((lat[1]! + lat[3]!) / 2).toBeCloseTo(5.17, 9);
@@ -241,15 +250,29 @@ describe("featureInfoRequest", () => {
     const b = bbox(featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:3857"]), P));
     expect((b[0]! + b[2]!) / 2).toBeCloseTo((6378137 * 5.17 * Math.PI) / 180, 2);
     expect((b[1]! + b[3]!) / 2).toBeCloseTo(6378137 * Math.log(Math.tan(Math.PI / 4 + (52.08 * Math.PI) / 360)), 2);
-    expect((b[2]! - b[0]!) * Math.cos((52.08 * Math.PI) / 180)).toBeCloseTo(1.01, 3);
+    expect((b[2]! - b[0]!) * Math.cos((52.08 * Math.PI) / 180)).toBeCloseTo(0.101, 3);
   });
-  test("a MinScaleDenominator widens the pixel just past it", () => {
-    expect(featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:28992"], { minScale: 20 }), P)?.pixelM).toBe(0.01);
+  test("a MinScaleDenominator widens the pixel to 1.3 times it", () => {
+    expect(featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:28992"], { minScale: 2 }), P)?.pixelM).toBe(0.001);
+    expect(featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:28992"], { minScale: 3 }), P)?.pixelM).toBeCloseTo(3 * 1.3 * 0.00028, 9);
     const r = featureInfoRequest("https://x.example/wms", BASE, lyr(["EPSG:28992"], { minScale: 10_000 }), P);
-    expect(r?.pixelM).toBeCloseTo(10_000 * 1.01 * 0.00028, 9);
+    expect(r?.pixelM).toBeCloseTo(10_000 * 1.3 * 0.00028, 9);
     const [w, , e] = bbox(r);
     expect(e! - w!).toBeCloseTo(101 * r!.pixelM, 3);
   });
+  const all: WmsCrs[] = ["EPSG:28992", "CRS:84", "EPSG:4326", "EPSG:3857"];
+  for (const [crs, version, point, want] of [
+    [all, "1.3.0", P, "EPSG:28992"],
+    [all, "1.3.0", W, "CRS:84"],
+    [all, "1.1.1", W, "EPSG:4326"],
+    [["EPSG:28992", "EPSG:4326"], "1.3.0", W, "EPSG:4326"],
+    [["EPSG:28992", "EPSG:3857"], "1.3.0", W, "EPSG:28992"],
+    [["CRS:84", "EPSG:3857"], "1.3.0", P, "CRS:84"],
+  ] as const) {
+    test(`${point.given} point, ${crs.join(" ")} (${version}): ${want}`, () => {
+      expect(featureInfoRequest("https://x.example/wms", { ...BASE, version }, lyr([...crs]), point)?.crs).toBe(want);
+    });
+  }
   test("no CRS or no JSON: undefined", () => {
     expect(featureInfoRequest("https://x.example/wms", BASE, lyr([]), P)).toBeUndefined();
     const { jsonFormat: _j, ...noJson } = BASE;
@@ -300,7 +323,7 @@ describe("parseFeatureInfo: MapServer raster", () => {
     }
   });
   test("several bands are named and never doubtful; no-data is still no data", () => {
-    expect(bands(fc(cellF(0, 0, "255, 0,-9999"))).map((b) => [b.name, b.value, b.status])).toEqual([["band1", 255, "value"], ["band2", 0, "value"], ["band3", null, "nodata"]]);
+    expect(bands(fc(cellF(140000.25, 455000.25, "255, 0,-9999"))).map((b) => [b.name, b.value, b.status])).toEqual([["band1", 255, "value"], ["band2", 0, "value"], ["band3", null, "nodata"]]);
   });
   for (const [why, body] of [
     ["two values for one cell", fc(cellF(1, 1, "1"), cellF(1, 1, "2"))],
@@ -326,8 +349,8 @@ describe("parseFeatureInfo: GeoServer raster and no data", () => {
   for (const raw of [null, "NaN", -9999, -9999.9, -99999, -99997, -99990, -32768, -2147483648, -3.4028234663852886e38, 1e30, "-Infinity"]) {
     test(`${raw} is no data`, () => expect(bands(fc(geo({ GRAY_INDEX: raw })))[0]).toEqual({ name: "GRAY_INDEX", value: null, raw: raw as never, status: "nodata" }));
   }
-  test("an empty value_list is no data", () => expect(bands(fc(cellF(0, 0, "")))[0]?.status).toBe("nodata"));
-  test("a value_list that is no number is not given as a value", () => expect(bands(fc(cellF(0, 0, "abc")))[0]).toEqual({ name: "value_list", value: null, raw: "abc", status: "doubtful" }));
+  test("an empty value_list is no data", () => expect(bands(fc(cellF(140000.25, 455000.25, "")))[0]?.status).toBe("nodata"));
+  test("a value_list that is no number is not given as a value", () => expect(bands(fc(cellF(140000.25, 455000.25, "abc")))[0]).toEqual({ name: "value_list", value: null, raw: "abc", status: "doubtful" }));
   for (const raw of [255, -127, -128, -99, -999, 9999, 65535, 32767]) {
     test(`${raw} is doubtful`, () => expect(bands(fc(geo({ GRAY_INDEX: raw })))[0]).toEqual({ name: "GRAY_INDEX", value: null, raw, status: "doubtful" }));
   }
@@ -357,4 +380,161 @@ describe("parseFeatureInfo: features and failures", () => {
   ] as const) {
     test(reason, () => expect(parseFeatureInfo(body, RD)).toEqual({ ok: false, reason }));
   }
+});
+
+function caps(layers: string): WmsService {
+  return parsed(`<WMS_Capabilities><Capability><Layer>${layers}</Layer></Capability></WMS_Capabilities>`);
+}
+function named(name: string, inner = ""): string {
+  return `<Layer><Name>${name}</Name>${inner}</Layer>`;
+}
+
+describe("capabilities limits", () => {
+  test("own MinScaleDenominator beats the parent's", () => {
+    const s = caps(named("a", `<MinScaleDenominator>5000</MinScaleDenominator>${named("b", "<MinScaleDenominator>100</MinScaleDenominator>")}`));
+    expect(layer(s, "b").minScale).toBe(100);
+  });
+  test("a Dimension default stays when the Extent has none", () => {
+    const s = caps(named("a", '<Dimension name="time" default="2020"/><Extent name="time">2019,2020</Extent>'));
+    expect(layer(s, "a").dimensions).toEqual([{ name: "time", default: "2020" }]);
+  });
+  test("at most 10 dimensions", () => {
+    const dims = (p: string) => Array.from({ length: 8 }, (_, i) => `<Dimension name="${p}${i}"/>`).join("");
+    const s = caps(named("a", `${dims("x")}${named("b", dims("y"))}`));
+    expect(layer(s, "a").dimensions).toHaveLength(8);
+    expect(layer(s, "b").dimensions).toHaveLength(10);
+  });
+  test("at most 5 000 layers; a group keeps 30 child names and the count", () => {
+    const s = caps(named("g", Array.from({ length: 5100 }, (_, i) => named(`l${i}`)).join("")));
+    expect(s.layers).toHaveLength(5000);
+    expect(layer(s, "g").children).toHaveLength(30);
+    expect(layer(s, "g").childCount).toBe(5100);
+    expect(layer(s, "l0").childCount).toBeUndefined();
+  });
+  test("a long title is cut; a layer with a long name is dropped, not cut, and still makes its parent a group", () => {
+    const s = caps(named("g", `<Title>${"t".repeat(500)}</Title>${named("n".repeat(301))}`) + named("m".repeat(300), "<Title>ok</Title>"));
+    expect(s.layers.map((l) => l.name)).toEqual(["g", "m".repeat(300)]);
+    expect(layer(s, "g").title).toHaveLength(300);
+    expect(layer(s, "g").childCount).toBe(1);
+    expect(layer(s, "g").children).toEqual([]);
+  });
+  test("a name that is not well-formed or holds U+FFFD is dropped", () => {
+    const s = caps(named("a&#xD800;") + named("caf\ufffd") + named("ok", "<Title>x&#xD800;</Title>"));
+    expect(s.layers.map((l) => l.name)).toEqual(["ok"]);
+    expect(s.layers[0]?.title.isWellFormed()).toBe(true);
+  });
+  test("only usable CRS codes are inherited", () => {
+    const many = Array.from({ length: 3000 }, (_, i) => `<CRS>EPSG:${i}</CRS>`).join("");
+    expect(caps(`${many}<CRS>epsg:28992</CRS>${named("a")}`).layers[0]?.crs).toEqual(["EPSG:28992"]);
+  });
+  test("a root named <constructor> is no capabilities document", () => expect(parseCapabilities("<constructor/>")).toBeUndefined());
+  test("the code of an exception is bounded", () => {
+    const message = serviceException(`<ServiceExceptionReport><ServiceException code="${"c".repeat(5000)}">x</ServiceException></ServiceExceptionReport>`);
+    expect(message?.length).toBeLessThan(500);
+  });
+});
+
+function raster(body: string, req = RD) {
+  const r = reading(body, req);
+  if (r.kind !== "raster") throw new Error(r.kind);
+  return r;
+}
+
+describe("parseFeatureInfo: ArcGIS raster", () => {
+  for (const [key, raw, value, status] of [
+    ["Stretch.Pixel Value", "51", 51, "value"],
+    ["Classify.Pixel Value", "8.239285", 8.239285, "value"],
+    ["UniqueValue.Pixel Value", "NoData", null, "nodata"],
+    ["Raster.PIXEL VALUE", "-9999", null, "nodata"],
+    ["pixel value", "255", null, "doubtful"],
+  ] as const) {
+    test(`${key} ${raw}`, () => expect(raster(fc(geo({ [key]: raw }))).bands).toEqual([{ name: key, value, raw: typeof value === "number" || raw === "-9999" || raw === "255" ? Number(raw) : raw, status }]));
+  }
+  test("a class name is the label, a band per pixel value key", () => {
+    const r = raster(fc(geo({ OBJECTID: "3", "Raster.Klasse": "50-55 dB", "Stretch.Pixel Value": "51", "Classify.Pixel Value": "2" })));
+    expect(r.label).toBe("50-55 dB");
+    expect(r.bands.map((b) => [b.name, b.value])).toEqual([["Stretch.Pixel Value", 51], ["Classify.Pixel Value", 2]]);
+  });
+  test("with a geometry it is a vector row", () => {
+    expect(reading(fc({ geometry: { type: "Point", coordinates: [1, 2] }, properties: { "Pixel Value": "1" } })).kind).toBe("features");
+  });
+  test("two different pixels: no answer", () => expect(parseFeatureInfo(fc(geo({ "Pixel Value": "1" }), geo({ "Pixel Value": "2" })), RD).ok).toBe(false));
+});
+
+describe("parseFeatureInfo: what is a GeoServer raster", () => {
+  test("a feature with an id is a vector row", () => {
+    expect(reading(fc({ id: "percelen.12", geometry: null, properties: { objectid: 4711 } }))).toMatchObject({ kind: "features", features: [{ objectid: 4711 }] });
+  });
+  test("every property and every feature must be a number", () => {
+    expect(reading(fc(geo({ a: 1, b: "x" }))).kind).toBe("features");
+    expect(reading(fc(geo({ n: 1 }), geo({ n: "x" }))).kind).toBe("features");
+  });
+});
+
+describe("parseFeatureInfo: no data and attributes", () => {
+  for (const raw of [2147483647, 4294967295, 1e20, -1e25, -99999.5, -32767]) {
+    test(`${raw} is no data`, () => expect(bands(fc(geo({ G: raw })))[0]?.status).toBe("nodata"));
+  }
+  for (const raw of [99999, 999999, -999999]) {
+    test(`${raw} is doubtful`, () => expect(bands(fc(geo({ G: raw })))[0]?.status).toBe("doubtful"));
+  }
+  test("in attributes the size rule is for numbers and decimal strings only", () => {
+    const props = { code: "25E31", id: "1".repeat(32), big: 1e25, text: "-3.4028234663852886e+38", sentinel: "-9999" };
+    expect(reading(fc({ geometry: {}, properties: props }))).toMatchObject({ features: [{ code: "25E31", id: "1".repeat(32), big: null, text: null, sentinel: null }], noData: ["big", "sentinel", "text"] });
+  });
+  test("__proto__ is an ordinary key", () => {
+    const r = reading('{"features":[{"geometry":{},"properties":{"__proto__":{"a":1},"b":2}}]}');
+    const row = r.kind === "features" ? r.features[0] : undefined;
+    expect(Object.keys(row ?? {})).toEqual(["__proto__", "b"]);
+    expect(Object.getPrototypeOf(row)).toBe(Object.prototype);
+  });
+  for (const [body, reason] of [
+    ['{"features":[],"error":{"code":400,"message":"Invalid layer"}}', "Invalid layer"],
+    ['{"features":[],"error":"boom"}', "boom"],
+    ['{"features":[],"exceptions":[{"code":"NoApplicableCode","text":"Java heap space"}]}', "Java heap space"],
+    ['{"exceptions":[{"text":"nope"}]}', "nope"],
+  ] as const) {
+    test(`refused: ${reason}`, () => expect(parseFeatureInfo(body, RD)).toEqual({ ok: false, reason }));
+  }
+  test("an empty error field is none", () => expect(reading('{"features":[],"error":null,"exceptions":[]}')).toEqual({ kind: "empty" }));
+});
+
+describe("parseFeatureInfo: cells", () => {
+  const at = (x: number, y: number): WmsRequest => ({ ...RD, at: [x, y] });
+  test("a single centre far from the point: no answer", () => expect(parseFeatureInfo(fc(cellF(5.1, 52, "1")), RD).ok).toBe(false));
+  test("the point's cell is left out: the neighbours are not its value", () => {
+    // 2 mm east of the edge at x=140000, the cells east of it have no data
+    const west = fc(cellF(139999.75, 455000.25, "1.3452"), cellF(139999.75, 454999.75, "1.4"));
+    expect(reading(west, at(140000.002, 455000.1))).toEqual({ kind: "empty" });
+    expect(reading(west, at(140000.0005, 455000.1)).kind).toBe("raster");
+  });
+  test("one centre is kept", () => expect(raster(fc(cellF(139999.75, 455000.25, "1")), at(140000.002, 455000.1)).bands[0]?.value).toBe(1));
+  test("cells apart on one axis only: the other axis takes the same size", () => {
+    const row = fc(cellF(139999.75, 454999.75, "1"), cellF(140000.25, 454999.75, "2"));
+    expect(reading(row, at(140000, 455000.002))).toEqual({ kind: "empty" });
+  });
+  test("neighbours counts the cells", () => {
+    expect(raster(fc(cellF(139999.75, 455000.25, "1"), cellF(140000.25, 455000.25, "2")), at(140000, 455000.1)).neighbours).toEqual({ cells: 2, min: 1, max: 2 });
+    const four = fc(...[[139999.75, 455000.25], [140000.25, 455000.25], [139999.75, 454999.75], [140000.25, 454999.75]].map(([x, y], i) => cellF(x!, y!, String(i))));
+    expect(raster(four).neighbours).toEqual({ cells: 4, min: 0, max: 3 });
+  });
+  test("within 1 mm is a tie (largest x), beyond it the nearest wins", () => {
+    const pair = fc(cellF(139999.75, 455000, "west"), cellF(140000.25, 455000, "east")).replaceAll('"west"', '"1"').replaceAll('"east"', '"2"');
+    expect(raster(pair, at(139999.9997, 455000)).bands[0]?.value).toBe(2);
+    expect(raster(pair, at(139999.999, 455000)).bands[0]?.value).toBe(1);
+  });
+  test("in 3857 distances are ground metres: the mercator distance times cos(lat)", () => {
+    const y = 6378137 * Math.log(Math.tan(Math.PI / 4 + (52 * Math.PI) / 360));
+    // 1.4 mm apart in mercator metres is 0.86 mm on the ground: a tie
+    const req: WmsRequest = { url: "u", crs: "EPSG:3857", at: [575000 - 0.0007, y], pixelM: 0.001 };
+    expect(raster(fc(cellF(574999.6, y, "1"), cellF(575000.4, y, "2")), req).bands[0]?.value).toBe(2);
+  });
+  test("a turned grid in degrees still picks the cell that holds the point", () => {
+    const cos = Math.cos((52 * Math.PI) / 180);
+    const deg = (e: number, n: number): [number, number] => [5 + e / (111320 * cos), 52 + n / 111320];
+    const turn = (x: number, y: number) => deg(x * Math.cos(0.025) - y * Math.sin(0.025), x * Math.sin(0.025) + y * Math.cos(0.025));
+    const cells = [[-0.25, 0.25], [0.25, 0.25], [-0.25, -0.25], [0.25, -0.25]].map(([x, y], i) => cellF(...turn(x!, y!), String(i + 1)));
+    const req: WmsRequest = { url: "u", crs: "CRS:84", at: turn(0.002, 0.001), pixelM: 0.001 };
+    expect(raster(fc(...cells), req).bands[0]?.value).toBe(2);
+  });
 });
