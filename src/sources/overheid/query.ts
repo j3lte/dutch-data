@@ -7,9 +7,12 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
-import { classify, type CkanPackage, type CkanResource, type Toegang, type WfsNames, wfsNames } from "./access.ts";
+import { accessOf, classify, goneService, type CkanPackage, type CkanResource, type Toegang, type WfsNames, wfsNames } from "./access.ts";
 import { arcgis, arcgisSchema } from "./arcgis.ts";
 import { ckan } from "./catalog.ts";
+import { alternative, indexFor, NO_INDEX, swapNote } from "./pdok-answer.ts";
+import { pdokApis, type PdokIndex } from "./pdok-index.ts";
+import { pdokByTitle } from "./pdok-match.ts";
 import { csv, csvSchema } from "./csv.ts";
 import { cachedDerived, canonical, DAY, HOUR } from "./http.ts";
 import { ogc, ogcSchema } from "./ogc.ts";
@@ -78,6 +81,8 @@ function directTarget(a: string, type: string | undefined): Target | undefined {
   if (ANY_SCHEME.test(a) && !HTTP_URL.test(a))
     throw inputError(`only http(s) URLs can be queried, got '${a.slice(0, 40)}'`, "Pass a data.overheid.nl dataset name, a dataset URL or an http(s) endpoint.");
   if (!HTTP_URL.test(a) || DATASET_URL.test(a)) return undefined;
+  const gone = goneService(a);
+  if (gone) throw inputError(`this URL is on a service that no longer exists (${gone}): '${a.slice(0, 80)}'`, ELSEWHERE_HINT);
   return { type: type ?? (CSV_URL.test(a) ? "download" : classify({ name: "", res_url: [a], res_format: [] }).type), endpoint: a };
 }
 
@@ -104,13 +109,44 @@ function scope(d: CkanPackage, rs: readonly CkanResource[], resource: string | u
   return { ...d, identifier: undefined, resources: [r] } as CkanPackage;
 }
 
+const ELSEWHERE_HINT = "Find a live source with overheid_route.";
+
+/** The resources that still lead somewhere, by number, for the hint of a dead one. */
+function liveResources(rs: readonly CkanResource[], list: readonly string[]): string[] {
+  return list.filter((_, i) => !goneService(rs[i]?.url ?? ""));
+}
+
+/** The catalog only links services that are gone: say so, with the best other way on. */
+const goneError = Effect.fn("overheid.goneError")(function* (d: CkanPackage, scoped: CkanPackage, list: readonly string[]): Effect.fn.Return<never, ToolFailure, Upstream | Cache> {
+  const index = yield* pdokApis();
+  const alt = alternative(d, index);
+  const others = scoped === d ? [] : liveResources(d.resources ?? [], list);
+  const hints = [
+    ...(others.length ? [`Other resources (\`resource\`): ${others.join(" · ")}`] : []),
+    alt ? `Possibly related, by title (not checked to be the same data): overheid_query {dataset: "${alt.endpoint}", schema: true} ("${alt.titel}")` : ELSEWHERE_HINT,
+  ];
+  return yield* inputError(`the catalogue only links a service that no longer exists for ${d.name}`, hints.join(". "));
+});
+
+/** The record's access route. Only without `resource` and `type` may it become the PDOK API of the same title. */
+const accessFor = Effect.fn("overheid.accessFor")(function* (
+  scoped: CkanPackage,
+  swappable: boolean,
+): Effect.fn.Return<{ t: Toegang; index: PdokIndex }, ToolFailure, Upstream | Cache> {
+  if (!swappable) return { t: classify(scoped), index: NO_INDEX };
+  const index = yield* indexFor(scoped);
+  return { t: accessOf(scoped, pdokByTitle(index.apis)), index };
+});
+
 const datasetTarget = Effect.fn("overheid.datasetTarget")(function* (a: string, type: string | undefined, resource: string | undefined): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
   const d = yield* ckan<CkanPackage>("package_show", { id: datasetId(a) }, DAY);
   const rs = Array.isArray(d.resources) ? d.resources : [];
   const list = rs.slice(0, 30).map((r, i) => `${i + 1}=${r.name ?? "?"} (${fmt(r.format)})`);
   const scoped = yield* fromPure(() => scope(d, rs, resource, list));
-  const t = classify(scoped);
-  const target = targetOf(d, t, type, list);
+  const { t } = yield* accessFor(scoped, !type && !resource);
+  if (t.type === "vervallen") return yield* goneError(d, scoped, list);
+  const note = swapNote(scoped, t);
+  const target = { ...targetOf(d, t, type, list), ...(note ? { notes: [note] } : {}) };
   return target.type === "wfs" && t.type === "wfs" ? { ...target, wfs: wfsNames(scoped, target.endpoint) } : target;
 });
 
