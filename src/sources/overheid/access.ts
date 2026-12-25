@@ -255,34 +255,19 @@ function rdw(r: Rec): Toegang | undefined {
   return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four, rdwTools ? `rdw: ${rdwTools}` : undefined);
 }
 
-function luchtmeetnet(r: Rec): Toegang | undefined {
-  if (!find(r, LUCHT_HOST)) return undefined;
-  return toegang("luchtmeetnet", "https://api.luchtmeetnet.nl/open_api", undefined, "luchtmeetnet: lucht_* tools (lucht_now, lucht_series, lucht_stations, lucht_forecast)");
-}
+/** The sources known by one address. */
+const HOST_RULES: readonly [host: RegExp, type: string, endpoint: string, skill: string][] = [
+  [LUCHT_HOST, "luchtmeetnet", "https://api.luchtmeetnet.nl/open_api", "luchtmeetnet: lucht_* tools (lucht_now, lucht_series, lucht_stations, lucht_forecast)"],
+  [TENDERNED_API, "tenderned", "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", "tenderned: tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers)"],
+  [BEKENDMAKINGEN_HOST, "bekendmakingen", "https://repository.overheid.nl/sru", "bekendmakingen: bekendmakingen_* tools (bekendmakingen_search, bekendmakingen_text)"],
+  [RAAD_HOST, "raad", "https://openbesluitvorming.nl/api", "raad: raad_* tools (raad_search, raad_document, raad_sources)"],
+  [RIJKSFIN_API, "rijksfin", "https://www.rijksfinancien.nl/open-data/api/json", "rijksfinancien: rijksfin_* tools (rijksfin_budget, rijksfin_instruments)"],
+  [BRO_HOST, "bro", "https://publiek.broservices.nl", BRO_SKILL],
+];
 
-function tenderned(r: Rec): Toegang | undefined {
-  if (!find(r, TENDERNED_API)) return undefined;
-  return toegang("tenderned", "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", undefined, "tenderned: tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers)");
-}
-
-function rijksfin(r: Rec): Toegang | undefined {
-  if (!find(r, RIJKSFIN_API)) return undefined;
-  return toegang("rijksfin", "https://www.rijksfinancien.nl/open-data/api/json", undefined, "rijksfinancien: rijksfin_* tools (rijksfin_budget, rijksfin_instruments)");
-}
-
-function bekendmakingen(r: Rec): Toegang | undefined {
-  if (!find(r, BEKENDMAKINGEN_HOST)) return undefined;
-  return toegang("bekendmakingen", "https://repository.overheid.nl/sru", undefined, "bekendmakingen: bekendmakingen_* tools (bekendmakingen_search, bekendmakingen_text)");
-}
-
-function raad(r: Rec): Toegang | undefined {
-  if (!find(r, RAAD_HOST)) return undefined;
-  return toegang("raad", "https://openbesluitvorming.nl/api", undefined, "raad: raad_* tools (raad_search, raad_document, raad_sources)");
-}
-
-function bro(r: Rec): Toegang | undefined {
-  if (!find(r, BRO_HOST)) return undefined;
-  return toegang("bro", "https://publiek.broservices.nl", undefined, BRO_SKILL);
+function byHost(r: Rec): Toegang | undefined {
+  const rule = HOST_RULES.find(([host]) => find(r, host) !== undefined);
+  return rule && toegang(rule[1], rule[2], undefined, rule[3]);
 }
 
 /** "csv" in the path or query; the host says nothing about the file. */
@@ -304,7 +289,7 @@ function atomUrl(r: Rec): string | undefined {
 }
 
 /** Sources with their own tools (sibling skills) and RDW: checked first, in this order. */
-const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned, bekendmakingen, raad, rijksfin, bro];
+const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, byHost];
 
 /**
  * Then the access routes, in order of preference (OGC API over WFS, a file over a web service). The URL may be ""
