@@ -11,9 +11,10 @@ const addressTool = defineTool({
   name: "pdok_address",
   title: "Building facts for one address (BAG)",
   description:
-    "One address and its building (BAG, Kadaster): bouwjaar, oppervlakte m², gebruiksdoel, status of the object and its " +
+    "Facts of one address and its building only (BAG, Kadaster): bouwjaar, oppervlakte m², gebruiksdoel, status of the object and its " +
     "panden, plus area codes, linked perceel ids and the point. Input: street + number + place, postcode + number, or a " +
-    "16-digit BAG id. Not a place or street. Bouwjaar null = unknown. Parcels in detail: pdok_parcel.",
+    "16-digit BAG id. Not a place or street. Bouwjaar null = unknown. Parcels in detail: pdok_parcel. " +
+    "Not a lookup for another tool: one that takes an address takes it as text.",
   parameters: Schema.Struct({
     adres: str("'Dam 1, Amsterdam', '1012JS 1' (add letter/toevoeging: '99A', '99-1') or a BAG id.", { trim: true, min: 2 }),
     geometrie: boolDefault("Add the object point and pand outlines as GeoJSON (lon/lat).", false),

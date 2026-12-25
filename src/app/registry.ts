@@ -122,11 +122,11 @@ const cacheBlock = Effect.fn("app.cacheBlock")(function* () {
 export function makeMetaSource(data: readonly Source[]): Source {
   const sourcesTool = defineTool({
     name: "dutch_data_sources",
-    title: "List Dutch data sources",
+    title: "Status of this server",
     description:
-      "Which Dutch data sources this server has, whether each is enabled, and its tools. For questions " +
-      "about this server itself; not needed before a source tool: call that directly. Not for government data " +
-      "outside these sources: use overheid_route.",
+      "About this server itself: its version, which sources are enabled and which miss an API key. Holds no data: " +
+      "never a first step for a question about the Netherlands. For that, find the source's own tool and call it; if no " +
+      "source fits, overheid_route.",
     parameters: Schema.Struct({ details: optBool("Add licence, homepage, keys, cache.") }),
     readOnly: true,
     alwaysLoad: true,

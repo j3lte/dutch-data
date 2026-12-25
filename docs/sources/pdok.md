@@ -68,7 +68,7 @@ A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off. Wri
 
 ### `pdok_address`
 
-One address and its building (BAG, Kadaster): bouwjaar, oppervlakte m², gebruiksdoel, status of the object and its panden, plus area codes, linked perceel ids and the point. Input: street + number + place, postcode + number, or a 16-digit BAG id. Not a place or street. Bouwjaar null = unknown. Parcels in detail: pdok_parcel.
+Facts of one address and its building only (BAG, Kadaster): bouwjaar, oppervlakte m², gebruiksdoel, status of the object and its panden, plus area codes, linked perceel ids and the point. Input: street + number + place, postcode + number, or a 16-digit BAG id. Not a place or street. Bouwjaar null = unknown. Parcels in detail: pdok_parcel. Not a lookup for another tool: one that takes an address takes it as text.
 
 ```text
 dutch-data pdok address <adres> [flags]

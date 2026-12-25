@@ -40,13 +40,13 @@ The examples write `dutch-data …`. Without installing, run it as `bunx --bun @
 
 | Tool | What it does |
 |---|---|
-| [`dutch_data_sources`](#dutch_data_sources) | List Dutch data sources |
+| [`dutch_data_sources`](#dutch_data_sources) | Status of this server |
 
 A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
 
 ### `dutch_data_sources`
 
-Which Dutch data sources this server has, whether each is enabled, and its tools. For questions about this server itself; not needed before a source tool: call that directly. Not for government data outside these sources: use overheid_route.
+About this server itself: its version, which sources are enabled and which miss an API key. Holds no data: never a first step for a question about the Netherlands. For that, find the source's own tool and call it; if no source fits, overheid_route.
 
 ```text
 dutch-data sources [flags]
