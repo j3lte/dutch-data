@@ -473,6 +473,7 @@ describe("routing English and Dutch questions", () => {
     ["rijksfinancien", "hoe hoog is de rijksbegroting van Defensie", "what is the government budget for Defence"],
     ["rivm", "hoeveel mensen roken in Enschede", "what is the smoking rate in Enschede"],
     ["ndw", "staat er file op de A12", "is there a traffic jam on the A12"],
+    ["kaartlagen", "wat is de geluidbelasting op mijn adres", "what does the noise map show here"],
     ["gemeenten", "waar staan de afvalcontainers", "where are the waste containers"],
     ["dataoverheid", "welke datasets staan in de catalogus", "what is in the Dutch data catalogue"],
     ["api-register", "welke openapi specificaties zijn er voor developers", "which APIs are in the API register"],
@@ -846,5 +847,61 @@ describe("one word in more forms, and words that only say where or who", () => {
     const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
     expect(top(PARK)).toBe("rdw");
     expect(rank(route(PARK), Array(8).fill(cbsHit))[0]?.bron.id).toBe("rdw");
+  });
+});
+
+describe("one place on a map: the ready call", () => {
+  const HEAT = 'dataset: "30398-stedelijk-hitte-eiland-effect--uhi--in-nederland", point:';
+  const COOL = 'dataset: "30399-verkoelend-effect-van-groen-en-blauw", point:';
+  const NOISE = 'dataset: "7133-geluid-in-nederland--lden-", layer: "rivm_Geluid_lden_allebronnen_actueel", point:';
+  const ROAD = 'dataset: "5589-geluid-in-nederland-van-wegverkeer--lden-", layer: "rivm_20250101_Geluid_lden_wegverkeer_2022", point:';
+  const AHN = 'dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0", layer: "dtm_05m", point:';
+  const SOIL = 'dataset: "https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0", layer: "soilarea", point:';
+  const tips = (q: string) => advise(route(q), [], [], terms(q), CONFIG);
+
+  test.each<[string, string]>([
+    ["heat island at my address", HEAT],
+    ["hitte-eiland op mijn adres", HEAT],
+    ["hitte-eilandeffect op dit punt", HEAT],
+    ["cooling effect of green near my house", COOL],
+    ["verkoelend effect van groen op mijn adres", COOL],
+    ["geluidbelasting op mijn adres", NOISE],
+    ["how many decibel is it at this address", NOISE],
+    ["how loud is road traffic noise at my house", ROAD],
+    ["geluidbelasting van wegverkeer op mijn adres", ROAD],
+    ["maaiveldhoogte op een punt", AHN],
+    ["maaiveldhoogte op mijn adres", AHN],
+    ["ground height at an address", AHN],
+    ["bodemkaart op mijn adres", SOIL],
+    ["what is the soil type at this address", SOIL],
+  ])("%s", (q, call) => {
+    expect(tips(q)[0]).toContain(`overheid_query {${call} "<adres of lat,lon>"}`);
+  });
+  test.each([
+    "hittegolf juli 2019",
+    "geluidsoverlast van buren per gemeente",
+    "building height allowed at my address",
+    "files op de A2",
+    "grondwaterstand",
+    "geluidsregels in het omgevingsplan",
+    "welke geluidbelasting mag volgens de omgevingswet",
+    "noise nuisance reports per neighbourhood",
+  ])("%s gets none", (q) => {
+    expect(tips(q)[0] ?? "").not.toContain("point:");
+  });
+  test("directly after a sibling the catalog puts first", () => {
+    const ws = terms("geluidbelasting op mijn adres");
+    const ms = route("geluidbelasting op mijn adres");
+    const rivm = { bron: BRON_BY_ID.get("rivm")!, score: 9, op: [] };
+    const out = advise([rivm, ...ms.filter((m) => m.bron.id !== "rivm")], [], [], ws, CONFIG);
+    expect(out[0]).toContain("skill rivm");
+    expect(out[1]).toContain(NOISE);
+  });
+  test("no second, bare map call for the dataset of the ready one", () => {
+    const hit = hitView(toHit({ name: "7133-geluid-in-nederland--lden-", title: "t" }));
+    const q = "geluidbelasting op mijn adres";
+    const out = advise(route(q), [hit], [], terms(q), CONFIG, undefined, new Set([hit.naam]));
+    expect(out.filter((t) => t.includes(`"${hit.naam}", point`))).toEqual([]);
+    expect(out.filter((t) => t.startsWith("Kaartlaag (WMS)"))).toHaveLength(1);
   });
 });

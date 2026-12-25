@@ -37,7 +37,9 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // raised 2026-12-22: overheid_get names woo_* as the tools for Woo documents (+11 bytes)
   // raised 2026-12-25 (#179): overheid_query reads one place on a WMS map: the `point` parameter and its sentence in
   // the description (+161 bytes), so that map layers (height, heat, noise, soil) are found without a call that fails
-  overheid: 8_655, // 8 651
+  // raised 2026-12-25 (#179): the description says what `point` does, and useful text is not cut for bytes;
+  // the budget is the measured size plus 10 %
+  overheid: 9_580, // 8 706
   // wetten_raw's description carries the SRU's index list
   // raised 2026-12-23 (#152): wetten_text says what to cite a version by, and that an id's dates are kept (+126 bytes)
   wetten: 3_300, // 3 291

@@ -390,6 +390,15 @@ export function rank(ms: readonly Routed[], datasets: readonly HitView[]): Route
 const SKILL_NOT_PRIMARY = new Set(["pdok", "eerste-kamer"]);
 const QUERYABLE_TYPES = new Set(["socrata", "arcgis", "ogc-api", "wfs", "download"]);
 
+/** The `point` call of the map topic whose words the question hit most, for a source that has such topics. */
+function mapTopicTip(m: Match | undefined): string | undefined {
+  const hits = (m?.bron.onderwerpen ?? []).map((o) => ({ o, n: o.woorden.filter((w) => m?.op.includes(w)).length }));
+  const best = hits.sort((a, b) => b.n - a.n)[0];
+  if (!best?.n) return undefined;
+  const { naam, dataset, layer } = best.o;
+  return `Kaartlaag (WMS) ${naam}, voor één plek: overheid_query {dataset: "${dataset}",${layer ? ` layer: "${layer}",` : ""} point: "<adres of lat,lon>"}`;
+}
+
 /** The top source: its covering sibling skill with a filled-in example call, or its API (not for data.overheid itself). */
 function topTip(top: Match | undefined, ws: readonly string[], config: Config): string | undefined {
   if (!top) return undefined;
@@ -402,6 +411,8 @@ function topTip(top: Match | undefined, ws: readonly string[], config: Config): 
     const example = skill.voorbeelden[0]?.replace("<woorden>", words);
     return `Gedekt door skill ${skill.naam} (tools ${skill.tools})${example ? `: ${example}` : ""}`;
   }
+  const map = mapTopicTip(top);
+  if (map) return map;
   if (bron.id === "dataoverheid") return undefined;
   return `Bron: ${bron.naam} — ${bron.api.type} ${bron.api.basis} (sleutel: ${sleutelText(bron, config)})`;
 }
@@ -437,10 +448,15 @@ function pdokFirst({ hit }: PdokAdvice, top: Match | undefined): boolean {
   return top.score < 2 || top.bron.id === "pdok";
 }
 
-/** The top source's tip and, with a PDOK API, its tip before or after. */
-function sourceTips(top: Match | undefined, ws: readonly string[], config: Config, pdok: PdokAdvice | undefined): string[] {
+/**
+ * The top source's tip, directly followed by the ready map call when a map topic ranks below it (catalog hits lift
+ * other sources); with a PDOK API, its tip before or after.
+ */
+function sourceTips(ms: readonly Match[], ws: readonly string[], config: Config, pdok: PdokAdvice | undefined): string[] {
+  const [top, ...rest] = ms;
   const own = topTip(top, ws, config);
-  const tips = own ? [own] : [];
+  const below = mapTopicTip(rest.find((m) => m.bron.onderwerpen));
+  const tips = [own, below].filter((t) => t !== undefined);
   if (pdok) tips.splice(pdokFirst(pdok, top) ? 0 : tips.length, 0, pdokTip(pdok));
   return tips;
 }
@@ -461,25 +477,25 @@ function datasetTip(datasets: readonly HitView[], query: boolean, maps: MapHits)
   return undefined;
 }
 
-/** The first hit that is only a map: one value at one place. */
-function mapTip(datasets: readonly HitView[], maps: MapHits): string | undefined {
-  const m = datasets.find((d) => maps.has(d.naam));
+/** The first hit that is only a map and has no ready call in `tips` yet: one value at one place. */
+function mapTip(datasets: readonly HitView[], maps: MapHits, tips: readonly string[]): string | undefined {
+  const m = datasets.find((d) => maps.has(d.naam) && !tips.some((t) => t.includes(`dataset: "${d.naam}",`)));
   return m && `Kaartlaag (WMS), alleen voor één plek: overheid_query {dataset: "${m.naam}", point: "<adres of lat,lon>"}`;
 }
 
 /** The catalog's own next steps. Tables of a sibling source come first and leave out the query tip; a map tip is last. */
-function catalogTips(datasets: readonly HitView[], query: boolean, maps: MapHits): string[] {
+function catalogTips(datasets: readonly HitView[], query: boolean, maps: MapHits, before: readonly string[]): string[] {
   const tables = tableSkills(datasets);
   const tips = [...tables].map((t) => `Catalogus-tabel: ${t}`);
   const next = tables.size ? undefined : datasetTip(datasets, query, maps);
-  const map = mapTip(datasets, maps);
+  const map = mapTip(datasets, maps, before);
   return [...tips, ...(next ? [next] : []), ...(map ? [map] : [])];
 }
 
 /** Next steps, as tool calls. */
 export function advise(ms: readonly Match[], datasets: readonly HitView[], vrij: readonly string[], ws: readonly string[], config: Config, pdok?: PdokAdvice, maps: MapHits = new Set()): string[] {
-  const tips = sourceTips(ms[0], ws, config, pdok);
-  tips.push(...catalogTips(datasets, !pdok || pdok.bronhouder, maps));
+  const tips = sourceTips(ms, ws, config, pdok);
+  tips.push(...catalogTips(datasets, !pdok || pdok.bronhouder, maps, tips));
   if (!datasets.length) tips.push(`Niets in de catalogus: probeer synoniemen, overheid_search_datasets met theme/org/author, of ${pdok ? "de PDOK-API en bronnen" : "de bronnen"} hierboven direct.`);
   for (const x of vrij) tips.push(`Niet open: ${x}`);
   return tips;

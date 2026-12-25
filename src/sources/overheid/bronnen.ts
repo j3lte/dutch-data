@@ -13,6 +13,15 @@
 import type { Source } from "../../core/tool.ts";
 import { source as dso } from "../dso/index.ts";
 
+/** A topic with a known map: the ready `point` call that overheid_route gives for it. */
+export interface KaartOnderwerp {
+  naam: string;
+  /** Dutch and English words that name the topic; they count on whole words only. */
+  woorden: readonly string[];
+  dataset: string;
+  layer?: string;
+}
+
 export interface Bron {
   id: string;
   naam: string;
@@ -42,6 +51,8 @@ export interface Bron {
   tellenNiet?: readonly { trefwoorden: readonly string[]; bij: readonly string[] }[];
   geverifieerd: "live" | "docs";
   let?: string;
+  /** Map topics of this entry; on a tie of matched words the first wins. */
+  onderwerpen?: readonly KaartOnderwerp[];
   /**
    * The source that covers this entry, when its tools need keys (not for an optional one, like RDW's app token): what
    * is said here follows which of them can be called, and the state of the required keys replaces api.sleutel.
@@ -61,6 +72,46 @@ const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone"
 
 // a question for rulings, motions or monuments is about those, also when it names permits nearby or permits to build
 const OTHER_SUBJECT = ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"];
+
+// road noise comes before all noise: its phrases are the narrower ones
+const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
+  {
+    naam: "stedelijk hitte-eiland",
+    woorden: ["hitte-eiland", "hitte eiland", "hitte-eilandeffect", "hitte eiland effect", "hittekaart", "heat island", "heat islands", "urban heat", "heat map of the city"],
+    dataset: "30398-stedelijk-hitte-eiland-effect--uhi--in-nederland",
+  },
+  {
+    naam: "verkoeling door groen en water",
+    woorden: ["verkoelend effect", "verkoelende effect", "verkoeling door groen", "cooling effect of green", "cooling effect of water", "cooling by green", "cooling by water"],
+    dataset: "30399-verkoelend-effect-van-groen-en-blauw",
+  },
+  {
+    naam: "geluid van wegverkeer (Lden)",
+    woorden: ["wegverkeerslawaai", "verkeerslawaai", "geluid van wegverkeer", "geluid van het wegverkeer", "geluidbelasting wegverkeer", "geluidbelasting van wegverkeer", "geluidsbelasting van wegverkeer", "road noise", "traffic noise"],
+    dataset: "5589-geluid-in-nederland-van-wegverkeer--lden-",
+    layer: "rivm_20250101_Geluid_lden_wegverkeer_2022",
+  },
+  {
+    naam: "geluid van alle bronnen (Lden)",
+    woorden: ["geluidbelasting", "geluidsbelasting", "geluidkaart", "geluidskaart", "geluidkaarten", "geluidskaarten", "decibel", "noise map", "noise maps"],
+    dataset: "7133-geluid-in-nederland--lden-",
+    layer: "rivm_Geluid_lden_allebronnen_actueel",
+  },
+  {
+    naam: "maaiveldhoogte (AHN, m NAP)",
+    woorden: ["maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "ahn", "ground height", "ground elevation", "terrain height"],
+    dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0",
+    layer: "dtm_05m",
+  },
+  {
+    naam: "grondsoort (bodemkaart)",
+    woorden: ["bodemkaart", "grondsoort", "grondsoorten", "soil type", "soil types", "soil map", "soil maps"],
+    dataset: "https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0",
+    layer: "soilarea",
+  },
+];
+
+const KAART_WOORDEN = KAART_ONDERWERPEN.flatMap((o) => o.woorden);
 
 export const BRONNEN: readonly Bron[] = [
   {
@@ -222,7 +273,7 @@ export const BRONNEN: readonly Bron[] = [
     ],
     heleWoorden: ["address", "addresses", "building", "buildings", "year of construction", "construction year", "year built", "floor area", "parcel", "parcels", "land registry", "cadastral", "postal code", "zip code"],
     // a crop parcel is a farm field in another PDOK dataset, not a cadastral parcel
-    tellenNiet: [{ trefwoorden: ["parcel", "parcels"], bij: ["crop", "crops", "agricultural", "farmland"] }],
+    tellenNiet: [{ trefwoorden: ["parcel", "parcels"], bij: ["crop", "crops", "agricultural", "farmland"] }, { trefwoorden: ["adres", "address"], bij: KAART_WOORDEN }],
     skill: { naam: "pdok", tools: "pdok_*", voorbeelden: ["bouwjaar, oppervlakte en perceel voor '<woorden>' (adres, postcode of coördinaat)", "in welke gemeente, wijk en buurt ligt een punt (bv. 52.3731,4.8926)", "kadastraal perceel bij een adres (bv. Dam 1 Amsterdam)"] },
     api: {
       type: "Solr (Locatieserver) + OGC API Features (BAG v2, BRK kadastrale kaart)",
@@ -587,6 +638,18 @@ export const BRONNEN: readonly Bron[] = [
     api: { type: "Bestanden (DATEX II XML, gz); laadpunten: GeoJSON (dotnl.ndw.nu) en drie downloads (GeoJSON, OCPI-locaties, OCPI-tarieven)", basis: "https://opendata.ndw.nu", docs: "https://docs.ndw.nu", sleutel: "geen" },
     geverifieerd: "live",
     let: "Gebruik de ndw-tools: ndw_traffic_now (files, ongevallen en wegwerkzaamheden nu, per weg, provincie of plaats), ndw_bridge_openings (brugopeningen nu en gepland), ndw_matrix_signs (wat de matrixborden nu tonen), ndw_charging (laadpunten: vrij per vermogen en stekker, tarief-ids), ndw_raw (DATEX II-situaties). Laadpunten landelijk: https://opendata.ndw.nu/charging_point_locations.geojson.gz. Intensiteiten: de bestanden zelf; reistijden en geplande werkzaamheden: de CLI (dutch-data ndw travel-times, roadworks-planned). Verkeersongevallen per jaar: rws_accident_count; verkeersdoden: CBS.",
+  },
+  {
+    id: "kaartlagen",
+    naam: "Kaartlagen op één plek (WMS)",
+    beheerder: "Overheden (RIVM, PDOK, provincies, gemeenten)",
+    wat: "De waarde van een kaartlaag op één plek: hitte-eiland, verkoeling door groen, geluidbelasting, maaiveldhoogte, grondsoort en andere WMS-kaarten. Geen rijen, tellingen of gemiddelden.",
+    trefwoorden: ["kaartlaag", "kaartlagen"],
+    heleWoorden: KAART_WOORDEN,
+    onderwerpen: KAART_ONDERWERPEN,
+    api: { type: "WMS (GetFeatureInfo)", basis: "datasets met een WMS-resource in de catalogus, en PDOK-kaartdiensten", sleutel: "geen" },
+    geverifieerd: "live",
+    let: "overheid_query met `point` (adres, lat,lon of RD): één plek. Eenheid en jaar staan niet in de waarde: haal ze uit de omschrijving. Andere onderwerpen: overheid_search_datasets met formats WMS.",
   },
   {
     id: "gemeenten",

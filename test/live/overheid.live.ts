@@ -4,6 +4,7 @@
  */
 import { UpstreamError } from "../../src/core/errors.ts";
 import { inPoly, parseWkt } from "../../src/lib/geo.ts";
+import { BRON_BY_ID } from "../../src/sources/overheid/bronnen.ts";
 import { assert, callTool, type LiveCase, rejects } from "./index.ts";
 
 type Obj = Record<string, unknown>;
@@ -341,6 +342,18 @@ export const cases: LiveCase[] = [
       await rejects(callTool("overheid_query", { dataset, point: "52.0907,5.1214" }), /names several layers/);
       const r = obj(await callTool("overheid_query", { dataset, point: "52.0907,5.1214", layer: "rivm_2022_groenpercentage_kaart_per_gemeente" }));
       assert(Number(r.totaal) === 1 && JSON.stringify(r.objecten).includes("Utrecht"), `objecten ${JSON.stringify(r.objecten)}`);
+    },
+  },
+  {
+    name: "point: the ready call of every other map topic answers",
+    async run() {
+      // heat and AHN have their own cases above, with values
+      const topics = (BRON_BY_ID.get("kaartlagen")?.onderwerpen ?? []).filter((o) => !/30398|ahn/.test(o.dataset));
+      assert(topics.length === 4, `${topics.length} topics`);
+      for (const { naam, dataset, layer } of topics) {
+        const r = obj(await callTool("overheid_query", { dataset, point: "52.0907,5.1214", ...(layer ? { layer } : {}) }));
+        assert(r.type === "wms" && (!layer || r.laag === layer) && ("waarde" in r || "waarden" in r || "objecten" in r), `${naam}: ${JSON.stringify(r).slice(0, 300)}`);
+      }
     },
   },
   {

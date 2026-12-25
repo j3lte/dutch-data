@@ -75,9 +75,9 @@ interface MapTarget {
   record?: CkanPackage;
 }
 
-/** Equal for two links of one service: the address without OGC parameters, the host in lower case. */
+/** Equal for two links of one service: the address without OGC parameters, the host in lower case, http as https. */
 function serviceKey(endpoint: string): string {
-  return URL.canParse(endpoint) ? new URL(endpoint).href : endpoint;
+  return URL.canParse(endpoint) ? new URL(endpoint).href.replace(/^http:/, "https:") : endpoint;
 }
 
 function addLink(d: Dienst, l: Pick<WmsLink, "naam" | "lagen">): void {
@@ -88,11 +88,14 @@ function addLink(d: Dienst, l: Pick<WmsLink, "naam" | "lagen">): void {
   }
 }
 
-function diensten(links: readonly WmsLink[]): Dienst[] {
+/** The services behind `links`; each is read over https when one of the record's links (`known`) has that. */
+function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links): Dienst[] {
+  const secure = new Map(known.map((l) => wmsBase(l.url)).filter((e) => /^https:/i.test(e)).map((e) => [serviceKey(e), e]));
   const by = new Map<string, Dienst>();
   for (const l of links) {
-    const endpoint = wmsBase(l.url);
-    const key = serviceKey(endpoint);
+    const given = wmsBase(l.url);
+    const key = serviceKey(given);
+    const endpoint = secure.get(key) ?? given;
     const d = by.get(key) ?? { endpoint, namen: [], uitUrl: [], resources: [] };
     by.set(key, d);
     addLink(d, l);
@@ -141,9 +144,10 @@ const recordMap = Effect.fn("overheid.recordMap")(function* (i: QueryInput): Eff
   yield* fromPure(() => assertNotCovered({ type: t.type, dataset: d.name, ...(t.skill ? { skill: t.skill } : {}), ...(t.tabel ? { tabel: t.tabel } : {}) }, i.dataset));
   // by the record's own number: resources often share one address
   const nr = i.resource ? rs.indexOf((scoped.resources ?? [])[0] as (typeof rs)[number]) + 1 : 0;
-  const links = wmsLinks(d).filter((l) => !l.weg && (!nr || l.nr === nr));
+  const live = wmsLinks(d).filter((l) => !l.weg);
+  const links = live.filter((l) => !nr || l.nr === nr);
   if (!links.length) return yield* noMap(d, scoped, i.resource);
-  return { diensten: diensten(links), record: d };
+  return { diensten: diensten(links, live), record: d };
 });
 
 function mapTarget(i: QueryInput): Effect.Effect<MapTarget, ToolFailure, Upstream | Cache> {
@@ -163,12 +167,33 @@ function names(d: Dienst, layer: string): boolean {
 
 type Picked = { dienst: Dienst; service: WmsService };
 
+/** What the record says the service holds: the layers its addresses name, else its resource names. */
+function contents(d: Dienst): string {
+  const namen = d.uitUrl.length ? d.uitUrl : d.namen;
+  return [...new Set(namen.map((n) => n.toLowerCase()))].sort().join("\n");
+}
+
+const MAX_MAPS = 20;
+
+/** Without `layer`, services that hold different things are a choice for the caller, not for the record's order. */
+function assertOneMap(list: readonly Dienst[]): void {
+  if (new Set(list.map(contents)).size < 2) return;
+  const maps = list.flatMap((d) => d.resources);
+  const shown = maps.slice(0, MAX_MAPS).map((m) => m.slice(0, 120).toWellFormed());
+  const more = maps.length > shown.length ? ` (and ${maps.length - shown.length} more)` : "";
+  throw inputError(
+    "the dataset has several WMS maps that differ: pick one with `resource` (its number) or `layer` (its name)",
+    `Maps: ${shown.join(" · ")}${more}`,
+  );
+}
+
 /**
- * The first service, or with `layer` the first that has it (those whose record names it first). A service that
+ * The one map of the record, or with `layer` the first that has it (those whose record names it first). A service that
  * fails is passed over; when none has the layer, its failure is the answer.
  */
-const pickService = Effect.fn("overheid.pickService")(function* (list: readonly Dienst[], layer: string | undefined): Effect.fn.Return<Picked, UpstreamError | SourceUnavailable, Upstream | Cache> {
+const pickService = Effect.fn("overheid.pickService")(function* (list: readonly Dienst[], layer: string | undefined): Effect.fn.Return<Picked, ToolFailure, Upstream | Cache> {
   const first = list[0] as Dienst;
+  if (!layer) yield* fromPure(() => assertOneMap(list));
   if (!layer || list.length === 1) return { dienst: first, service: yield* wmsService(CALLER, first.endpoint) };
   const ordered = [...list.filter((d) => names(d, layer)), ...list.filter((d) => !names(d, layer))];
   const failures: (UpstreamError | SourceUnavailable)[] = [];

@@ -297,11 +297,48 @@ describe("which WMS service", () => {
     expect(t).toContain("no longer exists");
     expect(t).toContain("2=y");
   });
-  test("several services: the first, and the others are named", async () => {
-    const r = await answer(at(), { record: record([res("heat", "WMS", WMS), res("noise", "WMS", OTHER)]) });
+  test("services that name the same layer: the first, and the others are named", async () => {
+    const r = await answer(at(), { record: record([res("heat", "WMS", WMS), res("Heat", "WMS", OTHER)]) });
     expect(r.endpoint).toBe(WMS);
     expect(lets(r)).toContain("meer WMS-diensten");
-    expect(lets(r)).toContain("2=noise");
+    expect(lets(r)).toContain("2=Heat");
+  });
+  test("services without any name: the first", async () => {
+    const r = await answer(at(), { record: record([res("", "WMS", WMS), res("", "WMS", OTHER)]) });
+    expect(r.endpoint).toBe(WMS);
+  });
+  test("services that name different layers: listed, nothing is read", async () => {
+    const t = await refusal(at(), { record: record([res("heat 2020", "WMS", WMS), res("zip", "ZIP", "https://maps.example.nl/a.zip"), res("heat 2022", "WMS", OTHER)]) });
+    expect(t).toContain("1=heat 2020 · 3=heat 2022");
+    expect(t).toContain("`resource`");
+    expect(t).toContain("`layer`");
+    expect(mapCalls()).toHaveLength(0);
+  });
+  test("the same names, other layers in the address: listed", async () => {
+    const two = record([res("map", "WMS", `${WMS}?layers=a`), res("map", "WMS", `${OTHER}?layers=b`)]);
+    expect(await refusal(at(), { record: two })).toContain("1=map");
+  });
+  const PLAIN = WMS.replace("https:", "http:");
+  test.each([
+    ["http first", [res("old", "WMS", PLAIN), res("new", "WMS", WMS)]],
+    ["https first", [res("new", "WMS", WMS), res("old", "WMS", PLAIN)]],
+  ])("http and https of one address are one service, read over https (%s)", async (_order, resources) => {
+    const layers = { "maps.example.nl": caps([{ name: "old" }, { name: "new" }]) };
+    const t = await refusal(at(), { record: record(resources), caps: layers });
+    expect(t).toContain("names several layers");
+    expect(t).toContain("old (Titel old)");
+    expect(t).toContain("`layer`");
+    const r = await answer(at({ layer: "new" }), { record: record(resources), caps: layers });
+    expect(r).toMatchObject({ endpoint: WMS, laag: "new" });
+    expect(lets(r)).not.toContain("meer WMS-diensten");
+  });
+  test("a chosen http resource is read over https when the record has that address", async () => {
+    const r = await answer(at({ resource: "1" }), { record: record([res("heat", "WMS", PLAIN), res("heat", "WMS", WMS)]) });
+    expect(r.endpoint).toBe(WMS);
+  });
+  test("an address the record only has over http stays as given", async () => {
+    const r = await answer(at(), { record: record([res("heat", "WMS", PLAIN)]) });
+    expect(r.endpoint).toBe(PLAIN);
   });
   test("`layer` points to the service that has it", async () => {
     const f = { record: record([res("heat", "WMS", WMS), res("x", "WMS", OTHER)]), caps: { "other.example.nl": caps([{ name: "noise" }]) } };
@@ -467,7 +504,7 @@ describe("the route tip", () => {
   });
   test("a map that has rows itself gives no tip", async () => {
     const own = record([res("heat", "WMS", WMS), res("w", "WFS", "https://maps.example.nl/geo/wfs")]);
-    expect((await advice([own])).join("\n")).not.toContain("Kaartlaag");
+    expect((await advice([own])).join("\n")).not.toContain("Kaartlaag (WMS), alleen");
   });
   test.each([
     ["atom", res("a", "ATOM", "https://maps.example.nl/atom.xml")],
@@ -482,6 +519,6 @@ describe("the route tip", () => {
   });
   test("no tip for a map on a retired service", async () => {
     const tips = await advice([record([res("x", "WMS", "https://geodata.nationaalgeoregister.nl/x/wms"), res("z", "ZIP", "https://maps.example.nl/a.zip")])]);
-    expect(tips.join("\n")).not.toContain("Kaartlaag");
+    expect(tips.join("\n")).not.toContain("Kaartlaag (WMS), alleen");
   });
 });

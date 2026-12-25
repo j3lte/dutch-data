@@ -24,6 +24,9 @@ No key. Find the dataset's exact endpoint with `overheid_search_datasets` query 
 2. `GetFeatureInfo` on a tiny box around the point: 101×101 pixels, `i=50&j=50`, 1 mm per pixel (box = x/y ± 0.0505 m),
    `crs=EPSG:28992`, `info_format=application/json`.
 
+In degrees (`CRS:84`, `EPSG:4326`) MapServer reads `BBOX` with 6 decimals: put the edges on whole micro-degrees, ask
+201×201 pixels and take `i`/`j` of the pixel that holds the point. Use RD when you can.
+
 The server answers for a pixel, not a point. With a larger pixel it returns neighbouring objects or cells, or a value
 resampled from several. Example (AHN ground height, m NAP, at RD 140000.25,455000.25):
 `https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=dtm_05m&query_layers=dtm_05m&styles=&crs=EPSG%3A28992&bbox=140000.1995%2C455000.1995%2C140000.3005%2C455000.3005&width=101&height=101&format=image%2Fpng&info_format=application%2Fjson&feature_count=50&i=50&j=50`

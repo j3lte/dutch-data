@@ -169,10 +169,22 @@ a bare name that fits several layers is an error that lists their full names.
 For "what does the map say here": heat, noise, height, soil, flood depth and other WMS layers. It reads one place; it
 gives no rows, counts or totals.
 
-1. Find the dataset with topic words only, without the address: an address in the question makes the catalog search
+Known maps, no search needed (`overheid_route` gives the same calls):
+
+| Topic | `dataset` | `layer` |
+|---|---|---|
+| Urban heat island | `30398-stedelijk-hitte-eiland-effect--uhi--in-nederland` | |
+| Cooling by green and water | `30399-verkoelend-effect-van-groen-en-blauw` | |
+| Noise, all sources (Lden) | `7133-geluid-in-nederland--lden-` | `rivm_Geluid_lden_allebronnen_actueel` |
+| Road traffic noise (Lden) | `5589-geluid-in-nederland-van-wegverkeer--lden-` | `rivm_20250101_Geluid_lden_wegverkeer_2022` |
+| Ground height (AHN, m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0` | `dtm_05m` |
+| Soil type (bodemkaart) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0` | `soilarea` |
+
+1. Other topics: find the dataset with topic words only, without the address: an address in the question makes the catalog search
    worse (`overheid_route` question `"<topic> kaart"`).
 2. `overheid_query` dataset `"<naam>"` (or a WMS URL), point `"<address>"`, `"lat,lon"` or RD `"x,y"`. An area name
-   such as a gemeente is refused. When the error lists several layers or services, pass `layer` or `resource`.
+   such as a gemeente is refused. When the error lists several layers or services, pass `layer` or `resource`; of
+   several map versions of a record, take the newest that fits and say which year.
 
 `point` does not go with `schema`, `filter`, `where`, `select`, `group`, `agg`, `order`, `offset`, `count`, `bbox`,
 `geo`, `gebied` or `type`.
