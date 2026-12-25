@@ -19,6 +19,11 @@ export interface Bron {
   wat: string;
   trefwoorden: string[];
   /**
+   * English words and phrases. A list of its own because they count on whole words only, so plurals are written out:
+   * the prefix and stem match of `trefwoorden` would let a short English word hit Dutch ones ("law" in "lawaai").
+   */
+  engels?: readonly string[];
+  /**
    * Sibling source that already wraps this one: skill name, tool-name prefix and example tasks for those tools.
    * `<woorden>` in the first example is replaced by the question's content words.
    */
@@ -47,6 +52,8 @@ const PARKEERBEZETTING = [
   "vrije parkeerplaats", "vrije parkeerplaatsen", "vrije parkeerplek", "vrije parkeerplekken", "parkeerplaats vrij", "parkeerplek vrij",
   "live parkeren", "bezetting parkeergarage", "bezetting van de parkeergarage", "bezetting van parkeergarages",
 ];
+// the English parking words; they follow the same tellenNiet rule as PARKEREN
+const PARKING = ["parking", "parking garage", "parking garages", "paid parking", "parking zone", "parking zones", "parking permit", "parking permits", "parking space", "parking spaces", "park and ride"];
 const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone", "blauwe zones", ...PARKEERGEBIEDEN, ...PARKEERBEZETTING];
 
 export const BRONNEN: readonly Bron[] = [
@@ -63,6 +70,7 @@ export const BRONNEN: readonly Bron[] = [
       "kerncijfers", "wijken", "buurten", "gemeenten", "provincies", "corop", "gebiedsindeling", "energieverbruik",
       "gezondheid", "levensverwachting", "zorgkosten", "jeugdzorg", "wmo", "onderwijsniveau", "opleidingsniveau", "landbouw", "veestapel",
     ],
+    engels: ["statistics netherlands", "population", "inhabitants", "residents", "households", "immigration", "emigration", "immigrants", "births", "unemployment", "employment", "income", "poverty", "inflation", "consumer prices", "house prices", "housing stock", "gdp", "economy", "bankruptcies", "tourism", "livestock", "companies"],
     skill: { naam: "cbs-data", tools: "cbs_*", voorbeelden: ["zoek StatLine-tabellen op '<woorden>' en haal waarden per gemeente op", "bevolking/kerncijfers van een gemeente (bv. Utrecht)", "kerncijfers wijken en buurten (bv. buurt Jordaan)"] },
     api: { type: "OData v4 (v3 fallback)", basis: "https://datasets.cbs.nl/odata/v1/CBS/<tabel>", docs: "https://www.cbs.nl/nl-nl/onze-diensten/open-data", sleutel: "geen" },
     catalogusOrg: "centraal-bureau-voor-de-statistiek",
@@ -78,6 +86,7 @@ export const BRONNEN: readonly Bron[] = [
       "geweld", "mishandeling", "fraude", "cybercrime", "overlast", "aangifte", "opheldering", "reactietijd", "veiligheid",
       "veilig", "gezocht", "opsporing", "opsporingsbericht", "vermist", "vermiste", "wijkagent", "politiebureau",
     ],
+    engels: ["police", "police station", "police stations", "crime", "crimes", "burglary", "burglaries", "theft", "thefts", "robbery", "robberies", "violence", "assault", "missing persons", "wanted persons"],
     skill: { naam: "politie-data", tools: "politie_*", voorbeelden: ["geregistreerde misdrijven per maand voor '<woorden>' (gemeente/wijk/buurt)", "buurtprofiel voor een adres (bv. Damrak 1 Amsterdam)", "opsporingsberichten / vermisten bij een plaats (bv. Utrecht)"] },
     api: { type: "OData v3 + REST", basis: "https://dataderden.cbs.nl/ODataApi/OData/<tabel> · https://api.politie.nl/v5", docs: "https://data.politie.nl", sleutel: "geen" },
     catalogusOrg: "centraal-bureau-voor-de-statistiek-derden",
@@ -93,7 +102,8 @@ export const BRONNEN: readonly Bron[] = [
       "stemgedrag", "motie", "moties", "amendement", "kamervragen", "kamerstuk", "kamerstukken", "wetsvoorstel", "dossier",
       "debat", "plenair", "toezegging", "toezeggingen", "parlement", "staten-generaal", "stenogram", "handelingen", "nevenfuncties",
     ],
-    uitsluiten: ["eerste kamer", "senaat", "senator", "senatoren", "verkiezingsuitslag", "verkiezingsuitslagen"],
+    engels: ["house of representatives", "dutch parliament", "parliament", "member of parliament", "members of parliament", "mp", "mps", "parliamentary", "parliamentary questions", "motion", "motions"],
+    uitsluiten: ["eerste kamer", "senaat", "senator", "senatoren", "verkiezingsuitslag", "verkiezingsuitslagen", "senate", "election result", "election results"],
     skill: { naam: "tweede-kamer", tools: "tk_*", voorbeelden: ["moties, stemmingen en Kamerstukken over '<woorden>'", "stemgedrag van een fractie (bv. VVD)", "volledige tekst van Kamerstukken doorzoeken (bv. woningbouw)"] },
     api: { type: "OData v4", basis: "https://gegevensmagazijn.tweedekamer.nl/OData/v5", docs: "https://opendata.tweedekamer.nl", sleutel: "geen" },
     geverifieerd: "live",
@@ -105,8 +115,9 @@ export const BRONNEN: readonly Bron[] = [
     wat: "Officiële bekendmakingen: Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad en Tractatenblad; verordeningen, regelingen en vergunningen (omgevingsvergunning, evenementenvergunning, verkeersbesluit).",
     trefwoorden: [
       "staatscourant", "staatsblad", "gemeenteblad", "provinciaal", "waterschapsblad", "bekendmaking", "bekendmakingen",
-      "publicatie", "verordening", "verkeersbesluit", "verkeersbesluiten", "vergunning", "omgevingsvergunning", "regeling", "besluit", "officiele",
+      "publicatie", "verordening", "verkeersbesluit", "verkeersbesluiten", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "bouwvergunning", "bouwvergunningen", "regeling", "besluit", "officiele",
     ],
+    engels: ["permit", "permits", "building permit", "building permits", "environmental permit", "environmental permits", "event permit", "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision", "traffic decisions"],
     skill: { naam: "bekendmakingen", tools: "bekendmakingen_*", voorbeelden: ["bekendmakingen en vergunningen over '<woorden>' in Gemeenteblad of Staatscourant", "omgevingsvergunningen bij een adres of per gemeente (bv. Oudegracht Utrecht)", "tel bekendmakingen per gemeente, soort of blad (groepeerOp)", "tekst van één bekendmaking (bv. gmb-2026-594713)"] },
     api: {
       type: "SRU 2.0 (XML)",
@@ -124,6 +135,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "KOOP",
     wat: "Geldende landelijke wet- en regelgeving (wetten, AMvB's, ministeriële regelingen) met versies per datum.",
     trefwoorden: ["wet", "wetten", "wetgeving", "regelgeving", "wetsartikel", "artikel", "amvb", "bwb", "geldende"],
+    engels: ["law", "laws", "legislation", "statute", "statutes", "civil code", "criminal code"],
     skill: { naam: "wetten", tools: "wetten_*", voorbeelden: ["zoek de regeling of het artikel voor '<woorden>'", "lees een artikel (bv. artikel 3:4 Awb)", "wettekst zoals die gold op een datum (bv. 2020-01-01)"] },
     api: {
       type: "SRU 1.2 (XML) + XML-repository",
@@ -141,6 +153,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Rijksdienst voor het Cultureel Erfgoed (RCE)",
     wat: "Rijksmonumenten: of een adres of nummer beschermd is, functie, architect, bouwperiode en omschrijving; zoeken en tellen. Geen gemeentelijke of provinciale monumenten.",
     trefwoorden: ["monument", "monumenten", "rijksmonument", "rijksmonumenten", "monumentenregister", "erfgoed", "rce"],
+    engels: ["national monument", "national monuments", "listed building", "listed buildings", "protected building", "protected buildings", "heritage"],
     api: { type: "SPARQL", basis: "https://api.linkeddata.cultureelerfgoed.nl/datasets/rce/cho/services/cho/sparql", docs: "https://monumentenregister.cultureelerfgoed.nl", sleutel: "geen" },
     geverifieerd: "live",
     skill: { naam: "rijksmonumenten", tools: "rce_*", voorbeelden: ["is een adres of nummer een rijksmonument (bv. Dam 9 Amsterdam)", "rijksmonumenten zoeken op plaats, functie, architect of rond een adres", "rijksmonumenten tellen per gemeente, provincie of functie"] },
@@ -151,6 +164,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Logius",
     wat: "Overheidsorganisaties (gemeenten, provincies, waterschappen, ministeries, zbo's, samenwerkingsorganisaties): adres, contact, KvK, OIN, RSIN, webdomeinen, of ze nog bestaan, herindelingen en andere wijzigingen. Geen personen.",
     trefwoorden: ["overheidsorganisatie", "overheidsorganisaties", "organisatieregister", "bestuursorgaan", "zelfstandig bestuursorgaan", "zbo", "herindeling", "herindelingen", "gemeentefusie", "gemeentefusies", "fusie van gemeenten", "gemeenten fuseren", "adres van het ministerie", "adres ministerie", "adres van de provincie", "adres provincie", "adres van het waterschap", "adres waterschap", "bezoekadres", "postadres", "oin", "roo"],
+    engels: ["government organisation", "government organisations", "government organization", "government organizations", "municipal merger", "municipal mergers", "visiting address", "visiting addresses", "postal address", "postal addresses", "address of the ministry", "ministries"],
     api: { type: "REST (JSON)", basis: "https://api-organisaties.overheid.nl/v1", docs: "https://api-organisaties.overheid.nl/v1/openapi.json", sleutel: "geen" },
     geverifieerd: "live",
     skill: { naam: "overheidsorganisaties", tools: "roo_*", voorbeelden: ["adres, telefoon, KvK of OIN van een gemeente, waterschap, ministerie of zbo", "bestaat een gemeente nog en wat is ermee gebeurd (herindelingen, ook aangekondigde)", "welke organisaties van een soort er zijn"] },
@@ -161,6 +175,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "College ter Beoordeling van Geneesmiddelen (CBG)",
     wat: "In Nederland geregistreerde geneesmiddelen: werkzame stoffen, hulpstoffen, handelsvergunninghouder, met of zonder recept, vorm, links naar bijsluiter en SmPC. Geen prijzen, tekorten, vergoeding of medisch advies.",
     trefwoorden: ["geneesmiddel", "geneesmiddelen", "medicijn", "medicijnen", "medicatie", "bijsluiter", "bijsluiters", "rvg", "rvh", "werkzame stof", "hulpstoffen", "handelsvergunning", "geneesmiddeleninformatiebank", "cbg"],
+    engels: ["medicine", "medicines", "medication", "prescription", "active ingredient", "active ingredients", "package leaflet", "package leaflets", "patient leaflet", "patient leaflets", "pharmaceuticals"],
     api: { type: "CSV", basis: "https://www.geneesmiddeleninformatiebank.nl/metadata.csv", docs: "https://www.geneesmiddeleninformatiebank.nl", sleutel: "geen" },
     geverifieerd: "live",
     skill: { naam: "geneesmiddelen", tools: "cbg_*", voorbeelden: ["welke medicijnen met een werkzame stof zijn er geregistreerd, met of zonder recept", "wat zit er in een medicijn (hulpstoffen, allergenen) en wie is de houder", "de bijsluiter van een medicijn of RVG-nummer"] },
@@ -171,6 +186,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Kadaster (DSO-LV)",
     wat: "Welke bouw- en omgevingsregels op een plek gelden: omgevingsplan, omgevings- en waterschapsverordening, omgevingsvisies, ontwerpen ter inzage en de oude bestemmingsplannen met bestemming, bouwvlak en maximale hoogtes. Geen juridisch advies.",
     trefwoorden: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "bestemmingsplan", "bestemmingsplannen", "bestemming", "omgevingsverordening", "waterschapsverordening", "omgevingsvisie", "bouwregels", "bouwvlak", "bouwhoogte", "goothoogte", "ruimtelijke plannen", "omgevingsloket", "dso"],
+    engels: ["zoning", "zoning plan", "zoning plans", "building height", "building rules", "environment and planning act", "environmental plan", "environmental plans", "land use plan", "land use plans"],
     api: {
       type: "REST (JSON), twee API's",
       basis: "https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8 · https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4",
@@ -190,6 +206,7 @@ export const BRONNEN: readonly Bron[] = [
       "adres", "adressen", "postcode", "geocoderen", "bag", "pand", "panden", "gebouw", "gebouwen", "bouwjaar", "oppervlakte",
       "gebruiksdoel", "perceel", "percelen", "kadaster", "kadastraal", "kadastrale", "buurtcode", "coordinaten",
     ],
+    engels: ["address", "addresses", "building", "buildings", "year of construction", "construction year", "year built", "floor area", "parcel", "parcels", "land registry", "cadastral", "postal code", "zip code"],
     skill: { naam: "pdok", tools: "pdok_*", voorbeelden: ["bouwjaar, oppervlakte en perceel voor '<woorden>' (adres, postcode of coördinaat)", "in welke gemeente, wijk en buurt ligt een punt (bv. 52.3731,4.8926)", "kadastraal perceel bij een adres (bv. Dam 1 Amsterdam)"] },
     api: {
       type: "Solr (Locatieserver) + OGC API Features (BAG v2, BRK kadastrale kaart)",
@@ -210,6 +227,7 @@ export const BRONNEN: readonly Bron[] = [
       "pdok", "kaart", "kaarten", "geo", "geodata", "geometrie", "geojson", "grenzen", "grens", "bgt", "brt", "topografie",
       "luchtfoto", "wfs", "wms", "bestuurlijke",
     ],
+    engels: ["boundaries", "municipal boundaries", "province boundaries", "provincial boundaries", "topographic map", "topographic maps", "aerial photo", "aerial photos", "base map"],
     api: {
       type: "OGC API Features / WFS / WMS / Solr",
       basis: "https://api.pdok.nl/<beheerder>/<dataset>/ogc/v1 · https://service.pdok.nl/<beheerder>/<dataset>/wfs/v1_0",
@@ -227,11 +245,13 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "RDW",
     wat: "Gekentekende voertuigen (merk, model, brandstof, APK-vervaldatum, emissie, gewicht), parkeerdata (garages, P+R, betaald-parkeren- en vergunninggebieden met ligging, actuele vrije plaatsen), erkende bedrijven.",
     trefwoorden: ["rdw", "kenteken", "kentekens", "voertuig", "voertuigen", "auto", "autos", "apk", "brandstof", "elektrisch", ...PARKEREN, "motor", "vrachtwagen"],
+    engels: ["licence plate", "licence plates", "license plate", "license plates", "number plate", "number plates", "vehicle", "vehicles", "car", "cars", ...PARKING],
     tellenNiet: [
       {
         // what a gemeente published or its council said about parking is not in the registry; about vehicles, RDW still answers
-        trefwoorden: PARKEREN,
+        trefwoorden: [...PARKEREN, ...PARKING],
         bij: [
+          "gazette", "traffic decision", "traffic decisions", "city council", "motion", "motions",
           "gemeenteblad", "staatscourant", "bekendmaking", "bekendmakingen", "verkeersbesluit", "verkeersbesluiten", "besluit", "besluiten", "verordening",
           "gemeenteraad", "raadsvoorstel", "raadsvoorstellen", "raadsbesluit", "raadsvragen", "motie", "moties", "amendement",
         ],
@@ -261,6 +281,7 @@ export const BRONNEN: readonly Bron[] = [
       "knmi", "klimaat", "gemiddelde temperatuur", "warmste", "koudste", "windstoten", "tropische",
       "neerslagstation", "regenmeter",
     ],
+    engels: ["weather", "temperature", "rain", "rainfall", "precipitation", "sunshine", "heatwave", "heat wave", "frost", "wind speed", "warmest", "coldest", "climate", "weather station", "weather stations", "rain gauge", "rain gauges"],
     skill: { naam: "knmi", tools: "knmi_*", voorbeelden: ["weergeschiedenis voor '<woorden>' (temperatuur, neerslag, zon, wind per dag, uur, maand of jaar)", "dichtstbijzijnde KNMI-weerstation bij een plaats (bv. Maastricht)", "gemiddelde temperatuur en regensom per maand of jaar bij De Bilt"] },
     api: {
       type: "KNMI klimatologie-scripts (CSV/JSON, GET)",
@@ -278,6 +299,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "KNMI",
     wat: "Weer en klimaat: radar, modelverwachtingen, 10-minutenwaarnemingen en andere bestanden (NetCDF/HDF5) van het KNMI.",
     trefwoorden: ["knmi", "storm", "radar", "neerslagradar", "verwachting", "verwachtingen", "modelverwachting", "satelliet", "bliksem"],
+    engels: ["weather forecast", "forecast", "forecasts", "rain radar", "satellite images", "lightning"],
     api: {
       type: "REST (bestanden) + OGC EDR",
       basis: "https://api.dataplatform.knmi.nl/open-data/v1/datasets/<dataset>/versions/<versie>/files",
@@ -294,6 +316,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Rijkswaterstaat",
     wat: "Waterstanden, debieten, golfhoogte, watertemperatuur, waterkwaliteit per meetlocatie (Waterinfo).",
     trefwoorden: ["waterstand", "waterstanden", "waterhoogte", "waterpeil", "debiet", "golfhoogte", "getij", "eb", "vloed", "watertemperatuur", "waterkwaliteit", "waterinfo", "rijkswaterstaat"],
+    engels: ["water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["meting, reeks of verwachting voor '<woorden>' (waterstand, afvoer, golven, temperatuur)", "waterstand nu (bv. Lobith)", "verwachte waterstand en getij (bv. Hoek van Holland)"] },
     api: {
       type: "REST (POST JSON), DD-API 2.0",
@@ -310,7 +333,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "BRON verkeersongevallen (Rijkswaterstaat)",
     beheerder: "Rijkswaterstaat",
     wat: "Geregistreerde verkeersongevallen: afloop (dodelijk, letsel, schade), aard, partijen, omstandigheden, plaats; per jaar.",
-    trefwoorden: ["verkeersongevallen", "verkeersongeval", "ongevallen", "ongeluk", "ongelukken", "aanrijding", "bron", "verkeersveiligheid", "dodelijke ongevallen"],
+    trefwoorden: ["verkeersongevallen", "verkeersongeval", "ongevallen", "ongeluk", "ongelukken", "aanrijding", "bron", "verkeersveiligheid", "dodelijke ongevallen", "verkeersongeluk", "verkeersongelukken", "ongeval", "verkeersdoden"],
+    engels: ["accident", "accidents", "road accident", "road accidents", "traffic accident", "traffic accidents", "car accident", "car accidents", "crash", "crashes", "fatal accidents", "road deaths", "road safety", "road casualties"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["aantal geregistreerde ongevallen voor '<woorden>' (2022-2024, per gemeente, provincie of afloop)", "dodelijke ongevallen per provincie in 2024", "lijst van ongevallen in een gemeente (bv. Utrecht)"] },
     api: {
       type: "WFS 2.0 (GeoServer), CQL-filter",
@@ -328,6 +352,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "RIVM e.a.",
     wat: "Luchtkwaliteit: metingen NO2, PM10, PM2.5, O3 per meetstation (uurwaarden), luchtkwaliteitsindex.",
     trefwoorden: ["luchtkwaliteit", "fijnstof", "stikstofdioxide", "no2", "pm10", "pm25", "ozon", "smog", "luchtvervuiling", "luchtmeetnet"],
+    engels: ["air quality", "air pollution", "particulate matter", "nitrogen dioxide", "ozone"],
     skill: { naam: "luchtmeetnet", tools: "lucht_*", voorbeelden: ["luchtkwaliteit nu bij '<woorden>' (lucht_now: NO2, PM10, PM2.5, O3, LKI)", "uurwaarden van één meetstation over een periode (lucht_series)", "welke meetstations liggen bij een plaats of meten ozon (lucht_stations)", "verwachte luchtkwaliteit op een adres de komende uren (lucht_forecast)"] },
     api: {
       type: "REST JSON",
@@ -345,6 +370,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Raad voor de rechtspraak",
     wat: "Gepubliceerde rechterlijke uitspraken (ECLI-index + volledige tekst).",
     trefwoorden: ["rechtspraak", "uitspraak", "uitspraken", "vonnis", "arrest", "jurisprudentie", "ecli", "rechter", "rechters", "raadsheer", "rechtbank", "hoge raad"],
+    engels: ["court", "courts", "court ruling", "court rulings", "ruling", "rulings", "judgment", "judgments", "verdict", "judge", "judges", "case law", "supreme court", "district court", "court of appeal", "council of state"],
     api: {
       type: "REST (Atom/XML)",
       basis: "https://data.rechtspraak.nl/uitspraken/zoeken · https://data.rechtspraak.nl/uitspraken/content?id=<ECLI>",
@@ -361,6 +387,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Dienst Uitvoering Onderwijs",
     wat: "Scholen en vestigingen (adressen, BRIN), leerlingen- en studentenaantallen, examenresultaten, zittenblijvers, diploma's, per school/gemeente.",
     trefwoorden: ["duo", "school", "scholen", "basisschool", "middelbare", "leerlingen", "studenten", "examen", "examens", "slagingspercentage", "brin", "mbo", "hbo", "universiteit", "onderwijs", "diploma"],
+    engels: ["schools", "primary school", "primary schools", "secondary school", "secondary schools", "pupils", "students", "exam results", "pass rate", "pass rates", "university", "universities", "education"],
     api: { type: "CKAN datastore + CSV-downloads", basis: "https://onderwijsdata.duo.nl/api/3/action/package_search", docs: "https://onderwijsdata.duo.nl", sleutel: "geen" },
     catalogusOrg: "dienst-uitvoering-onderwijs",
     geverifieerd: "live",
@@ -373,6 +400,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Kiesraad",
     wat: "Officiële verkiezingsuitslagen sinds 1918 per gemeente, provincie en waterschap, kandidaatstemmen en stemmen per stembureau; EML-bestanden per verkiezing.",
     trefwoorden: ["verkiezing", "verkiezingen", "verkiezingsuitslag", "uitslag", "uitslagen", "stemmen", "stembureau", "opkomst", "kiesraad", "zetels"],
+    engels: ["election", "elections", "election result", "election results", "turnout", "voter turnout", "polling station", "polling stations"],
     api: { type: "CSV en downloads (EML XML, ZIP)", basis: "https://data.overheid.nl/data/api/3/action/package_search?fq=authority:*Kiesraad", docs: "https://www.verkiezingsuitslagen.nl", sleutel: "geen" },
     catalogusOrg: "kiesraad",
     catalogusBron: "Kiesraad",
@@ -386,6 +414,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "De Nederlandsche Bank",
     wat: "Financiële statistiek: rentes, hypotheken, spaartegoeden, betalingsbalans, banken, pensioenfondsen, verzekeraars.",
     trefwoorden: ["dnb", "rente", "hypotheek", "hypotheken", "sparen", "spaargeld", "banken", "pensioenfonds", "pensioen", "verzekeraars", "betalingsbalans", "financieel"],
+    engels: ["interest rate", "interest rates", "mortgage", "mortgages", "savings", "pension fund", "pension funds", "insurers", "balance of payments", "central bank"],
     api: { type: "REST (DNB Statistics API)", basis: "via mijn.dnb.nl → DNB API Services", docs: "https://www.dnb.nl/statistieken/statistiekdata-via-api-services/", sleutel: "ja: gratis 'Public'-abonnement na registratie (My DNB); dutch-data ondersteunt die sleutel (nog) niet, zonder sleutel: datasetpagina's op dnb.nl met CSV-export" },
     catalogusOrg: "de-nederlandsche-bank",
     geverifieerd: "docs",
@@ -397,6 +426,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Kamer van Koophandel",
     wat: "Bedrijven en vestigingen (basisprofiel, zoeken). Open dataset met basisbedrijfsgegevens zonder persoonsgegevens.",
     trefwoorden: ["kvk", "handelsregister", "bedrijf", "onderneming", "vestiging", "kvknummer", "rechtsvorm", "sbi"],
+    engels: ["chamber of commerce", "business register", "trade register", "company register", "company"],
     api: { type: "REST", basis: "https://api.kvk.nl/api/v2/zoeken", docs: "https://developers.kvk.nl", sleutel: "ja, betaald (per bevraging); dutch-data ondersteunt die sleutel (nog) niet, zonder sleutel: open dataset via kvk.nl" },
     geverifieerd: "docs",
     let: "Aantallen bedrijven per regio/SBI: CBS (gratis, geaggregeerd).",
@@ -407,6 +437,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Ontola (OpenBesluitvorming), opvolger van Open Raadsinformatie (Open State Foundation / VNG)",
     wat: "Raads-, Staten- en waterschapsdocumenten: vergaderingen, agenda's, moties, raadsvoorstellen, notulen; ~6,6 mln documenten van 309 gemeenten, 8 provincies en 13 waterschappen, volledige tekst.",
     trefwoorden: ["gemeenteraad", "raadsvoorstel", "raadsinformatie", "raadsvergadering", "raadsleden", "raadsbesluit", "statenvergadering", "provinciale staten", "waterschap", "wethouder", "openbesluitvorming", "motie", "amendement", "raadsvragen", "commissievergadering"],
+    engels: ["city council", "municipal council", "town council", "provincial council", "council meeting", "council meetings", "council documents", "council proposal", "council proposals", "councillor", "councillors", "alderman", "aldermen", "water board", "water boards"],
     skill: { naam: "raadsinformatie", tools: "raad_*", voorbeelden: ["raadsdocumenten, agenda's en moties over '<woorden>' in een gemeente, provincie of waterschap", "wat besloot of besprak de gemeenteraad van Utrecht over warmtenet", "uitkomst en stemmen per fractie van een motie (bv. Houten)", "welke raden dekt OpenBesluitvorming en hoe actueel (raad_sources)"] },
     api: {
       type: "REST JSON",
@@ -424,6 +455,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Eerste Kamer der Staten-Generaal",
     wat: "Kamerstukken I, Handelingen I en brieven aan de Eerste Kamer (volledige tekst via officiële publicaties). Geen open data-API voor EK-stemmingen, -agenda of -samenstelling: alleen HTML op eerstekamer.nl (/stemmingen_per_vergaderdag, /stemmingen_fractiegewijs, /wetsvoorstel/<nr>); het Tweede Kamer-gegevensmagazijn kent senatoren alleen als Persoon (Functie Eerste Kamerlid) zonder EK-fractie.",
     trefwoorden: ["eerste kamer", "senaat", "senator", "senatoren", "eerstekamer"],
+    engels: ["senate", "dutch senate", "senators", "upper house"],
     skill: { naam: "tweede-kamer", tools: "tk_*", voorbeelden: ["volledige tekst doorzoeken op '<woorden>' met kamer = Eerste Kamer (EK)", "dossier van een wetsvoorstel (Tweede Kamer-kant)"] },
     api: {
       type: "SRU 2.0 (XML/JSON)",
@@ -440,6 +472,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "KOOP / ministeries",
     wat: "Actief en op verzoek openbaar gemaakte overheidsdocumenten (Wet open overheid): Woo-besluiten, beslisnota's, adviezen, onderzoeksrapporten, Kamerbrief-bijlagen van ministeries en andere organisaties.",
     trefwoorden: ["woo", "wob", "woo-verzoek", "woo-besluit", "openbaarmaking", "openbaar gemaakt", "beslisnota", "beslisnotas", "plooi"],
+    engels: ["freedom of information", "foi", "open government act", "disclosed documents"],
     skill: { naam: "woo", tools: "woo_*", voorbeelden: ["Woo-besluiten over '<woorden>' (soort 'Woo-besluit'; bv. warmtenet, Schiphol)", "documenten van een organisatie (bv. gemeente Utrecht, VWS), tekst uit de PDF", "aantallen per organisatie, categorie of documentsoort"] },
     api: {
       type: "REST JSON",
@@ -457,6 +490,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "PIANOo / Ministerie van Economische Zaken",
     wat: "Aankondigingen van overheidsopdrachten (aanbestedingen, gunningen, rectificaties) van alle aanbestedende diensten: opdrachtgever, procedure, type opdracht, sluitingsdatum, Europees of nationaal.",
     trefwoorden: ["aanbesteding", "aanbestedingen", "tender", "tenders", "tenderned", "overheidsopdracht", "overheidsopdrachten", "gunning", "inkoop"],
+    engels: ["public tender", "public tenders", "procurement", "public procurement", "contract notice", "contract notices", "government contracts"],
     skill: { naam: "tenderned", tools: "tenderned_*", voorbeelden: ["openstaande aanbestedingen over '<woorden>' (bv. software, wegenonderhoud)", "aanbestedingen van een opdrachtgever (bv. gemeente Utrecht)", "aantal Europese aanbestedingen per jaar of CPV-code"] },
     api: {
       type: "REST JSON (Spring pages)",
@@ -474,6 +508,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Ministerie van Binnenlandse Zaken en Koninkrijksrelaties",
     wat: "Algoritmes en AI-systemen die overheidsorganisaties (gemeenten, provincies, waterschappen, ministeries, uitvoeringsorganisaties) hebben geregistreerd: ~1 700 algoritmebeschrijvingen met doel, wettelijke grondslag, impacttoetsen (IAMA, DPIA), risico's en menselijke tussenkomst.",
     trefwoorden: ["algoritme", "algoritmes", "algoritmeregister", "ai", "kunstmatige intelligentie", "iama", "dpia", "hoog-risico", "risicoprofilering", "fraudedetectie"],
+    engels: ["algorithm", "algorithms", "artificial intelligence", "ai systems", "fraud detection", "high-risk", "risk profiling", "algorithm register"],
     skill: { naam: "algoritmeregister", tools: "algoritmes_*", voorbeelden: ["algoritmes van een organisatie (bv. Belastingdienst, gemeente Utrecht)", "welke gemeenten fraudedetectie of een risicoprofiel gebruiken ('<woorden>')", "tel algoritmes per organisatietype, beleidsterrein of impacttoets (groepeerOp)", "doel, wettelijke grondslag en IAMA van één algoritme (bv. LARS 91425951)"] },
     api: {
       type: "REST JSON (POST search)",
@@ -491,7 +526,8 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Ministerie van Financiën",
     wat: "Rijksbegroting en jaarverslagen per hoofdstuk/artikel (budgettaire tabellen), financiële instrumenten (wie kreeg hoeveel subsidie, bijdrage of lening), fiscale regelingen, zbo's.",
     trefwoorden: ["rijksbegroting", "rijksuitgaven", "suppletoire", "rijksfinancien", "miljoenennota", "begrotingsstaat", "budgettaire", "subsidie", "subsidies", "subsidieontvanger", "financiële instrumenten", "ontvanger", "begroting", "fiscale regeling", "fiscale regelingen", "zbo", "zelfstandig bestuursorgaan", "zelfstandige bestuursorganen"],
-    uitsluiten: ["gemeenteraad", "raadsvoorstel", "notulen", "gemeente", "gemeenten", "gemeentelijke", "gemeentebegroting", "provincie", "provinciale", "provinciebegroting", "waterschap", "waterschappen", "aanvragen", "aanvraag"],
+    engels: ["national budget", "government budget", "state budget", "central government budget", "budget of the ministry", "government spending", "government expenditure", "subsidy", "subsidy recipients"],
+    uitsluiten: ["gemeenteraad", "raadsvoorstel", "notulen", "gemeente", "gemeenten", "gemeentelijke", "gemeentebegroting", "provincie", "provinciale", "provinciebegroting", "waterschap", "waterschappen", "aanvragen", "aanvraag", "municipal", "municipality", "municipalities", "city council"],
     skill: { naam: "rijksfinancien", tools: "rijksfin_*", voorbeelden: ["begroting van een ministerie (bv. Defensie 2025), ontwerpbegroting naast jaarverslag", "artikelen van een hoofdstuk, of een artikel/regeling zoeken op naam", "wie kreeg in 2024 hoeveel subsidie (ontvangers, regelingen, hoofdstukken)"] },
     api: {
       type: "REST JSON + CSV",
@@ -509,6 +545,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "RIVM",
     wat: "Volksgezondheid en milieu: gezondheid en leefstijl per wijk en buurt, vaccinatiegraad, doodsoorzaken, levensverwachting en zorgkosten (StatLine); infectieziekten, geluid, stikstofdepositie, Atlas Leefomgeving-kaarten (downloads, WMS/WFS).",
     trefwoorden: ["rivm", "vaccinatie", "vaccinatiegraad", "infectieziekte", "corona", "covid", "stikstof", "depositie", "geluid", "geluidsoverlast", "milieu", "volksgezondheid", "rokers", "roken", "overgewicht", "obesitas", "eenzaamheid", "eenzaam", "doodsoorzaak", "doodsoorzaken", "levensverwachting", "zorgkosten", "gezondheidsmonitor", "ervaren gezondheid"],
+    engels: ["smokers", "smoking", "loneliness", "lonely", "obesity", "overweight", "vaccination", "vaccination rate", "vaccination coverage", "causes of death", "cause of death", "life expectancy", "healthcare costs", "health care costs", "public health", "infectious diseases", "nitrogen deposition"],
     skill: { naam: "rivm", tools: "rivm_*", voorbeelden: ["gezondheid, eenzaamheid of roken per gemeente, wijk of buurt (ook trend en ranglijst)", "vaccinatiegraad per gemeente of GGD-regio", "doodsoorzaken, levensverwachting en zorgkosten per gemeente"] },
     api: { type: "Downloads + WMS/WFS (GeoNetwork-catalogus)", basis: "https://data.rivm.nl/geo/<werkruimte>/wfs (bv. alo)", docs: "https://data.rivm.nl/meta/srv/dut/catalog.search", sleutel: "geen" },
     geverifieerd: "live",
@@ -519,9 +556,10 @@ export const BRONNEN: readonly Bron[] = [
     naam: "NDW verkeersdata",
     beheerder: "Nationaal Dataportaal Wegverkeer",
     wat: "Actuele en historische verkeersintensiteiten, snelheden, files, wegwerkzaamheden, matrixborden (DATEX II) en laadpunten voor elektrische auto's (DOT-NL).",
-    trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex", "laadpaal", "laadpalen", "laadpunt", "laadpunten", "oplaadpunt", "oplaadpunten", "oplaadpaal", "oplaadpalen", "laadstation", "laadstations", "laadplein", "laadpleinen", "laadplek", "laadplekken", "laadinfrastructuur", "laadinfrastructuren", "snelladen", "auto opladen", "mijn auto opladen", "elektrische auto opladen", "elektrisch opladen", "auto s opladen", "elektrische auto s opladen", "opladen elektrische", "opladen elektrische auto", "voertuigen opladen", "elektrische voertuigen opladen", "ev opladen", "laadplekken voor", "charge point", "charge points", "ev charging", "ev charger", "ev chargers", "charge my car", "charge my electric", "charge my ev", "snellader", "snelladers", "charging point", "charging points", "charging station", "charging stations"],
+    trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex", "laadpaal", "laadpalen", "laadpunt", "laadpunten", "oplaadpunt", "oplaadpunten", "oplaadpaal", "oplaadpalen", "laadstation", "laadstations", "laadplein", "laadpleinen", "laadplek", "laadplekken", "laadinfrastructuur", "laadinfrastructuren", "snelladen", "auto opladen", "mijn auto opladen", "elektrische auto opladen", "elektrisch opladen", "auto s opladen", "elektrische auto s opladen", "opladen elektrische", "opladen elektrische auto", "voertuigen opladen", "elektrische voertuigen opladen", "ev opladen", "laadplekken voor", "snellader", "snelladers"],
+    engels: ["traffic", "traffic jam", "traffic jams", "congestion", "roadworks", "road works", "motorway", "travel time", "travel times", "bridge openings", "charge point", "charge points", "ev charging", "ev charger", "ev chargers", "charge my car", "charge my electric", "charge my ev", "charging point", "charging points", "charging station", "charging stations"],
     // parking garages with charging capacity are RDW's, a traffic decision about a charging point is a publication
-    uitsluiten: ["parkeergarage", "parkeergarages", "verkeersbesluit", "verkeersbesluiten"],
+    uitsluiten: ["parkeergarage", "parkeergarages", "verkeersbesluit", "verkeersbesluiten", "parking garage", "parking garages", "traffic decision", "traffic decisions"],
     skill: { naam: "ndw", tools: "ndw_*", voorbeelden: ["verkeerssituatie nu voor '<woorden>' (files, ongevallen, wegwerkzaamheden)", "files op een weg (bv. A2)", "is een brug open (bv. bij Haarlem)", "laadpalen in een gemeente of bij een adres (ook alleen vrij of snelladers)"] },
     api: { type: "Bestanden (DATEX II XML, gz); laadpunten: GeoJSON (dotnl.ndw.nu) en drie downloads (GeoJSON, OCPI-locaties, OCPI-tarieven)", basis: "https://opendata.ndw.nu", docs: "https://docs.ndw.nu", sleutel: "geen" },
     geverifieerd: "live",
@@ -533,6 +571,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Gemeenten (Amsterdam, Rotterdam, Den Haag, Utrecht, Groningen, Eindhoven, …)",
     wat: "Lokale data: afvalcontainers, parkeren, bomen, evenementen, subsidies, wijkmonitors, verkiezingsuitslagen per stembureau.",
     trefwoorden: ["afval", "afvalcontainer", "bomen", "boom", "evenementen", "subsidie", "subsidies", "speeltuin", "openbare", "verlichting", "wijkmonitor", "buurtmonitor"],
+    engels: ["waste containers", "garbage", "trees", "playground", "playgrounds", "street lighting"],
     api: { type: "divers (CKAN, ArcGIS Hub, WFS, REST)", basis: "zie catalogus: organisatie gemeente-*/data-*-nl", docs: "https://data.overheid.nl/dataset", sleutel: "meestal geen" },
     geverifieerd: "live",
     let: "Amsterdam heeft een eigen REST/WFS (api.data.amsterdam.nl). Filter de catalogus op org (bv. gemeente-rotterdam, data-utrecht-nl) of author (bronhouder).",
@@ -543,6 +582,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "KOOP",
     wat: "Centrale catalogus (~21 000 datasets, CKAN 2.8, DCAT-AP-DONL): verwijst naar de bron-API of download van elke dataset.",
     trefwoorden: ["dataset", "datasets", "open data", "catalogus", "dataoverheid"],
+    engels: ["data catalogue", "data catalog", "open data portal"],
     api: { type: "CKAN Action API", basis: "https://data.overheid.nl/data/api/3/action", docs: "https://data.overheid.nl/ondersteuning/data-publiceren/api", sleutel: "geen" },
     geverifieerd: "live",
     let: "Dit is de long tail: gebruik overheid_route of overheid_search_datasets.",
@@ -553,6 +593,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Developer Overheid (BZK)",
     wat: "Register van overheids-API's (ook niet-open: BRP, Digikoppeling, DSO) met specs en contactpunten.",
     trefwoorden: ["api-register", "openapi", "api's", "developer"],
+    engels: ["api register", "apis", "api catalogue"],
     api: { type: "REST", basis: "https://api.developer.overheid.nl/api-register/v1/apis", docs: "https://apis.developer.overheid.nl/apis/key-aanvragen", sleutel: "ja: gratis read-only sleutel, header X-Api-Key; dutch-data ondersteunt die sleutel (nog) niet" },
     geverifieerd: "docs",
     let: "Handig om te checken of een API bestaat en wie hem beheert; data zelf komt van de bron.",

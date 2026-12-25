@@ -49,31 +49,43 @@ function keywordScore(q: Question, k: string): number {
   return best;
 }
 
-/** The source's keywords that count for this question. */
-function countedKeywords(b: Bron, q: Question): readonly string[] {
+/** Score of one English keyword: whole words only, 3 for a phrase, 2 for a word. */
+function wholeWordScore(q: Question, k: string): number {
+  if (!hasKeyword(q, k)) return 0;
+  return k.includes(" ") ? 3 : 2;
+}
+
+/** The keywords of one of the source's lists that count for this question. */
+function countedKeywords(b: Bron, q: Question, keywords: readonly string[]): readonly string[] {
   const rules = b.tellenNiet?.filter((r) => r.bij.some((k) => hasKeyword(q, k)));
-  if (!rules?.length) return b.trefwoorden;
+  if (!rules?.length) return keywords;
   const off = new Set(rules.flatMap((r) => r.trefwoorden));
-  return b.trefwoorden.filter((k) => !off.has(k));
+  return keywords.filter((k) => !off.has(k));
+}
+
+/** The summed score of one keyword list; the keywords that hit go into `op`. */
+function listScore(b: Bron, q: Question, keywords: readonly string[], scoreOf: (q: Question, k: string) => number, op: Set<string>): number {
+  let score = 0;
+  for (const k of countedKeywords(b, q, keywords)) {
+    const m = scoreOf(q, k);
+    if (!m) continue;
+    score += m;
+    op.add(k);
+  }
+  return score;
 }
 
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
 function scoreBron(b: Bron, q: Question): Match | undefined {
   if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
-  let score = 0;
   const op = new Set<string>();
-  for (const k of countedKeywords(b, q)) {
-    const m = keywordScore(q, k);
-    if (!m) continue;
-    score += m;
-    op.add(k);
-  }
+  const score = listScore(b, q, b.trefwoorden, keywordScore, op) + listScore(b, q, b.engels ?? [], wholeWordScore, op);
   return score ? { bron: b, score, op: [...op] } : undefined;
 }
 
 /**
  * Score registry sources against the question's words. Multi-word keywords match as phrases.
- * Nested loops over sources × keywords × question words: all three are small constants (~25 sources, ≤ 30 keywords,
+ * Nested loops over sources × keywords × question words: all three are small constants (~35 sources, a few dozen keywords,
  * a sentence's words), independent of data size.
  */
 export function route(q: string, ws: readonly string[] = terms(q)): Match[] {
@@ -232,6 +244,9 @@ function votedFor(d: HitView, rivmAsked: boolean): string | null {
   return rivmAsked && d.bron === RIVM_LABEL && d.bronId === "cbs" ? "rivm" : d.bronId;
 }
 
+// one exact keyword: without a ceiling eight loose catalog hits outweigh the words of the question
+const MAX_VOTE_SCORE = 2;
+
 /** Registry matches plus votes from catalog hits (e.g. CBS tables for a question without CBS keywords), top 4. */
 export function rank(ms: readonly Match[], datasets: readonly HitView[]): Match[] {
   const votes = new Map<string, number>();
@@ -243,11 +258,12 @@ export function rank(ms: readonly Match[], datasets: readonly HitView[]): Match[
   const scored = new Map<string, Match>();
   for (const m of ms) scored.set(m.bron.id, { ...m });
   for (const [id, v] of votes) {
+    const points = Math.min(v * 0.5, MAX_VOTE_SCORE);
     const m = scored.get(id);
-    if (m) m.score += v * 0.5;
+    if (m) m.score += points;
     else {
       const bron = BRON_BY_ID.get(id);
-      if (bron) scored.set(id, { bron, score: v * 0.5, op: [`${v} catalogus-treffers`] });
+      if (bron) scored.set(id, { bron, score: points, op: [`${v} catalogus-treffers`] });
     }
   }
   return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 4);

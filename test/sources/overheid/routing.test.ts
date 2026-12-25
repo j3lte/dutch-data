@@ -436,3 +436,103 @@ describe("classify", () => {
     expect(Object.keys(h)).toEqual(Object.keys(open));
   });
 });
+
+describe("routing English and Dutch questions", () => {
+  const top = (q: string) => route(q)[0]?.bron.id;
+
+  // one Dutch and one English question on the main topic of every source
+  const PAIRS: ReadonlyArray<readonly [id: string, dutch: string, english: string]> = [
+    ["cbs", "hoeveel inwoners heeft Utrecht", "what is the population of Utrecht"],
+    ["politie", "hoeveel misdrijven waren er in Breda", "how much crime is there in Breda"],
+    ["tweede-kamer", "welke moties nam de Tweede Kamer aan", "which motions did the Dutch parliament adopt"],
+    ["officiele-publicaties", "welke vergunningen zijn gepubliceerd in het Gemeenteblad", "which permits were published in the municipal gazette"],
+    ["wetten", "welke wet regelt de kinderopvang", "which law regulates childcare"],
+    ["rce", "is dit huis een rijksmonument", "is this house a listed building"],
+    ["roo", "welke herindelingen van gemeenten komen eraan", "which municipal mergers are coming"],
+    ["cbg", "welke medicijnen bevatten ibuprofen", "which medicines contain ibuprofen"],
+    ["dso", "wat staat er in het bestemmingsplan", "what does the zoning plan allow here"],
+    ["bag-brk", "wat is het bouwjaar van dit adres", "what is the construction year of this address"],
+    ["pdok", "waar vind ik de gemeentegrenzen als geojson", "where do I find the municipal boundaries"],
+    ["rdw", "welk voertuig hoort bij dit kenteken", "which vehicle has this license plate"],
+    ["knmi-klimatologie", "hoeveel regen viel er in De Bilt", "how much rain fell in De Bilt"],
+    ["knmi", "wat is de verwachting op de neerslagradar", "show me the rain radar"],
+    ["rws-water", "wat is de waterstand bij Lobith", "what is the water level at Lobith"],
+    ["rws-bron", "hoeveel verkeersongevallen waren er op de A2", "how many traffic accidents happened on the A2"],
+    ["luchtmeetnet", "hoe is de luchtkwaliteit in Rotterdam", "how is the air quality in Rotterdam"],
+    ["rechtspraak", "welke uitspraken deed de Hoge Raad", "which rulings did the Supreme Court give"],
+    ["duo", "welke scholen staan er in Apeldoorn", "which schools are there in Apeldoorn"],
+    ["kiesraad", "wat was de verkiezingsuitslag in Hengelo", "what was the election result in Hengelo"],
+    ["dnb", "wat is de rente op een hypotheek", "what is the interest rate on a mortgage"],
+    ["kvk", "staat dit bedrijf in het handelsregister", "is this firm in the business register"],
+    ["ori", "wat besprak de gemeenteraad over warmtenet", "what did the city council discuss about district heating"],
+    ["eerste-kamer", "hoe stemde de Eerste Kamer", "how did the Senate vote"],
+    ["open-overheid", "welke woo-besluiten gaan over Schiphol", "which freedom of information decisions are about Schiphol"],
+    ["tenderned", "welke aanbestedingen staan open voor software", "which public tenders are open for software"],
+    ["algoritmeregister", "welke algoritmes gebruikt de Belastingdienst", "which algorithms does the Tax Administration use"],
+    ["rijksfinancien", "hoe hoog is de rijksbegroting van Defensie", "what is the government budget for Defence"],
+    ["rivm", "hoeveel mensen roken in Enschede", "what is the smoking rate in Enschede"],
+    ["ndw", "staat er file op de A12", "is there a traffic jam on the A12"],
+    ["gemeenten", "waar staan de afvalcontainers", "where are the waste containers"],
+    ["dataoverheid", "welke datasets staan in de catalogus", "what is in the Dutch data catalogue"],
+    ["api-register", "welke openapi specificaties zijn er voor developers", "which APIs are in the API register"],
+  ];
+
+  test("the table covers every registry source", () => {
+    expect(PAIRS.map((p) => p[0]).sort()).toEqual(BRONNEN.map((b) => b.id).sort());
+  });
+  test.each(PAIRS)("%s: %s / %s", (id, dutch, english) => {
+    expect([top(dutch), top(english)]).toEqual([id, id]);
+  });
+
+  test.each<[string, string]>([
+    ["what is the air quality in Utrecht", "luchtmeetnet"],
+    ["luchtkwaliteit in Utrecht", "luchtmeetnet"],
+    ["building permits near me", "officiele-publicaties"],
+    ["omgevingsvergunningen in de buurt", "officiele-publicaties"],
+    ["road accidents statistics", "rws-bron"],
+    ["verkeersongelukken cijfers", "rws-bron"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+
+  test.each<[string, string]>([
+    ["crime in Amsterdam", "politie"],
+    ["road accidents statistics", "rws-bron"],
+  ])("eight CBS hits in the catalog do not outrank the words: %s", (q, want) => {
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    const ranked = rank(route(q), Array(8).fill(cbsHit));
+    expect(ranked[0]?.bron.id).toBe(want);
+    expect(ranked.map((m) => m.bron.id)).toContain("cbs");
+  });
+  test("catalog hits alone give at most 2 points", () => {
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    expect(rank([], Array(8).fill(cbsHit))).toMatchObject([{ score: 2, op: ["8 catalogus-treffers"] }]);
+  });
+
+  // an English keyword counts as a whole word only: these words merely start with one
+  test.each(["lawaai bij de buren", "weathering van gevels", "motionless", "courtage bij verkoop", "treesje en judgemental", "carnaval in Breda"])("%s names no source", (q) => {
+    expect(route(q)).toEqual([]);
+  });
+
+  test.each<[string, string]>([
+    ["where are parking permits required", "rdw"],
+    ["what is the maximum building height here", "dso"],
+    ["city council motion on parking", "ori"],
+    ["water temperature in the Rhine", "rws-water"],
+    ["address of the ministry of Defence", "roo"],
+    ["election results of the House of Representatives", "kiesraad"],
+    ["where is municipal waste collected, which garbage containers", "gemeenten"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+  test.each(["municipal budget of Amsterdam", "government spending of the municipality"])("%s does not name rijksfinancien", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("rijksfinancien");
+  });
+  test.each(["city council motion on parking", "traffic decision about paid parking", "municipal gazette parking permits"])("%s: parking in a publication does not name RDW", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("rdw");
+  });
+  test("English keywords are lowercase and reported in op", () => {
+    for (const b of BRONNEN) expect((b.engels ?? []).every((k) => k === k.toLowerCase())).toBe(true);
+    expect(route("air quality")[0]?.op).toContain("air quality");
+  });
+});
