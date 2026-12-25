@@ -21,7 +21,7 @@ const MAX_DEPTH = 200;
 const MAX_TAG = 64 * 1024;
 const NAME_RE = /^[^\s/>]+/;
 /** The value is optional so that a name without one is consumed at once: with it required, a long one is quadratic. */
-const ATTR_RE = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
+export const ATTR_RE = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g;
 
 interface Scan {
   xml: string;
