@@ -904,4 +904,30 @@ describe("one place on a map: the ready call", () => {
     expect(out.filter((t) => t.includes(`"${hit.naam}", point`))).toEqual([]);
     expect(out.filter((t) => t.startsWith("Kaartlaag (WMS)"))).toHaveLength(1);
   });
+  test.each([
+    "wat is de geluidbelasting in decibel door wegverkeerslawaai op mijn adres",
+    "Hoeveel decibel verkeerslawaai is er op de geluidkaart bij Neude 11?",
+    "noise map: how many decibel of traffic noise at my house",
+  ])("the narrower topic wins over more words of the wider one: %s", (q) => {
+    expect(tips(q)[0]).toContain(ROAD);
+  });
+  test("the tip for noise of all sources says it is the total", () => {
+    expect(tips("geluidbelasting op mijn adres")[0]).toContain("totaal van alle bronnen");
+  });
+  test.each(["overstromingsdiepte op mijn adres", "waterdiepte bij een overstroming bij Neude 11", "flood depth at my address"])("%s goes to the map search", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("kaartlagen");
+    expect(tips(q)[0]).toContain('overheid_search_datasets {query: "');
+    expect(tips(q)[0]).toContain('formats: ["WMS"]');
+  });
+});
+
+describe("the skill's table of known maps", () => {
+  test("lists the same dataset and layer pairs as the route's topics", async () => {
+    const skill = await Bun.file(new URL("../../../skills/overheid-data/SKILL.md", import.meta.url)).text();
+    const table = skill.slice(skill.indexOf("| Topic | `dataset` | `layer` |"));
+    const rows = table.slice(0, table.indexOf("\n\n")).split("\n").slice(2);
+    const listed = rows.map((r) => r.split("|").slice(2, 4).map((c) => c.trim().replaceAll("`", "")).join(" "));
+    const topics = (BRON_BY_ID.get("kaartlagen")?.onderwerpen ?? []).map((o) => `${o.dataset} ${o.layer ?? ""}`);
+    expect(listed.sort()).toEqual(topics.sort());
+  });
 });

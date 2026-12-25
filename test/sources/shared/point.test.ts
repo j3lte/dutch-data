@@ -1,7 +1,7 @@
 /** One place from text (src/sources/shared/point.ts): coordinates as typed, or a geocoded address. Offline. */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { placeOf, puntFromRd, puntFromWgs84 } from "../../../src/sources/shared/point.ts";
+import { isPostcodeOnly, placeOf, puntFromRd, puntFromWgs84 } from "../../../src/sources/shared/point.ts";
 import { json, runTest, world } from "../../support/effect.ts";
 
 const C = { source: "overheid", breakerKey: "overheid-pdok" };
@@ -42,5 +42,11 @@ describe("placeOf", () => {
     const e = await runTest(Effect.flip(placeOf(C, "Amsterdam", "point")), { route: doc("woonplaats", "Woonplaats Amsterdam") });
     expect(e.message).toStartWith('point "Amsterdam" is not an address the Locatieserver knows');
     expect(JSON.stringify(e)).toContain("landmarks");
+  });
+});
+
+describe("isPostcodeOnly", () => {
+  test.each([["3511 CE", true], [" 3511ce ", true], ["3511 CE 12", false], ["Dam 1, 1012 JS", false], ["3511", false]])("%j: %p", (text, only) => {
+    expect(isPostcodeOnly(text)).toBe(only);
   });
 });

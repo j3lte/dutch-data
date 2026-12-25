@@ -55,6 +55,13 @@ function typed(p: ParsedPoint, naam: string): Place {
   return { punt: rounded(precise), precise, given: p.kind, naam, exact: true, notes };
 }
 
+const POSTCODE = /^\s*\d{4}\s?[a-z]{2}\s*$/i;
+
+/** Geocodes to one address, though a postcode covers several. */
+export function isPostcodeOnly(text: string): boolean {
+  return POSTCODE.test(text);
+}
+
 /** `param` is the tool parameter the text came in, named in the error; `hint` says what to give instead. */
 export const placeOf = Effect.fn("shared.placeOf")(function* (c: PdokCaller, text: string, param: string, hint = ADDRESS_HINT): Effect.fn.Return<Place, ToolInputError | UpstreamError | SourceUnavailable, Upstream | Cache> {
   const s = text.trim();

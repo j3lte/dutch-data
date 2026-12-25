@@ -9,12 +9,14 @@ import { fromPure, inputError, UpstreamError, type SourceUnavailable, type ToolI
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { boundJson, uniformRows, MAX_OUTPUT_BYTES, type Cut } from "../../lib/output.ts";
+import { closest } from "../../lib/closest.ts";
 import { findLayer, wmsBase, type WmsBand, type WmsLayer, type WmsReading, type WmsService } from "../../lib/wms.ts";
-import { placeOf, type Place } from "../shared/point.ts";
+import { isPostcodeOnly, placeOf, type Place } from "../shared/point.ts";
 import { wmsService, wmsValue, type WmsCaller, type WmsValue } from "../shared/wms.ts";
 import { classify, isWmsUrl, wmsLinks, type CkanPackage, type WmsLink } from "./access.ts";
 import { ckan } from "./catalog.ts";
 import { OVERHEID_PDOK } from "./gebied.ts";
+import { isNewer } from "./kaartversie.ts";
 import type { QueryInput } from "./handlers.ts";
 import { DAY, requestSpec, SOURCE } from "./http.ts";
 import { accessFor, datasetId, directOf, ELSEWHERE_HINT, goneError, resourceList, scope, type Target } from "./query.ts";
@@ -51,10 +53,9 @@ function asked(v: unknown): boolean {
   return Array.isArray(v) ? v.length > 0 : Boolean(v);
 }
 
-function assertPointInput(i: QueryInput, point: string): void {
+function assertPointInput(i: QueryInput): void {
   const extra = ROWS_ONLY.filter((k) => asked(i[k]));
   if (extra.length) throw inputError(`point does not go with ${extra.map((k) => `\`${k}\``).join(", ")}`, "point reads one map value; ask rows without it.");
-  if (!point.trim()) throw inputError("point is empty", "Give an address ('Dam 1, Amsterdam'), 'lat,lon' or RD 'x,y'.");
 }
 
 // ---------- which service ----------
@@ -68,6 +69,8 @@ interface Dienst {
   uitUrl: string[];
   /** "nr=name" of the record's resources on this service, for `resource`. */
   resources: string[];
+  /** `namen` over all the record's links to this service, whatever `resource` chose: what its description is about. */
+  alle: string[];
 }
 
 interface MapTarget {
@@ -96,10 +99,14 @@ function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links):
     const given = wmsBase(l.url);
     const key = serviceKey(given);
     const endpoint = secure.get(key) ?? given;
-    const d = by.get(key) ?? { endpoint, namen: [], uitUrl: [], resources: [] };
+    const d = by.get(key) ?? { endpoint, namen: [], uitUrl: [], resources: [], alle: [] };
     by.set(key, d);
     addLink(d, l);
     d.resources.push(`${l.nr}=${l.naam || "?"}`);
+  }
+  for (const l of known) {
+    const d = by.get(serviceKey(wmsBase(l.url)));
+    if (d) d.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !d.alle.includes(n)));
   }
   return [...by.values()];
 }
@@ -167,17 +174,27 @@ function names(d: Dienst, layer: string): boolean {
 
 type Picked = { dienst: Dienst; service: WmsService };
 
-/** What the record says the service holds: the layers its addresses name, else its resource names. */
+const FILE_NAME = /\.(zip|gpkg|tiff?|shp|json|xml|gml|csv|pdf)$/i;
+const GENERIC_NAME = /^wms(_?srvc|_?service)?$/i;
+
+/** A resource name may be a title, "WMS" or a file name; only one like this is taken for a layer name. */
+function layerLike(name: string): boolean {
+  return !/\s/.test(name) && /[_\d]/.test(name) && !FILE_NAME.test(name) && !GENERIC_NAME.test(name);
+}
+
+/** The layer names the record gives for the service: those its addresses name, else resource names that look like one. */
 function contents(d: Dienst): string {
-  const namen = d.uitUrl.length ? d.uitUrl : d.namen;
+  const namen = d.uitUrl.length ? d.uitUrl : d.namen.filter(layerLike);
   return [...new Set(namen.map((n) => n.toLowerCase()))].sort().join("\n");
 }
 
 const MAX_MAPS = 20;
 
-/** Without `layer`, services that hold different things are a choice for the caller, not for the record's order. */
+/** Without `layer`, services not known to hold the same layers are a choice for the caller, not for the record's order. */
 function assertOneMap(list: readonly Dienst[]): void {
-  if (new Set(list.map(contents)).size < 2) return;
+  if (list.length < 2) return;
+  const [held, ...rest] = list.map(contents);
+  if (held && rest.every((h) => h === held)) return;
   const maps = list.flatMap((d) => d.resources);
   const shown = maps.slice(0, MAX_MAPS).map((m) => m.slice(0, 120).toWellFormed());
   const more = maps.length > shown.length ? ` (and ${maps.length - shown.length} more)` : "";
@@ -185,6 +202,19 @@ function assertOneMap(list: readonly Dienst[]): void {
     "the dataset has several WMS maps that differ: pick one with `resource` (its number) or `layer` (its name)",
     `Maps: ${shown.join(" · ")}${more}`,
   );
+}
+
+/** Most services read to find one `layer`: a record can link dozens. */
+const MAX_SERVICES = 5;
+
+/** No service that was read has the layer: near names over all of them, and the services that were not read. */
+function layerMissing(layer: string, services: readonly WmsService[], unread: readonly Dienst[]): ToolInputError {
+  const all = [...new Set(services.flatMap((s) => s.layers.map((l) => l.name)))];
+  const near = closest(layer, all, { max: MAX_LAYER_NAMES });
+  const names = (near.length ? near : all.slice(0, MAX_LAYER_NAMES)).join(", ").slice(0, MAX_LIST_CHARS).toWellFormed();
+  const rest = unread.flatMap((d) => d.resources).slice(0, MAX_MAPS);
+  const more = rest.length ? `. Not read: ${rest.join(" · ")} (pick one with \`resource\`)` : "";
+  return inputError(`the WMS service has no layer "${layer.slice(0, 100).toWellFormed()}"`, `${near.length ? "Near" : "Layers"}: ${names}${more}`);
 }
 
 /**
@@ -197,14 +227,17 @@ const pickService = Effect.fn("overheid.pickService")(function* (list: readonly 
   if (!layer || list.length === 1) return { dienst: first, service: yield* wmsService(CALLER, first.endpoint) };
   const ordered = [...list.filter((d) => names(d, layer)), ...list.filter((d) => !names(d, layer))];
   const failures: (UpstreamError | SourceUnavailable)[] = [];
-  for (const dienst of ordered) {
+  const read: WmsService[] = [];
+  for (const dienst of ordered.slice(0, MAX_SERVICES)) {
     const service = yield* wmsService(CALLER, dienst.endpoint).pipe(
       Effect.catch((e) => Effect.sync(() => void failures.push(e))),
     );
-    if (service && findLayer(service, layer)) return { dienst, service };
+    if (!service) continue;
+    if (findLayer(service, layer)) return { dienst, service };
+    read.push(service);
   }
   if (failures[0]) return yield* Effect.fail(failures[0]);
-  return { dienst: first, service: yield* wmsService(CALLER, first.endpoint) };
+  return yield* layerMissing(layer, read, ordered.slice(MAX_SERVICES));
 });
 
 // ---------- which layer ----------
@@ -255,21 +288,48 @@ interface Choice {
   note?: string;
 }
 
-/** `layer`, else the one layer the record names, else the only queryable layer of the service. */
-function chooseLayer(service: WmsService, d: Dienst, layer: string | undefined): Choice {
-  if (layer) return { layer };
-  const named = namedLayers(service, d.namen);
-  const [one, two] = named.layers;
-  if (one && !two && !named.more) return { layer: one.name };
-  if (named.layers.length) throw inputError("the dataset names several layers of this WMS service: pick one with `layer`", `Layers: ${layerList(named.layers)}`);
-  const queryable = service.layers.filter((l) => l.queryable && !l.childCount);
+function queryableLayers(service: WmsService): WmsLayer[] {
+  return service.layers.filter((l) => l.queryable && !l.childCount);
+}
+
+/** Some of an address's layers gone means the map changed: which of the rest is meant is the caller's choice. */
+function assertUrlNames(service: WmsService, d: Dienst): void {
+  const gone = d.uitUrl.filter((n) => !findLayer(service, n));
+  if (!gone.length || gone.length === d.uitUrl.length) return;
+  const layers = new Set([...namedLayers(service, d.uitUrl).layers, ...queryableLayers(service)]);
+  throw inputError(
+    `the address names layers that the WMS service does not have: ${gone.join(", ").slice(0, 200)}`,
+    layers.size ? `Pick one with \`layer\`: ${layerList([...layers])}` : "This service only draws maps.",
+  );
+}
+
+/** The layer to read, with a note when the record names a layer the service does not have. */
+function withGone(service: WmsService, d: Dienst, layer: string, how: string): Choice {
+  const gone = d.namen.filter((n) => (d.uitUrl.includes(n) || layerLike(n)) && !findLayer(service, n));
+  if (!gone.length) return { layer };
+  return { layer, note: `de dienst mist "${gone.join(", ").slice(0, 100)}" uit het record of adres; ${how}` };
+}
+
+/** The record names none of the service's layers that can be read: only a service with one leaves no choice. */
+function onlyLayer(service: WmsService, d: Dienst, found: boolean): Choice {
+  const queryable = queryableLayers(service);
   // a name that was found but has nothing to read must not turn into some other layer
-  if (named.found) throw inputError("the layer the dataset names has no queryable layer", queryable.length ? `Other layers (\`layer\`): ${layerList(queryable)}` : "This service only draws maps.");
+  if (found) throw inputError("the layer the dataset names has no queryable layer", queryable.length ? `Other layers (\`layer\`): ${layerList(queryable)}` : "This service only draws maps.");
   const [only, second] = queryable;
   if (!only) throw inputError("this WMS service has no queryable layer: it only draws maps", "Pick another resource, or a dataset with rows.");
   if (second) throw inputError("pick a layer with `layer`: the WMS service has several", `Layers: ${layerList(queryable)}`);
-  if (!d.uitUrl.length) return { layer: only.name };
-  return { layer: only.name, note: `de laag "${d.uitUrl.join(", ").slice(0, 100)}" uit het adres staat niet in de dienst; gekozen is de enige bevraagbare laag` };
+  return withGone(service, d, only.name, "gekozen is de enige bevraagbare laag");
+}
+
+/** `layer`, else the one layer the record names, else the only queryable layer of the service. */
+function chooseLayer(service: WmsService, d: Dienst, layer: string | undefined): Choice {
+  if (layer) return { layer };
+  assertUrlNames(service, d);
+  const named = namedLayers(service, d.namen);
+  const [one, two] = named.layers;
+  if (one && !two && !named.more) return withGone(service, d, one.name, `gelezen is "${one.name}"`);
+  if (named.layers.length) throw inputError("the dataset names several layers of this WMS service: pick one with `layer`", `Layers: ${layerList(named.layers)}`);
+  return onlyLayer(service, d, named.found);
 }
 
 // ---------- output ----------
@@ -374,11 +434,12 @@ function dimensionNotes(v: WmsValue): string[] {
 }
 
 /** What makes the answer less exact than it looks. */
-function requestNotes(v: WmsValue, place: Place): string[] {
+function requestNotes(v: WmsValue, place: Place, point: string): string[] {
   const notes = [...dimensionNotes(v)];
   if (v.pixelM > 0.01) notes.push(`grove schaal: ${v.reading.kind === "features" ? "objecten tot" : "de waarde kan van een cel tot"} ${v.reachM} m verderop${v.reading.kind === "features" ? " kunnen meetellen" : " zijn"}`);
   if (v.converted) notes.push(`het punt is omgerekend naar ${v.crs}: tot ongeveer 0,5 m afwijking`);
   if (v.params.length) notes.push(`het adres van de dienst heeft parameters die het antwoord veranderen: ${v.params.join(", ")}`);
+  if (!place.exact && isPostcodeOnly(point)) notes.push(`een postcode omvat meer adressen; gelezen is één ervan: ${place.naam}`);
   if (!place.exact) notes.push(`point is het BAG-adrespunt van ${place.naam}, niet het hele pand of perceel`);
   notes.push(...place.notes);
   return notes;
@@ -389,19 +450,48 @@ function otherServices(t: MapTarget, used: Dienst): string[] {
   return rest.length ? [`het record heeft meer WMS-diensten, niet gebruikt: kies met resource: ${rest.slice(0, 10).join(" · ")}`] : [];
 }
 
-function about(v: WmsValue, record: CkanPackage | undefined): Row {
+/** How far the record's description is about the layer that was read. */
+type Fit = "same" | "version" | "dataset" | "other";
+
+const FIT_NOTES: Record<Exclude<Fit, "same">, string> = {
+  other: "het record beschrijft deze laag niet: betekenis, eenheid en jaar zijn onbekend (zie laagTitel)",
+  version: "titel en omschrijving zijn van het record, dat meer lagen noemt: ze kunnen over een andere versie of laag gaan",
+  dataset: "de omschrijving is van de dataset als geheel, niet van deze laag",
+};
+
+/** The newest of the named versions is what a record describes: no doubt to report then. */
+function recordFit(service: WmsService, d: Dienst, layer: WmsLayer): Fit {
+  if (layer.abstract) return "same";
+  const named = namedLayers(service, d.alle);
+  if (!named.found) return "dataset";
+  const all = named.layers.map((l) => l.name);
+  if (!all.includes(layer.name)) return named.more ? "version" : "other";
+  return all.every((n) => n === layer.name || isNewer(layer.name, n)) ? "same" : "version";
+}
+
+/** The titles, description and date: the record's only when it is about this layer. */
+function about(v: WmsValue, record: CkanPackage | undefined, fit: Fit): Row {
   const full = (v.layer.abstract ?? record?.notes ?? "").replace(WS, " ").trim();
   const text = full.length > MAX_TEXT ? `${full.slice(0, MAX_TEXT - 1).toWellFormed()}…` : full;
   const changed = (record?.modified ?? record?.metadata_modified)?.slice(0, 10);
+  if (fit === "other") return {};
   return { ...(text ? { omschrijving: text } : {}), ...(changed ? { gewijzigd: changed } : {}) };
 }
 
-function pointOutput(t: MapTarget, used: Dienst, v: WmsValue, place: Place, choice: Choice): Row {
+function pointOutput(t: MapTarget, used: Dienst, service: WmsService, v: WmsValue, place: Place, point: string, choice: Choice): Row {
   const body = readingBody(v, place);
-  const notes = [...(body.value ? [UNIT_NOTE] : []), ...body.notes, ...requestNotes(v, place), ...(choice.note ? [choice.note] : []), ...otherServices(t, used)];
+  const fit = t.record ? recordFit(service, used, v.layer) : "same";
+  const notes = [
+    ...(body.value && fit !== "other" ? [UNIT_NOTE] : []),
+    ...(fit === "same" ? [] : [FIT_NOTES[fit]]),
+    ...body.notes,
+    ...requestNotes(v, place, point),
+    ...(choice.note ? [choice.note] : []),
+    ...otherServices(t, used),
+  ];
   const { lat, lon, x, y } = place.punt;
   return {
-    ...(t.record ? { dataset: t.record.name, ...(t.record.title ? { titel: t.record.title } : {}) } : {}),
+    ...(t.record ? { dataset: t.record.name, ...(t.record.title && fit !== "other" ? { titel: t.record.title } : {}) } : {}),
     type: "wms",
     endpoint: used.endpoint,
     laag: v.layer.name,
@@ -409,9 +499,18 @@ function pointOutput(t: MapTarget, used: Dienst, v: WmsValue, place: Place, choi
     punt: { naam: place.naam, lat, lon, x, y },
     request: v.request,
     ...body.fields,
-    ...about(v, t.record),
+    ...about(v, t.record, fit),
     ...(notes.length ? { let: notes } : {}),
   };
+}
+
+/** The caller can't ask for another format: only another service helps. */
+function assertJson(t: MapTarget, used: Dienst, service: WmsService): void {
+  if (service.jsonFormat) return;
+  const rest = t.diensten.filter((d) => d !== used).flatMap((d) => d.resources);
+  const others = rest.length ? ` Other WMS resources (\`resource\`): ${rest.slice(0, 10).join(" · ")}` : "";
+  const offered = service.infoFormats.join(", ").slice(0, 300) || "none (no GetFeatureInfo)";
+  throw inputError("this WMS service cannot answer about a point in JSON", `GetFeatureInfo formats offered: ${offered}. Use another resource or dataset (overheid_route).${others}`);
 }
 
 /** A failing map service: say that nothing was read, and what else to try. */
@@ -426,14 +525,15 @@ function noValue(t: MapTarget): (e: UpstreamError | ToolInputError | SourceUnava
 
 const readMap = Effect.fn("overheid.readMap")(function* (t: MapTarget, i: QueryInput, place: Place): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {
   const { dienst, service } = yield* pickService(t.diensten, i.layer);
+  yield* fromPure(() => assertJson(t, dienst, service));
   const choice = yield* fromPure(() => chooseLayer(service, dienst, i.layer));
   const value = yield* wmsValue(CALLER, dienst.endpoint, choice.layer, { ...place.precise, given: place.given });
-  return pointOutput(t, dienst, value, place, choice);
+  return pointOutput(t, dienst, service, value, place, i.point ?? "", choice);
 });
 
 /** Refusals first, then the target, then the place, then the map service: nothing is geocoded for a refused call. */
 export const pointQuery = Effect.fn("overheid.pointQuery")(function* (i: QueryInput, point: string): Effect.fn.Return<Row, ToolFailure, Upstream | Cache> {
-  yield* fromPure(() => assertPointInput(i, point));
+  yield* fromPure(() => assertPointInput(i));
   const t = yield* mapTarget(i);
   const place = yield* placeOf(OVERHEID_PDOK, point, "point");
   return yield* readMap(t, i, place).pipe(Effect.catch(noValue(t)));

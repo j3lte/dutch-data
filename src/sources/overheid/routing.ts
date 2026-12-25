@@ -5,7 +5,7 @@
  */
 import type { Config, SourceEnvName } from "../../core/config.ts";
 import { everyRequired, keyInfos, keyNeeded, keyState, missingKeys, missingOneOf, oneOfMet, shownTools, sourceUsable, usableTools, type KeyedSource, type KeyNeed, type KeyState } from "../../core/keys.ts";
-import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron } from "./bronnen.ts";
+import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron, type KaartOnderwerp } from "./bronnen.ts";
 import type { Toegang } from "./access.ts";
 import type { Hit } from "./catalog.ts";
 import type { PdokHit } from "./pdok-match.ts";
@@ -15,6 +15,8 @@ export interface Match {
   bron: Bron;
   score: number;
   op: string[];
+  /** The first map topic of the source that the question names. */
+  kaart?: KaartOnderwerp;
 }
 
 /** A match with what orders equal scores and weighs catalog points; none of this is in the answer. */
@@ -161,6 +163,14 @@ function countedHits(b: Bron, q: Question): Counted[] {
   return [...hits, ...wordHits(q, rest, single)];
 }
 
+/**
+ * The map topic the question names, matched against the question itself and not against `op`, which holds one keyword
+ * per word. Table order is narrow to broad: more words of a wider topic must not beat a narrower one.
+ */
+function mapTopic(b: Bron, q: Question): KaartOnderwerp | undefined {
+  return b.onderwerpen?.find((o) => o.woorden.some((k) => hasKeyword(q, k)));
+}
+
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
 function scoreBron(b: Bron, q: Question): Routed | undefined {
   if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
@@ -178,6 +188,8 @@ function scoreBron(b: Bron, q: Question): Routed | undefined {
     match.positie = Math.min(match.positie, h.at);
   }
   match.score -= Math.max(0, place - MAX_PLACE_SCORE);
+  const kaart = mapTopic(b, q);
+  if (kaart) match.kaart = kaart;
   return match;
 }
 
@@ -390,13 +402,18 @@ export function rank(ms: readonly Routed[], datasets: readonly HitView[]): Route
 const SKILL_NOT_PRIMARY = new Set(["pdok", "eerste-kamer"]);
 const QUERYABLE_TYPES = new Set(["socrata", "arcgis", "ogc-api", "wfs", "download"]);
 
-/** The `point` call of the map topic whose words the question hit most, for a source that has such topics. */
+/** The `point` call of the map topic the question names, for a source that has such topics. */
 function mapTopicTip(m: Match | undefined): string | undefined {
-  const hits = (m?.bron.onderwerpen ?? []).map((o) => ({ o, n: o.woorden.filter((w) => m?.op.includes(w)).length }));
-  const best = hits.sort((a, b) => b.n - a.n)[0];
-  if (!best?.n) return undefined;
-  const { naam, dataset, layer } = best.o;
+  if (!m?.kaart) return undefined;
+  const { naam, dataset, layer } = m.kaart;
   return `Kaartlaag (WMS) ${naam}, voor één plek: overheid_query {dataset: "${dataset}",${layer ? ` layer: "${layer}",` : ""} point: "<adres of lat,lon>"}`;
+}
+
+/** A map question without a ready topic: find the map in the catalog first. */
+function mapSearchTip(m: Match, ws: readonly string[]): string | undefined {
+  if (!m.bron.onderwerpen) return undefined;
+  const words = m.op.join(" ") || ws.join(" ");
+  return `Kaartlaag (WMS), zoek eerst de kaart met alleen onderwerpwoorden (geen adres): overheid_search_datasets {query: "${words}", formats: ["WMS"]} → dan overheid_query met dataset en point`;
 }
 
 /** The top source: its covering sibling skill with a filled-in example call, or its API (not for data.overheid itself). */
@@ -411,7 +428,7 @@ function topTip(top: Match | undefined, ws: readonly string[], config: Config): 
     const example = skill.voorbeelden[0]?.replace("<woorden>", words);
     return `Gedekt door skill ${skill.naam} (tools ${skill.tools})${example ? `: ${example}` : ""}`;
   }
-  const map = mapTopicTip(top);
+  const map = mapTopicTip(top) ?? mapSearchTip(top, ws);
   if (map) return map;
   if (bron.id === "dataoverheid") return undefined;
   return `Bron: ${bron.naam} — ${bron.api.type} ${bron.api.basis} (sleutel: ${sleutelText(bron, config)})`;

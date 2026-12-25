@@ -396,7 +396,8 @@ const withRecordLayer = Effect.fn("overheid.withRecordLayer")(function* (t: Targ
 });
 
 export const queryDataset = Effect.fn("overheid.queryDataset")(function* (input: QueryInput): OutFn {
-  if (input.point !== undefined) return yield* pointQuery(input, input.point);
+  // a blank point is one not given
+  if (input.point?.trim()) return yield* pointQuery(input, input.point);
   const resolved = yield* resolveTarget(input.dataset, input.type, input.resource);
   yield* fromPure(() => assertQueryable(resolved, input.dataset, input.resource));
   const { t, i } = yield* withRecordLayer(resolved, input);

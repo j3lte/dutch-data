@@ -178,7 +178,7 @@ Known maps, no search needed (`overheid_route` gives the same calls):
 | Noise, all sources (Lden) | `7133-geluid-in-nederland--lden-` | `rivm_Geluid_lden_allebronnen_actueel` |
 | Road traffic noise (Lden) | `5589-geluid-in-nederland-van-wegverkeer--lden-` | `rivm_20250101_Geluid_lden_wegverkeer_2022` |
 | Ground height (AHN, m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0` | `dtm_05m` |
-| Soil type (bodemkaart) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0` | `soilarea` |
+| Soil type (bodemkaart; many built-up areas are mapped as built-up, without a soil type) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0` | `soilarea` |
 
 1. Other topics: find the dataset with topic words only, without the address: an address in the question makes the catalog search
    worse (`overheid_route` question `"<topic> kaart"`).

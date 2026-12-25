@@ -92,7 +92,7 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
     layer: "rivm_20250101_Geluid_lden_wegverkeer_2022",
   },
   {
-    naam: "geluid van alle bronnen (Lden)",
+    naam: "totaal van alle bronnen samen, niet van één bron (geluid, Lden)",
     woorden: ["geluidbelasting", "geluidsbelasting", "geluidkaart", "geluidskaart", "geluidkaarten", "geluidskaarten", "decibel", "noise map", "noise maps"],
     dataset: "7133-geluid-in-nederland--lden-",
     layer: "rivm_Geluid_lden_allebronnen_actueel",
@@ -111,7 +111,9 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
   },
 ];
 
-const KAART_WOORDEN = KAART_ONDERWERPEN.flatMap((o) => o.woorden);
+// no ready topic for flood depth: there is a map per flood scenario, and the caller has to choose one
+const OVERSTROMING = ["overstromingsdiepte", "overstromingsdiepten", "waterdiepte bij overstroming", "waterdiepte bij een overstroming", "flood depth", "flood depths"];
+const KAART_WOORDEN = [...KAART_ONDERWERPEN.flatMap((o) => o.woorden), ...OVERSTROMING];
 
 export const BRONNEN: readonly Bron[] = [
   {
@@ -273,7 +275,7 @@ export const BRONNEN: readonly Bron[] = [
     ],
     heleWoorden: ["address", "addresses", "building", "buildings", "year of construction", "construction year", "year built", "floor area", "parcel", "parcels", "land registry", "cadastral", "postal code", "zip code"],
     // a crop parcel is a farm field in another PDOK dataset, not a cadastral parcel
-    tellenNiet: [{ trefwoorden: ["parcel", "parcels"], bij: ["crop", "crops", "agricultural", "farmland"] }, { trefwoorden: ["adres", "address"], bij: KAART_WOORDEN }],
+    tellenNiet: [{ trefwoorden: ["parcel", "parcels"], bij: ["crop", "crops", "agricultural", "farmland"] }],
     skill: { naam: "pdok", tools: "pdok_*", voorbeelden: ["bouwjaar, oppervlakte en perceel voor '<woorden>' (adres, postcode of coördinaat)", "in welke gemeente, wijk en buurt ligt een punt (bv. 52.3731,4.8926)", "kadastraal perceel bij een adres (bv. Dam 1 Amsterdam)"] },
     api: {
       type: "Solr (Locatieserver) + OGC API Features (BAG v2, BRK kadastrale kaart)",
@@ -646,6 +648,8 @@ export const BRONNEN: readonly Bron[] = [
     wat: "De waarde van een kaartlaag op één plek: hitte-eiland, verkoeling door groen, geluidbelasting, maaiveldhoogte, grondsoort en andere WMS-kaarten. Geen rijen, tellingen of gemiddelden.",
     trefwoorden: ["kaartlaag", "kaartlagen"],
     heleWoorden: KAART_WOORDEN,
+    // what a plan or the law allows is a rule, not the value on a map
+    tellenNiet: [{ trefwoorden: KAART_WOORDEN, bij: ["omgevingswet", "omgevingsplan", "omgevingsplannen"] }],
     onderwerpen: KAART_ONDERWERPEN,
     api: { type: "WMS (GetFeatureInfo)", basis: "datasets met een WMS-resource in de catalogus, en PDOK-kaartdiensten", sleutel: "geen" },
     geverifieerd: "live",
