@@ -93,9 +93,16 @@ export function sameWord(a: string, b: string): boolean {
   return inflects(a, b) || inflects(b, a);
 }
 
-/** Question as " w1 w2 … " for phrase matching: punctuation dropped, so "Eerste Kamer?" still matches "eerste kamer". */
+/** The last stop of an abbreviation ("t.o.v. NAP", "t. o. v. NAP") ends no sentence. */
+const SENTENCE_END = /(?<![.\s]\p{L})[.?!]\s+(?=\p{Lu})/u;
+
+/**
+ * Question as " w1 w2 … " for phrase matching: punctuation dropped, so "Eerste Kamer?" still matches "eerste kamer". A
+ * new sentence (a capital after the full stop) leaves a "." behind: no phrase runs from one into the next.
+ */
 export function phraseText(q: string): string {
-  return ` ${norm(q).replace(NON_WORD, " ").replace(SPACES, " ").trim()} `;
+  const sentences = q.split(SENTENCE_END).map((s) => norm(s).replace(NON_WORD, " ").replace(SPACES, " ").trim());
+  return ` ${sentences.join(" . ")} `;
 }
 
 /** 2 = same word, 1 = same stem (prefix, or Dutch plural/inflection: inbraak~inbraken, kamerlid~kamerleden), 0 = no match */

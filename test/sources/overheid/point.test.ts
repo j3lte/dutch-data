@@ -314,6 +314,9 @@ describe("which WMS service", () => {
     expect(t).toContain("`resource`");
     expect(mapCalls()).toHaveLength(0);
   });
+  test.each([["noise_wms_2020", "noise_wms_2022"], ["wms_noise_2020", "wms_noise_2022"], ["INSPIRE.WMS.v1", "INSPIRE.WMS.v2"], ["ahn_wms", "ahn3_wms"], ["wms_2020", "wms_2022"]])("services named %s and %s are a choice", async (a, b) => {
+    expect(await refusal(at(), { record: record([res(a, "WMS", WMS), res(b, "WMS", OTHER)]) })).toContain("several WMS maps");
+  });
   test("services that name different layers: listed, nothing is read", async () => {
     const t = await refusal(at(), { record: record([res("heat 2020", "WMS", WMS), res("zip", "ZIP", "https://maps.example.nl/a.zip"), res("heat 2022", "WMS", OTHER)]) });
     expect(t).toContain("1=heat 2020 · 3=heat 2022");
@@ -339,6 +342,13 @@ describe("which WMS service", () => {
   const named = res("Preview", "WMS", "http://maps.example.nl/geoserver/R/wms?layers=heat");
   const secure = res("R", "WMS", "https://maps.example.nl/geoserver/R/ows");
   const secureSame = res("S", "WMS", "https://maps.example.nl/geoserver/R/wms");
+  test.each([
+    ["/wms last", [`${WORKSPACE}/ows?layers=heat`, `${WORKSPACE}/wms`]],
+    ["/wms first", [`${WORKSPACE}/wms`, `${WORKSPACE}/ows?layers=heat`]],
+  ])("the link that names the layer is read at its own /ows address (%s)", async (_order, urls) => {
+    const r = await answer(at(), { record: record(urls.map((u) => res("Kaart", "WMS", u))) });
+    expect(r).toMatchObject({ endpoint: `${WORKSPACE}/ows`, laag: "heat" });
+  });
   test.each([
     ["named first", [named, secure, secureSame]],
     ["named last", [secureSame, secure, named]],
@@ -499,6 +509,16 @@ describe("the description belongs to the layer that was read", () => {
     const r = await answer(at(), { record: rec("Een mooie titel") });
     expect(lets(r)).not.toContain("dataset als geheel");
   });
+  test.each([
+    ["a newer version that is only drawn", "heat_2022", true],
+    ["an older version that is only drawn", "heat_2016", false],
+    ["a background that is only drawn", "labels", false],
+  ])("beside %s", async (_what, other, said) => {
+    const drawn = { "maps.example.nl": caps([{ name: "heat_2020", abstract: "Hitte." }, { name: other, queryable: false }]) };
+    const r = await answer(at(), { record: rec("Een mooie titel"), caps: drawn });
+    expect(r.laag).toBe("heat_2020");
+    expect(lets(r).includes("titel en datum zijn van de dataset als geheel")).toBe(said);
+  });
 });
 
 describe("names the service lost still say what the record is about", () => {
@@ -517,6 +537,22 @@ describe("names the service lost still say what the record is about", () => {
     expect(r).not.toHaveProperty("titel");
     expect(r).not.toHaveProperty("gewijzigd");
     expect(lets(r)).toContain("het record beschrijft deze laag niet");
+  });
+});
+
+describe("layer names with wms in them", () => {
+  const map = { "maps.example.nl": caps([{ name: "noise_2020", abstract: "Geluid." }, { name: "rail_2020" }]) };
+  const read = (name: string) => answer(at({ layer: "rail_2020" }), { record: record([res(name, "WMS", WMS)]), caps: map });
+  test.each([["noise_wms_2022"], ["wms_noise_2022"], ["noise_2022_wms"], ["noise_wms2022"], ["noise_wms_20220101"]])("%s, gone from the service: the record is about that one", async (name) => {
+    const r = await read(name);
+    expect(r).not.toHaveProperty("titel");
+    expect(r).not.toHaveProperty("gewijzigd");
+    expect(lets(r)).toContain("het record beschrijft deze laag niet");
+  });
+  test.each([["ahn_wms"], ["ahn3_wms"], ["wms_v2"], ["wms_2022"], ["WMS_1.3.0"], ["INSPIRE.WMS.v1"], ["OGC:WMS"], ["utrecht_geo_wms"], ["INSPIRE_WMS_2022"], ["WMS_v2_2022"], ["wms2022"]])("%s names the service: the dataset's title is kept", async (name) => {
+    const r = await read(name);
+    expect(r.titel).toBe("Een kaart");
+    expect(lets(r)).toContain("van de dataset als geheel");
   });
 });
 
@@ -541,6 +577,16 @@ describe("layer names the record gives on another service", () => {
     const r = await read(layer, "1", rec);
     expect(r.titel).toBe("Een kaart");
     expect(lets(r)).not.toContain("record");
+  });
+  test.each([
+    ["a newer version", "noise_2022", true],
+    ["a newer version with a workspace", "verkeer:noise_2022", true],
+    ["an older version", "noise_2010", false],
+    ["another subject", "trees_2022", false],
+  ])("%s named only on a service that no longer exists", async (_what, name, said) => {
+    const r = await answer(at(), { record: record([res("noise_2016", "WMS", WMS), res("x", "WMS", `https://geodata.nationaalgeoregister.nl/x/wms?layers=${name}`)]), caps: here });
+    expect(r.laag).toBe("noise_2016");
+    expect(lets(r).includes("een andere versie")).toBe(said);
   });
 });
 
@@ -610,6 +656,31 @@ describe("what else the answer says", () => {
 });
 
 describe("errors are results with isError", () => {
+  const broken = () => text('<ServiceExceptionReport><ServiceException code="x">Java heap space</ServiceException></ServiceExceptionReport>', 200, "text/xml");
+  const rows = (...more: Obj[]) => record([res("heat", "WMS", WMS), ...more]);
+  test.each([
+    ["a WFS", res("laag", "WFS_SRVC", "https://maps.example.nl/geo/wfs"), "The record also lists rows (wfs): leave out point and use `gebied`, `bbox` or `filter`"],
+    ["a WFS at a /wms address", res("laag", "WFS_SRVC", "https://maps.example.nl/geoserver/x/wms?service=WFS"), "The record also lists rows (wfs)"],
+    ["a CSV", res("data", "CSV", "https://maps.example.nl/a.csv"), "The record also lists rows (download): leave out point and use `filter`"],
+  ])("a map that fails, in a record with %s: the way to its rows", async (_what, other, hint) => {
+    const t = await refusal(at(), { record: rows(other), info: broken });
+    expect(t).toContain("no value was read");
+    expect(t).toContain(hint);
+    expect(t).toContain('overheid_query {dataset: "kaart", schema: true}');
+  });
+  test("a map that fails, in a record with only a zip: no rows promised", async () => {
+    expect(await refusal(at(), { info: broken })).not.toContain("rows");
+  });
+  test("a map that fails at an ArcGIS address, and nothing else: no rows promised", async () => {
+    const only = record([res("heat", "WMS", "https://maps.example.nl/arcgis/services/x/MapServer/WMSServer")]);
+    expect(await refusal(at(), { record: only, info: broken })).not.toContain("rows");
+  });
+  test("a map that gives no JSON, in a record with a WFS: the way to its rows", async () => {
+    const xml = caps(HEAT).replace("application/json", "text/html");
+    const t = await refusal(at(), { record: rows(res("laag", "WFS_SRVC", "https://maps.example.nl/geo/wfs")), caps: { "maps.example.nl": xml } });
+    expect(t).toContain("cannot answer about a point in JSON");
+    expect(t).toContain("The record also lists rows (wfs)");
+  });
   test("an exception report", async () => {
     const t = await refusal(at(), { info: () => text('<ServiceExceptionReport><ServiceException code="x">Java heap space</ServiceException></ServiceExceptionReport>', 200, "text/xml") });
     expect(t).toContain("Java heap space");

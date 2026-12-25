@@ -72,14 +72,67 @@ const PARKEERBEZETTING = [
 const PARKING = ["parking", "parking garage", "parking garages", "paid parking", "parking zone", "parking zones", "parking permit", "parking permits", "parking space", "parking spaces", "park and ride", "park-and-ride"];
 const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone", "blauwe zones", ...PARKEERGEBIEDEN, ...PARKEERBEZETTING];
 
+// the words of the sources that hold what was said, ruled, written into law or published: a question that names one is
+// for them, whatever the subject, so other sources look at these lists too
+const KAMER = {
+  trefwoorden: [
+    "tweede kamer", "kamerlid", "kamerleden", "fractie", "fracties", "partij", "commissie", "stemming", "stemmingen", "stemgedrag", "motie",
+    "moties", "amendement", "kamervragen", "kamerstuk", "kamerstukken", "wetsvoorstel", "dossier", "debat", "plenair", "toezegging",
+    "toezeggingen", "parlement", "staten-generaal", "stenogram", "handelingen", "nevenfuncties",
+  ],
+  heleWoorden: [
+    "house of representatives", "dutch parliament", "parliament", "member of parliament", "members of parliament", "mp", "mps",
+    "parliamentary", "parliamentary questions", "motion", "motions", "parliamentary question",
+  ],
+};
+const RECHTSPRAAK = {
+  trefwoorden: [
+    "rechtspraak", "uitspraak", "uitspraken", "vonnis", "arrest", "jurisprudentie", "ecli", "rechter", "rechters", "raadsheer", "rechtbank",
+    "hoge raad",
+  ],
+  heleWoorden: [
+    "court", "courts", "court ruling", "court rulings", "rulings", "judgment", "judgments", "verdict", "judge", "judges", "case law",
+    "supreme court", "district court", "court of appeal", "council of state",
+  ],
+};
+const WETTEN = {
+  trefwoorden: [
+    "wet", "wetten", "wetgeving", "regelgeving", "wetsartikel", "artikel", "amvb", "bwb", "geldende",
+  ],
+  heleWoorden: [
+    "law", "laws", "legislation", "statute", "statutes", "civil code", "criminal code",
+  ],
+};
+const PUBLICATIES = {
+  trefwoorden: [
+    "staatscourant", "staatsblad", "gemeenteblad", "provinciaal", "waterschapsblad", "bekendmaking", "bekendmakingen", "publicatie",
+    "verordening", "verkeersbesluit", "verkeersbesluiten", "vergunning", "omgevingsvergunning", "bouwvergunning", "regeling", "besluit",
+    "officiele",
+  ],
+  heleWoorden: [
+    "permit", "permits", "building permit", "building permits", "environmental permit", "environmental permits", "event permit",
+    "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision",
+    "traffic decisions", "vergunningen in de buurt", "omgevingsvergunningen in de buurt", "official announcement", "official publication",
+  ],
+};
+const words = (b: { trefwoorden: readonly string[]; heleWoorden: readonly string[] }) => [...b.trefwoorden, ...b.heleWoorden];
+
 // a question for rulings, motions or monuments is about those, also when it names permits nearby or permits to build
 const OTHER_SUBJECT = ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"];
 
-// "verkoeling" alone is also the weather, a swim or the labour market
+// "verkoeling" alone is also the weather, a swim or the labour market: on this map green or water gives it. Water, a park
+// and one tree are places to cool down at too, so those count only as what cools: "door het water", "geeft het park"
 const GROEN = ["groen", "green", "bomen", "trees"];
+const KOELERS = ["water", "park", "parken", "boom", "groene", "groenvoorziening", "groenvoorzieningen"];
+const VERKOELING_DOOR = ["door", "geeft", "geven"].flatMap((v) => ["", "het ", "de ", "een "].flatMap((l) => KOELERS.map((w) => `${v} ${l}${w}`)));
 
 // "geluidbelasting van het wegverkeer" and its other forms
 const WEGVERKEER_GELUID = ["geluidbelasting", "geluidsbelasting"].flatMap((w) => ["", "van ", "van het ", "door ", "door het "].map((v) => `${w} ${v}wegverkeer`));
+
+// how loud it is; a map asked for by name (GELUIDKAART) is no measure
+const GELUID_WEG = ["wegverkeerslawaai", "verkeerslawaai", "geluid van wegverkeer", "geluid van het wegverkeer", ...WEGVERKEER_GELUID, "road noise", "traffic noise"];
+const GELUID_TOTAAL = ["geluidbelasting", "geluidsbelasting", "geluidniveau", "geluidsniveau", "hoeveel geluid", "decibel", "noise level", "noise levels"];
+const GELUIDKAART = ["geluidkaart", "geluidskaart", "geluidkaarten", "geluidskaarten", "noise map", "noise maps"];
 
 // road noise comes before all noise: its phrases are the narrower ones; soil, groundwater and ground height are bodem's
 const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
@@ -91,18 +144,19 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
   {
     naam: "verkoeling door groen en water",
     woorden: ["verkoeling", "verkoelend effect", "verkoelende effect", "verkoeling door groen", "cooling effect of green", "cooling effect of water", "cooling by green", "cooling by water"],
-    samen: [...GROEN, "water", "blauw", "blue"],
+    samen: [...GROEN, ...KOELERS, "blauw", "blue"],
     dataset: "30399-verkoelend-effect-van-groen-en-blauw",
   },
   {
     naam: "geluid van wegverkeer (Lden)",
-    woorden: ["wegverkeerslawaai", "verkeerslawaai", "geluid van wegverkeer", "geluid van het wegverkeer", ...WEGVERKEER_GELUID, "road noise", "traffic noise"],
+    woorden: GELUID_WEG,
     dataset: "5589-geluid-in-nederland-van-wegverkeer--lden-",
     layer: "rivm_20250101_Geluid_lden_wegverkeer_2022",
   },
   {
     naam: "totaal van alle bronnen samen, niet van één bron (geluid, Lden)",
-    woorden: ["geluidbelasting", "geluidsbelasting", "geluidkaart", "geluidskaart", "geluidkaarten", "geluidskaarten", "geluidniveau", "geluidsniveau", "hoeveel geluid", "decibel", "noise map", "noise maps", "noise level", "noise levels"],
+    woorden: [...GELUID_TOTAAL, ...GELUIDKAART],
+    samen: ["verkeer", "snelweg", "traffic"],
     dataset: "7133-geluid-in-nederland--lden-",
     layer: "rivm_Geluid_lden_allebronnen_actueel",
   },
@@ -112,12 +166,67 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
 const OVERSTROMING = ["overstromingsdiepte", "overstromingsdiepten", "waterdiepte bij overstroming", "waterdiepte bij een overstroming", "flood depth", "flood depths"];
 const KAART_WOORDEN = [...KAART_ONDERWERPEN.flatMap((o) => o.woorden), ...OVERSTROMING];
 
-// nuisance that is about noise: "hinder" alone is also roadworks, drugs or the civil code
-const HINDER = [
-  ...["hinder van", "hinder door"].flatMap((h) => ["geluid", "het geluid", "verkeer", "het verkeer", "wegverkeer", "het wegverkeer", "verkeerslawaai"].map((w) => `${h} ${w}`)),
-  ...["road noise", "traffic noise"].flatMap((w) => [`nuisance from ${w}`, `annoyed by ${w}`]),
-  "geluidhinder", "geluidshinder", "noise nuisance", "noise annoyance",
+// "hoeveel decibel mag een warmtepomp maken" asks for a rule: the word for it stands beside the noise. "Welk geluidsniveau
+// mag ik verwachten" does not
+const GELUID_REGEL = [
+  "geluid mag",
+  ...["geluid", "decibel", "geluidniveau", "geluidsniveau", "geluidbelasting", "geluidsbelasting", "noise", "noise level", "noise levels"].flatMap((w) => [
+    ...["mag een", "mag het", "mag mijn", "mag de", "mogen", "toegestaan", "is toegestaan", "allowed", "is allowed", "are allowed", "are permitted"].map((r) => `${w} ${r}`),
+    ...["mag", "mag de", "mag het", "toegestaan", "toegestane", "allowed", "permitted"].map((r) => `${r} ${w}`),
+  ]),
 ];
+
+// nuisance that is about noise: "hinder" alone is also roadworks, drugs or the civil code. Traffic and trains are hindered
+// themselves, so they count only as the cause; what else rivm_health measures (rivm/measures.ts) counts anywhere.
+const HINDER_VERKEER = [
+  "noise nuisance", "noise annoyance",
+  ...["hinder van", "hinder door"].flatMap((h) =>
+    ["verkeer", "het verkeer", "wegverkeer", "het wegverkeer", "treinverkeer", "het treinverkeer", "treinen", "de trein", "de treinen"].map((w) => `${h} ${w}`),
+  ),
+  "ernstige hinder treinverkeer",
+  ...["nuisance from", "annoyance from", "annoyed by"].flatMap((h) => [`${h} trains`, `${h} the trains`]),
+];
+const HINDER = ["hinder", "nuisance", "annoyance", "annoyed"];
+const HINDER_BRONNEN = [
+  "geluid", "lawaai", "verkeerslawaai", "vliegverkeer", "vliegtuig", "vliegtuigen", "windturbine", "windturbines", "windmolen", "windmolens", "buren",
+  "noise", "neighbours", "neighbors", "aircraft", "wind turbine", "wind turbines",
+];
+const GELUIDHINDER = ["geluidhinder", "geluidshinder"];
+// who asks what the Kamer or a judge said about a subject, or for a law or a permit, wants that, not the figures
+const ELDERS = [
+  ...words(KAMER), ...words(RECHTSPRAAK), "kamer", "raadsvragen", "ruling", "rijksmonument", "rijksmonumenten",
+  "wet", "wetten", "law", "laws", "vergunning", "vergunningen", "permit", "permits",
+];
+// words that a question about nuisance also uses for something else: a tennis court, a dossier with figures, "officiële
+// cijfers". They only point elsewhere in a phrase
+const HINDER_DUBBELZINNIG = new Set([
+  "court", "courts", "motion", "dossier", "commissie", "partij", "publicatie", "provinciaal", "officiele", "official publication", "official publications",
+]);
+// a disruption hinders the trains, and does not make them a nuisance
+const HINDER_ANDERS = [
+  ...[...ELDERS, ...words(WETTEN), ...words(PUBLICATIES)].filter((w) => !HINDER_DUBBELZINNIG.has(w)),
+  "in court", "motion on", "motion about", "bw", "wetboek", "besluiten", "regelingen", "raad", "gemeenteraad", "politie", "police",
+  "storing", "werkzaamheden",
+];
+
+// money from the state; "van het Rijk" alone is also whose building it is, and permits and schoolbooks are received too. So
+// it takes an amount beside the verb ("hoeveel kreeg", "geld van het Rijk") and somebody who receives it
+const FROM_STATE = ["from the state", "from the government", "from the central government", "from the national government"];
+const VAN_HET_RIJK = ["van het rijk", ...FROM_STATE];
+const KRIJGT = ["kreeg", "kregen", "krijgt", "krijgen", "ontving", "ontvingen", "ontvangt", "ontvangen"];
+const BEDRAG = [
+  ...["hoeveel", "wat", "geld", "euro", "bedrag", "bedragen", "bijdrage", "bijdragen", "steun"].flatMap((a) =>
+    [...KRIJGT, "heeft", "hebben", "gaat", "ging", "van het rijk"].map((v) => `${a} ${v}`),
+  ),
+  "money", "funding", "euros", "most from",
+  ...["did", "does", "do", "has", "have", "was", "were"].map((w) => `how much ${w}`),
+];
+const ONTVANGST = [
+  ...KRIJGT, "gekregen", "van het rijk naar",
+  ...["receive", "receives", "received", "get", "gets", "got", "paid", "money", "funding", "most"].flatMap((v) => FROM_STATE.map((f) => `${v} ${f}`)),
+];
+// "how much do I get" asks for the reader's own data or allowance
+const GELD_ANDERS = [...ELDERS, "aanbesteding", "aanbestedingen", "tender", "tenders", "i get", "i got"];
 
 /** What is in the soil or the groundwater: no source of the BRO tools has it. */
 const POLLUTION = [
@@ -166,12 +275,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "Tweede Kamer Gegevensmagazijn",
     beheerder: "Tweede Kamer der Staten-Generaal",
     wat: "Kamerleden, fracties, commissies, stemmingen, moties, amendementen, Kamervragen, Kamerstukken, dossiers/wetsvoorstellen, agenda, debatten, verslagen (stenogrammen), toezeggingen. Niet in de data.overheid.nl-catalogus.",
-    trefwoorden: [
-      "tweede kamer", "kamerlid", "kamerleden", "fractie", "fracties", "partij", "commissie", "stemming", "stemmingen",
-      "stemgedrag", "motie", "moties", "amendement", "kamervragen", "kamerstuk", "kamerstukken", "wetsvoorstel", "dossier",
-      "debat", "plenair", "toezegging", "toezeggingen", "parlement", "staten-generaal", "stenogram", "handelingen", "nevenfuncties",
-    ],
-    heleWoorden: ["house of representatives", "dutch parliament", "parliament", "member of parliament", "members of parliament", "mp", "mps", "parliamentary", "parliamentary questions", "motion", "motions", "parliamentary question"],
+    trefwoorden: KAMER.trefwoorden,
+    heleWoorden: KAMER.heleWoorden,
     uitsluiten: ["eerste kamer", "senaat", "senator", "senatoren", "verkiezingsuitslag", "verkiezingsuitslagen", "senate", "election result", "election results"],
     skill: { naam: "tweede-kamer", tools: "tk_*", voorbeelden: ["moties, stemmingen en Kamerstukken over '<woorden>'", "stemgedrag van een fractie (bv. VVD)", "volledige tekst van Kamerstukken doorzoeken (bv. woningbouw)"] },
     api: { type: "OData v4", basis: "https://gegevensmagazijn.tweedekamer.nl/OData/v5", docs: "https://opendata.tweedekamer.nl", sleutel: "geen" },
@@ -182,11 +287,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "Officiële publicaties (KOOP SRU)",
     beheerder: "KOOP",
     wat: "Officiële bekendmakingen: Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad en Tractatenblad; verordeningen, regelingen en vergunningen (omgevingsvergunning, evenementenvergunning, verkeersbesluit).",
-    trefwoorden: [
-      "staatscourant", "staatsblad", "gemeenteblad", "provinciaal", "waterschapsblad", "bekendmaking", "bekendmakingen",
-      "publicatie", "verordening", "verkeersbesluit", "verkeersbesluiten", "vergunning", "omgevingsvergunning", "bouwvergunning", "regeling", "besluit", "officiele",
-    ],
-    heleWoorden: ["permit", "permits", "building permit", "building permits", "environmental permit", "environmental permits", "event permit", "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision", "traffic decisions", "vergunningen in de buurt", "omgevingsvergunningen in de buurt", "official announcement", "official publication"],
+    trefwoorden: PUBLICATIES.trefwoorden,
+    heleWoorden: PUBLICATIES.heleWoorden,
     tellenNiet: [
       // a residence or work permit is a figure about people, not a publication
       { trefwoorden: ["permit", "permits"], bij: ["residence permit", "residence permits", "work permit", "work permits"] },
@@ -210,8 +312,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "Basiswettenbestand (wetten.overheid.nl)",
     beheerder: "KOOP",
     wat: "Geldende landelijke wet- en regelgeving (wetten, AMvB's, ministeriële regelingen) met versies per datum.",
-    trefwoorden: ["wet", "wetten", "wetgeving", "regelgeving", "wetsartikel", "artikel", "amvb", "bwb", "geldende"],
-    heleWoorden: ["law", "laws", "legislation", "statute", "statutes", "civil code", "criminal code"],
+    trefwoorden: WETTEN.trefwoorden,
+    heleWoorden: WETTEN.heleWoorden,
     skill: { naam: "wetten", tools: "wetten_*", voorbeelden: ["zoek de regeling of het artikel voor '<woorden>'", "lees een artikel (bv. artikel 3:4 Awb)", "wettekst zoals die gold op een datum (bv. 2020-01-01)"] },
     api: {
       type: "SRU 1.2 (XML) + XML-repository",
@@ -289,7 +391,7 @@ export const BRONNEN: readonly Bron[] = [
       "stand on peat", "stand on clay", "stand on sand", "is there peat", "is there clay", "is there sand", "peat under", "clay under", "sand under",
       // whole questions that no rule below switches off: a permit or a river beside them does not change what is asked
       "hoe diep is het grondwater", "hoe diep zit het grondwater", "hoe hoog staat het grondwater", "hoe hoog komt het grondwater", "how deep is the groundwater", "groundwater level", "groundwater levels",
-      "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn",
+      "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn", "elevation of my house", "elevation of my home", "elevation of my street", "elevation of my address",
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
       "huis boven nap", "huis onder nap", "adres boven nap", "meter boven nap", "meter onder nap", "t o v nap", "ten opzichte van nap", "above nap", "below nap",
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
@@ -534,8 +636,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "Open Data van de Rechtspraak",
     beheerder: "Raad voor de rechtspraak",
     wat: "Gepubliceerde rechterlijke uitspraken (ECLI-index + volledige tekst).",
-    trefwoorden: ["rechtspraak", "uitspraak", "uitspraken", "vonnis", "arrest", "jurisprudentie", "ecli", "rechter", "rechters", "raadsheer", "rechtbank", "hoge raad"],
-    heleWoorden: ["court", "courts", "court ruling", "court rulings", "rulings", "judgment", "judgments", "verdict", "judge", "judges", "case law", "supreme court", "district court", "court of appeal", "council of state"],
+    trefwoorden: RECHTSPRAAK.trefwoorden,
+    heleWoorden: RECHTSPRAAK.heleWoorden,
     api: {
       type: "REST (Atom/XML)",
       basis: "https://data.rechtspraak.nl/uitspraken/zoeken · https://data.rechtspraak.nl/uitspraken/content?id=<ECLI>",
@@ -691,7 +793,12 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Ministerie van Financiën",
     wat: "Rijksbegroting en jaarverslagen per hoofdstuk/artikel (budgettaire tabellen), financiële instrumenten (wie kreeg hoeveel subsidie, bijdrage of lening), fiscale regelingen, zbo's.",
     trefwoorden: ["rijksbegroting", "rijksuitgaven", "suppletoire", "rijksfinancien", "miljoenennota", "begrotingsstaat", "budgettaire", "subsidie", "subsidies", "subsidieontvanger", "financiële instrumenten", "ontvanger", "begroting", "fiscale regeling", "fiscale regelingen", "zbo", "zelfstandig bestuursorgaan", "zelfstandige bestuursorganen"],
-    heleWoorden: ["national budget", "government budget", "state budget", "central government budget", "budget of the ministry", "government spending", "government expenditure", "subsidy", "subsidy recipients", "subsidy recipient"],
+    heleWoorden: ["national budget", "government budget", "state budget", "central government budget", "budget of the ministry", "government spending", "government expenditure", "subsidy", "subsidy recipients", "subsidy recipient", ...VAN_HET_RIJK],
+    tellenNiet: [
+      { trefwoorden: VAN_HET_RIJK, zonder: BEDRAG },
+      { trefwoorden: VAN_HET_RIJK, zonder: ONTVANGST },
+      { trefwoorden: VAN_HET_RIJK, bij: GELD_ANDERS },
+    ],
     uitsluiten: ["gemeenteraad", "raadsvoorstel", "notulen", "gemeente", "gemeenten", "gemeentelijke", "gemeentebegroting", "provincie", "provinciale", "provinciebegroting", "waterschap", "waterschappen", "aanvragen", "aanvraag", "municipal", "municipality", "municipalities", "city council"],
     skill: { naam: "rijksfinancien", tools: "rijksfin_*", voorbeelden: ["begroting van een ministerie (bv. Defensie 2025), ontwerpbegroting naast jaarverslag", "artikelen van een hoofdstuk, of een artikel/regeling zoeken op naam", "wie kreeg in 2024 hoeveel subsidie (ontvangers, regelingen, hoofdstukken)"] },
     api: {
@@ -710,11 +817,14 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "RIVM",
     wat: "Volksgezondheid en milieu: gezondheid en leefstijl per wijk en buurt, vaccinatiegraad, doodsoorzaken, levensverwachting en zorgkosten (StatLine); infectieziekten, geluid, stikstofdepositie, Atlas Leefomgeving-kaarten (downloads, WMS/WFS).",
     trefwoorden: ["rivm", "vaccinatie", "vaccinatiegraad", "infectieziekte", "corona", "covid", "stikstof", "depositie", "geluid", "geluidsoverlast", "milieu", "volksgezondheid", "rokers", "roken", "overgewicht", "obesitas", "eenzaamheid", "eenzaam", "doodsoorzaak", "doodsoorzaken", "levensverwachting", "zorgkosten", "gezondheidsmonitor", "ervaren gezondheid"],
-    heleWoorden: ["smokers", "smoking", "loneliness", "lonely", "obesity", "overweight", "vaccination", "vaccination rate", "vaccination coverage", "causes of death", "cause of death", "life expectancy", "healthcare costs", "health care costs", "public health", "infectious diseases", "nitrogen deposition", "smoker", "infectious disease", ...HINDER],
+    heleWoorden: ["smokers", "smoking", "loneliness", "lonely", "obesity", "overweight", "vaccination", "vaccination rate", "vaccination coverage", "causes of death", "cause of death", "life expectancy", "healthcare costs", "health care costs", "public health", "infectious diseases", "nitrogen deposition", "smoker", "infectious disease", ...GELUIDHINDER, ...HINDER_VERKEER, ...HINDER],
     skill: { naam: "rivm", tools: "rivm_*", voorbeelden: ["gezondheid, eenzaamheid of roken per gemeente, wijk of buurt (ook trend en ranglijst)", "vaccinatiegraad per gemeente of GGD-regio", "doodsoorzaken, levensverwachting en zorgkosten per gemeente"] },
     api: { type: "Downloads + WMS/WFS (GeoNetwork-catalogus)", basis: "https://data.rivm.nl/geo/<werkruimte>/wfs (bv. alo)", docs: "https://data.rivm.nl/meta/srv/dut/catalog.search", sleutel: "geen" },
-    // who asks for a ruling or what the Kamer asked about it wants that, not the figures
-    tellenNiet: [{ trefwoorden: HINDER, bij: [...OTHER_SUBJECT, "kamervragen", "raadsvragen"] }],
+    tellenNiet: [
+      { trefwoorden: GELUIDHINDER, bij: [...OTHER_SUBJECT, "kamervragen", "raadsvragen"] },
+      { trefwoorden: [...HINDER_VERKEER, ...HINDER], bij: HINDER_ANDERS },
+      { trefwoorden: HINDER, zonder: HINDER_BRONNEN },
+    ],
     geverifieerd: "live",
     let: "Cijfers per gebied: rivm_health, rivm_vaccination, rivm_mortality, rivm_care_costs (modelschattingen bij gezondheid). Milieukaarten: overheid_search_datasets met één zoekwoord (bv. geluid), author 'Rijksinstituut voor Volksgezondheid en Milieu' ('rivm' geeft 0 treffers) en formats WFS, dan overheid_dataset en overheid_query. Luchtkwaliteit: Luchtmeetnet.",
   },
@@ -741,8 +851,9 @@ export const BRONNEN: readonly Bron[] = [
     heleWoorden: KAART_WOORDEN,
     // what a plan or the law allows is a rule, not the value on a map
     tellenNiet: [
-      { trefwoorden: KAART_WOORDEN, bij: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "geluid mag"] },
-      { trefwoorden: ["verkoeling"], zonder: GROEN },
+      { trefwoorden: KAART_WOORDEN, bij: ["omgevingswet", "omgevingsplan", "omgevingsplannen"] },
+      { trefwoorden: [...GELUID_WEG, ...GELUID_TOTAAL], bij: GELUID_REGEL },
+      { trefwoorden: ["verkoeling"], zonder: [...GROEN, ...VERKOELING_DOOR] },
     ],
     onderwerpen: KAART_ONDERWERPEN,
     api: { type: "WMS (GetFeatureInfo)", basis: "datasets met een WMS-resource in de catalogus, en PDOK-kaartdiensten", sleutel: "geen" },

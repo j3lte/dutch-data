@@ -13,7 +13,7 @@ import { closest } from "../../lib/closest.ts";
 import { findLayer, wmsBase, type WmsBand, type WmsLayer, type WmsReading, type WmsService } from "../../lib/wms.ts";
 import { isPostcodeOnly, placeOf, type Place } from "../shared/point.ts";
 import { wmsService, wmsValue, type WmsCaller, type WmsValue } from "../shared/wms.ts";
-import { classify, isWmsUrl, wmsLinks, type CkanPackage, type WmsLink } from "./access.ts";
+import { classify, isWmsUrl, notCsv, wmsLinks, type CkanPackage, type WmsLink } from "./access.ts";
 import { ckan } from "./catalog.ts";
 import { OVERHEID_PDOK } from "./gebied.ts";
 import { isNewer } from "./kaartversie.ts";
@@ -80,6 +80,8 @@ interface Dienst {
 interface MapTarget {
   diensten: Dienst[];
   record?: CkanPackage;
+  /** The layer names the record's links to services that no longer exist give. */
+  vervallen?: string[];
 }
 
 /** GeoServer answers one workspace at these paths alike. */
@@ -101,6 +103,11 @@ function naming(l: WmsLink): number {
   return layerLike(l.naam) ? 1 : 0;
 }
 
+/** The layer names a link gives: those in its address, and its own name when that looks like one. */
+function layerNames(l: WmsLink): string[] {
+  return layerLike(l.naam) ? [l.naam, ...l.lagen] : l.lagen;
+}
+
 function addLink(d: Dienst, l: Pick<WmsLink, "naam" | "lagen">): void {
   if (l.naam && !d.namen.includes(l.naam)) d.namen.push(l.naam);
   for (const n of l.lagen) {
@@ -111,15 +118,16 @@ function addLink(d: Dienst, l: Pick<WmsLink, "naam" | "lagen">): void {
 
 /** The services behind `links`; each is read over https when one of the record's links (`known`) has that. */
 function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links): Dienst[] {
-  // by its own address first: the merged key may stand for /ows as well as /wms
   const https = known.map((l) => wmsBase(l.url)).filter((e) => /^https:/i.test(e));
-  const secure = new Map(https.flatMap((e) => [[serviceKey(e), e], [address(e), e]]));
+  const merged = new Map(https.map((e) => [serviceKey(e), e]));
+  const own = new Map(https.map((e) => [address(e), e]));
   const by = new Map<string, Dienst>();
   // the link that names its layer comes first: its address is the one read
   for (const l of [...links].sort((a, b) => naming(b) - naming(a))) {
     const given = wmsBase(l.url);
     const key = serviceKey(given);
-    const endpoint = secure.get(address(given)) ?? secure.get(key) ?? given;
+    // by its own address first: the merged key stands for /ows as well as /wms
+    const endpoint = own.get(address(given)) ?? merged.get(key) ?? given;
     const d = by.get(key) ?? { endpoint, namen: [], uitUrl: [], resources: [], alle: [], alleUrl: [], elders: [] };
     by.set(key, d);
     addLink(d, l);
@@ -133,7 +141,7 @@ function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links):
   }
   for (const [key, d] of by) {
     const others = known.filter((l) => serviceKey(wmsBase(l.url)) !== key);
-    d.elders = others.flatMap((l) => (layerLike(l.naam) ? [l.naam, ...l.lagen] : l.lagen));
+    d.elders = others.flatMap(layerNames);
   }
   return [...by.values()];
 }
@@ -155,6 +163,25 @@ function directMap(t: Target, dataset: string): MapTarget {
 /** How to ask for rows instead, for a record that has them. */
 const ROWS_HINTS: Record<string, string> = { socrata: "`filter`", download: "`filter`", arcgis: "`gebied`, `bbox` or `filter`", "ogc-api": "`gebied`, `bbox` or `filter`", wfs: "`gebied`, `bbox` or `filter`" };
 
+/** The call for the rows of an access type; undefined when that type has none. */
+function rowsHint(type: string, dataset: string): string | undefined {
+  const rows = ROWS_HINTS[type];
+  return rows && `(${type}): leave out point and use ${rows}: overheid_query {dataset: "${dataset}", schema: true}`;
+}
+
+/**
+ * For a map that gives no value: the rows the same record lists. A download that is no CSV has none to query, and an
+ * ArcGIS address may be the map itself.
+ */
+function alsoRows(d: CkanPackage | undefined): string {
+  if (!d) return "";
+  const t = classify(d);
+  const endpoint = t.endpoint ?? "";
+  if ((t.type === "arcgis" && isWmsUrl(endpoint)) || (t.type === "download" && notCsv(d, endpoint))) return "";
+  const hint = rowsHint(t.type, d.name);
+  return hint ? ` The record also lists rows ${hint}.` : "";
+}
+
 /** The record has no map to read: say why, and the other way in. */
 const noMap = Effect.fn("overheid.noMap")(function* (d: CkanPackage, scoped: CkanPackage, resource: string | undefined): Effect.fn.Return<never, ToolFailure, Upstream | Cache> {
   const list = resourceList(d.resources ?? []);
@@ -164,8 +191,8 @@ const noMap = Effect.fn("overheid.noMap")(function* (d: CkanPackage, scoped: Cka
   if (others && !dead) return yield* inputError(`resource ${resource} of ${d.name} is not a WMS map`, others);
   const { t } = yield* accessFor(scoped, !resource);
   if (!dead && t.type === "vervallen") return yield* goneError(d, scoped, list);
-  const rows = ROWS_HINTS[t.type];
-  const hint = rows ? `It has rows (${t.type}): leave out point and use ${rows}: overheid_query {dataset: "${d.name}", schema: true}` : `See its resources with overheid_dataset. ${ELSEWHERE_HINT}`;
+  const rows = rowsHint(t.type, d.name);
+  const hint = rows ? `It has rows ${rows}` : `See its resources with overheid_dataset. ${ELSEWHERE_HINT}`;
   const what = dead ? `the WMS service of ${d.name} no longer exists (${dead.weg})` : `${d.name} has no WMS map layer to read a point from`;
   return yield* inputError(what, others ?? hint);
 });
@@ -178,10 +205,11 @@ const recordMap = Effect.fn("overheid.recordMap")(function* (i: QueryInput): Eff
   yield* fromPure(() => assertNotCovered({ type: t.type, dataset: d.name, ...(t.skill ? { skill: t.skill } : {}), ...(t.tabel ? { tabel: t.tabel } : {}) }, i.dataset));
   // by the record's own number: resources often share one address
   const nr = i.resource ? rs.indexOf((scoped.resources ?? [])[0] as (typeof rs)[number]) + 1 : 0;
-  const live = wmsLinks(d).filter((l) => !l.weg);
+  const all = wmsLinks(d);
+  const live = all.filter((l) => !l.weg);
   const links = live.filter((l) => !nr || l.nr === nr);
   if (!links.length) return yield* noMap(d, scoped, i.resource);
-  return { diensten: diensten(links, live), record: d };
+  return { diensten: diensten(links, live), record: d, vervallen: all.filter((l) => l.weg).flatMap(layerNames) };
 });
 
 function mapTarget(i: QueryInput): Effect.Effect<MapTarget, ToolFailure, Upstream | Cache> {
@@ -203,11 +231,22 @@ type Picked = { dienst: Dienst; service: WmsService };
 
 const FILE_NAME = /\.(zip|gpkg|tiff?|shp|json|xml|gml|csv|pdf)$/i;
 // "wms" as a part of the name: the service, a version of it or a workspace for it
-const GENERIC_NAME = /(?:^|[_.:-])wms(?:srvc|service)?(?:v?\d+)?(?=$|[_.:-])/i;
+const WMS_PART = /(?:^|[_.:-])wms(?:srvc|service)?(?:v?\d+)?(?=$|[_.:-])/i;
+// what is said of a service, not of a map; a year behind "wms" stays
+const SERVICE_WORDS = /(?<=^|[_.:-])(?:wms(?:srvc|service)?(?:v?\d{1,2}(?!\d))?|srvc|service|v\d+|ogc|inspire|geoserver|geo)(?=$|[_.:-]|\d{4})/gi;
+const YEAR_PART = /(?:^|[_.:-])(?:19|20)\d\d(?:\d{4})?(?=$|[_.:-])/;
+const LETTER = /\p{L}/u;
+
+/** The service, not a layer; "noise_wms_2022" is a layer, for with a subject and a year it is one edition of a map. */
+function genericName(name: string): boolean {
+  if (!WMS_PART.test(name)) return false;
+  const rest = name.replace(SERVICE_WORDS, "_");
+  return !(YEAR_PART.test(rest) && LETTER.test(rest));
+}
 
 /** A resource name may be a title, "WMS" or a file name; only one like this is taken for a layer name. */
 function layerLike(name: string): boolean {
-  return !/\s/.test(name) && /[_\d]/.test(name) && !FILE_NAME.test(name) && !GENERIC_NAME.test(name);
+  return !/\s/.test(name) && /[_\d]/.test(name) && !FILE_NAME.test(name) && !genericName(name);
 }
 
 /** The layer names the record gives for the service: those its addresses name, else resource names that look like one. */
@@ -496,10 +535,18 @@ function bare(name: string): string {
   return name.replace(WORKSPACE_PREFIX, "").toLowerCase();
 }
 
-/** Another service of the record has a layer that is neither this one nor an older version of it. */
-function namedElsewhere(d: Dienst, layer: string, year: number): boolean {
+/**
+ * Another service of the record has a layer that is neither this one nor an older version of it. Of a service that no
+ * longer exists only a newer version counts: the record may still describe that one.
+ */
+function namedElsewhere(d: Dienst, gone: readonly string[], layer: string, year: number): boolean {
   const read = bare(layer);
-  return d.elders.some((n) => bare(n) !== read && !isNewer(read, bare(n), year));
+  return d.elders.some((n) => bare(n) !== read && !isNewer(read, bare(n), year)) || gone.some((n) => isNewer(bare(n), read, year));
+}
+
+/** The one layer to read, and the service draws no newer version of it. */
+function onlyVersion(service: WmsService, layer: WmsLayer, year: number): boolean {
+  return queryableLayers(service).length < 2 && !service.layers.some((l) => isNewer(bare(l.name), bare(layer.name), year));
 }
 
 /**
@@ -513,14 +560,14 @@ function serviceFit(service: WmsService, d: Dienst, layer: WmsLayer, year: numbe
   const all = named.layers.map((l) => l.name);
   if (all.includes(layer.name)) return !lost && all.every((n) => n === layer.name || isNewer(layer.name, n, year)) ? "same" : "version";
   if (lost) return "other";
-  if (!named.found) return layer.abstract && queryableLayers(service).length < 2 ? "same" : "dataset";
+  if (!named.found) return layer.abstract && onlyVersion(service, layer, year) ? "same" : "dataset";
   // a group may hold layers the service does not list
   return named.more ? "version" : "other";
 }
 
-function recordFit(service: WmsService, d: Dienst, layer: WmsLayer, year: number): Fit {
+function recordFit(service: WmsService, d: Dienst, gone: readonly string[], layer: WmsLayer, year: number): Fit {
   const fit = serviceFit(service, d, layer, year);
-  return fit !== "other" && namedElsewhere(d, layer.name, year) ? "version" : fit;
+  return fit !== "other" && namedElsewhere(d, gone, layer.name, year) ? "version" : fit;
 }
 
 function fitNote(fit: Fit, layer: WmsLayer): string | undefined {
@@ -541,7 +588,7 @@ function about(v: WmsValue, record: CkanPackage | undefined, fit: Fit): Row {
 
 function pointOutput(t: MapTarget, used: Dienst, service: WmsService, v: WmsValue, place: Place, point: string, choice: Choice): Row {
   const body = readingBody(v, place);
-  const fit = t.record ? recordFit(service, used, v.layer, new Date().getFullYear()) : "same";
+  const fit = t.record ? recordFit(service, used, t.vervallen ?? [], v.layer, new Date().getFullYear()) : "same";
   const note = fitNote(fit, v.layer);
   const notes = [
     // without the record and the layer's own text there is nothing to take a unit from
@@ -571,17 +618,18 @@ function pointOutput(t: MapTarget, used: Dienst, service: WmsService, v: WmsValu
 function assertJson(t: MapTarget, used: Dienst, service: WmsService): void {
   if (service.jsonFormat) return;
   const rest = t.diensten.filter((d) => d !== used).flatMap((d) => d.resources);
-  const others = rest.length ? ` Other WMS resources (\`resource\`): ${rest.slice(0, 10).join(" · ")}` : "";
+  const others = rest.length ? ` Other WMS resources (\`resource\`): ${rest.slice(0, 10).join(" · ")}.` : "";
   const offered = service.infoFormats.join(", ").slice(0, 300) || "none (no GetFeatureInfo)";
-  throw inputError("this WMS service cannot answer about a point in JSON", `GetFeatureInfo formats offered: ${offered}. Use another resource or dataset (overheid_route).${others}`);
+  throw inputError("this WMS service cannot answer about a point in JSON", `GetFeatureInfo formats offered: ${offered}. Use another resource or dataset (overheid_route).${others}${alsoRows(t.record)}`);
 }
 
 /** A failing map service: say that nothing was read, and what else to try. */
 function noValue(t: MapTarget): (e: UpstreamError | ToolInputError | SourceUnavailable) => Effect.Effect<never, UpstreamError | ToolInputError | SourceUnavailable> {
   const others = t.diensten.length > 1 ? ` Other WMS resources (\`resource\`): ${t.diensten.flatMap((d) => d.resources).slice(0, 10).join(" · ")}.` : "";
+  const rows = alsoRows(t.record);
   return (e) => {
     if (!(e instanceof UpstreamError)) return Effect.fail(e);
-    const message = `${e.message} — no value was read from the map. Try again later, another \`layer\` or resource, or another dataset (overheid_route).${others}`;
+    const message = `${e.message} — no value was read from the map. Try again later, another \`layer\` or resource, or another dataset (overheid_route).${others}${rows}`;
     return Effect.fail(new UpstreamError({ source: e.source, status: e.status, message, reason: e.reason, ...(e.url === undefined ? {} : { url: e.url }) }));
   };
 }

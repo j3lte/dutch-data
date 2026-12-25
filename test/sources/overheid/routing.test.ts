@@ -5,9 +5,10 @@ import { loadConfig } from "../../../src/core/config.ts";
 import { classify } from "../../../src/sources/overheid/access.ts";
 import { BRON_BY_ID, BRONNEN } from "../../../src/sources/overheid/bronnen.ts";
 import { toHit } from "../../../src/sources/overheid/catalog.ts";
+import { EDGES, topicOnly } from "../../../src/sources/overheid/kaartzoek.ts";
 import type { PdokHit } from "../../../src/sources/overheid/pdok-match.ts";
 import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "../../../src/sources/overheid/routing.ts";
-import { fmt, label, licentie, sameWord, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
+import { fmt, label, licentie, phraseText, sameWord, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
 
 const FT = "http://publications.europa.eu/resource/authority/file-type/";
 
@@ -231,6 +232,7 @@ describe("routing to the BRO (bodem)", () => {
     "welke bodemsoort is er in Gouda",
     "wat zit er in de ondergrond van Gouda",
     "hoe hoog ligt Dam 1 t.o.v. NAP",
+    "Hoe hoog ligt de grond t. o. v. NAP in Gouda",
     "hoogte van mijn adres ten opzichte van NAP",
     "grondwaterstand t.o.v. NAP bij de dijk in Lent",
     "Welke grondsoort heeft de grond onder mijn woning?",
@@ -286,6 +288,9 @@ describe("routing to the BRO (bodem)", () => {
     "ground height at an address",
     "elevation at Dam 1",
     "what is the elevation of my house",
+    ...["house", "home", "street", "address"].map((w) => `elevation of my ${w} near the water`),
+    "groundwater and elevation at Dam 1",
+    "elevation above sea level at Dam 1",
     "surface elevation at Dam 1",
     "elevation of Dam 1 Amsterdam",
     "elevation for Dam 1",
@@ -345,6 +350,8 @@ describe("routing to the BRO (bodem)", () => {
     "sea surface elevation",
     "elevation at the bridge",
     "elevation of the bridge over the Maas",
+    "What is the elevation of my roof",
+    "elevation of my building in The Hague",
     // the bare words bodem, grond and ground say too little
     "Is de bodem vervuild bij Dam 1 Amsterdam?",
     "Zit er PFAS in de bodem bij mijn huis?",
@@ -1251,12 +1258,412 @@ describe("words that are about a map only in some questions", () => {
   });
 
   test.each<[string, string]>([
-    ["Welke kaartlaag toont de bomenkap op Stadsplateau 1 in Utrecht?", "toont bomenkap"],
+    ["Welke kaartlaag toont de bomenkap op Stadsplateau 1 in Utrecht?", "bomenkap"],
     ["kaartlaag bomenkap bij 52.09, 5.12 en 3511 CE 's-Hertogenbosch", "bomenkap"],
     ["Bomenkap kaartlaag", "bomenkap"],
   ])("%s searches without the address", (q, words) => {
     const tip = tips(q).find((t) => t.startsWith("Kaartlaag (WMS), zoek"));
     expect(tip).toContain(`overheid_search_datasets {query: "${words}", `);
+  });
+});
+
+describe("the catalogue and the national budget beside another subject", () => {
+  const ids = (q: string) => route(q).map((m) => m.bron.id);
+
+  // "open data" says how it is published, not what it is about
+  test.each<[string, string]>([
+    ["Welke tabellen biedt de politie als open data aan", "politie"],
+    ["Welke tabellen biedt de politie als open data aan, en wanneer is elk voor het laatst gewijzigd?", "politie"],
+    ["open data over luchtkwaliteit", "luchtmeetnet"],
+    ["geluidkaart als open data", "kaartlagen"],
+    ["welke open data is er", "dataoverheid"],
+    ["open data over fietspaden", "dataoverheid"],
+    ["Welke open data van gemeenten is er?", "dataoverheid"],
+    ["open data over besluiten", "dataoverheid"],
+    ["Is there an open data portal for bicycle paths?", "dataoverheid"],
+    ["In de catalogus van data.overheid.nl zoek ik datasets over bomen", "dataoverheid"],
+    ["Welke open data biedt het Duitse Kraftfahrt-Bundesamt over voertuigregistraties?", "dataoverheid"],
+  ])("%s → %s", (q, want) => {
+    expect(ids(q)[0]).toBe(want);
+  });
+
+  test.each<[string, string]>([
+    ["Hoeveel kreeg de Universiteit Utrecht van het Rijk", "rijksfinancien"],
+    ["Hoeveel kreeg de Universiteit Utrecht in 2024 van het Rijk, uitgesplitst per regeling?", "rijksfinancien"],
+    ["Welke scholen ontvingen in 2024 geld van het Rijk?", "rijksfinancien"],
+    ["How much did Utrecht University receive from the central government?", "rijksfinancien"],
+    ["Hoeveel studenten heeft de Universiteit Utrecht", "duo"],
+    ["Welke rijksmonumenten zijn van het Rijk?", "rce"],
+    ["Welke gebouwen van het Rijk staan in Den Haag", "bag-brk"],
+    ["Which schools are run by the central government?", "duo"],
+    ["Which schools get money from the government?", "rijksfinancien"],
+    ["Hoeveel krijgt ProRail van het Rijk?", "rijksfinancien"],
+    ["Hoeveel heeft de Universiteit Utrecht van het Rijk ontvangen", "rijksfinancien"],
+    ["Hoeveel heeft ProRail van het Rijk gekregen", "rijksfinancien"],
+    ["Wat kreeg de NS in 2024 van het Rijk", "rijksfinancien"],
+    ["Welk bedrag ontving Staatsbosbeheer van het Rijk", "rijksfinancien"],
+    ["Hoeveel steun kreeg KLM van het Rijk", "rijksfinancien"],
+    ["Which universities received the most from the government in 2024", "rijksfinancien"],
+    ["Wat zegt de wet over geld van het Rijk voor scholen", "wetten"],
+    ["Wie kreeg een vergunning van het Rijk", "officiele-publicaties"],
+    // to get or receive something else
+    ["How do I get a list of schools from the government", "duo"],
+    ["Can I get the vehicle data from the government", "rdw"],
+    ["How much data can I get from the government about schools", "duo"],
+    ["How to get crime statistics from the government", "politie"],
+    ["Which medicines get approval from the government", "cbg"],
+    ["Where can I get open data from the government on air quality", "luchtmeetnet"],
+    ["Welke vergunning kreeg Tata Steel van het Rijk", "officiele-publicaties"],
+    ["Hoeveel leerlingen krijgen gratis schoolboeken van het Rijk", "duo"],
+    ["Welke opdracht kreeg KPN van het Rijk in een aanbesteding", "tenderned"],
+    ["Welke motie vraagt om meer geld van het Rijk voor jeugdzorg", "tweede-kamer"],
+    // an amount, but nobody receives it
+    ["How much does it rain according to figures from the government", "knmi-klimatologie"],
+    ["How much do cars from the government drive on electricity", "rdw"],
+    ["How much did crime drop according to data from the government", "politie"],
+    ["Hoeveel miljoen auto's in het register van het Rijk", "rdw"],
+    ["Hoeveel heeft Rijkswaterstaat aan bruggen van het Rijk", "rws-water"],
+    ["Welke algoritmes van het Rijk gaan over geld", "algoritmeregister"],
+    ["Which algorithms from the government cost the most euros", "algoritmeregister"],
+    ["Hoeveel studenten van het Rijk kregen steun", "duo"],
+    // money, but the question is about something else
+    ["Hoe stemde de Kamer over geld dat boeren van het Rijk krijgen", "tweede-kamer"],
+    ["Hoe stemde de Kamer over geld van het Rijk dat boeren krijgen", "tweede-kamer"],
+    ["Welke Kamerleden vroegen hoeveel geld KLM van het Rijk kreeg", "tweede-kamer"],
+    ["Amendement om meer geld van het Rijk te krijgen voor defensie", "tweede-kamer"],
+    ["Did parliament debate how much money KLM received from the government", "tweede-kamer"],
+    ["Welke rechter besliste over het bedrag dat boeren kregen van het Rijk", "rechtspraak"],
+    ["Which court ruled on how much money KLM received from the government", "rechtspraak"],
+    ["How much do nurses get paid according to statistics from the government", "cbs"],
+    ["How much has crime gone up in figures I got from the government", "politie"],
+    ["How much has the population grown, from the government statistics I got", "cbs"],
+    ["Wie kreeg de aanbesteding van het Rijk voor schoonmaak", "tenderned"],
+    ["Which builders received the most from tenders from the government", "tenderned"],
+    ["Hoeveel euro kreeg de winnaar van de aanbesteding van het Rijk", "tenderned"],
+    ["Hoeveel euro kregen de winnaars van aanbestedingen van het Rijk", "tenderned"],
+    ["How much money did the winner of the tender get from the government", "tenderned"],
+    ["How much money did the winners of tenders get from the government", "tenderned"],
+    ["How much do I get from the government data portal on traffic", "ndw"],
+    ["Kamervragen over hoeveel geld scholen van het Rijk krijgen", "tweede-kamer"],
+    ["Raadsvragen over hoeveel geld scholen van het Rijk krijgen", "ori"],
+    ["Kamerstukken over hoeveel geld scholen van het Rijk krijgen", "tweede-kamer"],
+    ["Debat over hoeveel geld scholen van het Rijk krijgen", "tweede-kamer"],
+    ["Moties over hoeveel geld scholen van het Rijk krijgen", "tweede-kamer"],
+    ["Welke wetten bepalen hoeveel geld scholen van het Rijk krijgen", "wetten"],
+    ["Welke wet bepaalt hoeveel geld scholen van het Rijk krijgen", "wetten"],
+    ["Vergunning: hoeveel geld krijgt de aanvrager van het Rijk", "officiele-publicaties"],
+  ])("%s → %s", (q, want) => {
+    expect(ids(q)[0]).toBe(want);
+  });
+
+  test.each(["Vergunningen en hoeveel geld KLM van het Rijk krijgt", ...["wet", "wetten", "law", "laws", "ruling", "vergunning", "vergunningen", "permit", "permits", "rijksmonument", "rijksmonumenten"].map((w) => `Hoeveel krijgt KLM van het Rijk, ${w}`), "How much money do I need to get permits from the government"])("%s → not the budget", (q) => {
+    expect(ids(q)[0]).not.toBe("rijksfinancien");
+  });
+
+  // every way to name the amount, and every way to receive it
+  test.each([
+    "Welk bedrag kreeg KLM van het Rijk",
+    "Welke bedragen kreeg KLM van het Rijk",
+    "Welke bijdrage kreeg KLM van het Rijk",
+    "Welke bijdragen kreeg KLM van het Rijk",
+    "Krijgt de Nationale Opera steun van het Rijk",
+    "Hoeveel steun ontving KLM in 2024 van het Rijk",
+    "Hoeveel euro ontving KLM van het Rijk",
+    "How many euros did KLM get from the state",
+    "How much funding did TNO get from the national government",
+    "How much was paid from the government to ProRail",
+    "How much were farmers paid from the government",
+    "How much has ProRail received from the government",
+    "How much have museums received from the state",
+    "How much does KLM get from the state",
+    "How much do museums get from the state",
+    "How much did Philips receive from the government",
+    "Who got the most money from the government",
+    "Which museum gets the most money from the government",
+    "Which museum receives the most money from the government",
+    "Which museum received most from the government",
+    "Hoeveel heeft KLM van het Rijk gekregen",
+    "Hoeveel hebben ziekenhuizen van het Rijk gekregen",
+    "Wat krijgt KLM van het Rijk",
+    "Wat kreeg KLM van het Rijk",
+    "Hoeveel euro ging er van het Rijk naar het Rijksmuseum",
+    "Hoeveel geld gaat er van het Rijk naar de NS",
+    "How many euros KLM receives from the state",
+    "How many euros KLM gets from the state",
+    "How many euros KLM got from the state",
+    "Which companies got funding from the state in 2024",
+    ...["kreeg KLM", "kregen musea", "krijgt KLM", "krijgen musea", "ontving KLM", "ontvingen musea", "ontvangt KLM", "ontvangen musea"].map((w) => `Hoeveel ${w} van het Rijk`),
+    "Hoeveel ontvangt een basisschool per leerling van het Rijk",
+  ])("%s → the budget", (q) => {
+    expect(ids(q)[0]).toBe("rijksfinancien");
+  });
+});
+
+describe("the search words of a question for a map layer", () => {
+  const query = (q: string) => /overheid_search_datasets \{query: "([^"]*)"/.exec(advise(route(q), [], [], terms(q), CONFIG).join("\n"))?.[1];
+
+  test.each<[string, string]>([
+    ["Welke kaartlaag toont PFAS op Dam 1?", "pfas"],
+    ["kaartlaag PFAS", "pfas"],
+    ["kaartlaag Natura 2000 bij Dam 1", "natura 2000"],
+    ["Kaartlaag NDVI op Dam 1", "ndvi"],
+    ["Kaartlaag Bomenkap Utrecht", "bomenkap utrecht"], // nothing tells a place from a topic here
+    ["Kaartlaag Funderingsrisico, adres Oudegracht 10", "funderingsrisico"],
+    ["kaartlaag funderingsrisico op mijn adres", "funderingsrisico"],
+    ["Domplein 1 Utrecht kaartlaag bomenkap", "bomenkap"],
+    ["Nieuwe Gracht 10, Utrecht: kaartlaag bomenkap", "bomenkap"],
+    ["Bomenkap Dam 1 kaartlaag", "bomenkap"],
+    ["Kaartlaag Bomenkap op de Nieuwe Gracht 10a in Den Haag", "bomenkap"],
+    ["kaartlaag BRO grondwaterspiegeldiepte in Utrecht", "bro grondwaterspiegeldiepte"],
+    ["kaartlaag bodemdaling in Alphen aan den Rijn", "bodemdaling"],
+    ["kaartlaag GVG at Coolsingel 40 Rotterdam", "gvg"],
+    ["kaartlaag bomenkap op Dam 1, 1012 JS Amsterdam", "bomenkap"],
+    ["Kaartlaag Bodemdaling 2022 op Dam 1", "bodemdaling 2022"],
+    // in capitals only the small words and the number tell
+    ["KAARTLAAG PFAS OP DAM 1", "pfas"],
+    ["WELKE KAARTLAAG TOONT BOMENKAP IN UTRECHT?", "bomenkap"],
+    ["DAM 1 AMSTERDAM KAARTLAAG NATURA 2000", "natura 2000"],
+    ["KAARTLAAG BOMENKAP 1012 JS AMSTERDAM", "bomenkap"],
+    ["kaartlaag bomenkap van Utrecht", "bomenkap"],
+    ["kaartlaag bomenkap voor Utrecht", "bomenkap"],
+    ["kaartlaag van Bomenkap in Utrecht", "bomenkap"],
+    ["kaartlaag bomenkap in Utrecht en Amersfoort", "bomenkap"],
+    ["kaartlaag bomenkap 3511CE Utrecht", "bomenkap"],
+    ["kaartlaag bomenkap 3511 ce utrecht", "bomenkap utrecht"], // a place in lower case looks like a topic
+    ["kaartlaag bomenkap Utrecht", "bomenkap"],
+    ["kaartlaag landgebruik 2018 Utrecht", "landgebruik"],
+    ["kaartlaag Utrecht: bomenkap", "bomenkap"],
+    ["kaartlaag Zonpotentie PBL", "zonpotentie pbl"],
+    ["Is er een kaartlaag beschikbaar over Bodemdaling?", "bodemdaling"],
+    ["Welke kaartlaag gaat over Zonnepanelen in Utrecht", "zonnepanelen"],
+    ["Welke kaartlaag heeft info over Funderingsrisico op Dam 1", "funderingsrisico"],
+    ["Geef me een kaartlaag met Bodemdaling op Dam 1", "bodemdaling"],
+    ["Kun je de kaartlaag Bodemdaling voor Dam 1 opvragen", "bodemdaling"],
+    // with a topic in lower case the names are places
+    ["kaartlaag over Utrecht met bomenkap", "bomenkap"],
+    ["Een kaartlaag over Groningen: aardbevingen", "aardbevingen"],
+    ["Zoek een kaartlaag over Limburg en overstromingen", "overstromingen"],
+    ["kaartlaag over de Biesbosch en de getijden", "getijden"],
+    ["kaartlaag over Gouda bodemdaling", "bodemdaling"],
+    ["kaartlaag over Rotterdam, hittestress", "hittestress"],
+    ["kaartlaag over Zeeland en Limburg met droogte", "droogte"],
+    ["kaartlaag geluidschermen A2", "geluidschermen"],
+    ["Bomenkap en hittestress kaartlaag", "bomenkap hittestress"],
+    ["kaartlaag vogels in Natura 2000", "vogels natura 2000"],
+    // the first word has its capital from the sentence
+    ["Bomenkap Utrecht kaartlaag", "bomenkap"],
+    ["Bodemdaling kaartlaag Gouda", "bodemdaling"],
+    ["kaartlaag CO2 en NOx uitstoot", "co2 nox uitstoot"],
+    ["kaartlaag landgebruik LGN2021", "landgebruik lgn2021"],
+    ["Kaartlaag Hoogspanningslijnen bij mijn huis, Dam 1 Amsterdam", "hoogspanningslijnen"],
+    ["kaartlaag bomenkap Laan van Meerdervoort 100 Den Haag", "bomenkap"],
+    ["Kaartlaag Bomenkap Laan van Meerdervoort 100 Den Haag", "bomenkap"],
+    ["Bodemdaling van Dam 1 kaartlaag", "bodemdaling"],
+    ["kaartlaag bomenkap op Plein 1944 in Nijmegen", "bomenkap"],
+    ["kaartlaag bomenkap in Bergen (NH)", "bomenkap"],
+    ["kaartlaag bomenkap in de gemeente Utrecht", "bomenkap"],
+    ["kaartlaag bomenkap per gemeente", "bomenkap"],
+    ["kaartlaag PM2.5 op Dam 1", "pm2.5"],
+    ["kaartlaag drukte op N201 bij Hilversum", "drukte"],
+    ["kaartlaag bomenkap op oudegracht 10", "bomenkap"],
+    ["kaartlaag bomenkap lat 52.09 lon 5.12", "bomenkap"],
+    // a name right behind the map word is a place when a topic follows
+    ["kaartlaag Utrecht hittestress", "hittestress"],
+    ["Kaartlaag Noord-Holland overstromingsrisico", "overstromingsrisico"],
+    ["kaartlagen Den Haag bodemdaling", "bodemdaling"],
+    ["kaartlaag Utrecht, bomenkap", "bomenkap"],
+    ["Kaartlaag 's-Hertogenbosch hittestress", "hittestress"],
+    ["kaartlaag bomenkap in IJlst", "bomenkap"],
+    ["kaartlaag bomenkap op IJweg", "bomenkap"],
+  ])("%s → %s", (q, words) => {
+    expect(query(q)).toBe(words);
+  });
+  test.each(["beschikbaar", "gaat", "info", "informatie", "geef me", "gebruik", "gebruiken", "opvragen", "toon", "bekijk", "bekijken", "bestaat", "bestaan", "available", "give", "covers", "toont", "tonen", "laat", "laten", "zien", "geeft", "geven", "heeft", "hebben", "bevat", "bevatten", "staat", "staan", "gebruikt", "shows", "show", "kaart", "kaarten", "map", "maps", "huis", "thuis", "house", "home", "bis", "hs", "download", "haal", "find", "about"])("%s is no topic", (w) => {
+    expect(topicOnly(`kaartlaag ${w} bomenkap`)).toEqual(["bomenkap"]);
+  });
+  test.each(["kaartlaag op Dam 1", "Welke kaartlagen zijn er in Utrecht?", "kaartlaag"])("%s names no topic", (q) => {
+    expect(query(q)).toBe("<onderwerp>");
+  });
+  // Were every dot a start for the end, a row of n dots in the middle of a word would cost n × n steps.
+  test("the end of a word is looked for from one place in a row of dots", () => {
+    const startsIn = (raw: string) => [...raw].flatMap((_, i) => {
+      const at = new RegExp(EDGES.source, "uy");
+      at.lastIndex = i;
+      return at.test(raw) ? [i] : [];
+    });
+    expect(startsIn("a.....")).toEqual([1]);
+    expect(startsIn("a'....")).toEqual([1]);
+    expect(topicOnly("kaartlaag bomenkap.....")).toEqual(["bomenkap"]);
+  });
+});
+
+describe("phrases stop at the end of a sentence", () => {
+  test.each([
+    ["Ik zoek open. Data is er niet.", " ik zoek open . data is er niet "],
+    ["Is het open? Data graag", " is het open . data graag "],
+    ["Het is open! Data graag", " het is open . data graag "],
+    ["max. bouwhoogte", " max bouwhoogte "], // no capital: an abbreviation
+    ["hoogte t.o.v. NAP", " hoogte t o v nap "],
+    ["hoogte t. o. v. NAP", " hoogte t o v nap "],
+  ])("%s", (q, text) => {
+    expect(phraseText(q)).toBe(text);
+  });
+});
+
+describe("nuisance, cooling and what is allowed", () => {
+  const top = (q: string) => route(q)[0]?.bron.id;
+  const tips = (q: string) => advise(route(q), [], [], terms(q), CONFIG);
+
+  test.each<[string, string]>([
+    ["Hoeveel mensen hebben ernstige hinder van vliegverkeer in Haarlemmermeer?", "rivm"],
+    ["Hoeveel mensen hebben ernstige hinder van treinverkeer in Utrecht?", "rivm"],
+    ["Hoeveel mensen hebben ernstige hinder van windturbines in Zeewolde?", "rivm"],
+    ["Percentage volwassenen met ernstige hinder door buren per gemeente", "rivm"],
+    ["Hoeveel mensen ondervinden hinder van hun buren in Utrecht?", "rivm"],
+    ["Percentage mensen met ernstige hinder treinverkeer in Zwolle", "rivm"],
+    ["annoyance from trains in Tilburg", "rivm"],
+    ["hinder van lawaai in Eindhoven", "rivm"],
+    ["hinder door vliegtuigen bij Schiphol", "rivm"],
+    ["How many people are annoyed by aircraft noise?", "rivm"],
+    ["nuisance from wind turbines per municipality", "rivm"],
+    ["nuisance from neighbours in Arnhem", "rivm"],
+    ["How many people are annoyed by their neighbors", "rivm"],
+    // near misses
+    ["hinder door wegwerkzaamheden op de A12", "ndw"],
+    ["hinder voor het verkeer door de afsluiting van de A2", "ndw"],
+    ["hinder van drugs en overlast", "politie"],
+    ["onrechtmatige hinder door buren artikel 5:37 BW", "wetten"],
+    ["uitspraken over hinder door windturbines", "rechtspraak"],
+    ["Kamervragen over hinder van vliegverkeer", "tweede-kamer"],
+    ["raadsvragen over hinder van treinverkeer", "ori"],
+    ["hinder door windturbines vergunning", "officiele-publicaties"],
+    ["hinder van vliegtuigen: wat zegt de wet", "wetten"],
+    ["besluit hinder windturbines", "officiele-publicaties"],
+    ["Hoeveel klachten over hinder van buren bij de politie", "politie"],
+    ["Wat zei de Kamer over hinder van treinverkeer", "tweede-kamer"],
+    ["Wat besloot de gemeenteraad over hinder van windmolens", "ori"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+
+  // each cause that rivm_health measures, and each word for the nuisance
+  test.each([
+    ...["verkeer", "het verkeer", "wegverkeer", "het wegverkeer", "treinverkeer", "het treinverkeer", "treinen", "de trein", "de treinen"].flatMap((w) => [`hinder van ${w}`, `hinder door ${w}`]),
+    ...["nuisance from", "annoyance from", "annoyed by"].flatMap((h) => [`${h} trains`, `${h} the trains`, `${h} aircraft`]),
+    ...["vliegtuig", "vliegtuigen", "windturbine", "windturbines", "windmolen", "windmolens", "lawaai", "verkeerslawaai"].map((w) => `hinder van een ${w} in Breda`),
+    ...["wind turbine", "wind turbines"].map((w) => `annoyed by a ${w}`),
+    "geluidhinder in Breda",
+    "geluidshinder in Breda",
+  ])("%s → rivm", (q) => {
+    expect(top(q)).toBe("rivm");
+  });
+  // the same words in another sense
+  test.each([
+    "noise nuisance near the tennis court in Utrecht",
+    "noise nuisance from the padel courts per neighbourhood",
+    "noise nuisance per municipality in the official publication of RIVM",
+    "noise nuisance per municipality in official publications of RIVM",
+    "motion sensor and noise nuisance per neighbourhood",
+    "motion sensor and noise annoyance per neighbourhood",
+    "officiële cijfers hinder van wegverkeer",
+    "publicatie met cijfers over hinder van geluid per gemeente",
+    "dossier hinder van verkeer",
+    "cijfers voor de commissie over hinder van verkeer",
+    "hinder van verkeer voor een derde partij",
+    "provinciaal gemiddelde hinder van verkeer",
+  ])("%s → rivm, as the figures", (q) => {
+    expect(top(q)).toBe("rivm");
+  });
+  test.each([
+    ...["artikel", "bw", "wetboek", "omgevingsvergunning", "besluit", "besluiten", "regeling", "regelingen", "kamer", "raad", "gemeenteraad", "politie", "kamerstukken", "debat", "Gemeenteblad", "Staatscourant"].map((w) => `hinder van windturbines, ${w}`),
+    ...["ruling", "rulings", "law", "laws", "permit", "permits", "police", "in court", "court ruling", "motion on", "motion about"].map((w) => `nuisance from aircraft, ${w}`),
+  ])("%s → not rivm", (q) => {
+    expect(top(q)).not.toBe("rivm");
+  });
+
+  test.each([
+    "Hoeveel verkoeling geeft het water bij Domplein 1 Utrecht?",
+    "Hoeveel verkoeling geeft het park bij Domplein 1 Utrecht?",
+    "Hoeveel verkoeling geeft de boom voor Domplein 1 Utrecht?",
+    "verkoeling door groene daken op Dam 1",
+    "verkoeling door groenvoorziening op Dam 1",
+    "Wat is de verkoeling door parken in Utrecht?",
+    "plek voor verkoeling door bomen bij Dam 1",
+    "Hoeveel verkoeling bij het water en de bomen op Dam 1",
+    "Wat is de verkoeling van water en groen op Dam 1 Amsterdam",
+    "Ik zoek de verkoeling door groen op Dam 1",
+    "Ik zoek verkoeling door groen op Dam 1 op de kaart",
+    "Hoeveel verkoeling geven groenvoorzieningen op Dam 1",
+    "verkoeling door de parken in Utrecht",
+    "verkoeling door een boom op Dam 1",
+    "verkoeling green Dam 1",
+  ])("%s → the cooling map", (q) => {
+    expect(tips(q).join("\n")).toContain('dataset: "30399-');
+  });
+  // the trains are hindered here
+  test.each(["storing trein hinder reizigers Utrecht", "hinder voor treinen door werkzaamheden", "Is er hinder treinverkeer door werkzaamheden vandaag", "hinder van treinverkeer door werkzaamheden", "hinder door treinen vandaag door storing"])("%s is not about noise", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("rivm");
+  });
+  test.each(["verkoeling zoeken in het water", "verkoeling van water in de Maas", "plekken voor verkoeling bij water in Utrecht", "waar kan ik verkoeling zoeken in het water", "waar vind ik verkoeling in het park", "plekken voor verkoeling in Amsterdam met water", "waar vind ik verkoeling onder een boom", "Zoek een plek voor verkoeling in een park", "verkoeling in een groene omgeving", "wanneer komt er verkoeling na de hitte"])("%s → no map", (q) => {
+    expect(tips(q).join("\n")).not.toContain("point:");
+  });
+
+  const map = (q: string) => tips(q).find((t) => t.includes("point:")) ?? "";
+  test("a limit on noise leaves the other topics and a map asked by name", () => {
+    expect(map("Hoeveel geluid mag een warmtepomp maken en wat is het hitte-eiland op Dam 1?")).toContain("30398");
+    expect(map("Hoeveel geluid mag ik verwachten op Dam 1 volgens de geluidkaart?")).toContain("7133");
+  });
+  test.each([
+    "Hoeveel decibel mag een warmtepomp maken?",
+    "Welk geluidsniveau mag een café maken?",
+    "Hoeveel decibel mogen festivals maken",
+    "Hoeveel geluid mogen warmtepompen maken",
+    "Hoe hoog mag het geluidsniveau van een café zijn?",
+    "Hoeveel decibel is toegestaan bij een festival?",
+    "What noise level is allowed for a heat pump?",
+    "What noise levels are permitted for bars?",
+    ...["geluidniveau", "geluidsniveau", "geluidbelasting", "geluidsbelasting"].flatMap((w) => [`${w} toegestaan`, `toegestaan ${w}`, `toegestane ${w}`]),
+    "Hoeveel geluid mag een café maken",
+    "Hoeveel geluid mag je maken na 22 uur",
+    ...["een", "het", "mijn", "de"].map((w) => `Hoeveel decibel mag ${w} airco maken`),
+    "Mag geluidbelasting hoger zijn dan 60",
+    "Mag de geluidbelasting hoger zijn dan 60",
+    "allowed noise level",
+    "maximum permitted noise level for bars",
+    "How many decibel are allowed at night",
+    "noise level allowed in bars",
+    "allowed traffic noise in decibel, noise allowed at night",
+    "Is 60 decibel toegestaan in een woonwijk",
+    "geluidbelasting volgens het omgevingsplan op Dam 1",
+  ])("%s asks for a rule, not for a map", (q) => {
+    expect(map(q)).toBe("");
+  });
+
+  test.each([
+    "geluidbelasting van het wegverkeer op Coolsingel 40 en is parkeren daar toegestaan",
+    "What is the traffic noise at Dam 1 and are dogs allowed",
+    "Hoeveel geluid is er op Dam 1 en wat is toegestaan",
+    "Wat is de maximale geluidbelasting op Dam 1 volgens de kaart",
+    "Ik zoek de geluidbelasting op Dam 1. Mag een kaart ook?",
+    "Ik zoek de geluidbelasting. Mag een kaart ook?",
+    "Welk geluidsniveau mag ik verwachten op Dam 1",
+    "Hoeveel decibel mag ik verwachten op Dam 1",
+  ])("%s: what is allowed is not the noise", (q) => {
+    expect(map(q)).toContain("geluid");
+  });
+  // an inflected word that is no decision word keeps its lower weight
+  test.each(["Hoeveel geluid maakt het verkeer op Dam 1", "Hoeveel geluid maakt een snelweg", "noise level of the traffic at Dam 1", "Wat is de geluidbelasting bij mijn woning op Dam 1 Amsterdam?", "hitte-eiland bij mijn woning in Rotterdam"])("%s → the map first", (q) => {
+    expect(top(q)).toBe("kaartlagen");
+  });
+
+  // one decision word weighs the same in both numbers
+  test.each<[string, string]>([
+    ["welk besluit gaat over de geluidbelasting op Dam 1", "officiele-publicaties"],
+    ["welke besluiten gaan over de geluidbelasting op Dam 1", "officiele-publicaties"],
+    ["vergunningen en geluidbelasting op Dam 1", "officiele-publicaties"],
+    ["regelingen over verkeerslawaai", "officiele-publicaties"],
+  ])("%s → %s, the map second", (q, want) => {
+    expect(route(q).slice(0, 2).map((m) => m.bron.id)).toEqual([want, "kaartlagen"]);
   });
 });
 

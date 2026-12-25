@@ -8,6 +8,7 @@ import { everyRequired, keyInfos, keyNeeded, keyState, missingKeys, missingOneOf
 import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron, type KaartOnderwerp } from "./bronnen.ts";
 import type { Toegang } from "./access.ts";
 import type { Hit } from "./catalog.ts";
+import { MAP_ITSELF, topicOnly } from "./kaartzoek.ts";
 import type { PdokHit } from "./pdok-match.ts";
 import { phraseText, sameWord, terms, tokMatch, YEAR } from "./text.ts";
 
@@ -17,7 +18,7 @@ export interface Match {
   op: string[];
   /** The first map topic of the source that the question names. */
   kaart?: KaartOnderwerp;
-  /** For the map source: the question's words that can be searched for, without what looks like an address. */
+  /** For the map source: the question's words that can be searched for, without the place. */
   zoek?: readonly string[];
 }
 
@@ -90,12 +91,14 @@ interface Counted {
   score: number;
   /** Says where or who (`PLACE_WORDS`): capped. */
   place: boolean;
-  /** A place or decision word: no points in `eigen`. */
-  general: boolean;
+  /** Its points in `eigen`: none for a place or decision word. */
+  eigen: number;
   /** Offset in the phrase text. */
   at: number;
   /** The words of the question it took. */
   woorden: readonly string[];
+  /** Its points in `buiten`: a decision word weighs the same in singular and plural ("besluiten"). */
+  buiten: number;
 }
 
 /** A source's keywords that count for this question. `loose` match by prefix and stem too, `whole` only as written. */
@@ -116,7 +119,11 @@ function bestKeyword(q: Question, { word, parts }: Word, keywords: Keywords): Co
     const keyword = stem !== part && keywords.whole.includes(part) ? part : stem;
     if (!keyword) continue;
     const score = keyword === part ? 2 : 1;
-    if (score > (best?.score ?? 0)) best = { keyword, score, place: PLACE_WORDS.has(part), general: PLACE_WORDS.has(part) || DECISION_WORDS.has(part), at: q.text.indexOf(` ${word} `), woorden: [word] };
+    if (score <= (best?.score ?? 0)) continue;
+    const place = PLACE_WORDS.has(part);
+    const decision = DECISION_WORDS.has(part);
+    const buiten = decision ? 2 : score;
+    best = { keyword, score, place, eigen: place || decision ? 0 : score, at: q.text.indexOf(` ${word} `), woorden: [word], buiten };
   }
   return best;
 }
@@ -142,7 +149,8 @@ function wordHits(q: Question, words: readonly Word[], keywords: Keywords): Coun
  * The phrases of the question, longest first. A phrase takes its words, so they do not count again beside it, and one
  * that shares a word with a phrase already taken, or lies inside it (its words may all be stopwords), is skipped. It is
  * worth 3, or what its words would give apart when that is more ("court rulings": 2 + 2), so a phrase never lowers a
- * source.
+ * source. A phrase of stopwords only ("open data") says that data is asked for, not what about: it weighs as one word,
+ * and gives way to a source the subject names. It still says more than a place or decision word does.
  */
 function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords): { hits: Counted[]; taken: ReadonlySet<string> } {
   const hits: Counted[] = [];
@@ -154,7 +162,8 @@ function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords)
     if (content.some((w) => sameAsAny(w.word, taken)) || hits.some((h) => ` ${h.keyword} `.includes(` ${keyword} `))) continue;
     for (const w of content) taken.add(w.word);
     const apart = wordHits(q, content, keywords).reduce((sum, h) => sum + h.score, 0);
-    hits.push({ keyword, score: Math.max(3, apart), place: false, general: false, at: q.text.indexOf(` ${keyword} `), woorden: content.map((w) => w.word) });
+    const score = content.length ? Math.max(3, apart) : 2;
+    hits.push({ keyword, score, place: false, eigen: content.length ? score : 1, at: q.text.indexOf(` ${keyword} `), woorden: content.map((w) => w.word), buiten: score });
   }
   return { hits, taken };
 }
@@ -202,19 +211,19 @@ function mapWords(q: Question): ReadonlySet<string> {
  * over de geluidbelasting" is about a publication. A phrase counts when one of its words is not the map's.
  */
 function ownPoints(hits: readonly Counted[], taken: ReadonlySet<string>): number {
-  return hits.filter((h) => !h.place && h.woorden.some((w) => !taken.has(w))).reduce((sum, h) => sum + h.score, 0);
+  return hits.filter((h) => !h.place && h.woorden.some((w) => !taken.has(w))).reduce((sum, h) => sum + h.buiten, 0);
 }
 
 /**
- * A map word alone does not make a question about a map: the map goes directly below the last source with two points of
- * its own from other words.
+ * A map word alone does not make a question about a map: the sources with two points of their own from other words go
+ * directly before it. What shares its words with the map stays after it.
  */
 function mapBelow(ms: readonly Routed[]): Routed[] {
   const at = ms.findIndex((m) => m.bron.id === MAP_ENTRY);
-  const last = ms.findLastIndex((m) => m.buiten >= 2);
   const map = ms[at];
-  if (!map || last <= at) return [...ms];
-  return [...ms.slice(0, at), ...ms.slice(at + 1, last + 1), map, ...ms.slice(last + 1)];
+  if (!map) return [...ms];
+  const after = ms.slice(at + 1);
+  return [...ms.slice(0, at), ...after.filter((m) => m.buiten >= 2), map, ...after.filter((m) => m.buiten < 2)];
 }
 
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
@@ -229,8 +238,8 @@ function scoreBron(b: Bron, q: Question, taken: ReadonlySet<string>): Routed | u
     match.score += h.score;
     match.sterkste = Math.max(match.sterkste, h.score);
     if (h.place) place += h.score;
-    if (h.general) continue;
-    match.eigen += h.score;
+    if (!h.eigen) continue;
+    match.eigen += h.eigen;
     match.positie = Math.min(match.positie, h.at);
   }
   match.score -= Math.max(0, place - MAX_PLACE_SCORE);
@@ -249,15 +258,6 @@ function compareMatches(a: Routed, b: Routed): number {
   return b.score - a.score || b.eigen - a.eigen || b.sterkste - a.sterkste || (a.positie === b.positie ? 0 : a.positie - b.positie);
 }
 
-const NAME = /^\P{L}*(?:['’]\p{Ll}-)?\p{Lu}/u;
-const NUMBER = /^\d/;
-
-/** Without numbers and capitalised words (streets, places), except the first word: an address spoils the catalog search. */
-function withoutAddress(q: string, ws: readonly string[]): string[] {
-  const names = new Set(q.trim().split(/\s+/).slice(1).filter((w) => NAME.test(w)).flatMap((w) => terms(w)));
-  return ws.filter((w) => !names.has(w) && !NUMBER.test(w));
-}
-
 /**
  * Score registry sources against the question's words. Multi-word keywords match as phrases.
  * Nested loops over sources × keywords × question words: all three are small constants (~35 sources, a few dozen keywords,
@@ -271,7 +271,7 @@ export function route(q: string, ws: readonly string[] = terms(q)): Routed[] {
   for (const b of BRONNEN) {
     const m = scoreBron(b, question, taken);
     if (!m) continue;
-    if (b.id === MAP_ENTRY) m.zoek = withoutAddress(q, ws);
+    if (b.id === MAP_ENTRY) m.zoek = topicOnly(q);
     out.push(m);
   }
   return mapBelow(out.sort(compareMatches));
@@ -475,8 +475,6 @@ function mapTopicTip(m: Match | undefined): string | undefined {
   return `Kaartlaag (WMS) ${naam}, voor één plek: overheid_query {dataset: "${dataset}",${layer ? ` layer: "${layer}",` : ""} point: "<adres of lat,lon>"}`;
 }
 
-/** Words that name the source and say nothing of the map. */
-const MAP_ITSELF = new Set(["kaartlaag", "kaartlagen"]);
 /** The catalog is Dutch: how it calls what has no ready topic. */
 const CATALOG_WORD: Readonly<Record<string, string>> = Object.fromEntries(
   ["overstromingsdiepte", "overstromingsdiepten", "waterdiepte bij overstroming", "waterdiepte bij een overstroming", "flood depth", "flood depths"].map((k) => [k, "overstromingsdiepte"]),
