@@ -17,8 +17,9 @@ import { approximate } from "../shared/pdok.ts";
 import { CHUNK_TIMEOUT_MS, DAY_S, dailyUrl, fetchDailyEach, knmiToday } from "./client.ts";
 import { checkChoice, stationCount, variablesGiven, type StationArgs } from "./select.ts";
 import { RAIN_NOTE } from "./shape.ts";
+import { dueOf, hasCertain, missingNotes, missingError, type Missing } from "./silent.ts";
 import { clampPeriod, decadeChunks, latestDay, resolvePeriod, type Chunk, type Period } from "./period.ts";
-import { fetchStations, leftOutNote, nearbyStations, lackingGroups, nearestEnough, resolveStations, unmeasuredNote, type Ranked, type Station } from "./stations.ts";
+import { fetchStations, leftOutNote, nearbyStations, profileNotes, lackingGroups, nearestEnough, resolveStations, unmeasuredNote, type Ranked, type Station } from "./stations.ts";
 import {
   addChunk, bucketCount, codesFor, effectiveEnd, estimateBytes, GROUPS, newState, stationRows, widenPeriod,
   type Ctx, type Group, type Per, type State, type StationRows,
@@ -102,7 +103,7 @@ const pickByPlace = Effect.fn("knmi.summaryPlace")(function* (all: readonly Stat
   const best = bestCandidate(near.candidates, p) ?? near.first;
   const later = passedOver(near.candidates.slice(0, near.candidates.indexOf(best)));
   const lacking = variablesGiven(input.variabelen) ? [] : unmeasuredNote(best.station, groups);
-  return { stations: [{ station: best.station, afstandKm: best.afstandKm }], notes: [...leftOutNote(near.skipped, best.afstandKm), ...later, ...lacking], plaats: near.place.naam, ...approximate(near.place) };
+  return { stations: [{ station: best.station, afstandKm: best.afstandKm }], notes: [...profileNotes(all), ...leftOutNote(near.skipped, best.afstandKm), ...later, ...lacking], plaats: near.place.naam, ...approximate(near.place) };
 });
 
 function byNames(all: readonly Station[], names: readonly string[], groups: readonly Group[]): Picked {
@@ -118,6 +119,8 @@ interface Entry {
   station: Station;
   afstandKm?: number;
   state: State;
+  /** The chunks without rows that should, or might, have them. */
+  missing: Missing[];
 }
 
 /**
@@ -129,16 +132,33 @@ function mayHaveData(s: Station, c: Chunk): boolean {
   return Number(c.tot.slice(0, 4)) >= s.sinds - 1 && (s.tot === null || Number(c.van.slice(0, 4)) <= s.tot + 1);
 }
 
-const fetchAll = Effect.fn("knmi.summaryFetch")(function* (entries: readonly Entry[], codes: readonly string[], chunks: readonly Chunk[]): Effect.fn.Return<void, Fail, Upstream | Cache> {
-  yield* Effect.forEach(
-    chunks,
-    (chunk) => {
-      const states = new Map(entries.filter((e) => mayHaveData(e.station, chunk)).map((e) => [e.station.code, e.state]));
-      return fetchDailyEach([...states.keys()], ALL_CODES, chunk.van, chunk.tot, { ttlSeconds: chunkTtl(chunk), timeoutMs: CHUNK_TIMEOUT_MS }, (stn, csv) => addChunk(states.get(stn)!, csv, codes));
-    },
-    { concurrency: CHUNK_CONCURRENCY, discard: true },
-  );
+/**
+ * One chunk of the stations that may have data in it. All groups decide what is expected, not the chosen ones: the
+ * cached chunk is shared by every choice of `variabelen`.
+ */
+const fetchChunk = Effect.fn("knmi.summaryChunk")(function* (entries: readonly Entry[], codes: readonly string[], chunk: Chunk, today: string): Effect.fn.Return<void, Fail, Upstream | Cache> {
+  const asked = new Map(entries.filter((e) => mayHaveData(e.station, chunk)).map((e) => [e.station.code, { entry: e, due: dueOf(e.station, "daily", GROUPS, chunk, today) }]));
+  const expect = [...asked].flatMap(([code, a]) => (a.due === "no" ? [] : [code]));
+  yield* fetchDailyEach([...asked.keys()], ALL_CODES, chunk.van, chunk.tot, { ttlSeconds: chunkTtl(chunk), timeoutMs: CHUNK_TIMEOUT_MS, expect }, (stn, csv) => {
+    const { entry, due } = asked.get(stn)!;
+    if (!csv.rows.length && due !== "no") entry.missing.push({ span: chunk, due });
+    addChunk(entry.state, csv, codes);
+  });
 });
+
+function fetchAll(entries: readonly Entry[], codes: readonly string[], chunks: readonly Chunk[], today: string): Effect.Effect<void, Fail, Upstream | Cache> {
+  return Effect.forEach(chunks, (chunk) => fetchChunk(entries, codes, chunk, today), { concurrency: CHUNK_CONCURRENCY, discard: true });
+}
+
+/**
+ * The newest day with a row. "" when the last chunk is missing and no station has rows in it: the newest day of an
+ * older chunk is then not where the data ends.
+ */
+function newestDay(entries: readonly Entry[], last: Chunk | undefined): string {
+  const newest = entries.reduce((m, e) => (e.state.newest > m ? e.state.newest : m), "");
+  const silent = last !== undefined && newest < last.van && entries.some((e) => e.missing.some((m) => m.span.van === last.van));
+  return silent ? "" : newest;
+}
 
 interface Built {
   rows: Record<string, unknown>[];
@@ -176,9 +196,11 @@ function measuredOf(s: Station, groups: readonly Group[]): readonly Group[] {
 function build(entries: readonly Entry[], ctx: Ctx): Built {
   const out: Built = { rows: [], stations: [], notes: [] };
   for (const e of entries) {
-    const r = stationRows(e.station.code, e.state, { ...ctx, measured: measuredOf(e.station, ctx.groups) });
+    const r = stationRows(e.station.code, e.state, { ...ctx, measured: measuredOf(e.station, ctx.groups), missing: e.missing.map((m) => m.span) });
     out.rows.push(...r.rows);
-    out.notes.push(...leftOutOf(e.station.code, r.leftOut, e.state.first, e.state.last, ctx.period.tot));
+    out.notes.push(...missingNotes(e.station, e.missing));
+    // with a missing span the first and last day seen say nothing about the station
+    out.notes.push(...leftOutOf(e.station.code, r.leftOut, e.missing.length ? "" : e.state.first, e.state.last, ctx.period.tot));
     if (r.fewer) out.notes.push(`station ${e.station.code}: ${r.fewer.join(", ")} rests on other years than jaren in some calendar months.`);
     out.notes.push(...gapNotes(e.station.code, r.gaps));
     out.stations.push({ code: e.station.code, naam: e.station.naam, ...(e.afstandKm === undefined ? {} : { afstandKm: e.afstandKm }), dekking: r.dekking });
@@ -194,6 +216,8 @@ interface NoteIn {
   latest: string;
   trace: boolean;
   empty: boolean;
+  /** A chunk is missing: its own note says why rows are not there. */
+  silent: boolean;
   shown: number;
   truncated: boolean;
   lead: readonly string[];
@@ -220,7 +244,7 @@ function notesOf(n: NoteIn): string[] {
   out.push(n.per === "kalendermaand" ? CALENDAR_NOTE : null);
   out.push(...n.built);
   out.push(n.truncated ? `Output cut at ${n.shown} rows: ${smallerHint(n.per)}` : null);
-  out.push(n.empty && n.effective !== null ? "No values: a station may not exist (yet or any more) in this period or not measure these groups; knmi_stations shows meet, sinds and tot." : null);
+  out.push(n.empty && !n.silent && n.effective !== null ? "No values: a station may not exist (yet or any more) in this period or not measure these groups; knmi_stations shows meet, sinds and tot." : null);
   out.push(n.effective === null ? null : CHUNK_NOTE);
   return out.filter((x): x is string => x !== null);
 }
@@ -244,15 +268,17 @@ export const knmiSummary = Effect.fn("knmi.summary")(function* (input: SummaryIn
   const picked = input.bij === undefined ? yield* fromPure(() => byNames(all, input.stations ?? [], groups)) : yield* pickByPlace(all, { ...input, bij: input.bij }, groups, asked);
   const latest = latestDay(today);
   const clamp = clampPeriod(asked, latest);
-  const entries: Entry[] = picked.stations.map((s) => ({ ...s, state: newState() }));
+  const entries: Entry[] = picked.stations.map((s) => ({ ...s, state: newState(), missing: [] }));
   const chunks = clamp.period ? decadeChunks(clamp.period, today) : [];
-  yield* fetchAll(entries, codesFor(groups), chunks);
-  const newest = entries.reduce((m, e) => (e.state.newest > m ? e.state.newest : m), "");
+  yield* fetchAll(entries, codesFor(groups), chunks, today);
+  const newest = newestDay(entries, chunks.at(-1));
   const effective: Period | null = clamp.period && { van: clamp.period.van, tot: effectiveEnd(clamp.period.tot, newest, today) };
   const built: Built = effective ? build(entries, { per, groups, period: effective }) : { rows: [], notes: [], stations: entries.map((e) => ({ code: e.station.code, naam: e.station.naam, dekking: 0 })) };
+  const urls = entries.map((e) => dailyUrl([e.station.code], ALL_CODES, (effective ?? asked).van, (effective ?? asked).tot));
+  if (!built.rows.length && entries.some((e) => hasCertain(e.missing))) return yield* Effect.fail(missingError(entries, urls[0] ?? ""));
   const cut = boundRows(built.rows, MAX_ROW_BYTES);
   const notes = notesOf({
-    groups, per, asked, effective, latest, trace: entries.some((e) => e.state.trace), empty: built.rows.length === 0,
+    groups, per, asked, effective, latest, trace: entries.some((e) => e.state.trace), empty: built.rows.length === 0, silent: entries.some((e) => e.missing.length > 0),
     shown: cut.rows.length, truncated: cut.truncated, lead: [...picked.notes, ...(wide.note ? [wide.note] : [])], built: built.notes,
   });
   return {
@@ -261,7 +287,7 @@ export const knmiSummary = Effect.fn("knmi.summary")(function* (input: SummaryIn
     stations: built.stations,
     eenheden: unitsOf(groups),
     rijen: cut.rows,
-    bron: entries.map((e) => dailyUrl([e.station.code], ALL_CODES, (effective ?? asked).van, (effective ?? asked).tot)),
+    bron: urls,
     notities: notes,
   };
 });

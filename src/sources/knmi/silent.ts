@@ -79,7 +79,7 @@ export function silentNotes(silent: readonly Silent[], span: string, gauges = fa
   });
 }
 
-export function hasCertain(silent: readonly Silent[]): boolean {
+export function hasCertain(silent: readonly { due: Due }[]): boolean {
   return silent.some((s) => s.due === "yes");
 }
 
@@ -94,4 +94,36 @@ export function silentError(silent: readonly Silent[], span: string, url: string
 
 export function spanOf(p: Period): string {
   return `${p.van}/${p.tot}`;
+}
+
+/** A part of the period without rows of one station or gauge (summary and rain are fetched in parts). */
+export interface Missing {
+  span: Period;
+  due: Silent["due"];
+}
+
+/** Spans in order, adjacent or overlapping ones joined: "1991-01-01/2010-12-31, 2021-01-01/2026-12-19". */
+function spansOf(missing: readonly Missing[]): string {
+  const out: Period[] = [];
+  for (const { span } of [...missing].sort((a, b) => (a.span.van < b.span.van ? -1 : 1))) {
+    const last = out.at(-1);
+    if (!last || span.van > addDays(last.tot, 1)) out.push({ van: span.van, tot: span.tot });
+    else if (span.tot > last.tot) last.tot = span.tot;
+  }
+  return out.map(spanOf).join(", ");
+}
+
+/** The notes of one station's missing parts. */
+export function missingNotes(station: Silent["station"], missing: readonly Missing[]): string[] {
+  return (["yes", "unsure"] as const).flatMap((due) => {
+    const these = missing.filter((m) => m.due === due);
+    return these.length ? silentNotes([{ station, due }], spansOf(these)).map((n) => `${n} Rows that touch these dates are left out.`) : [];
+  });
+}
+
+/** `silentError` for parts: the stations and spans that certainly should have had rows. */
+export function missingError(entries: readonly { station: Silent["station"]; missing: readonly Missing[] }[], url: string, gauges = false): UpstreamError {
+  const certain = entries.filter((e) => hasCertain(e.missing));
+  const spans = certain.flatMap((e) => e.missing.filter((m) => m.due === "yes"));
+  return silentError(certain.map((e) => ({ station: e.station, due: "yes" })), spansOf(spans), url, gauges);
 }

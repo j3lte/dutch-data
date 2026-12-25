@@ -475,6 +475,17 @@ export interface Ctx {
   period: Period;
   /** The chosen groups this station measures (its profile): only these decide `compleet`. Default: all `groups`. */
   measured?: readonly Group[];
+  /** Spans KNMI gave no rows for although it should, or might, have: buckets that touch them are left out. */
+  missing?: readonly Period[];
+}
+
+/** Labels of the buckets that touch a missing span (kalendermaand: the calendar months it holds), never a low sum. */
+function missingLabels(c: Ctx): Set<string> {
+  const spans = c.missing ?? [];
+  if (!spans.length) return new Set();
+  // the spans are a handful (decades), so this stays linear in the months
+  const touched = monthsOf(c.period).map((ym) => extentOf(c.per, ym, c.period)).filter((e) => spans.some((s) => overlap(e, s) > 0));
+  return new Set(touched.map((e) => e.label));
 }
 
 interface Part {
@@ -499,7 +510,8 @@ function bucketsOf(st: State, c: Ctx): Bucket[] {
     }
     b.parts.push({ acc, ext: extentOf("maand", ym, c.period) });
   }
-  return [...by.values()];
+  const missing = missingLabels(c);
+  return [...by.values()].filter((b) => !missing.has(b.ext.label));
 }
 
 function mergedOf(parts: readonly Part[]): Acc {
@@ -648,7 +660,7 @@ export function stationRows(station: number, st: State, c: Ctx): StationRows {
   const rows: Row[] = calendar?.rows ?? buckets.flatMap<Row>((b) => plainRow(station, b, c) ?? []);
   const gaps = gapsIn(calendar?.gaps ?? buckets.map((b) => unexplained(b, c)));
   // expected labels of the period minus rows: also the buckets before the station's first data (no CSV rows at all)
-  const leftOut = c.per === "kalendermaand" ? 0 : bucketCount(c.per, c.period) - rows.length;
+  const leftOut = c.per === "kalendermaand" ? 0 : bucketCount(c.per, c.period) - rows.length - missingLabels(c).size;
   const main = MAIN_N[c.groups[0] ?? "temperatuur"];
   let n = 0;
   for (const a of st.months.values()) n += a[main];
