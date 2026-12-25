@@ -77,6 +77,14 @@ const WFS = /service=wfs|\/wfs\b/i;
 const WMS = /service=wms|\/wms\b/i;
 const WCS = /service=wcs|\/wcs\b/i;
 const ATOM = /atom/i;
+/** A WMS address by its URL; ArcGIS calls its WMS `WMSServer`. */
+const WMS_ADDRESS = /service=wms|\/wms\b|\/wmsserver\b/i;
+const HTTP_URL = /^https?:\/\//i;
+const CSV_FILE = /\.csv($|\?)/i;
+/** Formats and file names that are certainly no CSV file. */
+const NOT_CSV_FORMATS: ReadonlySet<string> = new Set(["ZIP", "SHP", "GPKG", "TIFF", "GEOTIFF", "PDF", "XLSX", "XLS", "ODS", "JSON", "GEOJSON", "XML", "GML", "KML", "TAR XZ"]);
+const NOT_CSV_FILE = /\.(zip|tiff?|gpkg|shp|pdf|xlsx?|ods|json|geojson|xml|gml|kml|7z|gz)($|\?)/i;
+const LAYER_PARAM = /^(query_)?layers$/i;
 const ARCGIS = /\/(FeatureServer|MapServer)\b/;
 const SPARQL = /sparql/i;
 const FILE_FORMAT = /^(CSV|XLSX|XLS|ODS|JSON|GEOJSON|GPKG|SHP|ZIP|XML|GML|KML|TAR XZ)$/;
@@ -113,6 +121,51 @@ interface Res {
   name: string;
   format: string;
   url: string;
+}
+
+export function isWmsUrl(url: string): boolean {
+  return WMS_ADDRESS.test(url);
+}
+
+/** A resource that is a map layer service, whether or not that service still exists. */
+export interface WmsLink {
+  /** 1-based resource number, as `resource` takes it. */
+  nr: number;
+  naam: string;
+  url: string;
+  /** The layers its URL names (`layers=`). */
+  lagen: string[];
+  /** The retired service it is on. */
+  weg?: string;
+}
+
+function urlLayers(url: string): string[] {
+  const query = url.split("#", 1)[0]?.split("?").slice(1).join("?");
+  const out: string[] = [];
+  for (const [k, v] of new URLSearchParams(query)) if (LAYER_PARAM.test(k)) out.push(...v.split(","));
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+
+function isWmsResource(x: Res): boolean {
+  if (!HTTP_URL.test(x.url)) return false;
+  return x.format === "WMS" || (isWmsUrl(x.url) && x.format !== "WFS" && x.format !== "WCS");
+}
+
+export function wmsLinks(d: CkanPackage): WmsLink[] {
+  const out: WmsLink[] = [];
+  for (const [i, x] of resourcesOf(d).entries()) {
+    if (!isWmsResource(x)) continue;
+    const weg = goneService(x.url);
+    out.push({ nr: i + 1, naam: x.name, url: x.url, lagen: urlLayers(x.url), ...(weg ? { weg } : {}) });
+  }
+  return out;
+}
+
+/** Whether the download at `url` is certainly no CSV file, by its address or the format the record gives it. */
+export function notCsv(d: CkanPackage, url: string): boolean {
+  if (CSV_FILE.test(url)) return false;
+  const format = resourcesOf(d).find((r) => r.url === url)?.format ?? "?";
+  return format !== "CSV" && (NOT_CSV_FORMATS.has(format) || NOT_CSV_FILE.test(url));
 }
 
 /** What the rules look at: identifier, authority and resources of one record. */

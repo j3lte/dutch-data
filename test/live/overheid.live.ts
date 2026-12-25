@@ -303,6 +303,33 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "point: a heat map by dataset name (GeoServer raster)",
+    async run() {
+      const r = obj(await callTool("overheid_query", { dataset: "30398-stedelijk-hitte-eiland-effect--uhi--in-nederland", point: "136700,455850" }));
+      assert(r.type === "wms" && Math.abs(Number(r.waarde) - 2.186876) < 1e-5, `waarde ${String(r.waarde)}`);
+      assert(String(r.let).includes("eenheid en jaar"), `let ${String(r.let)}`);
+    },
+  },
+  {
+    name: "point: AHN height by URL and layer, and no data under a building (MapServer raster)",
+    async run() {
+      const ahn = { dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0", layer: "dtm_05m" };
+      const r = obj(await callTool("overheid_query", { ...ahn, point: "140000.25,455000.25" }));
+      assert(Math.abs(Number(r.waarde) - 2.0363) < 1e-6, `waarde ${String(r.waarde)}`);
+      const none = obj(await callTool("overheid_query", { ...ahn, point: "121392.52,487418.75" }));
+      assert(none.waarde === null && String(none.let).includes("geen data"), `waarde ${String(none.waarde)}`);
+    },
+  },
+  {
+    name: "point: a polygon layer",
+    async run() {
+      const dataset = "81524-groenpercentage-per-gemeente-wijk-buurt";
+      await rejects(callTool("overheid_query", { dataset, point: "52.0907,5.1214" }), /names several layers/);
+      const r = obj(await callTool("overheid_query", { dataset, point: "52.0907,5.1214", layer: "rivm_2022_groenpercentage_kaart_per_gemeente" }));
+      assert(Number(r.totaal) === 1 && JSON.stringify(r.objecten).includes("Utrecht"), `objecten ${JSON.stringify(r.objecten)}`);
+    },
+  },
+  {
     name: "query sibling handoff",
     async run() {
       await rejects(callTool("overheid_query", { dataset: "5251-geregistreerde-misdrijven--soort-misdrijf--wijk--buurt--maandcijfers" }), /politie-data/);

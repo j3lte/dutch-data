@@ -1,0 +1,449 @@
+// overheid_query `point`: one value of a WMS map layer at one place. Offline.
+import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
+import { HostResolver } from "../../../src/core/http/public-url.ts";
+import { UpstreamSettings } from "../../../src/core/http/settings.ts";
+import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
+import type { ToolDef } from "../../../src/core/tool.ts";
+import { source } from "../../../src/sources/overheid/index.ts";
+import { PDOK_INDEX_URL } from "../../../src/sources/overheid/pdok-index.ts";
+import { json, runTest, text, world, type Route } from "../../support/effect.ts";
+import { INDEX_BODY } from "./pdok-fixture.ts";
+
+type Obj = Record<string, unknown>;
+
+const PUBLIC_IP = "93.184.216.34";
+const WMS = "https://maps.example.nl/geo/wms";
+const OTHER = "https://other.example.nl/geo/wms";
+const RD = "136700,455850";
+const fmtUri = (f: string) => `http://publications.europa.eu/resource/authority/file-type/${f}`;
+
+interface LayerDef {
+  name: string;
+  queryable?: boolean;
+  abstract?: string;
+  children?: LayerDef[];
+  extra?: string;
+}
+
+function layerXml(l: LayerDef): string {
+  const attr = (l.queryable ?? true) ? ' queryable="1"' : ' queryable="0"';
+  const abstract = l.abstract ? `<Abstract>${l.abstract}</Abstract>` : "";
+  return `<Layer${attr}><Name>${l.name}</Name><Title>Titel ${l.name}</Title>${abstract}<CRS>EPSG:28992</CRS><CRS>CRS:84</CRS>${l.extra ?? ""}${(l.children ?? []).map(layerXml).join("")}</Layer>`;
+}
+
+function caps(layers: LayerDef[]): string {
+  return `<WMS_Capabilities version="1.3.0"><Service><Title>Dienst</Title></Service><Capability><Request><GetFeatureInfo><Format>application/json</Format></GetFeatureInfo></Request><Layer><Title>root</Title>${layers.map(layerXml).join("")}</Layer></Capability></WMS_Capabilities>`;
+}
+
+const HEAT: LayerDef[] = [{ name: "heat", abstract: "Hitte in graden C." }];
+const THREE: LayerDef[] = [{ name: "per_gemeente" }, { name: "per_wijk" }, { name: "per_buurt" }];
+
+const grid = (properties: Obj) => ({ features: [{ type: "Feature", id: "", geometry: null, properties }] });
+const cell = (x: number, y: number, value: string) => ({ type: "Feature", geometry: { type: "Point", coordinates: [x, y] }, properties: { value_list: value, class: "klasse A" } });
+const object = (properties: Obj) => ({ type: "Feature", id: "x.1", geometry: { type: "Point", coordinates: [1, 2] }, properties });
+
+function res(name: string, format: string, url: string): Obj {
+  return { name, format: fmtUri(format), url };
+}
+function record(resources: Obj[], extra: Obj = {}): Obj {
+  return { name: "kaart", title: "Een kaart", notes: "Uitleg van de dataset.", modified: "2020-01-01T00:00:00", resources, ...extra };
+}
+const HEAT_RECORD = record([res("heat", "WMS_SRVC", `${WMS}?request=GetCapabilities`), res("download GIS bestand", "ZIP", "https://maps.example.nl/heat.zip")]);
+
+interface Fakes {
+  record?: Obj;
+  /** capabilities by service URL path host */
+  caps?: Record<string, string | (() => Response)>;
+  info?: unknown;
+  geocode?: Obj;
+  hits?: Obj[];
+}
+
+function routes(f: Fakes): Route {
+  return (u, call) => {
+    const host = call.headers.host ?? u.host;
+    if (u.href === PDOK_INDEX_URL) return json(INDEX_BODY);
+    if (u.pathname.endsWith("/package_show")) return json({ success: true, result: f.record ?? HEAT_RECORD });
+    if (u.pathname.endsWith("/package_search")) return json({ success: true, result: { count: (f.hits ?? []).length, results: f.hits ?? [], search_facets: {} } });
+    if (u.pathname.includes("/locatieserver/")) return json({ response: { numFound: f.geocode ? 1 : 0, docs: f.geocode ? [f.geocode] : [] } });
+    const request = u.searchParams.get("request");
+    if (request === "GetCapabilities") {
+      const c = f.caps?.[host] ?? caps(HEAT);
+      return typeof c === "string" ? text(c, 200, "text/xml") : c();
+    }
+    if (request === "GetFeatureInfo") return typeof f.info === "function" ? (f.info as () => Response)() : json(f.info ?? grid({ GRAY_INDEX: 2.186876 }));
+    return undefined;
+  };
+}
+
+const tool = source.tools.find((t) => t.name === "overheid_query") as ToolDef;
+
+function outcome(input: Obj, f: Fakes = {}, name: ToolDef = tool): Promise<ToolOutcome> {
+  return runTest(
+    runTool(name, input, { decode: true, deadline: false, format: "json" }).pipe(
+      Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), backoffMs: 1 }),
+      Effect.provideService(HostResolver, async (host: string) => [{ address: host.startsWith("intern.") ? "10.0.0.5" : PUBLIC_IP, family: 4 }]),
+    ),
+    { route: routes(f) },
+  );
+}
+
+async function answer(input: Obj, f: Fakes = {}): Promise<Obj> {
+  const o = await outcome(input, f);
+  if (o.isError) throw new Error(o.text);
+  return JSON.parse(o.text) as Obj;
+}
+
+async function refusal(input: Obj, f: Fakes = {}): Promise<string> {
+  const o = await outcome(input, f);
+  expect(o.isError).toBe(true);
+  return o.text;
+}
+
+const at = (extra: Obj = {}) => ({ dataset: "kaart", point: RD, ...extra });
+const lets = (r: Obj) => ((r.let ?? []) as string[]).join("\n");
+const mapCalls = () => world().calls.filter((c) => c.url.includes("request=Get"));
+
+describe("refusals before any request", () => {
+  const given: [string, unknown][] = [
+    ["schema", true],
+    ["filter", ["a=1"]],
+    ["where", "a=1"],
+    ["select", ["a"]],
+    ["group", ["a"]],
+    ["agg", "count"],
+    ["order", "a"],
+    ["offset", 5],
+    ["count", true],
+    ["bbox", [4, 52, 5, 53]],
+    ["geo", true],
+    ["gebied", "Utrecht"],
+    ["type", "wfs"],
+  ];
+  test.each(given)("%s with point", async (key, value) => {
+    const t = await refusal(at({ [key]: value }));
+    expect(t).toContain(`\`${key}\``);
+    expect(t).toContain("point reads one map value; ask rows without it");
+    expect(world().calls).toHaveLength(0);
+  });
+  test("empty values and limit are no request for rows", async () => {
+    const r = await answer(at({ limit: 3, filter: [], schema: false, offset: 0 }));
+    expect(r.waarde).toBe(2.186876);
+  });
+  test("an empty point", async () => {
+    expect(await refusal({ dataset: "kaart", point: " " })).toContain("point is empty");
+    expect(world().calls).toHaveLength(0);
+  });
+});
+
+describe("the output", () => {
+  test("one raster value, with the place, the request and the unit note", async () => {
+    const r = await answer(at());
+    expect(Object.keys(r)).toEqual(["dataset", "titel", "type", "endpoint", "laag", "laagTitel", "punt", "request", "waarde", "veld", "omschrijving", "gewijzigd", "let"]);
+    expect(r).toMatchObject({ dataset: "kaart", titel: "Een kaart", type: "wms", endpoint: WMS, laag: "heat", laagTitel: "Titel heat", waarde: 2.186876, veld: "GRAY_INDEX", omschrijving: "Hitte in graden C.", gewijzigd: "2020-01-01" });
+    expect(r.punt).toMatchObject({ naam: RD, x: 136700, y: 455850 });
+    expect(r.request).toContain("request=GetFeatureInfo");
+    expect(lets(r)).toContain("eenheid en jaar staan niet in het antwoord van de kaartdienst");
+    expect(lets(r)).not.toContain("omgerekend");
+  });
+  test("without a layer abstract the record's notes, cut at 500", async () => {
+    const r = await answer(at(), { record: record([res("heat", "WMS", WMS)], { notes: "n".repeat(900) }), caps: { "maps.example.nl": caps([{ name: "heat" }]) } });
+    expect((r.omschrijving as string).length).toBe(500);
+    expect(r.omschrijving as string).toEndWith("…");
+  });
+  test("no data: null, the raw code and no unit note", async () => {
+    const r = await answer(at(), { info: grid({ GRAY_INDEX: -9999 }) });
+    expect(r).toMatchObject({ waarde: null, ruweWaarde: -9999 });
+    expect(lets(r)).toContain("geen data");
+    expect(lets(r)).not.toContain("eenheid");
+  });
+  test("a doubtful number is not a value", async () => {
+    const r = await answer(at(), { info: grid({ GRAY_INDEX: 255 }) });
+    expect(r).toMatchObject({ waarde: null, ruweWaarde: 255 });
+    expect(lets(r)).toContain("twijfelachtig");
+    expect(lets(r)).toContain("eenheid");
+  });
+  test("more bands are colours, not a measurement", async () => {
+    const r = await answer(at(), { info: grid({ RED_BAND: 10, GREEN_BAND: 20 }) });
+    expect(r.waarden).toEqual({ RED_BAND: 10, GREEN_BAND: 20 });
+    expect(r).not.toHaveProperty("waarde");
+    expect(lets(r)).toContain("geen meting");
+  });
+  test("MapServer cells on an edge: class, cell and the range around it", async () => {
+    const info = { features: [cell(136699.75, 455850.25, "2.05"), cell(136700.25, 455850.25, "2.03"), cell(136699.75, 455849.75, "2.04"), cell(136700.25, 455849.75, "2.0371")] };
+    const r = await answer(at(), { info });
+    expect(r).toMatchObject({ waarde: 2.0371, veld: "value_list", klasse: "klasse A", cel: { x: 136700.25, y: 455849.75 } });
+    expect(lets(r)).toContain("4 cellen, van 2.03 tot 2.05");
+  });
+  test("nothing at the point: waarde null, never 0", async () => {
+    const r = await answer(at(), { info: { features: [] } });
+    expect(r.waarde).toBeNull();
+    expect(lets(r)).toContain("geen data of buiten");
+    expect(lets(r)).toContain("Lijnen en punten");
+    expect(lets(r)).not.toContain("eenheid");
+    expect(lets(r)).not.toContain("adrespunt");
+  });
+  test("objects: at most 10, uniform, no-data fields named, long text cut", async () => {
+    const info = { features: Array.from({ length: 12 }, (_, i) => object(i === 0 ? { naam: "x".repeat(900), pct: -9999 } : { naam: `n${i}` })) };
+    const r = await answer(at(), { info });
+    expect(r).toMatchObject({ totaal: 12, getoond: 10 });
+    const rows = r.objecten as Obj[];
+    expect(rows).toHaveLength(10);
+    expect(Object.keys(rows[1] as Obj)).toEqual(["naam", "pct"]);
+    expect((rows[0] as Obj).naam as string).toHaveLength(501);
+    expect((rows[0] as Obj).pct).toBeNull();
+    expect(lets(r)).toContain("pct");
+    expect(lets(r)).toContain("10 van 12");
+    expect(lets(r)).toContain("eenheid");
+    expect(r).not.toHaveProperty("waarde");
+  });
+  test("objects at a coarse scale can lie further off", async () => {
+    const layer = { name: "heat", extra: "<MinScaleDenominator>5000</MinScaleDenominator>" };
+    const r = await answer(at(), { info: { features: [object({ a: 1 })] }, caps: { "maps.example.nl": caps([layer]) } });
+    expect(lets(r)).toContain("objecten tot");
+  });
+  test("the server's feature limit is said", async () => {
+    const r = await answer(at(), { info: { features: Array.from({ length: 50 }, (_, i) => object({ i })) } });
+    expect(lets(r)).toContain("er kunnen er meer zijn");
+  });
+  test("coarse scale, time dimension, kept parameters", async () => {
+    const layer = { name: "heat", extra: '<MinScaleDenominator>5000</MinScaleDenominator><Dimension name="time" default="2022">2020,2022</Dimension>' };
+    const r = await answer(at(), { caps: { "maps.example.nl": caps([layer]) } });
+    expect(lets(r)).toContain("cel tot");
+    expect(lets(r)).toContain('dimensie "time"');
+    expect(lets(r)).toContain("2022");
+    const p = await answer({ dataset: `${WMS}?time=2020&map=a`, point: RD }, { caps: { "maps.example.nl": caps([layer]) } });
+    expect(lets(p)).toContain("parameters die het antwoord veranderen: time");
+    expect(lets(p)).not.toContain('dimensie "time"');
+  });
+  test("a geocoded address is the BAG point, and a conversion is said", async () => {
+    const geocode = { type: "adres", weergavenaam: "Dam 1, 1012JS Amsterdam", centroide_ll: "POINT(4.8926 52.3731)", centroide_rd: "POINT(121000 487000)" };
+    const layer = { name: "heat", extra: "" };
+    const r = await answer({ dataset: "kaart", point: "Dam 1, Amsterdam" }, { geocode, caps: { "maps.example.nl": caps([layer]).replace("<CRS>CRS:84</CRS>", "") } });
+    expect(r.punt).toMatchObject({ naam: "Dam 1, 1012JS Amsterdam", lat: 52.3731, lon: 4.8926 });
+    expect(lets(r)).toContain("BAG-adrespunt");
+    expect(lets(r)).toContain("omgerekend naar EPSG:28992");
+  });
+  test("a place that is no address is refused before the map service", async () => {
+    const t = await refusal({ dataset: "kaart", point: "Utrecht" }, { geocode: { type: "gemeente", weergavenaam: "Gemeente Utrecht", centroide_ll: "POINT(5.1 52.09)" } });
+    expect(t).toContain('point "Utrecht" is not an address');
+    expect(mapCalls()).toHaveLength(0);
+  });
+});
+
+describe("which WMS service", () => {
+  test("a record without WMS names the way to its rows", async () => {
+    const t = await refusal(at(), { record: record([res("laag", "WFS_SRVC", "https://maps.example.nl/geo/wfs")]) });
+    expect(t).toContain("has no WMS map layer");
+    expect(t).toContain("`gebied`, `bbox` or `filter`");
+    expect(mapCalls()).toHaveLength(0);
+  });
+  test("a record with a CSV and no WMS: filter", async () => {
+    const t = await refusal(at(), { record: record([res("data", "CSV", "https://maps.example.nl/a.csv")]) });
+    expect(t).toContain("`filter`");
+    expect(t).not.toContain("gebied");
+  });
+  test("a WMS on a retired service", async () => {
+    const t = await refusal(at(), { record: record([res("x", "WMS", "https://geodata.nationaalgeoregister.nl/x/wms"), res("data", "CSV", "https://maps.example.nl/a.csv")]) });
+    expect(t).toContain("no longer exists");
+    expect(t).toContain("geodata.nationaalgeoregister.nl");
+    expect(t).toContain("`filter`");
+  });
+  test("only links that are gone", async () => {
+    const t = await refusal(at(), { record: record([res("x", "WMS", "https://geodata.nationaalgeoregister.nl/x/wms")]) });
+    expect(t).toContain("no longer exists");
+    expect(t).toContain("overheid_route");
+  });
+  test("a dataset another skill covers keeps that refusal", async () => {
+    const t = await refusal(at(), { record: record([res("x", "WMS", WMS)], { identifier: "https://opendata.cbs.nl/ODataApi/OData/83765NED" }) });
+    expect(t).toContain("covered by skill cbs-data");
+    expect(mapCalls()).toHaveLength(0);
+  });
+  test.each([
+    ["https://maps.example.nl/geo/ows?service=WFS"],
+    ["https://services.example.nl/arcgis/rest/services/x/MapServer"],
+    ["m9d7-ebf2"],
+    ["https://maps.example.nl/a.csv"],
+  ])("a direct rows address is refused: %s", async (dataset) => {
+    const t = await refusal({ dataset, point: RD });
+    expect(t).toContain("no WMS address");
+    expect(world().calls).toHaveLength(0);
+  });
+  test.each([[`${WMS}?service=WMS&request=GetCapabilities`], ["https://maps.example.nl/arcgis/services/x/MapServer/WMSServer?request=GetCapabilities"], ["https://maps.example.nl/kaartdienst"]])(
+    "a direct map address is read: %s",
+    async (dataset) => {
+      const r = await answer({ dataset, point: RD });
+      expect(r.waarde).toBe(2.186876);
+      expect(r).not.toHaveProperty("dataset");
+    },
+  );
+  test("`resource` picks a service; a resource that is no WMS is refused", async () => {
+    const two = record([res("heat", "WMS", WMS), res("heat", "WMS", OTHER), res("zip", "ZIP", "https://maps.example.nl/a.zip")]);
+    const r = await answer(at({ resource: "2" }), { record: two });
+    expect(r.endpoint).toBe(OTHER);
+    expect(lets(r)).not.toContain("meer WMS-diensten");
+    const t = await refusal(at({ resource: "3" }), { record: two });
+    expect(t).toContain("resource 3 of kaart is not a WMS map");
+    expect(t).toContain("1=heat");
+  });
+  test("`resource` picks among resources that share one address", async () => {
+    const same = record(THREE.map((l) => res(l.name, "WMS", `${WMS}?request=GetCapabilities`)));
+    const r = await answer(at({ resource: "2" }), { record: same, caps: { "maps.example.nl": caps(THREE) } });
+    expect(r.laag).toBe("per_wijk");
+  });
+  test("a chosen resource on a retired service says so, though others are live", async () => {
+    const t = await refusal(at({ resource: "1" }), { record: record([res("x", "WMS", "https://geodata.nationaalgeoregister.nl/x/wms"), res("y", "WMS", WMS)]) });
+    expect(t).toContain("no longer exists");
+    expect(t).toContain("2=y");
+  });
+  test("several services: the first, and the others are named", async () => {
+    const r = await answer(at(), { record: record([res("heat", "WMS", WMS), res("noise", "WMS", OTHER)]) });
+    expect(r.endpoint).toBe(WMS);
+    expect(lets(r)).toContain("meer WMS-diensten");
+    expect(lets(r)).toContain("2=noise");
+  });
+  test("`layer` points to the service that has it", async () => {
+    const f = { record: record([res("heat", "WMS", WMS), res("x", "WMS", OTHER)]), caps: { "other.example.nl": caps([{ name: "noise" }]) } };
+    const r = await answer(at({ layer: "noise" }), f);
+    expect(r).toMatchObject({ endpoint: OTHER, laag: "noise" });
+  });
+  test("a broken first service does not hide the layer in the second; else its failure is the answer", async () => {
+    const f = { record: record([res("heat", "WMS", WMS), res("x", "WMS", OTHER)]), caps: { "maps.example.nl": () => text("<html></html>", 200, "text/html"), "other.example.nl": caps([{ name: "noise" }]) } };
+    expect((await answer(at({ layer: "noise" }), f)).laag).toBe("noise");
+    const t = await refusal(at({ layer: "zzz" }), f);
+    expect(t).toContain("maps.example.nl");
+  });
+});
+
+describe("which layer", () => {
+  const rec = (...names: string[]) => record(names.map((n) => res(n, "WMS", `${WMS}?request=GetCapabilities`)));
+  const three = { "maps.example.nl": caps(THREE) };
+  test("`layer`, unknown: near names", async () => {
+    const t = await refusal(at({ layer: "per_wjk" }), { record: rec("per_wijk"), caps: three });
+    expect(t).toContain('no layer "per_wjk"');
+    expect(t).toContain("per_wijk");
+  });
+  test("the one layer the record names", async () => {
+    expect((await answer(at(), { record: rec("per_wijk"), caps: three })).laag).toBe("per_wijk");
+  });
+  test("the layer in the record's URL", async () => {
+    const r = await answer(at(), { record: record([res("Web Map Service", "WMS", `${WMS}?layers=per_buurt&request=GetMap`)]), caps: three });
+    expect(r.laag).toBe("per_buurt");
+  });
+  test("several named layers: they are listed", async () => {
+    const t = await refusal(at(), { record: rec("per_gemeente", "per_wijk", "per_buurt"), caps: three });
+    expect(t).toContain("per_gemeente (Titel per_gemeente)");
+    expect(t).toContain("per_buurt");
+    expect(t).toContain("`layer`");
+  });
+  test("a named group: its one queryable child", async () => {
+    const tree = [{ name: "g", children: [{ name: "drawn", queryable: false }, { name: "kid" }] }, { name: "other" }];
+    expect((await answer(at(), { record: rec("g"), caps: { "maps.example.nl": caps(tree) } })).laag).toBe("kid");
+  });
+  test("a named group with several: listed", async () => {
+    const tree = [{ name: "g", children: [{ name: "a" }, { name: "b" }] }, { name: "other" }];
+    const t = await refusal(at(), { record: rec("g"), caps: { "maps.example.nl": caps(tree) } });
+    expect(t).toContain("a (Titel a)");
+    expect(t).not.toContain("other");
+  });
+  test("a named group without a queryable child never becomes another layer", async () => {
+    const tree = [{ name: "g", children: [{ name: "drawn", queryable: false }] }, { name: "other" }];
+    const t = await refusal(at(), { record: rec("g"), caps: { "maps.example.nl": caps(tree) } });
+    expect(t).toContain("has no queryable layer");
+  });
+  test("no name matches: the only queryable layer", async () => {
+    const r = await answer(at(), { record: rec("Een mooie titel") });
+    expect(r.laag).toBe("heat");
+  });
+  test("a layer named in the address that the service lacks is said", async () => {
+    const r = await answer({ dataset: `${WMS}?layers=weg&request=GetMap`, point: RD });
+    expect(r.laag).toBe("heat");
+    expect(lets(r)).toContain('"weg"');
+  });
+  test("no name matches, several layers: the service's are listed, at most 30", async () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ name: `q${String(i).padStart(2, "0")}` }));
+    const t = await refusal(at(), { record: rec("titel"), caps: { "maps.example.nl": caps(many) } });
+    expect(t).toContain("q29 (Titel q29)");
+    expect(t).not.toContain("q30 ");
+    expect(t).toContain("and 10 more");
+  });
+});
+
+describe("errors are results with isError", () => {
+  test("an exception report", async () => {
+    const t = await refusal(at(), { info: () => text('<ServiceExceptionReport><ServiceException code="x">Java heap space</ServiceException></ServiceExceptionReport>', 200, "text/xml") });
+    expect(t).toContain("Java heap space");
+    expect(t).toContain("no value was read");
+  });
+  test("a private address is never fetched", async () => {
+    for (const dataset of ["http://127.0.0.1/geo/wms", "https://intern.example.nl/geo/wms"]) {
+      const t = await refusal({ dataset, point: RD });
+      expect(t).toContain("overheid upstream error");
+      expect(world().calls).toHaveLength(0);
+    }
+  });
+  test("a redirect to a private address is not followed", async () => {
+    const t = await refusal(at(), { caps: { "maps.example.nl": () => new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest" } }) } });
+    expect(t).toContain("overheid upstream error");
+    expect(world().calls.filter((c) => c.url.includes("169.254"))).toHaveLength(0);
+  });
+});
+
+describe("without point", () => {
+  const hint = 'overheid_query {dataset: "kaart", point: "<address or lat,lon>"}';
+  test("a WMS record says it is a map", async () => {
+    const t = await refusal({ dataset: "kaart" }, { record: record([res("heat", "WMS", WMS)]) });
+    expect(t).toContain("is a map");
+    expect(t).toContain(hint);
+  });
+  test("a zip download next to a WMS", async () => {
+    for (const extra of [{}, { schema: true }]) {
+      const t = await refusal({ dataset: "kaart", ...extra });
+      expect(t).toContain("is a map");
+      expect(t).toContain(hint);
+      expect(world().calls).toHaveLength(1);
+    }
+  });
+  test("a download that may be a CSV is read", async () => {
+    const csv = record([res("heat", "WMS", WMS), res("data", "CSV", "https://maps.example.nl/download?id=1")]);
+    const o = await outcome({ dataset: "kaart" }, { record: csv });
+    expect(o.text).not.toContain("is a map");
+  });
+  test("the call it suggests keeps the chosen resource", async () => {
+    const t = await refusal({ dataset: "kaart", resource: "1" });
+    expect(t).toContain('overheid_query {dataset: "kaart", resource: "1", point: "<address or lat,lon>"}');
+  });
+  test("a chosen resource stays the caller's choice", async () => {
+    const t = await refusal({ dataset: "kaart", resource: "2" });
+    expect(t).not.toContain("is a map");
+  });
+});
+
+describe("the route tip", () => {
+  const route = source.tools.find((t) => t.name === "overheid_route") as ToolDef;
+  const tip = 'Kaartlaag (WMS), alleen voor één plek: overheid_query {dataset: "kaart", point: "<adres of lat,lon>"}';
+  async function advice(hits: Obj[]): Promise<string[]> {
+    const o = await outcome({ question: "stedelijk hitte eiland" }, { hits }, route);
+    return (JSON.parse(o.text) as Obj).advies as string[];
+  }
+  test("a map with a zip: the tip, and no rows call that would fail", async () => {
+    const tips = await advice([HEAT_RECORD]);
+    expect(tips).toContain(tip);
+    expect(tips.join("\n")).not.toContain("Bevragen");
+    expect(tips.join("\n")).toContain("overheid_dataset");
+  });
+  test("no tip when a hit has rows", async () => {
+    const wfs = { ...record([res("w", "WFS", "https://maps.example.nl/geo/wfs")]), name: "rows" };
+    expect(await advice([HEAT_RECORD, wfs])).not.toContain(tip);
+  });
+  test("a CSV download keeps its call, next to the tip", async () => {
+    const tips = await advice([record([res("heat", "WMS", WMS), res("data", "CSV", "https://maps.example.nl/a.csv")])]);
+    expect(tips.join("\n")).toContain("Bevragen (download)");
+    expect(tips).toContain(tip);
+  });
+  test("no tip for a map on a retired service", async () => {
+    const tips = await advice([record([res("x", "WMS", "https://geodata.nationaalgeoregister.nl/x/wms"), res("z", "ZIP", "https://maps.example.nl/a.zip")])]);
+    expect(tips.join("\n")).not.toContain("Kaartlaag");
+  });
+});

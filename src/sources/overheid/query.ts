@@ -7,7 +7,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
-import { accessOf, classify, goneService, type CkanPackage, type CkanResource, type Toegang, type WfsNames, wfsNames } from "./access.ts";
+import { accessOf, classify, goneService, notCsv, wmsLinks, type CkanPackage, type CkanResource, type Toegang, type WfsNames, wfsNames } from "./access.ts";
 import { arcgis, arcgisSchema } from "./arcgis.ts";
 import { ckan } from "./catalog.ts";
 import { alternative, indexFor, NO_INDEX, swapNote } from "./pdok-answer.ts";
@@ -61,6 +61,10 @@ export interface Target {
   wfs?: WfsNames;
   /** Notes for `let` from resolving the target. */
   notes?: string[];
+  /** A catalog record with a WMS map layer that still exists: `point` reads it. */
+  kaart?: boolean;
+  /** Such a record whose download is no CSV file, so there are no rows (only without `resource` and `type`). */
+  geenCsv?: boolean;
 }
 
 /** data.overheid.nl dataset URL or name → CKAN id. */
@@ -86,6 +90,11 @@ function directTarget(a: string, type: string | undefined): Target | undefined {
   return { type: type ?? (CSV_URL.test(a) ? "download" : classify({ name: "", res_url: [a], res_format: [] }).type), endpoint: a };
 }
 
+/** `directTarget` of a dataset argument as typed. */
+export function directOf(arg: string): Target | undefined {
+  return directTarget(normalizeRdw(arg.trim()), undefined);
+}
+
 /** The endpoint decides, so a 4x4 id, an endpoint URL and a catalog name that resolve to the same RDW set agree. */
 function withRdwHint(t: Target): Target {
   const id = RDW_ENDPOINT.exec(t.endpoint)?.[1]?.toLowerCase();
@@ -101,15 +110,20 @@ export function pickResource(rs: readonly CkanResource[], resource: string): Cka
   return rs.find((x) => x.name?.toLowerCase().includes(want));
 }
 
+/** "1=name (FORMAT)" per resource, for error hints. */
+export function resourceList(rs: readonly CkanResource[]): string[] {
+  return rs.slice(0, 30).map((r, i) => `${i + 1}=${r.name ?? "?"} (${fmt(r.format)})`);
+}
+
 /** The whole dataset, or only the one resource asked for (`list` names the resources in the error). */
-function scope(d: CkanPackage, rs: readonly CkanResource[], resource: string | undefined, list: readonly string[]): CkanPackage {
+export function scope(d: CkanPackage, rs: readonly CkanResource[], resource: string | undefined, list: readonly string[]): CkanPackage {
   if (!resource) return d;
   const r = pickResource(rs, resource);
   if (!r) throw inputError(`resource '${resource}' not found in ${d.name}`, `Resources: ${list.join(" · ")}`);
   return { ...d, identifier: undefined, resources: [r] } as CkanPackage;
 }
 
-const ELSEWHERE_HINT = "Find a live source with overheid_route.";
+export const ELSEWHERE_HINT = "Find a live source with overheid_route.";
 
 /** The resources that still lead somewhere, by number, for the hint of a dead one. */
 function liveResources(rs: readonly CkanResource[], list: readonly string[]): string[] {
@@ -125,7 +139,7 @@ function deadHint(d: CkanPackage, index: PdokIndex): string {
 }
 
 /** The asked resource, or all the record links, is on a service that is gone. */
-const goneError = Effect.fn("overheid.goneError")(function* (d: CkanPackage, scoped: CkanPackage, list: readonly string[]): Effect.fn.Return<never, ToolFailure, Upstream | Cache> {
+export const goneError = Effect.fn("overheid.goneError")(function* (d: CkanPackage, scoped: CkanPackage, list: readonly string[]): Effect.fn.Return<never, ToolFailure, Upstream | Cache> {
   const index = yield* pdokApis();
   const [one] = scoped === d ? [] : (scoped.resources ?? []);
   const others = one ? liveResources(d.resources ?? [], list) : [];
@@ -137,7 +151,7 @@ const goneError = Effect.fn("overheid.goneError")(function* (d: CkanPackage, sco
 });
 
 /** The record's access route. Only without `resource` and `type` may it become the PDOK API of the same title. */
-const accessFor = Effect.fn("overheid.accessFor")(function* (
+export const accessFor = Effect.fn("overheid.accessFor")(function* (
   scoped: CkanPackage,
   swappable: boolean,
 ): Effect.fn.Return<{ t: Toegang; index: PdokIndex }, ToolFailure, Upstream | Cache> {
@@ -149,14 +163,20 @@ const accessFor = Effect.fn("overheid.accessFor")(function* (
 const datasetTarget = Effect.fn("overheid.datasetTarget")(function* (a: string, type: string | undefined, resource: string | undefined): Effect.fn.Return<Target, ToolFailure, Upstream | Cache> {
   const d = yield* ckan<CkanPackage>("package_show", { id: datasetId(a) }, DAY);
   const rs = Array.isArray(d.resources) ? d.resources : [];
-  const list = rs.slice(0, 30).map((r, i) => `${i + 1}=${r.name ?? "?"} (${fmt(r.format)})`);
+  const list = resourceList(rs);
   const scoped = yield* fromPure(() => scope(d, rs, resource, list));
   const { t } = yield* accessFor(scoped, !type && !resource);
   if (t.type === "vervallen") return yield* goneError(d, scoped, list);
   const note = swapNote(scoped, t);
-  const target = { ...targetOf(d, t, type, list), ...(note ? { notes: [note] } : {}) };
+  const target = { ...targetOf(d, t, type, list), ...(note ? { notes: [note] } : {}), ...mapFlags(scoped, t, !type && !resource) };
   return target.type === "wfs" && t.type === "wfs" ? { ...target, wfs: wfsNames(scoped, target.endpoint) } : target;
 });
+
+/** Whether `point` can read this record, and whether that is all there is to read. */
+function mapFlags(d: CkanPackage, t: Toegang, free: boolean): Pick<Target, "kaart" | "geenCsv"> {
+  if (!wmsLinks(d).some((l) => !l.weg)) return {};
+  return { kaart: true, ...(free && t.type === "download" && notCsv(d, t.endpoint ?? "") ? { geenCsv: true } : {}) };
+}
 
 function targetOf(d: CkanPackage, t: Toegang, type: string | undefined, list: string[]): Target {
   return {

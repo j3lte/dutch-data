@@ -8,13 +8,14 @@ import { AppConfig, type Config } from "../../core/config.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
-import { accessOf, type CkanPackage } from "./access.ts";
+import { accessOf, notCsv, wmsLinks, type CkanPackage } from "./access.ts";
 import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
-import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type PackageSearch } from "./catalog.ts";
+import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type Hit, type PackageSearch } from "./catalog.ts";
 import { accessNote, indexFor, listsPdok, searchWithPdok, type Listed } from "./pdok-answer.ts";
 import type { PdokIndex } from "./pdok-index.ts";
 import { pdokByTitle } from "./pdok-match.ts";
 import { cachedDerived, canonical, type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from "./http.ts";
+import { assertNotCovered, pointQuery } from "./kaartpunt.ts";
 import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, runQuery, schema, type Target } from "./query.ts";
 import { advise, bronRow, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
 import { boundJson, boundRows, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../lib/output.ts";
@@ -73,6 +74,7 @@ function routeAnswer(q: string, { cat, datasets: hits, hits: pdok, keys }: Liste
   const ms = route(q, ws);
   const no = nietOpen(q);
   const datasets = hits.map(hitView);
+  const maps = mapHits(cat.records, datasets);
   const ranked = rank(ms, datasets);
   const best = pdok[0];
   return {
@@ -89,8 +91,20 @@ function routeAnswer(q: string, { cat, datasets: hits, hits: pdok, keys }: Liste
       formaten: Object.fromEntries(cat.formaten.slice(0, 6)),
       datasets,
     },
-    advies: advise(ranked, datasets, no, ws, config, best && { hit: best, bronhouder: cat.zoekwijze === "woorden + bronhouder" }),
+    advies: advise(ranked, datasets, no, ws, config, best && { hit: best, bronhouder: cat.zoekwijze === "woorden + bronhouder" }, maps),
   };
+}
+
+/** The hits with a map layer that still exists, and whether that is all they have (a download that is no CSV). */
+function mapHits(records: readonly CkanPackage[], hits: readonly Hit[]): Map<string, boolean> {
+  const byName = new Map(hits.map((h) => [h.naam, h]));
+  const out = new Map<string, boolean>();
+  for (const d of records) {
+    const t = byName.get(d.name)?.toegang;
+    if (!t || t.skill || !wmsLinks(d).some((l) => !l.weg)) continue;
+    out.set(d.name, t.type === "download" && notCsv(d, t.endpoint ?? ""));
+  }
+  return out;
 }
 
 // ---------- overheid_search_datasets (zoek) ----------
@@ -239,23 +253,29 @@ export interface QueryInput {
   type?: string;
   schema?: boolean;
   gebied?: string;
+  point?: string;
 }
 
-const SIBLING_TYPE = /odata|tweede-kamer|rechtspraak/;
-const SIBLING_TOOLS: Record<string, string> = { "cbs-data": "cbs_*", "politie-data": "politie_*", "tweede-kamer": "tk_*", rechtspraak: "rechtspraak_*" };
 /** Access types with a native where expression (SoQL, ArcGIS SQL). */
 const NATIVE_WHERE = new Set(["socrata", "arcgis"]);
 const OUTPUT_KB = Math.round(MAX_OUTPUT_BYTES / 1000);
 
+/** The target has a map layer and no rows: its value is read with `point`. */
+function mapError(t: Target, dataset: string, resource: string | undefined): ToolInputError | undefined {
+  const map = t.type === "wms" || (t.type === "wcs" && t.kaart) || t.geenCsv;
+  if (!map) return undefined;
+  const rest = t.resources?.length ? ` Or pick another resource with \`resource\`: ${t.resources.join(" · ")}` : "";
+  return inputError(
+    `${t.dataset ?? dataset} is a map (WMS${t.geenCsv ? "; its download is not a CSV file" : ""}): it has no rows`,
+    `Read its value at one place: overheid_query {dataset: "${t.dataset ?? dataset}",${resource ? ` resource: "${resource}",` : ""} point: "<address or lat,lon>"}.${rest}`,
+  );
+}
+
 /** A sibling source wraps the dataset, or overheid_query can't speak its access type: an input error with the way out. */
-function assertQueryable(t: Target, dataset: string): void {
-  if (t.skill && SIBLING_TYPE.test(t.type)) {
-    const skill = t.skill.split(":")[0] ?? t.skill;
-    throw inputError(
-      `dataset ${t.dataset ?? dataset} is covered by skill ${skill}`,
-      `Use the ${SIBLING_TOOLS[skill] ?? skill} tools${t.tabel ? ` (table ${t.tabel})` : ""} instead of overheid_query.`,
-    );
-  }
+function assertQueryable(t: Target, dataset: string, resource?: string): void {
+  assertNotCovered(t, dataset);
+  const map = mapError(t, dataset, resource);
+  if (map) throw map;
   if (!isQueryable(t.type)) {
     throw inputError(
       `access type '${t.type}' (${t.endpoint || "no endpoint"}) cannot be queried`,
@@ -372,8 +392,9 @@ const withRecordLayer = Effect.fn("overheid.withRecordLayer")(function* (t: Targ
 });
 
 export const queryDataset = Effect.fn("overheid.queryDataset")(function* (input: QueryInput): OutFn {
+  if (input.point !== undefined) return yield* pointQuery(input, input.point);
   const resolved = yield* resolveTarget(input.dataset, input.type, input.resource);
-  yield* fromPure(() => assertQueryable(resolved, input.dataset));
+  yield* fromPure(() => assertQueryable(resolved, input.dataset, input.resource));
   const { t, i } = yield* withRecordLayer(resolved, input);
   const head = targetHead(t);
   if (i.schema) return { ...head, ...(yield* schema(t.type, t.endpoint, i.layer)), ...notesOf(t.notes ?? []) };

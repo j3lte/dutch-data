@@ -96,7 +96,7 @@ const queryTool = defineTool({
   name: "overheid_query",
   title: "Query a dataset through its own API",
   description:
-    "Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw_* first. Call `schema: true` " +
+    "Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV; or one place on a map (WMS: height, heat, noise, soil): `point`. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw_* first. Call `schema: true` " +
     "first when you don't know the field names. Several resources/layers: pass `resource`/`layer` (the error lists them). " +
     "Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, charging points per city: " +
     "dataset 'hilversum-agol-laadpalen-voorkeurslocaties', filter ['charging_points>=1'], group ['city'].",
@@ -118,6 +118,7 @@ const queryTool = defineTool({
     bbox: optNumList("[minLon, minLat, maxLon, maxLat], WGS84.", { min: 4, max: 4 }),
     geo: optBool("GeoJSON with geometry; keep limit small."),
     gebied: optStr("Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS."),
+    point: optStr("Address, 'lat,lon' or RD 'x,y': the place on the map."),
     layer: optStr("Layer / collection id or name."),
     resource: optStr("Catalog resource: 1-based number or name part."),
     type: optOneOf("Force the access type of a direct URL.", QUERY_TYPES),
