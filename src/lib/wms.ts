@@ -57,6 +57,7 @@ const ABSTRACT_CHARS = 600;
 const MESSAGE_CHARS = 300;
 const CODE_CHARS = 100;
 const TEXT_CHARS = 300;
+const DIMENSION_CHARS = 100;
 const MAX_LAYERS = 5_000;
 const MAX_CHILDREN = 30;
 const MAX_DIMENSIONS = 10;
@@ -73,6 +74,7 @@ const PIXEL_M = 0.001;
 /** Room for a server that counts at 72 dpi (0.353 mm a pixel) instead of 0.28 mm. */
 const MINSCALE_MARGIN = 1.3;
 const FEATURE_COUNT = 50;
+export const CUT_RASTER = "more raster cells at this point than the server returns at this layer's scale: no single value";
 const M_PER_DEGREE = 111_320;
 const MERCATOR_R = 6_378_137;
 const RAD = Math.PI / 180;
@@ -81,7 +83,7 @@ const RAD = Math.PI / 180;
 
 const OGC_PARAMS = new Set("service version request layers query_layers styles crs srs bbox width height format transparent info_format i j x y feature_count exceptions buffer".split(" "));
 /** Kept parameters that change what the server answers; `dim_*` too. */
-const ANSWER_PARAMS = new Set("time elevation cql_filter filter featureid viewparams sld sld_body env".split(" "));
+const ANSWER_PARAMS = new Set("time elevation cql_filter filter featureid viewparams sld sld_body env layerdefs propertyname featureversion".split(" "));
 
 function paramName(pair: string): string {
   const eq = pair.indexOf("=");
@@ -201,9 +203,9 @@ function ownDimensions(r: Reader, node: XmlNode, from: Inherited["dimensions"]):
   const out = new Map(from);
   for (const e of own) {
     const a = attributes(e.open);
-    const name = a.get("name")?.slice(0, TEXT_CHARS);
+    const name = a.get("name")?.slice(0, DIMENSION_CHARS);
     if (!name || (!out.has(name) && out.size >= MAX_DIMENSIONS)) continue;
-    out.set(name, a.get("default")?.slice(0, TEXT_CHARS) ?? out.get(name));
+    out.set(name, a.get("default")?.slice(0, DIMENSION_CHARS) ?? out.get(name));
   }
   return out;
 }
@@ -436,7 +438,7 @@ interface Feature {
 const NODATA_EXACT = new Set([-32768, -32767, -2147483648, 2147483647, 4294967295]);
 const HUGE = 1e20;
 /** ArcGIS names a raster's value "Stretch.Pixel Value", "Classify.Pixel Value", … */
-const PIXEL_KEY = /pixel value$/i;
+const PIXEL_KEY = /(^|\.)pixel value$/i;
 const DOUBTFUL = new Set([255, -127, -128, -99, -999, 9999, 65535, 32767, 99999, 999999, -999999]);
 const NUMERIC_RE = /^\s*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i;
 /** How a number that is none is written: GeoServer puts NaN and Infinity in strings. */
@@ -484,7 +486,8 @@ function noGeometry(f: Feature): boolean {
 
 /** ArcGIS's raster answer: no geometry and a pixel value, as a string. */
 function isArcGisRaster(f: Feature): boolean {
-  return noGeometry(f) && Object.keys(f.properties).some((k) => PIXEL_KEY.test(k));
+  const entries = Object.entries(f.properties);
+  return noGeometry(f) && entries.some(([k]) => PIXEL_KEY.test(k)) && entries.some(([, v]) => v !== "Null");
 }
 
 function isGridValue(v: unknown): boolean {
@@ -494,7 +497,7 @@ function isGridValue(v: unknown): boolean {
 /** GeoServer's raster answer: no id, no geometry and nothing but numbers. */
 function isGeoServerRaster(f: Feature): boolean {
   const values = Object.values(f.properties);
-  return (f.id === undefined || f.id === "") && noGeometry(f) && values.length > 0 && values.every(isGridValue);
+  return f.id === "" && noGeometry(f) && values.length > 0 && values.every(isGridValue);
 }
 
 function refused(reason: string): WmsAnswer {
@@ -576,8 +579,8 @@ function place(req: WmsRequest, cell: Cell, centre: [number, number]): Placed {
 /** Further than this a centre is not in the request's CRS. */
 const MAX_CELL_M = 100_000;
 const SAME_M = 0.001;
-/** A CRS other than RD shows the grid turned by up to some 2 degrees, or scaled a little. */
-const TURNED_SLACK = 0.06;
+/** Room around half a cell: a CRS other than RD shows the grid turned by up to some 2 degrees, or scaled a little. */
+const CELL_SLACK = 0.06;
 
 /** The least value over `min` among those of every pair; `cells` is at most the feature count. */
 function smallestGap(cells: readonly Placed[], gap: (a: Placed, b: Placed) => number, min: number): number | undefined {
@@ -592,18 +595,17 @@ function smallestGap(cells: readonly Placed[], gap: (a: Placed, b: Placed) => nu
 }
 
 /**
- * Whether the point lies in `best`, with the cell size per axis read from how far apart the centres are (an axis on
- * which they don't differ takes the other's). A server leaves cells without data out, so the nearest centre can be
- * a neighbour's.
+ * Whether the point lies in `best`, with the cell size per axis read from how far apart the centres are. An axis on
+ * which they don't differ has an unknown size, which rules nothing out: cells need not be square. A server leaves
+ * cells without data out, so the nearest centre can be a neighbour's.
  */
-function holds(req: WmsRequest, cells: readonly Placed[], best: Placed): boolean {
+function holds(cells: readonly Placed[], best: Placed): boolean {
   const spacing = smallestGap(cells, (a, b) => Math.hypot(a.east - b.east, a.north - b.north), SAME_M);
   if (spacing === undefined) return true;
   const x = smallestGap(cells, (a, b) => Math.abs(a.east - b.east), spacing / 2);
   const y = smallestGap(cells, (a, b) => Math.abs(a.north - b.north), spacing / 2);
-  const slack = req.crs === "EPSG:28992" ? 0 : TURNED_SLACK;
-  const within = (off: number, size: number | undefined): boolean => size === undefined || Math.abs(off) <= (size / 2) * (1 + slack) + SAME_M;
-  return within(best.east, x ?? y) && within(best.north, y ?? x);
+  const within = (off: number, size: number | undefined): boolean => size === undefined || Math.abs(off) <= (size / 2) * (1 + CELL_SLACK) + SAME_M;
+  return within(best.east, x) && within(best.north, y);
 }
 
 const NO_POSITION = "raster cells without a usable position";
@@ -614,7 +616,6 @@ const NO_POSITION = "raster cells without a usable position";
  * the point's own cell is not among them. A string: why there is no telling.
  */
 function pickCell(req: WmsRequest, cells: readonly Cell[]): Cell | string | null {
-  if (cells.length > FEATURE_COUNT) return "more raster cells than were asked for";
   const placed: Placed[] = [];
   for (const cell of cells) if (cell.centre) placed.push(place(req, cell, cell.centre));
   const min = placed.reduce((low, p) => Math.min(low, p.m), Number.POSITIVE_INFINITY);
@@ -623,7 +624,7 @@ function pickCell(req: WmsRequest, cells: readonly Cell[]): Cell | string | null
   if (placed.length !== cells.length) return NO_POSITION;
   const near = placed.filter((p) => p.m <= min + SAME_M).sort((a, b) => b.east - a.east || a.north - b.north);
   const best = near[0] as Placed;
-  return holds(req, placed, best) ? best.cell : null;
+  return holds(placed, best) ? best.cell : null;
 }
 
 function bandsOf(values: string): WmsBand[] {
@@ -646,6 +647,8 @@ function neighbours(cells: readonly Cell[]): { cells: number; min: number; max: 
 }
 
 function mapServerRaster(features: readonly Feature[], req: WmsRequest): WmsAnswer {
+  // a cut answer may lack the point's own cell, which would read as no data
+  if (features.length >= FEATURE_COUNT) return refused(CUT_RASTER);
   const cells = cellsOf(features);
   if (typeof cells === "string") return refused(cells);
   const cell = pickCell(req, cells);

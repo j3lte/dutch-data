@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { answerParams, capabilitiesUrl, featureInfoRequest, findLayer, insideExtent, parseCapabilities, parseFeatureInfo, serviceException, wmsBase, type WmsAnswer, type WmsCrs, type WmsLayer, type WmsRequest, type WmsService } from "../../src/lib/wms.ts";
+import { CUT_RASTER, answerParams, capabilitiesUrl, featureInfoRequest, findLayer, insideExtent, parseCapabilities, parseFeatureInfo, serviceException, wmsBase, type WmsAnswer, type WmsCrs, type WmsLayer, type WmsRequest, type WmsService } from "../../src/lib/wms.ts";
 
 const BOX = `<EX_GeographicBoundingBox><westBoundLongitude>3.0</westBoundLongitude><eastBoundLongitude>7.5</eastBoundLongitude><southBoundLatitude>50.5</southBoundLatitude><northBoundLatitude>53.7</northBoundLatitude></EX_GeographicBoundingBox>`;
 
@@ -85,7 +85,7 @@ describe("wmsBase and capabilitiesUrl", () => {
 
 describe("answerParams", () => {
   test("the kept parameters that change the answer", () => {
-    expect(answerParams("https://x.example/wms?map=a&TIME=2020&dim_height=2&CQL_FILTER=a%3D1&sld_body=x&env=a&key=v&elevation=0&filter=f&featureid=1&viewparams=a&SLD=u&layers=q#f")).toEqual(["time", "dim_height", "cql_filter", "sld_body", "env", "elevation", "filter", "featureid", "viewparams", "sld"]);
+    expect(answerParams("https://x.example/wms?map=a&TIME=2020&dim_height=2&CQL_FILTER=a%3D1&sld_body=x&env=a&key=v&elevation=0&filter=f&featureid=1&viewparams=a&SLD=u&layers=q&layerDefs=a&propertyName=b&FEATUREVERSION=1#f")).toEqual(["time", "dim_height", "cql_filter", "sld_body", "env", "elevation", "filter", "featureid", "viewparams", "sld", "layerdefs", "propertyname", "featureversion"]);
     expect(answerParams("https://x.example/wms?map=a")).toEqual([]);
   });
 });
@@ -332,12 +332,10 @@ describe("parseFeatureInfo: MapServer raster", () => {
   ] as const) {
     test(`${why}: no answer`, () => expect(parseFeatureInfo(body, RD).ok).toBe(false));
   }
-  test("50 features or more is cut", () => {
-    const many = fc(...Array.from({ length: 50 }, (_, i) => cellF(140000 + i, 455000, "1")));
-    const a = parseFeatureInfo(many, RD);
-    expect(a.ok && a.cut).toBe(true);
-    const b = parseFeatureInfo(four, RD);
-    expect(b.ok && b.cut).toBe(false);
+  test("49 cells are answered; 50 may be a cut answer without the point's own cell: refused", () => {
+    const many = (n: number) => fc(...Array.from({ length: n }, (_, i) => cellF(140010 + i, 455000, "1")));
+    expect(reading(many(49))).toEqual({ kind: "empty" });
+    expect(parseFeatureInfo(many(50), RD)).toEqual({ ok: false, reason: CUT_RASTER });
   });
 });
 
@@ -404,6 +402,10 @@ describe("capabilities limits", () => {
     expect(layer(s, "a").dimensions).toHaveLength(8);
     expect(layer(s, "b").dimensions).toHaveLength(10);
   });
+  test("a dimension name and default are at most 100 characters", () => {
+    const s = caps(named("a", `<Dimension name="${"n".repeat(200)}" default="${"d".repeat(200)}"/>`));
+    expect(layer(s, "a").dimensions).toEqual([{ name: "n".repeat(100), default: "d".repeat(100) }]);
+  });
   test("at most 5 000 layers; a group keeps 30 child names and the count", () => {
     const s = caps(named("g", Array.from({ length: 5100 }, (_, i) => named(`l${i}`)).join("")));
     expect(s.layers).toHaveLength(5000);
@@ -462,6 +464,15 @@ describe("parseFeatureInfo: ArcGIS raster", () => {
 });
 
 describe("parseFeatureInfo: what is a GeoServer raster", () => {
+  test("a feature without an id is a vector row", () => {
+    expect(reading(fc({ geometry: null, properties: { objectid: 4711 } })).kind).toBe("features");
+  });
+  test('"Mean pixel value" is an ordinary field', () => {
+    expect(reading(fc(geo({ "Mean pixel value": "3", naam: "a" }))).kind).toBe("features");
+  });
+  test('an ArcGIS object with nothing but "Null" is not a raster', () => {
+    expect(reading(fc({ geometry: null, properties: { "Stretch.Pixel Value": "Null", naam: "Null" } })).kind).toBe("features");
+  });
   test("a feature with an id is a vector row", () => {
     expect(reading(fc({ id: "percelen.12", geometry: null, properties: { objectid: 4711 } }))).toMatchObject({ kind: "features", features: [{ objectid: 4711 }] });
   });
@@ -503,15 +514,16 @@ describe("parseFeatureInfo: cells", () => {
   const at = (x: number, y: number): WmsRequest => ({ ...RD, at: [x, y] });
   test("a single centre far from the point: no answer", () => expect(parseFeatureInfo(fc(cellF(5.1, 52, "1")), RD).ok).toBe(false));
   test("the point's cell is left out: the neighbours are not its value", () => {
-    // 2 mm east of the edge at x=140000, the cells east of it have no data
-    const west = fc(cellF(139999.75, 455000.25, "1.3452"), cellF(139999.75, 454999.75, "1.4"));
-    expect(reading(west, at(140000.002, 455000.1))).toEqual({ kind: "empty" });
-    expect(reading(west, at(140000.0005, 455000.1)).kind).toBe("raster");
+    // 0.5 m cells, both west of the point: the one holding it, east of x=140000, has no data
+    const west = fc(cellF(139999.25, 455000.25, "1.3452"), cellF(139999.75, 455000.25, "1.4"));
+    // half a cell plus 6 % is 0.265 m, plus 1 mm
+    expect(reading(west, at(140000.02, 455000.1))).toEqual({ kind: "empty" });
+    expect(reading(west, at(140000.015, 455000.1)).kind).toBe("raster");
   });
   test("one centre is kept", () => expect(raster(fc(cellF(139999.75, 455000.25, "1")), at(140000.002, 455000.1)).bands[0]?.value).toBe(1));
-  test("cells apart on one axis only: the other axis takes the same size", () => {
-    const row = fc(cellF(139999.75, 454999.75, "1"), cellF(140000.25, 454999.75, "2"));
-    expect(reading(row, at(140000, 455000.002))).toEqual({ kind: "empty" });
+  test("10 x 20 m cells: the spacing on one axis says nothing about the other", () => {
+    const row = fc(cellF(140005, 455010, "1"), cellF(140015, 455010, "2"));
+    expect(raster(row, at(140010, 455003)).bands[0]?.value).toBe(2);
   });
   test("neighbours counts the cells", () => {
     expect(raster(fc(cellF(139999.75, 455000.25, "1"), cellF(140000.25, 455000.25, "2")), at(140000, 455000.1)).neighbours).toEqual({ cells: 2, min: 1, max: 2 });

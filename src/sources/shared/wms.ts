@@ -9,7 +9,7 @@ import { inputError, isTooLarge, UpstreamError, type SourceUnavailable, type Too
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { closest } from "../../lib/closest.ts";
 import { round } from "../../lib/numbers.ts";
-import { answerParams, capabilitiesUrl, featureInfoRequest, findLayer, insideExtent, parseCapabilities, parseFeatureInfo, serviceException, type WmsCrs, type WmsLayer, type WmsPoint, type WmsReading, type WmsRequest, type WmsService } from "../../lib/wms.ts";
+import { CUT_RASTER, answerParams, capabilitiesUrl, featureInfoRequest, findLayer, insideExtent, parseCapabilities, parseFeatureInfo, serviceException, type WmsCrs, type WmsLayer, type WmsPoint, type WmsReading, type WmsRequest, type WmsService } from "../../lib/wms.ts";
 
 export interface WmsCaller {
   source: string;
@@ -37,6 +37,7 @@ type WmsError = ToolInputError | UpstreamError | SourceUnavailable;
 type Read = { reading: WmsReading; cut: boolean };
 
 const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_REDUCED_BYTES = 4 * 1024 * 1024;
 const CAPS_TTL_S = 86_400;
 const VALUE_TTL_S = 3_600;
 const MAX_NAMES = 30;
@@ -57,8 +58,14 @@ const get = Effect.fn("shared.wmsGet")(function* (c: WmsCaller, url: string, wha
   return yield* upstream.text({ ...c.spec(url), maxBytes: MAX_BYTES }).pipe(Effect.catchIf(isTooLarge, () => Effect.fail(refusal(c, url, `the ${what} is over 8 MB`))));
 });
 
+/** Why the reduced capabilities are not kept. */
+function unkept(service: WmsService): string | undefined {
+  if (!service.layers.length) return "the WMS service has no named layer";
+  return Buffer.byteLength(JSON.stringify(service)) > MAX_REDUCED_BYTES ? "the WMS capabilities are too large: over 4 MB of JSON after reducing" : undefined;
+}
+
 function unusable(body: string, service: WmsService | undefined): string | undefined {
-  if (service) return service.layers.length ? undefined : "the WMS service has no named layer";
+  if (service) return unkept(service);
   const report = serviceException(body);
   return report ? `no WMS capabilities: ${report}` : "no WMS capabilities document at this address";
 }
@@ -103,8 +110,6 @@ function noRequest(service: WmsService, layer: WmsLayer): ToolInputError {
   if (!service.jsonFormat) return inputError("this WMS service cannot answer about a point in JSON", `GetFeatureInfo formats offered: ${service.infoFormats.length ? names(service.infoFormats) : "none (no GetFeatureInfo)"}`);
   return inputError(`layer "${layer.name}" has no coordinate system this tool can ask in`, "Needed: EPSG:28992, CRS:84, EPSG:4326 or EPSG:3857.");
 }
-
-const CUT_RASTER = "more raster cells at this point than the server returns at this layer's scale: no single value";
 
 /** The reduced answer, cached an hour. */
 const read = Effect.fn("shared.wmsRead")(function* (c: WmsCaller, req: WmsRequest): Effect.fn.Return<Read, UpstreamError | SourceUnavailable, Upstream | Cache> {

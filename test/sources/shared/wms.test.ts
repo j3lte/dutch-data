@@ -28,7 +28,7 @@ function route(info: string | (() => Response), capabilities = CAPS): Route {
   };
 }
 
-const VALUE = JSON.stringify({ features: [{ geometry: null, properties: { GRAY_INDEX: 2.5 } }] });
+const VALUE = JSON.stringify({ features: [{ id: "", geometry: null, properties: { GRAY_INDEX: 2.5 } }] });
 
 function fail(effect: ReturnType<typeof wmsValue>, r: Route): Promise<ToolInputError | UpstreamError> {
   return runTest(Effect.flip(effect), { route: r }) as Promise<ToolInputError | UpstreamError>;
@@ -55,6 +55,13 @@ describe("wmsService", () => {
       expect(world().calls).toHaveLength(2);
     });
   }
+  test("over 4 MB after reducing is refused and not stored", async () => {
+    const big = caps(Array.from({ length: 4000 }, (_, i) => `<Layer><Name>${"n".repeat(290)}${i}</Name><Title>${"t".repeat(300)}</Title><Abstract>${"a".repeat(600)}</Abstract></Layer>`).join(""));
+    const errors = await runTest(Effect.all([Effect.flip(wmsService(C, URL_)), Effect.flip(wmsService(C, URL_))], { concurrency: 1 }), { route: route(VALUE, big) });
+    expect(errors[0].message).toContain("over 4 MB");
+    expect(errors[1].message).toContain("over 4 MB");
+    expect(world().calls).toHaveLength(2);
+  });
   test("over 8 MB is refused with a clear message", async () => {
     const e = await runTest(Effect.flip(wmsService(C, URL_)), { route: () => text("x".repeat(8 * 1024 * 1024 + 1)) });
     expect(e.message).toContain("x.example");
@@ -123,7 +130,8 @@ describe("wmsValue", () => {
   for (const [name, info, message] of [
     ["an exception with 200", '<ServiceExceptionReport><ServiceException code="x">Java heap space</ServiceException></ServiceExceptionReport>', "Java heap space"],
     ["a login page", "<html></html>", "HTML page"],
-    ["a cut raster", JSON.stringify({ features: Array.from({ length: 50 }, () => ({ geometry: null, properties: { GRAY_INDEX: 1 } })) }), "more raster cells"],
+    ["a cut raster", JSON.stringify({ features: Array.from({ length: 50 }, () => ({ id: "", geometry: null, properties: { GRAY_INDEX: 1 } })) }), "more raster cells"],
+    ["a cut answer of cells without the point's own", JSON.stringify({ features: Array.from({ length: 50 }, (_, i) => ({ geometry: { type: "Point", coordinates: [140010 + i, 455000] }, properties: { value_list: "1" } })) }), "more raster cells"],
   ] as const) {
     test(`${name}: refused, not stored`, async () => {
       const errors = await runTest(Effect.all([Effect.flip(wmsValue(C, URL_, "dtm", P)), Effect.flip(wmsValue(C, URL_, "dtm", P))], { concurrency: 1 }), { route: route(info) });
