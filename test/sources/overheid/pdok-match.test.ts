@@ -109,7 +109,13 @@ describe("matchPdok", () => {
     expect(matchPdok("risico op funderingsproblemen in Gouda", APIS)[0]?.dekking).toBeLessThan(1);
   });
   test("at most three", () => {
-    for (const q of ["waterschappen keringen kunstwerken waterbeheergebieden", "bodemgebruik natura 2000 wetlands parken"]) expect(paths(q).length).toBeLessThanOrEqual(3);
+    expect(paths("noordzee")).toHaveLength(3);
+  });
+  test("a much weaker hit next to the best one is left out", () => {
+    expect(paths("kwetsbare agglomeraties")).toEqual(["rws/kwetsbaar-gebied-agglomeraties"]);
+  });
+  test("the INSPIRE double of a plain set is left out", () => {
+    expect(paths("gewaspercelen")).toEqual(["rvo/gewaspercelen"]);
   });
 
   // as important as the hits: these belong to another tool, or to no PDOK API at all
@@ -149,8 +155,11 @@ describe("matchPdok", () => {
 describe("every API is found by its own title", () => {
   /** Its title has only COMMON words: none says what the set is about. */
   const NOT_BY_TITLE = new Set(["kvk/overheidsdiensten-geharmoniseerd"]);
+  const plain = (titel: string) => titel.replace(/\s*\(inspire.*?\)/i, "").toLowerCase();
   test("or by the plain version of it", () => {
-    const missed = APIS.filter((a) => !ELSEWHERE.test(a.pad) && !matchPdok(a.titel.replace(/\s*\(inspire.*?\)/i, ""), APIS).length).map((a) => a.pad);
+    const missed = APIS.filter((a) => !ELSEWHERE.test(a.pad))
+      .filter((a) => !matchPdok(plain(a.titel), APIS).some((h) => a.pad.startsWith(h.pad) || plain(a.titel).startsWith(plain(h.titel).replace("…", ""))))
+      .map((a) => a.pad);
     expect(missed.filter((p) => !NOT_BY_TITLE.has(p))).toEqual([]);
   });
 });
