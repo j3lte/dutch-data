@@ -9,7 +9,7 @@ import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron } from "./bronnen
 import type { Toegang } from "./access.ts";
 import type { Hit } from "./catalog.ts";
 import type { PdokHit } from "./pdok-match.ts";
-import { phraseText, terms, tokMatch, YEAR } from "./text.ts";
+import { phraseText, sameWord, terms, tokMatch, YEAR } from "./text.ts";
 
 export interface Match {
   bron: Bron;
@@ -17,42 +17,56 @@ export interface Match {
   op: string[];
 }
 
-/** The question's words, plus the parts of hyphenated ones: "woo-besluiten" also counts as "woo" + "besluiten". */
-function tokensOf(ws: readonly string[]): Set<string> {
-  const tokens = new Set<string>();
-  for (const t of ws) {
-    tokens.add(t);
-    if (t.includes("-")) for (const p of t.split("-")) if (p.length > 1) tokens.add(p);
-  }
-  return tokens;
+/** A match with what orders equal scores and weighs catalog points; none of this is in the answer. */
+export interface Routed extends Match {
+  /** Points from words that are not general (`PLACE_WORDS`, `DECISION_WORDS`): the first tie-break, and what lets catalog hits add fully. */
+  eigen: number;
+  /** The best single phrase or word: the second tie-break. */
+  sterkste: number;
+  /** Where the question first names something not general, as an offset in its phrase text (Infinity when nowhere): the third tie-break. */
+  positie: number;
 }
 
-/** The question as matched against keywords: phrase text for multi-word keywords, tokens for single words. */
+// Words that also occur in questions for other sources. Both groups only lose a tie, so "omgevingsvergunning voor
+// laadpalen" is about the charging points. The words that say where or who give a source at most MAX_PLACE_SCORE
+// together: "gebouwen op dit adres in de gemeente" names a place, not three topics.
+const PLACE_WORDS = new Set(
+  (
+    "gemeente gemeenten provincie provincies wijk wijken buurt buurten inwoner inwoners inhabitant inhabitants resident residents " +
+    "adres adressen address addresses postcode buurtcode pand panden gebouw gebouwen building buildings"
+  ).split(" "),
+);
+const MAX_PLACE_SCORE = 2;
+// Decisions and references say what is asked for, so they add up in full: "besluit over de omgevingsvergunning" is twice
+// about publications.
+const DECISION_WORDS = new Set(
+  (
+    "vergunning vergunningen omgevingsvergunning omgevingsvergunningen bouwvergunning bouwvergunningen permit permits " +
+    "besluit besluiten regeling regelingen publicatie publicaties artikel artikelen nevenfuncties"
+  ).split(" "),
+);
+
+/** A word of the question and the forms it matches as: itself first, then the parts of a hyphenated word. */
+interface Word {
+  word: string;
+  parts: string[];
+}
+
+/** "woo-besluiten" also matches as "woo" and "besluiten", and stays one word. */
+function toWord(word: string): Word {
+  const parts = word.includes("-") ? [word, ...word.split("-").filter((p) => p.length > 1)] : [word];
+  return { word, parts };
+}
+
+/** The question as matched against keywords: phrase text and tokens to see whether a keyword occurs, words to score. */
 interface Question {
   text: string;
   tokens: ReadonlySet<string>;
+  words: readonly Word[];
 }
 
 function hasKeyword(q: Question, k: string): boolean {
   return k.includes(" ") ? q.text.includes(` ${k} `) : q.tokens.has(k);
-}
-
-/** Score of one keyword: 3 for a phrase, else the best token match (2 exact, 1 partial, 0 none). */
-function keywordScore(q: Question, k: string): number {
-  if (k.includes(" ")) return q.text.includes(` ${k} `) ? 3 : 0;
-  let best = 0;
-  for (const t of q.tokens) {
-    const m = tokMatch(t, k);
-    if (m > best) best = m;
-    if (best === 2) break;
-  }
-  return best;
-}
-
-/** Score of one keyword of `heleWoorden`: whole words only, 3 for a phrase, 2 for a word. */
-function wholeWordScore(q: Question, k: string): number {
-  if (!hasKeyword(q, k)) return 0;
-  return k.includes(" ") ? 3 : 2;
 }
 
 /** The keywords of one of the source's lists that count for this question. */
@@ -63,39 +77,133 @@ function countedKeywords(b: Bron, q: Question, keywords: readonly string[]): rea
   return keywords.filter((k) => !off.has(k));
 }
 
-/** The summed score of one keyword list; the keywords that hit go into `op`. */
-function listScore(b: Bron, q: Question, keywords: readonly string[], scoreOf: (q: Question, k: string) => number, op: Set<string>): number {
-  let score = 0;
-  for (const k of countedKeywords(b, q, keywords)) {
-    const m = scoreOf(q, k);
-    if (!m) continue;
-    score += m;
-    op.add(k);
+/** What counts once in a source's score: a phrase of the question, or one word of it with its best keyword. */
+interface Counted {
+  keyword: string;
+  score: number;
+  /** Says where or who (`PLACE_WORDS`): capped. */
+  place: boolean;
+  /** A place or decision word: no points in `eigen`. */
+  general: boolean;
+  /** Offset in the phrase text. */
+  at: number;
+}
+
+/** A source's keywords that count for this question. `loose` match by prefix and stem too, `whole` only as written. */
+interface Keywords {
+  loose: readonly string[];
+  whole: readonly string[];
+}
+
+function sameAsAny(word: string, others: ReadonlySet<string>): boolean {
+  return [...others].some((o) => sameWord(word, o));
+}
+
+/** The one keyword a word counts with: 2 exact, 1 stem. A source with more spellings of it does not score higher. */
+function bestKeyword(q: Question, { word, parts }: Word, keywords: Keywords): Counted | undefined {
+  let best: Counted | undefined;
+  for (const part of parts) {
+    const stem = keywords.loose.find((k) => tokMatch(part, k) === 2) ?? keywords.loose.find((k) => tokMatch(part, k) === 1);
+    const keyword = stem !== part && keywords.whole.includes(part) ? part : stem;
+    if (!keyword) continue;
+    const score = keyword === part ? 2 : 1;
+    if (score > (best?.score ?? 0)) best = { keyword, score, place: PLACE_WORDS.has(part), general: PLACE_WORDS.has(part) || DECISION_WORDS.has(part), at: q.text.indexOf(` ${word} `) };
   }
-  return score;
+  return best;
+}
+
+/** Counts a hit, unless its keyword is another spelling of one already counted: then the higher of the two stays. */
+function addHit(hits: Counted[], hit: Counted): void {
+  const i = hits.findIndex((h) => sameWord(h.keyword, hit.keyword));
+  const seen = hits[i];
+  if (!seen) hits.push(hit);
+  else if (hit.score > seen.score) hits[i] = hit;
+}
+
+function wordHits(q: Question, words: readonly Word[], keywords: Keywords): Counted[] {
+  const hits: Counted[] = [];
+  for (const w of words) {
+    const hit = bestKeyword(q, w, keywords);
+    if (hit) addHit(hits, hit);
+  }
+  return hits;
+}
+
+/**
+ * The phrases of the question, longest first. A phrase takes its words, so they do not count again beside it, and one
+ * that shares a word with a phrase already taken, or lies inside it (its words may all be stopwords), is skipped. It is
+ * worth 3, or what its words would give apart when that is more ("court rulings": 2 + 2), so a phrase never lowers a
+ * source.
+ */
+function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords): { hits: Counted[]; taken: ReadonlySet<string> } {
+  const hits: Counted[] = [];
+  const taken = new Set<string>();
+  const found = phrases.filter((k) => hasKeyword(q, k)).sort((a, b) => b.split(" ").length - a.split(" ").length);
+  for (const keyword of found) {
+    const inPhrase = new Set(keyword.split(" "));
+    const content = q.words.filter((w) => inPhrase.has(w.word));
+    if (content.some((w) => sameAsAny(w.word, taken)) || hits.some((h) => ` ${h.keyword} `.includes(` ${keyword} `))) continue;
+    for (const w of content) taken.add(w.word);
+    const apart = wordHits(q, content, keywords).reduce((sum, h) => sum + h.score, 0);
+    hits.push({ keyword, score: Math.max(3, apart), place: false, general: false, at: q.text.indexOf(` ${keyword} `) });
+  }
+  return { hits, taken };
+}
+
+/** The phrases and words that count for this source, each word of the question at most once. */
+function countedHits(b: Bron, q: Question): Counted[] {
+  const loose = countedKeywords(b, q, b.trefwoorden);
+  const whole = countedKeywords(b, q, b.heleWoorden ?? []);
+  const single: Keywords = { loose: loose.filter((k) => !k.includes(" ")), whole: whole.filter((k) => !k.includes(" ")) };
+  const phrases = [...loose, ...whole].filter((k) => k.includes(" "));
+  const { hits, taken } = phraseHits(q, phrases, single);
+  const rest = q.words.filter((w) => !sameAsAny(w.word, taken));
+  return [...hits, ...wordHits(q, rest, single)];
 }
 
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
-function scoreBron(b: Bron, q: Question): Match | undefined {
+function scoreBron(b: Bron, q: Question): Routed | undefined {
   if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
-  const op = new Set<string>();
-  const score = listScore(b, q, b.trefwoorden, keywordScore, op) + listScore(b, q, b.heleWoorden ?? [], wholeWordScore, op);
-  return score ? { bron: b, score, op: [...op] } : undefined;
+  const hits = countedHits(b, q);
+  if (!hits.length) return undefined;
+  const match: Routed = { bron: b, score: 0, op: [], eigen: 0, sterkste: 0, positie: Infinity };
+  let place = 0;
+  for (const h of hits) {
+    match.op.push(h.keyword);
+    match.score += h.score;
+    match.sterkste = Math.max(match.sterkste, h.score);
+    if (h.place) place += h.score;
+    if (h.general) continue;
+    match.eigen += h.score;
+    match.positie = Math.min(match.positie, h.at);
+  }
+  match.score -= Math.max(0, place - MAX_PLACE_SCORE);
+  return match;
+}
+
+/**
+ * Highest score first. Equal scores: more points from words that are not general, then the higher best single match (a
+ * phrase over loose words), then what the question names first ("moties over X" asks for moties). The sort is stable, so
+ * what is still equal keeps the registry order.
+ */
+function compareMatches(a: Routed, b: Routed): number {
+  return b.score - a.score || b.eigen - a.eigen || b.sterkste - a.sterkste || (a.positie === b.positie ? 0 : a.positie - b.positie);
 }
 
 /**
  * Score registry sources against the question's words. Multi-word keywords match as phrases.
  * Nested loops over sources × keywords × question words: all three are small constants (~35 sources, a few dozen keywords,
- * a sentence's words), independent of data size.
+ * a sentence's words), independent of data size. So are the hits of one source: at most the words of the sentence.
  */
-export function route(q: string, ws: readonly string[] = terms(q)): Match[] {
-  const question: Question = { text: phraseText(q), tokens: tokensOf(ws) };
-  const out: Match[] = [];
+export function route(q: string, ws: readonly string[] = terms(q)): Routed[] {
+  const words = [...new Set(ws)].map(toWord);
+  const question: Question = { text: phraseText(q), tokens: new Set(words.flatMap((w) => w.parts)), words };
+  const out: Routed[] = [];
   for (const b of BRONNEN) {
     const m = scoreBron(b, question);
     if (m) out.push(m);
   }
-  return out.sort((a, b) => b.score - a.score);
+  return out.sort(compareMatches);
 }
 
 /** Explanations for closed data (BRP, microdata, individual income) the question asks about. */
@@ -247,23 +355,32 @@ function votedFor(d: HitView, rivmAsked: boolean): string | null {
 // one exact keyword: without a ceiling eight loose catalog hits outweigh the words of the question
 const MAX_VOTE_SCORE = 2;
 
+/**
+ * A source's score with its catalog points. They add fully only to a source with an exact word, or two stems, of its own:
+ * any other is lifted to the ceiling at most, or a stem or "gemeenten" plus the catalog would outrank an exact word of the
+ * topic. It is never lowered.
+ */
+function lifted(score: number, eigen: number, points: number): number {
+  return eigen >= 2 ? score + points : Math.max(score, Math.min(MAX_VOTE_SCORE, score + points));
+}
+
 /** Registry matches plus votes from catalog hits (e.g. CBS tables for a question without CBS keywords), top 4. */
-export function rank(ms: readonly Match[], datasets: readonly HitView[]): Match[] {
+export function rank(ms: readonly Routed[], datasets: readonly HitView[]): Routed[] {
   const votes = new Map<string, number>();
   const rivmAsked = ms.some((m) => m.bron.id === "rivm");
   for (const d of datasets) {
     const id = votedFor(d, rivmAsked);
     if (id) votes.set(id, (votes.get(id) ?? 0) + 1);
   }
-  const scored = new Map<string, Match>();
+  const scored = new Map<string, Routed>();
   for (const m of ms) scored.set(m.bron.id, { ...m });
   for (const [id, v] of votes) {
     const points = Math.min(v * 0.5, MAX_VOTE_SCORE);
     const m = scored.get(id);
-    if (m) m.score += points;
+    if (m) m.score = lifted(m.score, m.eigen, points);
     else {
       const bron = BRON_BY_ID.get(id);
-      if (bron) scored.set(id, { bron, score: points, op: [`${v} catalogus-treffers`] });
+      if (bron) scored.set(id, { bron, score: points, op: [`${v} catalogus-treffers`], eigen: 0, sterkste: 0, positie: Infinity });
     }
   }
   return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 4);
@@ -311,7 +428,8 @@ function pdokTip({ hit }: PdokAdvice): string {
 
 /**
  * Before the top source's tip when that source is weak or PDOK itself. A KNMI source stays first unless the API covers
- * every word: a measured value at a place is KNMI's, where the PDOK set is a static map.
+ * every word: a measured value at a place is KNMI's, where the PDOK set is a static map. Weak is under 2: not even one
+ * exact word.
  */
 function pdokFirst({ hit }: PdokAdvice, top: Match | undefined): boolean {
   if (!top) return true;

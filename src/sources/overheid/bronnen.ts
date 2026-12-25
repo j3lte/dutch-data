@@ -5,7 +5,8 @@
  * e.g. the Tweede Kamer OData API, or are listed there with stale URLs).
  *
  * `trefwoorden` drive overheid_route: lowercase, unaccented; a token matches a keyword when one is a
- * prefix of the other (min. 4 chars), so "inbraken" hits "inbraak", "kamerleden" hits "kamerlid".
+ * prefix of the other (min. 4 chars), so "inbraken" hits "inbraak", "kamerleden" hits "kamerlid". A word of the question
+ * counts once per source, so more spellings of a keyword never add up.
  * `geverifieerd`: "live" = called from this skill's tests/exploration; "docs" = from the official docs
  * page only (the dev sandbox couldn't reach the host) — check `docs` before relying on details.
  */
@@ -17,6 +18,7 @@ export interface Bron {
   naam: string;
   beheerder: string;
   wat: string;
+  /** A word of the question counts with one of these only: its spellings do not add up (routing.ts). */
   trefwoorden: string[];
   /**
    * Words and phrases that count on whole words only, so plurals are written out. The English ones, because the prefix
@@ -54,8 +56,11 @@ const PARKEERBEZETTING = [
   "live parkeren", "bezetting parkeergarage", "bezetting van de parkeergarage", "bezetting van parkeergarages",
 ];
 // the English parking words; they follow the same tellenNiet rule as PARKEREN
-const PARKING = ["parking", "parking garage", "parking garages", "paid parking", "parking zone", "parking zones", "parking permit", "parking permits", "parking space", "parking spaces", "park and ride"];
+const PARKING = ["parking", "parking garage", "parking garages", "paid parking", "parking zone", "parking zones", "parking permit", "parking permits", "parking space", "parking spaces", "park and ride", "park-and-ride"];
 const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone", "blauwe zones", ...PARKEERGEBIEDEN, ...PARKEERBEZETTING];
+
+// a question for rulings, motions or monuments is about those, also when it names permits nearby or permits to build
+const OTHER_SUBJECT = ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"];
 
 export const BRONNEN: readonly Bron[] = [
   {
@@ -122,8 +127,7 @@ export const BRONNEN: readonly Bron[] = [
     tellenNiet: [
       // a residence or work permit is a figure about people, not a publication
       { trefwoorden: ["permit", "permits"], bij: ["residence permit", "residence permits", "work permit", "work permits"] },
-      // a question for rulings, motions or monuments is about those, also when it names permits nearby
-      { trefwoorden: ["vergunningen in de buurt", "omgevingsvergunningen in de buurt"], bij: ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"] },
+      { trefwoorden: ["vergunningen in de buurt", "omgevingsvergunningen in de buurt"], bij: OTHER_SUBJECT },
       // "bouw" alone would hit this word by its prefix
       { trefwoorden: ["bouwvergunning"], bij: ["bouw"] },
     ],
@@ -194,8 +198,9 @@ export const BRONNEN: readonly Bron[] = [
     naam: "Omgevingswet (DSO) en Ruimtelijke plannen",
     beheerder: "Kadaster (DSO-LV)",
     wat: "Welke bouw- en omgevingsregels op een plek gelden: omgevingsplan, omgevings- en waterschapsverordening, omgevingsvisies, ontwerpen ter inzage en de oude bestemmingsplannen met bestemming, bouwvlak en maximale hoogtes. Geen juridisch advies.",
-    trefwoorden: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "bestemmingsplan", "bestemmingsplannen", "bestemming", "omgevingsverordening", "waterschapsverordening", "omgevingsvisie", "bouwregels", "bouwvlak", "bouwhoogte", "goothoogte", "ruimtelijke plannen", "omgevingsloket", "dso"],
+    trefwoorden: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "bestemmingsplan", "bestemmingsplannen", "bestemming", "omgevingsverordening", "waterschapsverordening", "omgevingsvisie", "bouwregels", "bouwvlak", "bouwhoogte", "goothoogte", "ruimtelijke plannen", "vergunning voor de bouw", "omgevingsloket", "dso"],
     heleWoorden: ["zoning", "zoning plan", "zoning plans", "building height", "building rules", "environment and planning act", "environmental plan", "environmental plans", "land use plan", "land use plans"],
+    tellenNiet: [{ trefwoorden: ["vergunning voor de bouw"], bij: OTHER_SUBJECT }],
     api: {
       type: "REST (JSON), twee API's",
       basis: "https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8 · https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4",
@@ -267,8 +272,8 @@ export const BRONNEN: readonly Bron[] = [
           "gemeenteraad", "raadsvoorstel", "raadsvoorstellen", "raadsbesluit", "raadsvragen", "motie", "moties", "amendement",
         ],
       },
-      // a park is the start of each of these words: "monumenten in het park" would score on all of them
-      { trefwoorden: PARKEERGEBIEDEN, bij: ["park", "parken"] },
+      // RDW has no figures per inhabitant
+      { trefwoorden: ["car", "cars", "vehicle", "vehicles"], bij: ["inhabitant", "inhabitants"] },
     ],
     skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "waar betaald parkeren en vergunninggebieden liggen, parkeergarages en P+R van een gemeente (rdw_parking)", "vrije parkeerplaatsen nu in de garages en P+R van een gemeente (rdw_parking_now)"] },
     api: {
@@ -330,11 +335,11 @@ export const BRONNEN: readonly Bron[] = [
     // "water" in the name of a water board is no measurement: only the measuring words count beside it
     tellenNiet: [
       {
-        trefwoorden: ["waterstand", "waterstanden", "waterhoogte", "waterpeil", "watertemperatuur", "waterkwaliteit", "waterinfo"],
+        trefwoorden: ["water", "waterstand", "waterstanden", "waterhoogte", "waterpeil", "watertemperatuur", "waterkwaliteit", "waterinfo"],
         bij: ["water board", "water boards"],
       },
     ],
-    heleWoorden: ["water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality"],
+    heleWoorden: ["water", "water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality", "temperatuur van het water", "temperature of the water"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["meting, reeks of verwachting voor '<woorden>' (waterstand, afvoer, golven, temperatuur)", "waterstand nu (bv. Lobith)", "verwachte waterstand en getij (bv. Hoek van Holland)"] },
     api: {
       type: "REST (POST JSON), DD-API 2.0",
@@ -574,7 +579,7 @@ export const BRONNEN: readonly Bron[] = [
     naam: "NDW verkeersdata",
     beheerder: "Nationaal Dataportaal Wegverkeer",
     wat: "Actuele en historische verkeersintensiteiten, snelheden, files, wegwerkzaamheden, matrixborden (DATEX II) en laadpunten voor elektrische auto's (DOT-NL).",
-    trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex", "laadpaal", "laadpalen", "laadpunt", "laadpunten", "oplaadpunt", "oplaadpunten", "oplaadpaal", "oplaadpalen", "laadstation", "laadstations", "laadplein", "laadpleinen", "laadplek", "laadplekken", "laadinfrastructuur", "laadinfrastructuren", "snelladen", "auto opladen", "mijn auto opladen", "elektrische auto opladen", "elektrisch opladen", "auto s opladen", "elektrische auto s opladen", "opladen elektrische", "opladen elektrische auto", "voertuigen opladen", "elektrische voertuigen opladen", "ev opladen", "laadplekken voor", "snellader", "snelladers"],
+    trefwoorden: ["verkeer", "files", "file", "verkeersintensiteit", "snelheid", "wegwerkzaamheden", "snelweg", "ndw", "datex", "laadpaal", "laadpalen", "laadpunt", "laadpunten", "oplaadpunt", "oplaadpunten", "oplaadpaal", "oplaadpalen", "laadstation", "laadstations", "laadplein", "laadpleinen", "laadplek", "laadplekken", "laadinfrastructuur", "laadinfrastructuren", "snelladen", "auto opladen", "mijn auto opladen", "elektrische auto opladen", "elektrisch opladen", "auto s opladen", "elektrische auto s opladen", "opladen elektrische", "opladen elektrische auto", "voertuigen opladen", "elektrische voertuigen opladen", "ev opladen", "laadplekken voor", "laadplek elektrische", "snellader", "snelladers"],
     heleWoorden: ["traffic", "traffic jam", "traffic jams", "congestion", "roadworks", "road works", "motorway", "travel time", "travel times", "bridge openings", "charge point", "charge points", "ev charging", "ev charger", "ev chargers", "charge my car", "charge my electric", "charge my ev", "charging point", "charging points", "charging station", "charging stations", "bridge opening"],
     // parking garages with charging capacity are RDW's, a traffic decision about a charging point is a publication
     uitsluiten: ["parkeergarage", "parkeergarages", "verkeersbesluit", "verkeersbesluiten", "parking garage", "parking garages", "traffic decision", "traffic decisions"],

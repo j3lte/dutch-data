@@ -5,8 +5,9 @@ import { loadConfig } from "../../../src/core/config.ts";
 import { classify } from "../../../src/sources/overheid/access.ts";
 import { BRON_BY_ID, BRONNEN } from "../../../src/sources/overheid/bronnen.ts";
 import { toHit } from "../../../src/sources/overheid/catalog.ts";
+import type { PdokHit } from "../../../src/sources/overheid/pdok-match.ts";
 import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "../../../src/sources/overheid/routing.ts";
-import { fmt, label, licentie, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
+import { fmt, label, licentie, sameWord, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
 
 const FT = "http://publications.europa.eu/resource/authority/file-type/";
 
@@ -665,5 +666,185 @@ describe("routing English and Dutch questions", () => {
     ["crop parcels", "bag-brk"],
   ])("%s does not name %s", (q, not) => {
     expect(named(q)).not.toContain(not);
+  });
+});
+
+describe("one word of the question counts once per source", () => {
+  const match = (q: string, id: string) => route(q).find((m) => m.bron.id === id);
+  const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+
+  test.each<[string, string]>([
+    ["gemeenteblad", "officiele-publicaties"],
+    ["bekendmaking", "officiele-publicaties"],
+    ["verkeersbesluiten", "officiele-publicaties"],
+    ["verkiezing", "kiesraad"],
+    ["laadplek", "ndw"],
+  ])("%s: 2 points for %s, from one keyword", (q, id) => {
+    expect(match(q, id)).toMatchObject({ score: 2, op: [expect.any(String)] });
+  });
+  test("no single-word keyword scores more than 2 for its own source", () => {
+    const over = BRONNEN.flatMap((b) =>
+      [...b.trefwoorden, ...(b.heleWoorden ?? [])]
+        .filter((k) => !k.includes(" ") && (match(k, b.id)?.score ?? 0) > 2)
+        .map((k) => `${b.id}: ${k}`),
+    );
+    expect(over).toEqual([]);
+  });
+
+  test.each<[string, string, number, string[]]>([
+    ["betaald parkeren", "rdw", 3, ["betaald parkeren"]],
+    ["elektrische auto opladen", "ndw", 3, ["elektrische auto opladen"]], // "auto opladen" is nested in it
+    ["court rulings", "rechtspraak", 4, ["court rulings"]], // its words give 2 + 2 apart: the phrase never lowers that
+    ["city council meeting", "ori", 3, ["city council"]], // "council meeting" overlaps it
+    ["betaald parkeren met kenteken", "rdw", 5, ["betaald parkeren", "kenteken"]],
+    ["kenteken en apk", "rdw", 4, ["kenteken", "apk"]],
+  ])("%s: %s scores %d", (q, id, score, op) => {
+    expect(match(q, id)).toMatchObject({ score, op });
+  });
+  test.each<[string, string, number]>([
+    ["algoritme of algoritmes", "algoritmeregister", 2],
+    ["vergunningverlening en vergunningaanvraag", "officiele-publicaties", 1], // two words, one keyword
+    ["election results of the elections", "kiesraad", 3],
+    ["woo-besluiten", "open-overheid", 2], // a hyphenated word is one word
+  ])("%s: %s has one hit of %d", (q, id, score) => {
+    expect(match(q, id)).toMatchObject({ score, op: [expect.any(String)] });
+  });
+
+  test.each<[rule: string, q: string, want: string]>([
+    ["points from words that are not general", "omgevingsvergunning voor laadpalen", "ndw"],
+    ["the higher best single match", "kenteken en apk volgens court rulings", "rechtspraak"],
+    ["what the question names first", "moties over werkloosheid", "tweede-kamer"],
+    ["what the question names first", "werkloosheid en moties", "cbs"],
+  ])("equal scores, %s: %s → %s", (_rule, q, want) => {
+    const [first, second] = route(q);
+    expect(second?.score).toBe(first!.score);
+    expect(first?.bron.id).toBe(want);
+  });
+
+  test.each<[string, string]>([
+    ["laadplek elektrische auto", "ndw"],
+    ["vergunning voor de bouw van een schuur", "dso"],
+    ["cars per inhabitant", "cbs"],
+    ["parkeerzones bij het park", "rdw"],
+  ])("%s → %s", (q, want) => {
+    expect(route(q)[0]?.bron.id).toBe(want);
+  });
+
+  test.each<[string, string]>([
+    ["welke gemeenten krijgen een herindeling", "roo"],
+    ["moties over woningbouw", "tweede-kamer"],
+  ])("eight CBS hits do not take %s from %s", (q, want) => {
+    const ranked = rank(route(q), Array(8).fill(cbsHit));
+    expect(ranked[0]?.bron.id).toBe(want);
+    expect(ranked.find((m) => m.bron.id === "cbs")?.score).toBeLessThanOrEqual(2);
+  });
+  test("catalog hits add fully to a source with a word of its own", () => {
+    expect(rank(route("cars per household"), Array(8).fill(cbsHit))[0]).toMatchObject({ bron: { id: "cbs" }, score: 4 });
+  });
+
+  test.each([
+    ["vergunningverlening", 0], // one stem match: the PDOK tip goes first
+    ["gemeenteblad", 1], // one exact word: the source goes first
+  ])("advice for %s has the PDOK tip at %d", (q, at) => {
+    const hit = { titel: "Natura 2000", endpoint: "https://api.pdok.nl/rvo/natura2000/ogc/v1", volledig: false } as PdokHit;
+    const tips = advise(route(q), [], [], [], CONFIG, { hit, bronhouder: false });
+    expect(tips.findIndex((t) => t.startsWith("Landelijke PDOK-API"))).toBe(at);
+  });
+
+  test("the answer carries score and op, not what only breaks ties", () => {
+    const m = route("kenteken")[0]!;
+    const view = bronView(m.bron, CONFIG, m);
+    expect(view).toMatchObject({ score: 2, op: ["kenteken"] });
+    for (const key of ["eigen", "sterkste", "positie"]) expect(view).not.toHaveProperty(key);
+  });
+});
+
+describe("one word in more forms, and words that only say where or who", () => {
+  const match = (q: string, id: string) => route(q).find((m) => m.bron.id === id);
+  const top = (q: string) => route(q)[0]?.bron.id;
+
+  test.each<[string, string]>([
+    ["school", "scholen"],
+    ["boom", "bomen"],
+    ["car", "cars"],
+    ["wet", "wetten"],
+    ["law", "laws"],
+    ["mp", "mps"],
+    ["plan", "plannen"],
+    ["inbraak", "inbraken"],
+    ["misdrijf", "misdrijven"],
+    ["huis", "huizen"],
+    ["burglary", "burglaries"],
+    ["kamerlid", "kamerleden"],
+    ["vermist", "vermiste"],
+    ["gemeente", "gemeenten"],
+  ])("sameWord(%s, %s), in both orders", (a, b) => {
+    expect([sameWord(a, b), sameWord(b, a)]).toEqual([true, true]);
+  });
+  test.each<[string, string]>([
+    ["rechter", "rechtbank"],
+    ["kamer", "kamerlid"],
+    ["vergunning", "vergunningverlening"],
+    ["wet", "water"],
+  ])("not sameWord(%s, %s)", (a, b) => {
+    expect([sameWord(a, b), sameWord(b, a)]).toEqual([false, false]);
+  });
+
+  test.each<[string, string]>([
+    ["Welke rechter van de rechtbank Utrecht behandelt diefstal en geweld?", "rechtspraak"],
+    ["Welk Kamerlid in de Tweede Kamer gaat over scholen en onderwijs?", "tweede-kamer"],
+    ["building permits near my address", "officiele-publicaties"],
+    ["monumenten in de buurt van mijn adres", "rce"],
+    ["Hoe hoog staat het water bij Lobith?", "rws-water"],
+    ["Hoe warm is het water in Zeeland?", "rws-water"],
+    ["students per inhabitant", "duo"],
+    ["burglaries per inhabitant in Utrecht", "politie"],
+    ["cars per inhabitant", "cbs"],
+    ["motie over vergunning voor de bouw van windmolens", "tweede-kamer"],
+    ["Is there an open data portal with crime and burglary figures?", "politie"],
+    ["moties over school en scholen", "tweede-kamer"],
+    // 4 each: duo has more points from words that are not general
+    ["inkomen van leerlingen en scholen in gemeenten", "duo"],
+    // decision words say what is asked for: they add up in full
+    ["Welk besluit is er genomen over de omgevingsvergunning voor de basisschool?", "officiele-publicaties"],
+    ["besluit op de aanvraag omgevingsvergunning voor het kappen van een boom", "officiele-publicaties"],
+    ["temperatuur van het water", "rws-water"],
+    ["temperature of the water in Zeeland", "rws-water"],
+    ["cars per 1000 inhabitants in Utrecht", "cbs"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+
+  test.each<[string, string, number]>([
+    ["open data portal", "dataoverheid", 3], // "open data" lies inside it
+    ["school en scholen", "duo", 2],
+    ["wet en wetten", "wetten", 2],
+    ["car and cars", "rdw", 2],
+    ["court rulings of the courts", "rechtspraak", 4], // a word beside a phrase that has another form of it
+    ["parliamentary elections and election results", "kiesraad", 3], // two phrases that share one word in two forms
+    ["vergunningaanvraag en vergunning", "officiele-publicaties", 2], // the higher of the two hits stays
+    ["schools in Utrecht", "duo", 2], // the whole word before the stem "school"
+  ])("%s: %s has one hit of %d", (q, id, score) => {
+    expect(match(q, id)).toMatchObject({ score, op: [expect.any(String)] });
+  });
+  test("general words give 2 points together, and op still names them", () => {
+    expect(match("building permits near my address", "bag-brk")).toMatchObject({ score: 2, op: ["building", "address"] });
+  });
+  test("catalog hits never lower a score, and a word is general as asked, not by the keyword it hits", () => {
+    const q = "gemeentelijk wijken buurten"; // a stem of its own (1) plus two words that say where (2)
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    expect(match(q, "cbs")?.score).toBe(3);
+    expect(rank(route(q), [cbsHit]).find((m) => m.bron.id === "cbs")?.score).toBe(3);
+  });
+  test("the water of a water board is no measurement", () => {
+    const ids = route("which water board manages the water in Friesland").map((m) => m.bron.id);
+    expect(ids).not.toContain("rws-water");
+  });
+
+  const PARK = "Which park-and-ride sites in Amsterdam still have free spaces right now?";
+  test(`${PARK} → rdw, also with eight CBS hits`, () => {
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    expect(top(PARK)).toBe("rdw");
+    expect(rank(route(PARK), Array(8).fill(cbsHit))[0]?.bron.id).toBe("rdw");
   });
 });
