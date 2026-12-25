@@ -7,7 +7,7 @@
 BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP.
 
 - Official site: <https://www.broloket.nl>
-- Licence: [CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP: see the terms of TNO (dinoloket.nl/disclaimer)](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
+- Licence: [CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows personal, non-commercial use](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
 - API key: no
 - Tools: 5
 - Skill: [bodem](https://github.com/j3lte/dutch-data/blob/main/skills/bodem/SKILL.md)

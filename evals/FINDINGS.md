@@ -302,6 +302,26 @@ need a key. Without a key the instructions end with a line that names `dutch_dat
   route-254 (which API keys are missing) was added after the runs and has not run yet.
 - **Still open:** the overview came first in 5 of 8 runs on route-251 and route-252 (a map value at an address).
 
+### The tool `bodem_geotop`: no loss that can be told from chance
+
+Haiku, 2026-12-25, 4 paired passes: `main` at `5e1321c4` (with the `bodem` source), against the same with `bodem_geotop`.
+Both sides of a pass started together. No run failed. The limit was set before the run: at most 10 per 476 lower outside
+`bodem`. Later changes were not measured: the keywords and rules of `overheid_route`, the licence text of `bodem` and three
+lines in the body of its skill. Tool descriptions, server instructions and skill descriptions are the measured ones.
+
+| | without | with `bodem_geotop` |
+| --- | --- | --- |
+| 240 cases outside `bodem`, per 476 | 438.3 | 434.8 (difference -3.5, standard deviation 4.6) |
+| 6 soil cases of #178 with an unchanged answer, of 24 | 22 | 20 |
+| route-270 to 272, which ask for the model, of 12 | 0 (no tool for it) | 12 |
+| route-273 to 275, soil questions that are not for the model, of 12 | 12 | 12 |
+
+- No case outside `bodem` got a `bodem_*` tool first. The largest loss of one source is bekendmakingen, 21 against 25 of 28.
+- Wrong first calls of `pdok_address`: 12 with the tool, 6 without. The overview came first in 35 runs, against 33.
+- The two soil runs lost went to `dutch_data_sources` (route-242) and `bodem_nearby` (route-243), not to `bodem_geotop`.
+- **route-248** (what is in the ground to 30 m) went to `bodem_place` in 4 of 4 runs, which reaches 1.2 m, and now goes to
+  `bodem_geotop` in 4 of 4. The case accepts that tool since this change, so it is not in the soil row.
+
 ## Tasks
 
 ### Stored baseline

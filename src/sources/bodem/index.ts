@@ -23,7 +23,7 @@ export const source: Source = {
   id: "bodem",
   name: "BRO (ondergrond)",
   homepage: "https://www.broloket.nl",
-  licence: "CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP: see the terms of TNO (dinoloket.nl/disclaimer)",
+  licence: "CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows personal, non-commercial use",
   licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.nl",
   description: "BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP",
   defaultTtlSeconds: 86_400,

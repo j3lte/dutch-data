@@ -333,4 +333,4 @@ Bugs, changes to existing tools and skills, and new data sources start as an iss
 ## License
 
 [MIT](https://github.com/j3lte/dutch-data/blob/main/LICENSE). Data comes from the respective publishers under their own terms (mostly CC0 / CC BY 4.0); cite
-them. GeoTOP (`bodem_geotop`) comes with [terms of TNO](https://github.com/j3lte/dutch-data/blob/main/docs/sources/bodem.md#terms-of-geotop). See the [Disclaimer](#disclaimer).
+them. For GeoTOP (`bodem_geotop`) there are [two statements about its use](https://github.com/j3lte/dutch-data/blob/main/docs/sources/bodem.md#terms-of-geotop). See the [Disclaimer](#disclaimer).

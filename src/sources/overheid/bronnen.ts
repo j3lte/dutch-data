@@ -233,6 +233,13 @@ const POLLUTION = [
   "bodemverontreiniging", "verontreiniging", "verontreinigd", "verontreinigde", "pfas", "asbest", "asbestos", "lood", "lead", "olie", "diesel", "sanering", "bodemsanering", "vervuiling", "vervuild", "vervuilde", "pollution", "polluted", "contamination", "contaminated",
   "nitraat", "nitrate", "schoon", "clean", "metals", "metalen",
 ];
+/** Names of the layers in the ground: they give way to the same subjects as the other weak words of the soil. */
+const LAYERS = ["grondlaag", "grondlagen", "bodemlaag", "bodemlagen", "aardlaag", "aardlagen", "veenlaag", "kleilaag", "zandlaag", "soil layers"];
+/** Names of the 3D model of the ground. */
+const GROUND_MODEL = [
+  "ondergrondmodel", "ondergrondmodellen", "subsurface model", "subsurface models", "model of the subsurface", "model van de ondergrond", "modellen van de ondergrond", "opbouw van de ondergrond",
+  "3d model ondergrond", "3d-model ondergrond", "3d-model van de ondergrond", "3d-modellen van de ondergrond",
+];
 
 export const BRONNEN: readonly Bron[] = [
   {
@@ -395,14 +402,15 @@ export const BRONNEN: readonly Bron[] = [
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
       "huis boven nap", "huis onder nap", "adres boven nap", "meter boven nap", "meter onder nap", "t o v nap", "ten opzichte van nap", "above nap", "below nap",
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
-      "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "soil layers", "subsurface model", "model van de ondergrond", "3d model ondergrond", "3d-model ondergrond", "3d-model van de ondergrond", "basisregistratie ondergrond",
+      "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
+      ...[...LAYERS, ...GROUND_MODEL].filter((w) => w.includes(" ")),
     ],
     // the bare words "bodem", "grond", "ground" and "peil" are the start of these and say too little
     heleWoorden: [
       "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem", "soil",
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
-      "geotop", "ondergrondmodel", "ondergrondmodellen", "grondlagen", "bodemlagen", "aardlagen",
+      "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
     ],
     // KLIC, the constitution and a floor of a building
     uitsluiten: ["kabels en leidingen", "grondwet", "grondwettelijk", "begane grond", "ground floor"],
@@ -411,24 +419,27 @@ export const BRONNEN: readonly Bron[] = [
       // what is in the soil or the groundwater is not in the BRO tools
       {
         trefwoorden: [
-          "soil", "in de grond", "onder de grond", "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in", "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground", "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells", "grondlagen", "bodemlagen", "aardlagen", "soil layers",
-          "ondergrondmodel", "ondergrondmodellen", "subsurface model", "model van de ondergrond", "3d model ondergrond", "3d-model ondergrond", "3d-model van de ondergrond",
+          "soil", "in de grond", "onder de grond", "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in", "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground", "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells", ...LAYERS,
         ],
         bij: [...POLLUTION, "kwaliteit", "quality"],
       },
-      // not beside "quality": a question on the quality of a level series is still about the levels
-      { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand"], bij: POLLUTION },
-      { trefwoorden: ["soil", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"], bij: ["price", "prices", "prijs", "prijzen", "hectare"] },
+      // not beside "quality": a question on the quality of a level series or of the model is still about these
+      { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand", ...GROUND_MODEL], bij: POLLUTION },
+      { trefwoorden: ["soil", ...LAYERS, "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"], bij: ["price", "prices", "prijs", "prijzen", "hectare"] },
       // paint goes on in "grondlagen" too
-      { trefwoorden: ["grondlagen"], bij: ["verf", "schilderwerk", "schilderen", "primer", "kozijnen"] },
+      { trefwoorden: ["grondlaag", "grondlagen"], bij: ["verf", "verven", "muurverf", "grondverf", "lak", "lakken", "lakwerk", "latex", "canvas", "schilder", "schilderwerk", "schilderen", "schilderij", "schilderijen", "primer", "kozijn", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
-      { trefwoorden: ["boringen", "drillings"], bij: ["aardgas", "gaswinning", "natural gas", "gas extraction"] },
+      { trefwoorden: ["boringen", "drillings", ...LAYERS], bij: ["aardgas", "gaswinning", "natural gas", "gas extraction"] },
       { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground"], bij: ["bodemdaling", "subsidence", "waterbodem", "kabels", "leidingen", "cables"] },
-      { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground", "in de ondergrond", "grondwaterstand", "boringen", "drillings", "welke bodem", "wat voor bodem"], bij: ["archeologie", "archeologisch", "archeologische", "opgraving", "opgravingen", "archaeology", "archaeological", "excavation", "excavations"] },
+      // not beside "bodemdaling": which layers lie there is a question for the model
+      { trefwoorden: [...LAYERS, ...GROUND_MODEL], bij: ["kabels", "leidingen", "cables"] },
+      // the bed under a tiled floor or a pitch
+      { trefwoorden: ["opbouw van de ondergrond"], bij: ["voetbalveld", "sportveld", "kunstgras", "tegelvloer"] },
+      { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground", "in de ondergrond", "grondwaterstand", "boringen", "drillings", "welke bodem", "wat voor bodem", ...LAYERS], bij: ["archeologie", "archeologisch", "archeologische", "opgraving", "opgravingen", "archaeology", "archaeological", "excavation", "excavations"] },
       // what a plan or permit allows is a rule, and the height of a building is not that of the ground
       {
         trefwoorden: [
-          "maaiveld", "maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "onder maaiveld", "onder het maaiveld", "ground height", "grondwater", "grondwaterstand", "grondwaterpeil", "groundwater", "boringen", "grondboringen", "drillings",
+          "maaiveld", "maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "onder maaiveld", "onder het maaiveld", "ground height", "grondwater", "grondwaterstand", "grondwaterpeil", "groundwater", "boringen", "grondboringen", "drillings", ...LAYERS,
         ],
         bij: [
           "omgevingswet", "omgevingsplan", "omgevingsplannen", "omgevingsverordening", "bestemmingsplan", "bestemmingsplannen", "bouwhoogte", "goothoogte", "zoning plan", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "permit", "permits",

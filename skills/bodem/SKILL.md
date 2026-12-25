@@ -12,10 +12,10 @@ model are CC BY 4.0 and name "Wageningen Environmental Research (2025)"; the AHN
 BRO (CC0).
 
 GeoTOP (`bodem_geotop`) has two statements about its use. The [national register](https://www.nationaalgeoregister.nl/geonetwork/srv/dut/catalog.search#/metadata/7D35598D-DFBF-C64D-0F1A-92A80A45EB14)
-lists it as CC0 without restrictions. The file that the tool reads refers to www.dinoloket.nl, and the
+lists it as CC0 without restrictions. The file that the tool reads, on www.dinodata.nl, refers to www.dinoloket.nl, and the
 [disclaimer there](https://www.dinoloket.nl/disclaimer) allows personal, non-commercial use, otherwise prior written
-permission of TNO. Repeat the `voorwaarden` of the answer, name both when the user asks about reuse, and do not judge
-which one holds.
+permission of TNO. That disclaimer is for www.dinoloket.nl and says that other TNO websites can have other terms.
+Repeat the `voorwaarden` of the answer, name both when the user asks about reuse, and do not judge which one holds.
 
 Never quote figures from memory — query them.
 
