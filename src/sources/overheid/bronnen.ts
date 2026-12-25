@@ -241,12 +241,13 @@ const LAYERS = [
   "grondlaag", "grondlagen", "bodemlaag", "bodemlagen", "aardlaag", "aardlagen", "veenlaag", "veenlagen", "kleilaag", "kleilagen", "zandlaag", "zandlagen",
   "soil layers", "peat layer", "peat layers", "clay layer", "clay layers", "sand layer", "sand layers", "geological layers",
 ];
-/** These words say that a "grondlaag" or "zandlaag" lies in the ground: one can also be put on, as primer or for paving. */
-const LIES_BELOW = ["onder", "under", "meter", "diepte", "dikte", "zit er", "ligt er", "hoe dik is", "how thick is"];
-/** The layers under one place are asked for: a permit, pipes or the size of the parcel beside them does not change that. */
-const UNDER_PLACE = ["onder mijn", "onder ons", "onder dit", "zit er onder", "zitten er onder", "ligt er onder", "liggen er onder", "under my", "under our", "under this"];
+/** These words say that a "grondlaag" lies in the ground: it is also the word for a coat of primer. */
+const LIES_BELOW = ["onder", "meter", "diepte", "dikte", "zit er", "ligt er", "hoe dik is"];
+/** Asks what lies under a place: a permit, pipes or the size of the parcel beside it does not change that. */
+const LIES_UNDER = ["zit er onder", "zitten er onder", "ligt er onder", "liggen er onder", "layers are under", "layers lie under", "layer is under", "layer lies under"];
 const PRICE = ["price", "prices", "prijs", "prijzen", "hectare"];
 const PIPES = ["kabel", "kabels", "leidingen", "cables"];
+const BUILDING_HEIGHT = ["hoogte van het gebouw", "hoogte van een gebouw", "gebouwhoogte"];
 /** What a plan or permit allows is a rule. */
 const PLAN = [
   "omgevingswet", "omgevingsplan", "omgevingsplannen", "omgevingsverordening", "bestemmingsplan", "bestemmingsplannen", "bouwhoogte", "goothoogte", "zoning plan", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "permit", "permits",
@@ -443,15 +444,15 @@ export const BRONNEN: readonly Bron[] = [
       { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand", ...GROUND_MODEL], bij: POLLUTION },
       { trefwoorden: ["soil", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"], bij: PRICE },
       // not beside "bodemdaling": which layers lie there is a question for the model
-      { trefwoorden: [...LAYERS, "opbouw van de ondergrond"], bij: [...PRICE, ...PIPES, ...PLAN], behalve: UNDER_PLACE },
-      { trefwoorden: ["grondlaag", "zandlaag", "sand layer"], zonder: LIES_BELOW },
+      { trefwoorden: [...LAYERS, "opbouw van de ondergrond"], bij: [...PRICE, ...PIPES, ...PLAN], behalve: LIES_UNDER },
+      { trefwoorden: ["grondlaag"], zonder: LIES_BELOW },
       { trefwoorden: ["zandlaag", "sand layer"], bij: ["bestrating", "tegels", "klinkers", "paving"] },
       // paint goes on in "grondlagen" too
       { trefwoorden: ["grondlaag", "grondlagen"], bij: ["verf", "verven", "muurverf", "grondverf", "acrylverf", "olieverf", "lak", "lakken", "lakwerk", "latex", "canvas", "schilder", "schilderwerk", "schilderen", "schilderij", "schilderijen", "primer", "kozijn", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
       { trefwoorden: ["boringen", "drillings", ...LAYERS], bij: ["aardgas", "gaswinning", "natural gas", "gas extraction"] },
       { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground"], bij: ["bodemdaling", "subsidence", "waterbodem", "kabels", "leidingen", "cables"] },
-      { trefwoorden: GROUND_MODEL, bij: PIPES, behalve: UNDER_PLACE },
+      { trefwoorden: GROUND_MODEL, bij: PIPES, behalve: LIES_UNDER },
       // the bed under a tiled floor or a pitch
       { trefwoorden: ["opbouw van de ondergrond"], bij: ["voetbalveld", "sportveld", "kunstgras", "tegelvloer"] },
       { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground", "in de ondergrond", "grondwaterstand", "boringen", "drillings", "welke bodem", "wat voor bodem", ...LAYERS], bij: ["archeologie", "archeologisch", "archeologische", "opgraving", "opgravingen", "archaeology", "archaeological", "excavation", "excavations"] },
@@ -460,8 +461,9 @@ export const BRONNEN: readonly Bron[] = [
         trefwoorden: [
           "maaiveld", "maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "onder maaiveld", "onder het maaiveld", "ground height", "grondwater", "grondwaterstand", "grondwaterpeil", "groundwater", "boringen", "grondboringen", "drillings",
         ],
-        bij: [...PLAN, "hoogte van het gebouw", "hoogte van een gebouw", "gebouwhoogte"],
+        bij: [...PLAN, ...BUILDING_HEIGHT],
       },
+      { trefwoorden: LAYERS, bij: BUILDING_HEIGHT },
       { trefwoorden: ["elevation"], bij: ["wave", "waves", "sea", "water", "tide", "tides", "tidal", "river", "rivers", "lake", "flood", "bridge", "bridges", "lock", "locks", "dike", "dikes", "dyke", "dykes", "building", "buildings", "roof", "tower"] },
       // heights of water and of works on it are for the water sources
       {
