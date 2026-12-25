@@ -7,7 +7,7 @@ import { BRON_BY_ID, BRONNEN } from "../../../src/sources/overheid/bronnen.ts";
 import { toHit } from "../../../src/sources/overheid/catalog.ts";
 import type { PdokHit } from "../../../src/sources/overheid/pdok-match.ts";
 import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "../../../src/sources/overheid/routing.ts";
-import { fmt, label, licentie, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
+import { fmt, label, licentie, sameWord, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
 
 const FT = "http://publications.europa.eu/resource/authority/file-type/";
 
@@ -756,5 +756,83 @@ describe("one word of the question counts once per source", () => {
     const view = bronView(m.bron, CONFIG, m);
     expect(view).toMatchObject({ score: 2, op: ["kenteken"] });
     for (const key of ["eigen", "sterkste", "positie"]) expect(view).not.toHaveProperty(key);
+  });
+});
+
+describe("one word in more forms, and words that only say where or who", () => {
+  const match = (q: string, id: string) => route(q).find((m) => m.bron.id === id);
+  const top = (q: string) => route(q)[0]?.bron.id;
+
+  test.each<[string, string]>([
+    ["school", "scholen"],
+    ["boom", "bomen"],
+    ["car", "cars"],
+    ["wet", "wetten"],
+    ["law", "laws"],
+    ["mp", "mps"],
+    ["plan", "plannen"],
+    ["inbraak", "inbraken"],
+    ["misdrijf", "misdrijven"],
+    ["huis", "huizen"],
+    ["burglary", "burglaries"],
+    ["kamerlid", "kamerleden"],
+  ])("sameWord(%s, %s), in both orders", (a, b) => {
+    expect([sameWord(a, b), sameWord(b, a)]).toEqual([true, true]);
+  });
+  test.each<[string, string]>([
+    ["rechter", "rechtbank"],
+    ["kamer", "kamerlid"],
+    ["vergunning", "vergunningverlening"],
+    ["wet", "water"],
+  ])("not sameWord(%s, %s)", (a, b) => {
+    expect([sameWord(a, b), sameWord(b, a)]).toEqual([false, false]);
+  });
+
+  test.each<[string, string]>([
+    ["Welke rechter van de rechtbank Utrecht behandelt diefstal en geweld?", "rechtspraak"],
+    ["Welk Kamerlid in de Tweede Kamer gaat over scholen en onderwijs?", "tweede-kamer"],
+    ["building permits near my address", "officiele-publicaties"],
+    ["monumenten in de buurt van mijn adres", "rce"],
+    ["Hoe hoog staat het water bij Lobith?", "rws-water"],
+    ["Hoe warm is het water in Zeeland?", "rws-water"],
+    ["students per inhabitant", "duo"],
+    ["burglaries per inhabitant in Utrecht", "politie"],
+    ["cars per inhabitant", "cbs"],
+    ["motie over vergunning voor de bouw van windmolens", "tweede-kamer"],
+    ["Is there an open data portal with crime and burglary figures?", "politie"],
+    ["moties over school en scholen", "tweede-kamer"],
+    // 4 each: duo has more points from words that are not general
+    ["inkomen van leerlingen en scholen in gemeenten", "duo"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+
+  test.each<[string, string, number]>([
+    ["open data portal", "dataoverheid", 3], // "open data" lies inside it
+    ["school en scholen", "duo", 2],
+    ["wet en wetten", "wetten", 2],
+    ["car and cars", "rdw", 2],
+    ["court rulings of the courts", "rechtspraak", 4], // a word beside a phrase that has another form of it
+    ["parliamentary elections and election results", "kiesraad", 3], // two phrases that share one word in two forms
+    ["vergunningaanvraag en vergunning", "officiele-publicaties", 2], // the higher of the two hits stays
+    ["schools in Utrecht", "duo", 2], // the whole word before the stem "school"
+  ])("%s: %s has one hit of %d", (q, id, score) => {
+    expect(match(q, id)).toMatchObject({ score, op: [expect.any(String)] });
+  });
+  test("general words give 2 points together, and op still names them", () => {
+    expect(match("building permits near my address", "bag-brk")).toMatchObject({ score: 2, op: ["building", "address"] });
+  });
+  test("catalog hits never lower a score, and a word is general as asked, not by the keyword it hits", () => {
+    const d = { name: "x", res_url: ["https://repository.overheid.nl/frbr/officielepublicaties/gmb/2026/gmb-2026-1/1/xml/gmb-2026-1.xml"] };
+    const q = "vergunningverlening besluit regeling"; // a stem of its own (1) plus two general words (2)
+    expect(match(q, "officiele-publicaties")?.score).toBe(3);
+    expect(rank(route(q), [hitView(toHit(d))]).find((m) => m.bron.id === "officiele-publicaties")?.score).toBe(3);
+  });
+
+  const PARK = "Which park-and-ride sites in Amsterdam still have free spaces right now?";
+  test(`${PARK} → rdw, also with eight CBS hits`, () => {
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    expect(top(PARK)).toBe("rdw");
+    expect(rank(route(PARK), Array(8).fill(cbsHit))[0]?.bron.id).toBe("rdw");
   });
 });

@@ -56,8 +56,11 @@ const PARKEERBEZETTING = [
   "live parkeren", "bezetting parkeergarage", "bezetting van de parkeergarage", "bezetting van parkeergarages",
 ];
 // the English parking words; they follow the same tellenNiet rule as PARKEREN
-const PARKING = ["parking", "parking garage", "parking garages", "paid parking", "parking zone", "parking zones", "parking permit", "parking permits", "parking space", "parking spaces", "park and ride"];
+const PARKING = ["parking", "parking garage", "parking garages", "paid parking", "parking zone", "parking zones", "parking permit", "parking permits", "parking space", "parking spaces", "park and ride", "park-and-ride"];
 const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone", "blauwe zones", ...PARKEERGEBIEDEN, ...PARKEERBEZETTING];
+
+// a question for rulings, motions or monuments is about those, also when it names permits nearby or permits to build
+const OTHER_SUBJECT = ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"];
 
 export const BRONNEN: readonly Bron[] = [
   {
@@ -73,7 +76,7 @@ export const BRONNEN: readonly Bron[] = [
       "kerncijfers", "wijken", "buurten", "gemeenten", "provincies", "corop", "gebiedsindeling", "energieverbruik",
       "gezondheid", "levensverwachting", "zorgkosten", "jeugdzorg", "wmo", "onderwijsniveau", "opleidingsniveau", "landbouw", "veestapel",
     ],
-    heleWoorden: ["statistics netherlands", "population", "inhabitants", "residents", "households", "immigration", "emigration", "immigrants", "births", "unemployment", "employment", "income", "poverty", "inflation", "consumer prices", "house prices", "housing stock", "gdp", "economy", "bankruptcies", "tourism", "livestock", "companies", "household", "per huishouden", "per inhabitant", "inhabitant", "resident", "immigrant", "birth", "bankruptcy", "house price", "consumer price"],
+    heleWoorden: ["statistics netherlands", "population", "inhabitants", "residents", "households", "immigration", "emigration", "immigrants", "births", "unemployment", "employment", "income", "poverty", "inflation", "consumer prices", "house prices", "housing stock", "gdp", "economy", "bankruptcies", "tourism", "livestock", "companies", "household", "per huishouden", "inhabitant", "resident", "immigrant", "birth", "bankruptcy", "house price", "consumer price"],
     skill: { naam: "cbs-data", tools: "cbs_*", voorbeelden: ["zoek StatLine-tabellen op '<woorden>' en haal waarden per gemeente op", "bevolking/kerncijfers van een gemeente (bv. Utrecht)", "kerncijfers wijken en buurten (bv. buurt Jordaan)"] },
     api: { type: "OData v4 (v3 fallback)", basis: "https://datasets.cbs.nl/odata/v1/CBS/<tabel>", docs: "https://www.cbs.nl/nl-nl/onze-diensten/open-data", sleutel: "geen" },
     catalogusOrg: "centraal-bureau-voor-de-statistiek",
@@ -124,8 +127,7 @@ export const BRONNEN: readonly Bron[] = [
     tellenNiet: [
       // a residence or work permit is a figure about people, not a publication
       { trefwoorden: ["permit", "permits"], bij: ["residence permit", "residence permits", "work permit", "work permits"] },
-      // a question for rulings, motions or monuments is about those, also when it names permits nearby
-      { trefwoorden: ["vergunningen in de buurt", "omgevingsvergunningen in de buurt"], bij: ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"] },
+      { trefwoorden: ["vergunningen in de buurt", "omgevingsvergunningen in de buurt"], bij: OTHER_SUBJECT },
       // "bouw" alone would hit this word by its prefix
       { trefwoorden: ["bouwvergunning"], bij: ["bouw"] },
     ],
@@ -198,6 +200,7 @@ export const BRONNEN: readonly Bron[] = [
     wat: "Welke bouw- en omgevingsregels op een plek gelden: omgevingsplan, omgevings- en waterschapsverordening, omgevingsvisies, ontwerpen ter inzage en de oude bestemmingsplannen met bestemming, bouwvlak en maximale hoogtes. Geen juridisch advies.",
     trefwoorden: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "bestemmingsplan", "bestemmingsplannen", "bestemming", "omgevingsverordening", "waterschapsverordening", "omgevingsvisie", "bouwregels", "bouwvlak", "bouwhoogte", "goothoogte", "ruimtelijke plannen", "vergunning voor de bouw", "omgevingsloket", "dso"],
     heleWoorden: ["zoning", "zoning plan", "zoning plans", "building height", "building rules", "environment and planning act", "environmental plan", "environmental plans", "land use plan", "land use plans"],
+    tellenNiet: [{ trefwoorden: ["vergunning voor de bouw"], bij: OTHER_SUBJECT }],
     api: {
       type: "REST (JSON), twee API's",
       basis: "https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8 · https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4",
@@ -269,6 +272,8 @@ export const BRONNEN: readonly Bron[] = [
           "gemeenteraad", "raadsvoorstel", "raadsvoorstellen", "raadsbesluit", "raadsvragen", "motie", "moties", "amendement",
         ],
       },
+      // RDW has no figures per inhabitant
+      { trefwoorden: ["car", "cars", "vehicle", "vehicles"], bij: ["per inhabitant"] },
     ],
     skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "waar betaald parkeren en vergunninggebieden liggen, parkeergarages en P+R van een gemeente (rdw_parking)", "vrije parkeerplaatsen nu in de garages en P+R van een gemeente (rdw_parking_now)"] },
     api: {
@@ -330,11 +335,11 @@ export const BRONNEN: readonly Bron[] = [
     // "water" in the name of a water board is no measurement: only the measuring words count beside it
     tellenNiet: [
       {
-        trefwoorden: ["waterstand", "waterstanden", "waterhoogte", "waterpeil", "watertemperatuur", "waterkwaliteit", "waterinfo"],
+        trefwoorden: ["water", "waterstand", "waterstanden", "waterhoogte", "waterpeil", "watertemperatuur", "waterkwaliteit", "waterinfo"],
         bij: ["water board", "water boards"],
       },
     ],
-    heleWoorden: ["water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality"],
+    heleWoorden: ["water", "water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["meting, reeks of verwachting voor '<woorden>' (waterstand, afvoer, golven, temperatuur)", "waterstand nu (bv. Lobith)", "verwachte waterstand en getij (bv. Hoek van Holland)"] },
     api: {
       type: "REST (POST JSON), DD-API 2.0",

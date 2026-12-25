@@ -9,7 +9,7 @@ import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron } from "./bronnen
 import type { Toegang } from "./access.ts";
 import type { Hit } from "./catalog.ts";
 import type { PdokHit } from "./pdok-match.ts";
-import { phraseText, terms, tokMatch, YEAR } from "./text.ts";
+import { phraseText, sameWord, terms, tokMatch, YEAR } from "./text.ts";
 
 export interface Match {
   bron: Bron;
@@ -27,8 +27,9 @@ export interface Routed extends Match {
   positie: number;
 }
 
-// Words that also occur in questions for other sources (where or who, decisions and references). They score in full and
-// only lose a tie, so "vergunningen voor laadpalen" is about the charging points.
+// Words that also occur in questions for other sources (where or who, decisions and references). Together they give a
+// source at most MAX_GENERAL_SCORE: "gemeente", "adres" and "vergunning" say where or who, not three topics. They also
+// lose a tie, so "omgevingsvergunning voor laadpalen" is about the charging points.
 const ALGEMEEN = new Set(
   (
     "gemeente gemeenten provincie provincies wijk wijken buurt buurten inwoner inwoners inhabitant inhabitants resident residents " +
@@ -37,6 +38,7 @@ const ALGEMEEN = new Set(
     "regelingen publicatie publicaties artikel artikelen nevenfuncties"
   ).split(" "),
 );
+const MAX_GENERAL_SCORE = 2;
 
 /** A word of the question and the forms it matches as: itself first, then the parts of a hyphenated word. */
 interface Word {
@@ -84,11 +86,6 @@ interface Keywords {
   whole: readonly string[];
 }
 
-/** Singular and plural (or another short inflection) of one word: it must not count twice. */
-function sameWord(a: string, b: string): boolean {
-  return Math.abs(a.length - b.length) <= 3 && tokMatch(a, b) > 0;
-}
-
 function sameAsAny(word: string, others: ReadonlySet<string>): boolean {
   return [...others].some((o) => sameWord(word, o));
 }
@@ -108,7 +105,7 @@ function bestKeyword(q: Question, { word, parts }: Word, keywords: Keywords): Co
 
 /** Counts a hit, unless its keyword is another spelling of one already counted: then the higher of the two stays. */
 function addHit(hits: Counted[], hit: Counted): void {
-  const i = hits.findIndex((h) => !h.keyword.includes(" ") && sameWord(h.keyword, hit.keyword));
+  const i = hits.findIndex((h) => sameWord(h.keyword, hit.keyword));
   const seen = hits[i];
   if (!seen) hits.push(hit);
   else if (hit.score > seen.score) hits[i] = hit;
@@ -125,7 +122,7 @@ function wordHits(q: Question, words: readonly Word[], keywords: Keywords): Coun
 
 /**
  * The phrases of the question, longest first. A phrase takes its words, so they do not count again beside it, and one
- * that shares a word with a phrase already taken (nested or overlapping) is skipped. It is worth 3, or what its words
+ * that shares a word with a phrase already taken, or lies inside it (its words may all be stopwords), is skipped. It is worth 3, or what its words
  * would give apart when that is more ("court rulings": 2 + 2), so a phrase never lowers a source.
  */
 function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords): { hits: Counted[]; taken: ReadonlySet<string> } {
@@ -135,7 +132,7 @@ function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords)
   for (const keyword of found) {
     const inPhrase = new Set(keyword.split(" "));
     const content = q.words.filter((w) => inPhrase.has(w.word));
-    if (content.some((w) => sameAsAny(w.word, taken))) continue;
+    if (content.some((w) => sameAsAny(w.word, taken)) || hits.some((h) => ` ${h.keyword} `.includes(` ${keyword} `))) continue;
     for (const w of content) taken.add(w.word);
     const apart = wordHits(q, content, keywords).reduce((sum, h) => sum + h.score, 0);
     hits.push({ keyword, score: Math.max(3, apart), general: false, at: q.text.indexOf(` ${keyword} `) });
@@ -151,8 +148,7 @@ function countedHits(b: Bron, q: Question): Counted[] {
   const phrases = [...loose, ...whole].filter((k) => k.includes(" "));
   const { hits, taken } = phraseHits(q, phrases, single);
   const rest = q.words.filter((w) => !sameAsAny(w.word, taken));
-  for (const hit of wordHits(q, rest, single)) addHit(hits, hit);
-  return hits;
+  return [...hits, ...wordHits(q, rest, single)];
 }
 
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
@@ -161,14 +157,18 @@ function scoreBron(b: Bron, q: Question): Routed | undefined {
   const hits = countedHits(b, q);
   if (!hits.length) return undefined;
   const match: Routed = { bron: b, score: 0, op: [], eigen: 0, sterkste: 0, positie: Infinity };
+  let general = 0;
   for (const h of hits) {
-    match.score += h.score;
     match.op.push(h.keyword);
     match.sterkste = Math.max(match.sterkste, h.score);
-    if (h.general) continue;
+    if (h.general) {
+      general += h.score;
+      continue;
+    }
     match.eigen += h.score;
     match.positie = Math.min(match.positie, h.at);
   }
+  match.score = match.eigen + Math.min(general, MAX_GENERAL_SCORE);
   return match;
 }
 

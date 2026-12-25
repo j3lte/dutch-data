@@ -6,6 +6,8 @@
 import { norm } from "../../lib/text.ts";
 
 const SPACES = /\s+/g;
+const DOUBLED = /(.)\1+/g;
+const ENDINGS = ["", "s", "es", "en", "e", "n"];
 const TRAILING_SLASHES = /\/+$/;
 const URI_SEGMENT = /[/#]/;
 const LABEL_SUFFIX = /\s*\((thema|gemeente|verkeer-thema)\)$/i;
@@ -72,6 +74,23 @@ export function terms(q: string): string[] {
     if (t.length > 1 && !STOP.has(t) && (!DIGITS.test(t) || YEAR.test(t))) out.push(t);
   }
   return out;
+}
+
+/** A word without what Dutch and English spelling changes in a plural: boom~bomen, misdrijf~misdrijven, burglary~burglaries. */
+function fold(w: string): string {
+  return w.replace(DOUBLED, "$1").replace(/v$/, "f").replace(/z$/, "s").replace(/y$/, "i").replace(/led$/, "lid");
+}
+
+function inflects(long: string, short: string): boolean {
+  return ENDINGS.some((e) => long.endsWith(e) && fold(long.slice(0, long.length - e.length)) === fold(short));
+}
+
+/**
+ * One word in two forms (singular and plural, or an inflection). Stricter than `tokMatch`, which only suggests a word:
+ * "rechter"/"rechtbank" and "kamer"/"kamerlid" stay two words, "wet"/"wetten" and "car"/"cars" are one.
+ */
+export function sameWord(a: string, b: string): boolean {
+  return inflects(a, b) || inflects(b, a);
 }
 
 /** Question as " w1 w2 … " for phrase matching: punctuation dropped, so "Eerste Kamer?" still matches "eerste kamer". */
