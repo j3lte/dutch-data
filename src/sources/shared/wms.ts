@@ -22,7 +22,7 @@ export interface WmsValue {
   request: string;
   reading: WmsReading;
   pixelM: number;
-  /** How far from the point the server may have looked: 3 pixels, plus the half that the point can be off its pixel's centre. */
+  /** How far from the point the server may have looked. */
   reachM: number;
   crs: WmsCrs;
   /** Our own formula made the coordinates that were sent: they can be some 0.3 m off. */
@@ -111,7 +111,7 @@ function noRequest(service: WmsService, layer: WmsLayer): ToolInputError {
   return inputError(`layer "${layer.name}" has no coordinate system this tool can ask in`, "Needed: EPSG:28992, CRS:84, EPSG:4326 or EPSG:3857.");
 }
 
-/** The reduced answer, cached an hour. */
+/** The reduced answer, cached an hour. Which cell it gives depends on the point, which the URL does not carry exactly. */
 const read = Effect.fn("shared.wmsRead")(function* (c: WmsCaller, req: WmsRequest): Effect.fn.Return<Read, UpstreamError | SourceUnavailable, Upstream | Cache> {
   const fetch = Effect.gen(function* () {
     const answer = parseFeatureInfo(yield* get(c, req.url, "answer"), req);
@@ -119,7 +119,7 @@ const read = Effect.fn("shared.wmsRead")(function* (c: WmsCaller, req: WmsReques
     if (answer.cut && answer.reading.kind === "raster") return yield* refusal(c, req.url, CUT_RASTER);
     return { reading: answer.reading, cut: answer.cut };
   });
-  return yield* (yield* Cache).cached({ source: c.source, key: `wmsfi2:${req.url}`, ttlSeconds: VALUE_TTL_S }, fetch);
+  return yield* (yield* Cache).cached({ source: c.source, key: `wmsfi3:${req.url}@${req.at.join()}`, ttlSeconds: VALUE_TTL_S }, fetch);
 });
 
 export const wmsValue = Effect.fn("shared.wmsValue")(function* (c: WmsCaller, endpoint: string, layer: string, p: WmsPoint): Effect.fn.Return<WmsValue, WmsError, Upstream | Cache> {
@@ -134,7 +134,7 @@ export const wmsValue = Effect.fn("shared.wmsValue")(function* (c: WmsCaller, en
     service: { title: service.title, version: service.version },
     request: req.url,
     pixelM: req.pixelM,
-    reachM: round(3.5 * req.pixelM, 6),
+    reachM: round(req.reachM, 6),
     crs: req.crs,
     converted: (p.given === "rd") !== (req.crs === "EPSG:28992"),
     params: answerParams(endpoint),

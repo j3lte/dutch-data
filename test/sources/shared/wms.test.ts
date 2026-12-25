@@ -76,7 +76,7 @@ describe("wmsValue", () => {
     expect(a.layer.name).toBe("dtm");
     expect(a.service).toEqual({ title: "Test", version: "1.3.0" });
     expect(a.reading).toEqual({ kind: "raster", bands: [{ name: "GRAY_INDEX", value: 2.5, raw: 2.5, status: "value" }] });
-    expect([a.pixelM, a.reachM, a.crs, a.converted, a.params]).toEqual([0.001, 0.0035, "EPSG:28992", false, []]);
+    expect([a.pixelM, a.reachM, a.crs, a.converted, a.params]).toEqual([0.001, 0.003, "EPSG:28992", false, []]);
     expect(a.cut).toBe(false);
     expect(world().calls).toHaveLength(2);
     expect(a.request).toBe(world().calls[1]?.url as string);
@@ -103,7 +103,24 @@ describe("wmsValue", () => {
       const both = caps(layerXml("dtm", "<CRS>CRS:84</CRS>"));
       const r = await runTest(wmsValue(C, URL_, "dtm", { ...P, given }), { route: route(VALUE, both) });
       expect([r.crs, r.converted]).toEqual([crs, converted]);
-      expect(r.reachM).toBeCloseTo(3.5 * r.pixelM, 6);
+      expect(r.reachM > 3 * r.pixelM).toBe(crs === "CRS:84");
+    });
+  }
+  for (const order of [["west", "east"], ["east", "west"]] as const) {
+    test(`two points that share a request each get their own reading, ${order[0]} first`, async () => {
+      // 0.5 m cells with their edge on EDGE; the cell east of it has no data, so the server leaves it out
+      const EDGE = 5.1214;
+      const lonM = 111_320 * Math.cos((52.0907 * Math.PI) / 180);
+      const at = (east: number) => EDGE + east / lonM;
+      const cell = (east: number, value: string) => ({ type: "Feature", geometry: { type: "Point", coordinates: [at(east), 52.0907] }, properties: { value_list: value } });
+      const body = JSON.stringify({ features: [cell(-0.25, "1"), cell(-0.75, "2")] });
+      const capabilities = caps(layerXml("dtm", "<CRS>CRS:84</CRS><MinScaleDenominator>1000</MinScaleDenominator>"));
+      const ask = (side: "west" | "east") => wmsValue(C, URL_, "dtm", { ...P, lat: 52.0907, lon: at(side === "west" ? -0.02 : 0.02), given: "wgs84" });
+      const got = await runTest(Effect.all(order.map(ask), { concurrency: 1 }), { route: route(body, capabilities) });
+      expect(got[0]?.request).toBe(got[1]?.request as string);
+      const readings = Object.fromEntries(order.map((side, k) => [side, got[k]?.reading]));
+      expect(readings.west).toMatchObject({ kind: "raster", bands: [{ value: 1 }] });
+      expect(readings.east).toEqual({ kind: "empty" });
     });
   }
   test("a point our formula has to convert says so; kept parameters that change the answer are named", async () => {

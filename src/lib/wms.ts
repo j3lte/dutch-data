@@ -356,7 +356,12 @@ export interface WmsRequest {
   /** The point in the request's CRS, in x,y (lon,lat) order. */
   at: [number, number];
   pixelM: number;
+  /** How far from the point, in metres, the server may have looked. */
+  reachM: number;
 }
+
+/** MapServer takes what lies within 3 pixels of the pixel asked about, counted in the CRS's units. */
+const SEARCH_PIXELS = 3;
 
 interface Frame {
   at: [number, number];
@@ -368,6 +373,7 @@ interface Frame {
   pixel: [number, number];
   /** The larger side of a pixel on the ground. */
   pixelM: number;
+  reachM: number;
 }
 
 /** A box in metres that has `at` as the centre of pixel (50, 50); `step` is a pixel in the CRS's units. */
@@ -375,7 +381,8 @@ function metres(at: [number, number], step: number, pixelM: number): Frame {
   const half = (WIDTH / 2) * step;
   const [x, y] = at;
   const box = [x - half, y - half, x + half, y + half].map((v) => Number(v.toFixed(4))) as Frame["box"];
-  return { at, box, width: WIDTH, pixel: [CENTRE, CENTRE], pixelM };
+  // the point is the pixel's centre; `pixelM` is a pixel on the ground in 3857 too, where `step` is 1/cos(lat) longer
+  return { at, box, width: WIDTH, pixel: [CENTRE, CENTRE], pixelM, reachM: SEARCH_PIXELS * pixelM };
 }
 
 /**
@@ -393,7 +400,10 @@ function degrees(p: WmsPoint, m: number): Frame {
   const lonM = M_PER_DEGREE * Math.cos(p.lat * RAD);
   const x = axis(p.lon, m / lonM);
   const y = axis(p.lat, m / M_PER_DEGREE);
-  return { at: [p.lon, p.lat], box: [x.from, y.from, x.to, y.to], width: DEGREE_WIDTH, pixel: [x.index, DEGREE_WIDTH - 1 - y.index], pixelM: Math.max(x.size * lonM, y.size * M_PER_DEGREE) };
+  const pixelM = Math.max(x.size * lonM, y.size * M_PER_DEGREE);
+  // the search radius is in degrees, so north-south it reaches further on the ground; the point is up to half a pixel off
+  const reachM = SEARCH_PIXELS * Math.max(x.size, y.size) * M_PER_DEGREE + pixelM / 2;
+  return { at: [p.lon, p.lat], box: [x.from, y.from, x.to, y.to], width: DEGREE_WIDTH, pixel: [x.index, DEGREE_WIDTH - 1 - y.index], pixelM, reachM };
 }
 
 const FRAMES: Record<WmsCrs, (p: WmsPoint, m: number) => Frame> = {
@@ -417,7 +427,7 @@ export function featureInfoRequest(endpoint: string, service: WmsService, layer:
   const old = service.version === "1.1.1";
   const crs = PREFERENCE[p.given].find((c) => layer.crs.includes(c) && !(old && c === "CRS:84"));
   if (!crs || !service.jsonFormat) return undefined;
-  const { at, box, width, pixel, pixelM } = FRAMES[crs](p, pixelFor(layer));
+  const { at, box, width, pixel, pixelM, reachM } = FRAMES[crs](p, pixelFor(layer));
   const url = withParams(endpoint, [
     ["service", "WMS"],
     ["version", service.version],
@@ -435,7 +445,7 @@ export function featureInfoRequest(endpoint: string, service: WmsService, layer:
     [old ? "x" : "i", String(pixel[0])],
     [old ? "y" : "j", String(pixel[1])],
   ]);
-  return { url, crs, at, pixelM };
+  return { url, crs, at, pixelM, reachM };
 }
 
 // ------------------------------------------------------------------------------------------------------- answer
@@ -535,7 +545,10 @@ function answer(reading: WmsReading, count: number): WmsAnswer {
   return { ok: true, reading, cut: count >= FEATURE_COUNT };
 }
 
-/** A raster answer without positions: its properties, which every feature must agree on. */
+/**
+ * A raster answer without positions: its properties, which every feature must agree on. Such a server (GeoServer,
+ * ArcGIS) reads the pixel's centre, at most half a pixel from the point.
+ */
 function flatRaster(features: readonly Feature[], isBand: (key: string) => boolean): WmsAnswer {
   const distinct = new Set(features.map((f) => JSON.stringify(f.properties)));
   if (distinct.size > 1) return refused("different values for the same point");

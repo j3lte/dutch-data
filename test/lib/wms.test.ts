@@ -335,17 +335,28 @@ describe("featureInfoRequest: degree boxes on whole micro-degrees", () => {
       });
     }
   }
-  test("a point 1 cm west of a cell edge gets the western cell", () => {
-    const r = featureInfoRequest("https://x.example/wms", BASE, lyr(["CRS:84"]), { ...W, lat: 52.0907, lon: 5.1214 }) as WmsRequest;
-    const cos = Math.cos((52.0907 * Math.PI) / 180);
-    const cell = (east: number, v: string) => cellF(5.1214 + east / (111_320 * cos), 52.0907, v);
-    const got = reading(fc(cell(-0.24, "1"), cell(0.26, "2")), r);
-    expect(got.kind === "raster" && got.bands[0]?.value).toBe(1);
-    expect(got.kind === "raster" && got.neighbours?.cells).toBe(2);
-  });
 });
 
-const RD: WmsRequest = { url: "u", crs: "EPSG:28992", at: [140000, 455000], pixelM: 0.01 };
+describe("featureInfoRequest: reachM", () => {
+  // degrees: MapServer searches 3 x the larger side in degrees all round, plus half a pixel on the ground
+  for (const [crs, minScale, want] of [
+    ["EPSG:28992", undefined, 0.003],
+    ["EPSG:28992", 700, 0.7644],
+    ["EPSG:3857", undefined, 0.003],
+    ["EPSG:3857", 700, 0.7644],
+    ["CRS:84", undefined, 0.005538],
+    ["CRS:84", 700, 1.370454],
+    ["EPSG:4326", undefined, 0.005538],
+    ["EPSG:4326", 700, 1.370454],
+  ] as const) {
+    test(`${crs}, minScale ${minScale}: ${want} m at latitude 52`, () => {
+      const r = featureInfoRequest("https://x.example/wms", BASE, lyr([crs], minScale ? { minScale } : {}), { ...W, lat: 52, lon: 5 });
+      expect(r?.reachM).toBeCloseTo(want, 6);
+    });
+  }
+});
+
+const RD: WmsRequest = { url: "u", crs: "EPSG:28992", at: [140000, 455000], pixelM: 0.01, reachM: 0.03 };
 function fc(...features: unknown[]): string {
   return JSON.stringify({ type: "FeatureCollection", features });
 }
@@ -379,7 +390,7 @@ describe("parseFeatureInfo: MapServer raster", () => {
     expect(reading(fc(cellF(140000.25, 455000.25, "3", { class: "Zand", x: 1, red: 2 }), cellF(140000.25, 455000.25, "3", { class: "Zand" })))).toEqual({ kind: "raster", bands: [{ name: "value_list", value: 3, raw: 3, status: "value" }] as never, label: "Zand", cell: [140000.25, 455000.25] });
   });
   test("cell only in RD; degrees are compared in metres, in either axis order", () => {
-    const req: WmsRequest = { url: "u", crs: "EPSG:4326", at: [5.17, 52.08], pixelM: 0.01 };
+    const req: WmsRequest = { url: "u", crs: "EPSG:4326", at: [5.17, 52.08], pixelM: 0.01, reachM: 0.03 };
     for (const swap of [false, true]) {
       const at = (lon: number, v: string) => (swap ? cellF(52.08, lon, v) : cellF(lon, 52.08, v));
       const r = reading(fc(at(5.1699, "1"), at(5.1700001, "2")), req);
@@ -603,7 +614,7 @@ describe("parseFeatureInfo: cells", () => {
   test("in 3857 distances are ground metres: the mercator distance times cos(lat)", () => {
     const y = 6378137 * Math.log(Math.tan(Math.PI / 4 + (52 * Math.PI) / 360));
     // 1.4 mm apart in mercator metres is 0.86 mm on the ground: a tie
-    const req: WmsRequest = { url: "u", crs: "EPSG:3857", at: [575000 - 0.0007, y], pixelM: 0.001 };
+    const req: WmsRequest = { url: "u", crs: "EPSG:3857", at: [575000 - 0.0007, y], pixelM: 0.001, reachM: 0.003 };
     expect(raster(fc(cellF(574999.6, y, "1"), cellF(575000.4, y, "2")), req).bands[0]?.value).toBe(2);
   });
   test("a turned grid in degrees still picks the cell that holds the point", () => {
@@ -611,7 +622,7 @@ describe("parseFeatureInfo: cells", () => {
     const deg = (e: number, n: number): [number, number] => [5 + e / (111320 * cos), 52 + n / 111320];
     const turn = (x: number, y: number) => deg(x * Math.cos(0.025) - y * Math.sin(0.025), x * Math.sin(0.025) + y * Math.cos(0.025));
     const cells = [[-0.25, 0.25], [0.25, 0.25], [-0.25, -0.25], [0.25, -0.25]].map(([x, y], i) => cellF(...turn(x!, y!), String(i + 1)));
-    const req: WmsRequest = { url: "u", crs: "CRS:84", at: turn(0.002, 0.001), pixelM: 0.001 };
+    const req: WmsRequest = { url: "u", crs: "CRS:84", at: turn(0.002, 0.001), pixelM: 0.001, reachM: 0.003 };
     expect(raster(fc(...cells), req).bands[0]?.value).toBe(2);
   });
 });
