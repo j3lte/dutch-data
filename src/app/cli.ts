@@ -297,21 +297,28 @@ function didYouMean(ctx: ArgContext, flag: string): string {
   return near.length === 0 ? "" : `\nDid you mean ${near.map((n) => `--${n}`).join(" or ")}?`;
 }
 
+/** Whether the last positional takes free text: a string without fixed values. */
+function takesFreeText(ctx: ArgContext): boolean {
+  const last = ctx.tool.positional?.at(-1);
+  const p = last === undefined ? undefined : ctx.props[last];
+  return p !== undefined && primaryType(p) === "string" && !concrete(p).enum;
+}
+
 /**
  * `--assen true` is refused, not guessed: the word may be the value or the start of the free text that the last
  * positional takes ("true crime"). yes/no/1/0 stay text.
  */
-function refuseSeparateValue(name: string, next: string | undefined): void {
+function refuseSeparateValue(ctx: ArgContext, name: string, next: string | undefined): void {
   if (next === undefined || !/^(true|false)$/i.test(next)) return;
   const flag = kebab(name);
-  throw new CliError({
-    message: `--${flag} takes no separate value: use --${flag} or --no-${flag} (or --${flag}=${next}). For a search text that starts with "${next}", put -- before it`,
-  });
+  const message = `--${flag} takes no separate value: use --${flag} or --no-${flag} (or --${flag}=${next})`;
+  const hint = takesFreeText(ctx) ? `. For a search text that starts with "${next}", put -- before it` : "";
+  throw new CliError({ message: message + hint });
 }
 
 /** A bare boolean flag, `--x` (on) or `--no-x` (off): it uses no other argument. */
 function setSwitch(ctx: ArgContext, name: string, on: boolean, next: string | undefined): void {
-  refuseSeparateValue(name, next);
+  refuseSeparateValue(ctx, name, next);
   ctx.input[name] = on;
 }
 

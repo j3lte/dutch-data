@@ -172,6 +172,31 @@ describe("parseToolArgs", () => {
     );
   });
 
+  const FIRST_SENTENCE = "--ascending takes no separate value: use --ascending or --no-ascending (or --ascending=true)";
+
+  test.each<[string, readonly string[], string]>([
+    ["no positional", [], ""],
+    ["an array positional", ["codes"], ""],
+    ["a positional with fixed values", ["kind"], ""],
+    ["a number positional", ["top"], ""],
+    ["free text", ["first"], '. For a search text that starts with "true", put -- before it'],
+    ["free text after another positional", ["kind", "first"], '. For a search text that starts with "true", put -- before it'],
+  ])("says how to search for the word only with %s", (_, positional, hint) => {
+    const tool = { ...fixture(positional), parameters: Schema.Struct({ first: optStr("text"), codes: optStrList("codes"), kind: Schema.optionalKey(oneOf("kind", ["a", "b"])), top: optInt("rows"), ascending: Schema.optionalKey(Schema.Boolean) }) };
+    let message = "";
+    try {
+      parseToolArgs(tool, ["--ascending", "true"]);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(`${FIRST_SENTENCE}${hint}`);
+  });
+
+  test("dutch-data sources --details true: no text to search for, so one sentence", () => {
+    const meta = makeMetaSource(sources).tools[0]!;
+    expect(() => parseToolArgs(meta, ["--details", "true"])).toThrow(/\(or --details=true\)$/);
+  });
+
   test("flags come from the tool's JSON Schema (camelCase → kebab-case)", () => {
     const t = defineTool({
       name: "x_y",
