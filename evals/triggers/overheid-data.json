@@ -88,5 +88,23 @@
     "vraag": "Hoe parse ik in TypeScript een CSV van een REST-endpoint en valideer ik de rijen met Zod?",
     "verwacht": null,
     "soort": "bijna"
+  },
+  {
+    "id": "ovh-raak-15",
+    "vraag": "Hoeveel verkoeling geven de bomen en het water rond Domplein 1 in Utrecht volgens de landelijke kaart?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-raak-16",
+    "vraag": "What does the national flood depth map show for the spot at 51.92, 4.48?",
+    "verwacht": "overheid-data",
+    "soort": "raak"
+  },
+  {
+    "id": "ovh-bijna-10",
+    "vraag": "Welk deel van de inwoners van Enschede heeft ernstige hinder van het geluid van de buren?",
+    "verwacht": "rivm",
+    "soort": "bijna"
   }
 ]

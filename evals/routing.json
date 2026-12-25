@@ -2452,5 +2452,31 @@
       "wetten_text",
       "wetten_search"
     ]
+  },
+  {
+    "id": "route-251",
+    "vraag": "Hoe sterk is het hitte-eilandeffect op Stadsplateau 1 in Utrecht?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_route",
+      "overheid_search_datasets",
+      "overheid_query",
+      "overheid_sources"
+    ]
+  },
+  {
+    "id": "route-252",
+    "vraag": "Hoeveel decibel wegverkeerslawaai geeft de geluidkaart aan voor Coolsingel 40 in Rotterdam?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_route",
+      "overheid_search_datasets",
+      "overheid_query",
+      "overheid_sources"
+    ]
   }
 ]

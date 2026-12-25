@@ -18,6 +18,17 @@ No key. Find the dataset's exact endpoint with `overheid_search_datasets` query 
   (the politie_* tools wrap this for address → buurtcode).
 - WFS 2.0: `<wfs>?service=WFS&version=2.0.0&request=GetFeature&typeNames=<layer>&outputFormat=application/json&count=1000`.
 
+## WMS — value at one place (GetFeatureInfo) ✅
+`overheid_query` with `point` does this. By hand:
+1. Layer names: `<wms>?service=WMS&request=GetCapabilities` (`<Name>` of a `<Layer queryable="1">`).
+2. `GetFeatureInfo` on a tiny box around the point: 101×101 pixels, `i=50&j=50`, 1 mm per pixel (box = x/y ± 0.0505 m),
+   `crs=EPSG:28992`, `info_format=application/json`.
+
+The server answers for a pixel, not a point. With a larger pixel it returns neighbouring objects or cells, or a value
+resampled from several. Example (AHN ground height, m NAP, at RD 140000.25,455000.25):
+`https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=dtm_05m&query_layers=dtm_05m&styles=&crs=EPSG%3A28992&bbox=140000.1995%2C455000.1995%2C140000.3005%2C455000.3005&width=101&height=101&format=image%2Fpng&info_format=application%2Fjson&feature_count=50&i=50&j=50`
+→ `value_list` 2.036299944. No feature = no data there, not 0; so is a code such as -9999.
+
 ## RDW — Socrata SODA ✅
 `https://opendata.rdw.nl/resource/<4x4>.json` · no key (an app token raises the rate limit). 4x4 id = `toegang.tabel`.
 SoQL does filtering and aggregation server-side in one call:

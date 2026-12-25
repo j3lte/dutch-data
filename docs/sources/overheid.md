@@ -20,6 +20,7 @@ Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CS
 - Which Dutch government source has water levels? (`overheid_route`)
 - Which datasets about trees does Amsterdam publish? (`overheid_search_datasets`, `overheid_dataset`)
 - How many gemeenten (municipalities) were in the 2024 boundary division? (`overheid_query`)
+- How much warmer is this spot than the countryside around the city? (`overheid_query` with `point`)
 
 ## Sample answers
 
@@ -32,21 +33,25 @@ dutch-data overheid route waterstanden --top 2
 Answer on 2026-12-24: Rijkswaterstaat WaterWebservices, which needs no key and is covered by the `rws` tools. The
 catalog also has 36 datasets for this word. Source: https://rijkswaterstaatdata.nl
 
-### How many gemeenten are in the 2024 boundaries?
+### What does the heat island map say here?
 
 ```sh
-dutch-data overheid query https://api.pdok.nl/cbs/gebiedsindelingen/ogc/v1 --layer gemeente_gegeneraliseerd --filter jaarcode=2024 --count
+dutch-data overheid query 30398-stedelijk-hitte-eiland-effect--uhi--in-nederland --point 136700,455850
 ```
 
-Answer on 2026-12-24: 342. Source: CBS gebiedsindelingen (area divisions) on PDOK,
-https://api.pdok.nl/cbs/gebiedsindelingen/ogc/v1
+Answer on 2026-12-25: 2.19 °C at this point in Utrecht (RD coordinates). The unit is from the description of the
+dataset: the mean difference in air temperature between town and the countryside around it. It is a modelled map, not a
+measurement. Source: RIVM, https://data.overheid.nl/dataset/30398-stedelijk-hitte-eiland-effect--uhi--in-nederland
 
 ## Known limits
 
 - The data.overheid.nl catalog holds descriptions. It can be out of date or point to a dead address, and some datasets
   are not open.
 - The catalog is mostly in Dutch, so search with Dutch words.
-- `overheid_query` reads Socrata, ArcGIS, OGC API, WFS and CSV. Other formats and APIs are not queried this way.
+- `overheid_query` reads rows from Socrata, ArcGIS, OGC API, WFS and CSV, and with `point` one place of a WMS map
+  layer. Other formats and APIs are not queried this way.
+- A WMS map gives the value at one address or point: no rows, counts or averages of a street or buurt. Some services
+  only draw pictures and give no value. The service does not state the unit or year; no value is not 0.
 - Large answers are cut: about 250 KB of rows, 50 MB for a CSV download, and 10,000 features for some counts.
 - APIs that need a personal key get none from the raw `overheid_get` call.
 

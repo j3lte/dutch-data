@@ -113,7 +113,9 @@ data.overheid.nl with their data on `data.rivm.nl`. Query them like this (skill 
 
 The layer comes from the record. A record may name several (gemeente, wijk, buurt; years): the error lists them and
 you pass `layer`. Some layers refuse `offset` and reading more than 1 000 features (HTTP 400): narrow with `filter`.
-State the layer and the dataset URL in the answer. A WMS-only map is a picture: it has no rows.
+State the layer and the dataset URL in the answer. A WMS-only map has no rows, but one place on it can be read:
+`overheid_query` dataset `"<naam>"`, point `"<address or lat,lon>"` (heat island, cooling by green, noise). Unit and
+year come from the description.
 
 ## Direct API fallback
 

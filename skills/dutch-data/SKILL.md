@@ -68,13 +68,14 @@ Connect the server:
 | National monuments (rijksmonumenten): is an address or number protected, its architect and history; monuments by place, function, architect or near a point; counts. No gemeentelijke monuments or museums | `rijksmonumenten` | `rce_monument`, `rce_search`, `rce_count` |
 | Government bodies themselves: address, phone, website, KvK/OIN, whether a gemeente, waterschap, ministerie or zbo still exists, lists of them, mergers (herindeling), splits and renames. No people | `overheidsorganisaties` | `roo_organisation`, `roo_search`, `roo_changes` |
 | Registered medicines (geneesmiddelen): which exist with a substance, what one contains (excipients, allergens), holder, prescription or free sale, RVG/EU number, leaflet link. No medical advice, prices or shortages | `geneesmiddelen` | `cbg_search`, `cbg_medicine` |
-| Anything else from government: which dataset or API answers a need (maps/BGT/BRT and other PDOK datasets, fiscale regelingen and zbo finances, other RDW datasets, KNMI forecasts and radar (key needed), bulk TenderNed dataset files, local regulations (CVDR), local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets | `overheid-data` | `overheid_route` |
+| Anything else from government: which dataset or API answers a need (maps/BGT/BRT and other PDOK datasets, fiscale regelingen and zbo finances, other RDW datasets, KNMI forecasts and radar (key needed), bulk TenderNed dataset files, local regulations (CVDR), local datasets); querying Socrata/ArcGIS/OGC API/WFS/CSV datasets; the value of a map layer at an address (heat, noise, height, soil, flood depth) | `overheid-data` | `overheid_route`, `overheid_query` |
 
 Overlaps:
 - Address to area: exact containing gemeente, wijk, buurt, waterschap and perceel of a point or address → `pdok_locate`;
   the police units (eenheid, district, team) and a safety profile of an address → `politie_address`. Boundary
   files for a map → `dutch_data_map`, not `pdok`.
 - A place: what may be built or done there → `omgevingswet`; bouwjaar, size and parcel → `pdok`; a permit that was asked or granted → `bekendmakingen`; the Omgevingswet itself and national building rules (Bbl) → `wetten`.
+- A map value at a place (heat, noise, height, soil, flood depth) → `overheid-data`; bouwjaar, size or parcel → `pdok`; how many people report noise nuisance → `rivm`; air quality now → `luchtmeetnet`; what may be built → `omgevingswet`.
 - Crime: registered crime → `politie-data`; victim survey (incl. unreported crime) and suspects → `cbs-data`.
 - Laws: the text of a law in force → `wetten`; its parliamentary history (wetsvoorstel, moties, debate) → `tweede-kamer`;
   how courts apply it → `rechtspraak`.
