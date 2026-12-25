@@ -8,7 +8,7 @@ import { runDriven, text, type Route } from "../../support/effect.ts";
 import { fixture } from "./fixtures.ts";
 
 const ECLI = "ECLI:NL:HR:2024:1000";
-const KEY = `doc2:${ECLI}`;
+const KEY = `doc3:${ECLI}`;
 
 /** A ruling of real size (~300 KB of text): the fixture's three parts with many paragraphs each. */
 function bigRuling(paragraphs: number): string {
@@ -46,7 +46,7 @@ describe("the cached ruling", () => {
     const [row] = (await runDriven(
       Effect.gen(function* () {
         yield* findDoc(ECLI);
-        return yield* (yield* CacheStore).query(SOURCE, "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key = 'doc2:" + ECLI + "'");
+        return yield* (yield* CacheStore).query(SOURCE, "SELECT (fresh_until - fetched_at)/1000 AS fresh, (stale_until - fetched_at)/1000 AS stale FROM entries WHERE key = 'doc3:" + ECLI + "'");
       }),
       { route: route(bigRuling(3)) },
     )) as Array<{ fresh: number; stale: number }>;

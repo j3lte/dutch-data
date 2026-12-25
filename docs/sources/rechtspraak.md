@@ -51,6 +51,8 @@ http://deeplink.rechtspraak.nl/uitspraak?id=ECLI:NL:HR:2019:2006
   number and the summary (inhoudsindicatie), and older rulings often have no summary.
 - A word filter scans 3,000 rulings by default and 5,000 at most. Narrow the court, area or date to cover more.
 - One call reads at most 50 documents.
+- `vindplaatsen` gives journal, year and number. Who wrote the annotation is left out; the full text and the raw XML
+  (`rechtspraak_raw`) are unchanged.
 
 <!-- reference:start -->
 
