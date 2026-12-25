@@ -242,6 +242,7 @@ const WHICH_GROUND = [
   "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground",
 ];
 const SOILS = ["kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"];
+/** Phrases are matched without punctuation: "t o v nap" is t.o.v. NAP. */
 const NAP_HEIGHT = ["meter boven nap", "meter onder nap", "t o v nap", "ten opzichte van nap", "above nap", "below nap"];
 /** Names of the layers in the ground: they give way to the same subjects as the other weak words of the soil. */
 const LAYERS = [
@@ -412,7 +413,6 @@ export const BRONNEN: readonly Bron[] = [
     naam: "BRO (ondergrond)",
     beheerder: "TNO Geologische Dienst Nederland",
     wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model) en maaiveldhoogte op een punt, grondboringen met bodemlagen, sonderingen (CPT) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, en de lagen van het 3D-model GeoTOP. Geen advies over fundering, bouwen of verontreiniging.",
-    // phrases are matched without punctuation: "t o v nap" is t.o.v. NAP
     trefwoorden: [
       "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
       "in de grond", "onder de grond", "voor ondergrond", ...WHICH_GROUND, "what is underground",
@@ -483,7 +483,7 @@ export const BRONNEN: readonly Bron[] = [
       },
       // the level of the sea itself; "how high above sea level is my house" stays here
       { trefwoorden: NAP_HEIGHT, bij: ["zeespiegel", "zeeniveau", "sea level"] },
-      // one point is answered, not how much of the country or how many people
+      // one point is answered, not how much of the country or how many people; not all of NAP_HEIGHT: "t.o.v. NAP" still counts
       {
         trefwoorden: ["meter boven nap", "meter onder nap", "above nap", "below nap", "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", ...SOILS],
         // "Nederland" alone is dropped from the words of a question

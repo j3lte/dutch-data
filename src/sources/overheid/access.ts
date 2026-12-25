@@ -256,7 +256,7 @@ function rdw(r: Rec): Toegang | undefined {
   return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four, rdwTools ? `rdw: ${rdwTools}` : undefined);
 }
 
-/** The sources known by one address. */
+/** The sources known by one address; the first match wins. */
 const HOST_RULES: readonly [host: RegExp, type: string, endpoint: string, skill: string][] = [
   [LUCHT_HOST, "luchtmeetnet", "https://api.luchtmeetnet.nl/open_api", "luchtmeetnet: lucht_* tools (lucht_now, lucht_series, lucht_stations, lucht_forecast)"],
   [TENDERNED_API, "tenderned", "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", "tenderned: tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers)"],
@@ -267,8 +267,8 @@ const HOST_RULES: readonly [host: RegExp, type: string, endpoint: string, skill:
 ];
 
 function byHost(r: Rec): Toegang | undefined {
-  const rule = HOST_RULES.find(([host]) => find(r, host) !== undefined);
-  return rule && toegang(rule[1], rule[2], undefined, rule[3]);
+  for (const [host, type, endpoint, skill] of HOST_RULES) if (find(r, host)) return toegang(type, endpoint, undefined, skill);
+  return undefined;
 }
 
 /** "csv" in the path or query; the host says nothing about the file. */

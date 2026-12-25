@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { closest, fold, nearest } from "../../src/lib/closest.ts";
 
 const LEVELS = ["nederland", "landsdeel", "regionale eenheid", "district", "basisteam", "gemeente", "wijk", "buurt"];
+const INDEX = /^\d+$/;
 const POLITIE_LEVELS = ["nederland", "landsdeel", "regio", "district", "basisteam", "wijk", "buurt"];
 
 describe("fold", () => {
@@ -72,7 +73,7 @@ describe("closest", () => {
     let reads = 0;
     const counted = new Proxy(candidates, {
       get(list, key, self) {
-        if (typeof key === "string" && key !== "length") reads++;
+        if (typeof key === "string" && INDEX.test(key)) reads++;
         return Reflect.get(list, key, self);
       },
     });

@@ -133,13 +133,14 @@ function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links):
     addLink(d, l);
     d.resources.push(`${l.nr}=${l.naam || "?"}`);
   }
+  // links times services: a record has a few dozen of each at most
   for (const l of known) {
-    const own = by.get(serviceKey(wmsBase(l.url)));
+    const mine = by.get(serviceKey(wmsBase(l.url)));
     const names = layerNames(l);
-    for (const d of by.values()) if (d !== own) d.elders.push(...names);
-    if (!own) continue;
-    own.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !own.alle.includes(n)));
-    own.alleUrl.push(...l.lagen);
+    for (const d of by.values()) if (d !== mine) d.elders.push(...names);
+    if (!mine) continue;
+    mine.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !mine.alle.includes(n)));
+    mine.alleUrl.push(...l.lagen);
   }
   return [...by.values()];
 }
