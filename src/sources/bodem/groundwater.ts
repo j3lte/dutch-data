@@ -10,7 +10,7 @@ import { dayAt, unitBounds } from "../../lib/dates.ts";
 import { boxAround } from "../../lib/geo.ts";
 import { round } from "../../lib/numbers.ts";
 import { BRO_BREAKER, BRON_BRO, DAY_S, HEAVY, SOURCE } from "./client.ts";
-import { assessedStamps, buckets, dailyLevels, type DayLevel, type LevelRow, type Per } from "./series.ts";
+import { assessedStamps, buckets, dailyLevels, mean, type DayLevel, type LevelRow, type Per } from "./series.ts";
 import type { BodemFn } from "./types.ts";
 import { BRON_PUT, gmItems, pointOf, screenOf, seriesOf, shallowest, SPOT_M, spots, tubeOf, wellOf, type Point, type Screen, type SeriesInfo, type Tube, type Well } from "./wells.ts";
 
@@ -205,21 +205,16 @@ interface NoteInput {
   depthNote: string | undefined;
 }
 
-/** What BRO has under review: the series, its well or both. */
-function reviewed({ series, well }: Meta, gld: string): string {
-  const what = [series?.inOnderzoek ? `series ${gld}` : "", well?.inOnderzoek ? `the well of series ${gld}` : ""].filter(Boolean).join(" and ");
-  return what && `The registration of ${what} is under review (in onderzoek) at BRO.`;
-}
-
-/** What BRO has taken out of the register but still serves. */
-function deregistered({ series, well }: Meta, gld: string): string {
-  const what = [series?.removed ? `series ${gld}` : "", well?.removed ? `the well of series ${gld}` : ""].filter(Boolean).join(" and ");
-  return what && `BRO has deregistered ${what}: do not rely on these values.`;
+/** Which of the series and its well carry this mark at BRO: both, one, or "". */
+function marked({ series, well }: Meta, gld: string, mark: "inOnderzoek" | "removed"): string {
+  return [series?.[mark] ? `series ${gld}` : "", well?.[mark] ? `the well of series ${gld}` : ""].filter(Boolean).join(" and ");
 }
 
 function notes(n: NoteInput): string[] {
   const first = n.days[0]?.dag;
   const last = n.days.at(-1)?.dag;
+  const review = marked(n.meta, n.gld, "inOnderzoek");
+  const removed = marked(n.meta, n.gld, "removed");
   const all: [boolean, string][] = [
     [first === undefined, "This series has no values apart from rejected, undecided or control measurements."],
     [first !== undefined && n.shown.length === 0, `No values in this period; the series covers ${first} to ${last}.`],
@@ -229,19 +224,13 @@ function notes(n: NoteInput): string[] {
     [n.shown.some((d) => d.status === "onbekend"), "The quality status of some values is unknown (dagenOnbekend): it is not known whether they were checked."],
     [n.shown.some((d) => d.grens), "Some values are a bound: the real level lies below or above the number (grenswaarde)."],
     [n.depthNote !== undefined, n.depthNote ?? ""],
-    [reviewed(n.meta, n.gld) !== "", reviewed(n.meta, n.gld)],
-    [deregistered(n.meta, n.gld) !== "", deregistered(n.meta, n.gld)],
+    [review !== "", `The registration of ${review} is under review (in onderzoek) at BRO.`],
+    [removed !== "", `BRO has deregistered ${removed}: do not rely on these values.`],
     [n.meta.unread === true, "PDOK could not be read just now, so well, tube and screen are unknown: it is not known whether this level is the water table, and no depth below ground is given."],
     [!n.meta.known && !n.meta.unread, "PDOK has no record of this series, so well, tube and screen are unknown."],
     [true, "Rejected and undecided values and control measurements are left out."],
   ];
   return all.filter(([holds]) => holds).map(([, text]) => text);
-}
-
-function meanLevel(days: readonly DayLevel[]): number {
-  let sum = 0;
-  for (const d of days) sum += d.mNAP;
-  return round(sum / days.length, 3);
 }
 
 function inPeriod(days: readonly DayLevel[], p: Period): readonly DayLevel[] {
@@ -272,7 +261,7 @@ export const groundwaterSeries = Effect.fn("bodem.groundwaterSeries")(function* 
   const rows = yield* fromPure(() => capped(buckets(shown, per, cover), per));
   const screen = screenOf(meta.tube, meta.well);
   // the note on PDOK already says why there is no depth
-  const depth: Depth = shown.length === 0 || meta.unread ? {} : depthOf(meta, screen, meanLevel(days));
+  const depth: Depth = shown.length === 0 || meta.unread ? {} : depthOf(meta, screen, round(mean(days.map((d) => d.mNAP)), 3));
   return {
     soortGegeven: "meting",
     gld,

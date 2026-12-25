@@ -133,15 +133,14 @@ function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links):
     addLink(d, l);
     d.resources.push(`${l.nr}=${l.naam || "?"}`);
   }
+  // links times services: a record has a few dozen of each at most
   for (const l of known) {
-    const d = by.get(serviceKey(wmsBase(l.url)));
-    if (!d) continue;
-    d.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !d.alle.includes(n)));
-    d.alleUrl.push(...l.lagen);
-  }
-  for (const [key, d] of by) {
-    const others = known.filter((l) => serviceKey(wmsBase(l.url)) !== key);
-    d.elders = others.flatMap(layerNames);
+    const mine = by.get(serviceKey(wmsBase(l.url)));
+    const names = layerNames(l);
+    for (const d of by.values()) if (d !== mine) d.elders.push(...names);
+    if (!mine) continue;
+    mine.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !mine.alle.includes(n)));
+    mine.alleUrl.push(...l.lagen);
   }
   return [...by.values()];
 }
@@ -370,9 +369,14 @@ function assertUrlNames(service: WmsService, d: Dienst): void {
   );
 }
 
+/** The names of a record or address that the service does not have; a link's own name counts only when it looks like a layer. */
+function lostNames(service: WmsService, names: readonly string[], fromUrl: readonly string[]): string[] {
+  return names.filter((n) => (fromUrl.includes(n) || layerLike(n)) && !findLayer(service, n));
+}
+
 /** The layer to read, with a note when the record names a layer the service does not have. */
 function withGone(service: WmsService, d: Dienst, layer: string, how: string): Choice {
-  const gone = d.namen.filter((n) => (d.uitUrl.includes(n) || layerLike(n)) && !findLayer(service, n));
+  const gone = lostNames(service, d.namen, d.uitUrl);
   if (!gone.length) return { layer };
   return { layer, note: `de dienst mist "${gone.join(", ").slice(0, 100)}" uit het record of adres; ${how}` };
 }
@@ -555,7 +559,7 @@ function onlyVersion(service: WmsService, layer: WmsLayer, year: number): boolea
  * layer has its own text and is the only one.
  */
 function serviceFit(service: WmsService, d: Dienst, layer: WmsLayer, year: number): Fit {
-  const lost = d.alle.some((n) => (d.alleUrl.includes(n) || layerLike(n)) && !findLayer(service, n));
+  const lost = lostNames(service, d.alle, d.alleUrl).length > 0;
   const named = namedLayers(service, d.alle);
   const all = named.layers.map((l) => l.name);
   if (all.includes(layer.name)) return !lost && all.every((n) => n === layer.name || isNewer(layer.name, n, year)) ? "same" : "version";

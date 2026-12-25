@@ -166,7 +166,7 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
 ];
 
 // no ready topic for flood depth: there is a map per flood scenario, and the caller has to choose one
-const OVERSTROMING = ["overstromingsdiepte", "overstromingsdiepten", "waterdiepte bij overstroming", "waterdiepte bij een overstroming", "flood depth", "flood depths"];
+export const OVERSTROMING = ["overstromingsdiepte", "overstromingsdiepten", "waterdiepte bij overstroming", "waterdiepte bij een overstroming", "flood depth", "flood depths"];
 const KAART_WOORDEN = [...KAART_ONDERWERPEN.flatMap((o) => o.woorden), ...OVERSTROMING];
 
 // "hoeveel decibel mag een warmtepomp maken" asks for a rule: the word for it stands beside the noise. "Welk geluidsniveau
@@ -236,6 +236,14 @@ const POLLUTION = [
   "bodemverontreiniging", "verontreiniging", "verontreinigd", "verontreinigde", "pfas", "asbest", "asbestos", "lood", "lead", "olie", "diesel", "sanering", "bodemsanering", "vervuiling", "vervuild", "vervuilde", "pollution", "polluted", "contamination", "contaminated",
   "nitraat", "nitrate", "schoon", "clean", "metals", "metalen",
 ];
+/** Asks which ground lies somewhere. */
+const WHICH_GROUND = [
+  "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in",
+  "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground",
+];
+const SOILS = ["kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"];
+/** Phrases are matched without punctuation: "t o v nap" is t.o.v. NAP. */
+const NAP_HEIGHT = ["meter boven nap", "meter onder nap", "t o v nap", "ten opzichte van nap", "above nap", "below nap"];
 /** Names of the layers in the ground: they give way to the same subjects as the other weak words of the soil. */
 const LAYERS = [
   "grondlaag", "grondlagen", "bodemlaag", "bodemlagen", "aardlaag", "aardlagen", "veenlaag", "veenlagen", "kleilaag", "kleilagen", "zandlaag", "zandlagen",
@@ -405,10 +413,9 @@ export const BRONNEN: readonly Bron[] = [
     naam: "BRO (ondergrond)",
     beheerder: "TNO Geologische Dienst Nederland",
     wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model) en maaiveldhoogte op een punt, grondboringen met bodemlagen, sonderingen (CPT) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, en de lagen van het 3D-model GeoTOP. Geen advies over fundering, bouwen of verontreiniging.",
-    // phrases are matched without punctuation: "t o v nap" is t.o.v. NAP
     trefwoorden: [
       "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
-      "in de grond", "onder de grond", "voor ondergrond", "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in", "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground", "what is underground",
+      "in de grond", "onder de grond", "voor ondergrond", ...WHICH_GROUND, "what is underground",
       "klei of veen", "veen of klei", "klei of zand", "zand of klei", "veen of zand", "zand of veen", "zit er veen", "zit er klei", "zit er zand", "is er veen", "is er klei", "veen onder mijn", "klei onder mijn", "zand onder mijn",
       "huis op veen", "huis op klei", "huis op zand", "woning op veen", "woning op klei", "woning op zand", "gebouwd op veen", "gebouwd op klei", "gebouwd op zand",
       "clay or sand", "sand or clay", "clay or peat", "peat or clay", "peat or sand", "sand or peat", "built on peat", "built on clay", "built on sand",
@@ -417,14 +424,14 @@ export const BRONNEN: readonly Bron[] = [
       "hoe diep is het grondwater", "hoe diep zit het grondwater", "hoe hoog staat het grondwater", "hoe hoog komt het grondwater", "how deep is the groundwater", "groundwater level", "groundwater levels",
       "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn", "elevation of my house", "elevation of my home", "elevation of my street", "elevation of my address",
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
-      "huis boven nap", "huis onder nap", "adres boven nap", "meter boven nap", "meter onder nap", "t o v nap", "ten opzichte van nap", "above nap", "below nap",
+      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT,
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
       "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
       ...[...LAYERS, ...GROUND_MODEL].filter((w) => w.includes(" ")),
     ],
     // the bare words "bodem", "grond", "ground" and "peil" are the start of these and say too little
     heleWoorden: [
-      "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem", "soil",
+      "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", ...SOILS, "soil",
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
       "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
@@ -436,13 +443,13 @@ export const BRONNEN: readonly Bron[] = [
       // what is in the soil or the groundwater is not in the BRO tools
       {
         trefwoorden: [
-          "soil", "in de grond", "onder de grond", "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in", "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground", "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells", ...LAYERS,
+          "soil", "in de grond", "onder de grond", ...WHICH_GROUND, "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells", ...LAYERS,
         ],
         bij: [...POLLUTION, "kwaliteit", "quality"],
       },
       // not beside "quality": a question on the quality of a level series or of the model is still about these
       { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand", ...GROUND_MODEL], bij: POLLUTION },
-      { trefwoorden: ["soil", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"], bij: PRICE },
+      { trefwoorden: ["soil", ...SOILS], bij: PRICE },
       // not beside "bodemdaling": which layers lie there is a question for the model
       { trefwoorden: LAYERS, bij: [...PRICE, ...PIPES, ...PLAN], behalve: LIES_UNDER },
       { trefwoorden: ["opbouw van de ondergrond"], bij: ["bestemmingsplan", "bestemmingsplannen", "omgevingsplan", "omgevingsplannen"] },
@@ -468,17 +475,17 @@ export const BRONNEN: readonly Bron[] = [
       { trefwoorden: ["elevation"], bij: ["wave", "waves", "sea", "water", "tide", "tides", "tidal", "river", "rivers", "lake", "flood", "bridge", "bridges", "lock", "locks", "dike", "dikes", "dyke", "dykes", "building", "buildings", "roof", "tower"] },
       // heights of water and of works on it are for the water sources
       {
-        trefwoorden: ["t o v nap", "ten opzichte van nap", "meter boven nap", "meter onder nap", "above nap", "below nap", "boven zeeniveau", "boven de zeespiegel", "above sea level"],
+        trefwoorden: [...NAP_HEIGHT, "boven zeeniveau", "boven de zeespiegel", "above sea level"],
         bij: [
           "waterstand", "waterstanden", "waterpeil", "waterhoogte", "peil", "streefpeil", "hoogwater", "getij", "afvoer", "rivier", "rijn", "maas", "waal", "ijssel", "lek", "ijsselmeer", "markermeer", "brug", "sluis", "doorvaarthoogte", "dijk",
           "water level", "water levels", "river", "rhine", "meuse", "bridge", "lock", "dike", "tide", "clearance",
         ],
       },
       // the level of the sea itself; "how high above sea level is my house" stays here
-      { trefwoorden: ["t o v nap", "ten opzichte van nap", "meter boven nap", "meter onder nap", "above nap", "below nap"], bij: ["zeespiegel", "zeeniveau", "sea level"] },
-      // one point is answered, not how much of the country or how many people
+      { trefwoorden: NAP_HEIGHT, bij: ["zeespiegel", "zeeniveau", "sea level"] },
+      // one point is answered, not how much of the country or how many people; not all of NAP_HEIGHT: "t.o.v. NAP" still counts
       {
-        trefwoorden: ["meter boven nap", "meter onder nap", "above nap", "below nap", "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"],
+        trefwoorden: ["meter boven nap", "meter onder nap", "above nap", "below nap", "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", ...SOILS],
         // "Nederland" alone is dropped from the words of a question
         bij: ["van nederland", "netherlands", "country", "procent", "woningen", "houses", "steden", "cities", "gemeenten", "municipalities", "provincies", "provinces", "inwoners", "mensen", "people", "inhabitants", "percentage"],
       },

@@ -143,10 +143,11 @@ export interface WmsLink {
   weg?: string;
 }
 
-function urlLayers(url: string): string[] {
+/** The comma-separated names in the query parameters matching `param`. URLSearchParams decodes, and keeps a malformed escape as it is. */
+function urlNames(url: string, param: RegExp): string[] {
   const query = url.split("#", 1)[0]?.split("?").slice(1).join("?");
   const out: string[] = [];
-  for (const [k, v] of new URLSearchParams(query)) if (LAYER_PARAM.test(k)) out.push(...v.split(","));
+  for (const [k, v] of new URLSearchParams(query)) if (param.test(k)) out.push(...v.split(","));
   return out.map((x) => x.trim()).filter(Boolean);
 }
 
@@ -160,7 +161,7 @@ export function wmsLinks(d: CkanPackage): WmsLink[] {
   for (const [i, x] of resourcesOf(d).entries()) {
     if (!isWmsResource(x)) continue;
     const weg = goneService(x.url);
-    out.push({ nr: i + 1, naam: x.name, url: x.url, lagen: urlLayers(x.url), ...(weg ? { weg } : {}) });
+    out.push({ nr: i + 1, naam: x.name, url: x.url, lagen: urlNames(x.url, LAYER_PARAM), ...(weg ? { weg } : {}) });
   }
   return out;
 }
@@ -255,34 +256,19 @@ function rdw(r: Rec): Toegang | undefined {
   return toegang("socrata", `https://opendata.rdw.nl/resource/${four}.json`, four, rdwTools ? `rdw: ${rdwTools}` : undefined);
 }
 
-function luchtmeetnet(r: Rec): Toegang | undefined {
-  if (!find(r, LUCHT_HOST)) return undefined;
-  return toegang("luchtmeetnet", "https://api.luchtmeetnet.nl/open_api", undefined, "luchtmeetnet: lucht_* tools (lucht_now, lucht_series, lucht_stations, lucht_forecast)");
-}
+/** The sources known by one address; the first match wins. */
+const HOST_RULES: readonly [host: RegExp, type: string, endpoint: string, skill: string][] = [
+  [LUCHT_HOST, "luchtmeetnet", "https://api.luchtmeetnet.nl/open_api", "luchtmeetnet: lucht_* tools (lucht_now, lucht_series, lucht_stations, lucht_forecast)"],
+  [TENDERNED_API, "tenderned", "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", "tenderned: tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers)"],
+  [BEKENDMAKINGEN_HOST, "bekendmakingen", "https://repository.overheid.nl/sru", "bekendmakingen: bekendmakingen_* tools (bekendmakingen_search, bekendmakingen_text)"],
+  [RAAD_HOST, "raad", "https://openbesluitvorming.nl/api", "raad: raad_* tools (raad_search, raad_document, raad_sources)"],
+  [RIJKSFIN_API, "rijksfin", "https://www.rijksfinancien.nl/open-data/api/json", "rijksfinancien: rijksfin_* tools (rijksfin_budget, rijksfin_instruments)"],
+  [BRO_HOST, "bro", "https://publiek.broservices.nl", BRO_SKILL],
+];
 
-function tenderned(r: Rec): Toegang | undefined {
-  if (!find(r, TENDERNED_API)) return undefined;
-  return toegang("tenderned", "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", undefined, "tenderned: tenderned_* tools (tenderned_search, tenderned_tender, tenderned_count, tenderned_buyers)");
-}
-
-function rijksfin(r: Rec): Toegang | undefined {
-  if (!find(r, RIJKSFIN_API)) return undefined;
-  return toegang("rijksfin", "https://www.rijksfinancien.nl/open-data/api/json", undefined, "rijksfinancien: rijksfin_* tools (rijksfin_budget, rijksfin_instruments)");
-}
-
-function bekendmakingen(r: Rec): Toegang | undefined {
-  if (!find(r, BEKENDMAKINGEN_HOST)) return undefined;
-  return toegang("bekendmakingen", "https://repository.overheid.nl/sru", undefined, "bekendmakingen: bekendmakingen_* tools (bekendmakingen_search, bekendmakingen_text)");
-}
-
-function raad(r: Rec): Toegang | undefined {
-  if (!find(r, RAAD_HOST)) return undefined;
-  return toegang("raad", "https://openbesluitvorming.nl/api", undefined, "raad: raad_* tools (raad_search, raad_document, raad_sources)");
-}
-
-function bro(r: Rec): Toegang | undefined {
-  if (!find(r, BRO_HOST)) return undefined;
-  return toegang("bro", "https://publiek.broservices.nl", undefined, BRO_SKILL);
+function byHost(r: Rec): Toegang | undefined {
+  for (const [host, type, endpoint, skill] of HOST_RULES) if (find(r, host)) return toegang(type, endpoint, undefined, skill);
+  return undefined;
 }
 
 /** "csv" in the path or query; the host says nothing about the file. */
@@ -304,7 +290,7 @@ function atomUrl(r: Rec): string | undefined {
 }
 
 /** Sources with their own tools (sibling skills) and RDW: checked first, in this order. */
-const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, luchtmeetnet, tenderned, bekendmakingen, raad, rijksfin, bro];
+const SIBLING_RULES: readonly ((r: Rec) => Toegang | undefined)[] = [cbsTable, tweedeKamer, rechtspraak, rdw, byHost];
 
 /**
  * Then the access routes, in order of preference (OGC API over WFS, a file over a web service). The URL may be ""
@@ -393,14 +379,6 @@ function serviceKey(url: string): string {
   return host.toLowerCase() + (path.includes("/geoserver/") ? path.replace(GEOSERVER_ENDING, "/ows") : path);
 }
 
-/** The layers a GetFeature link asks for. URLSearchParams decodes, and keeps a malformed escape as it is. */
-function urlTypeNames(url: string): string[] {
-  const query = url.split("#", 1)[0]?.split("?").slice(1).join("?");
-  const out: string[] = [];
-  for (const [k, v] of new URLSearchParams(query)) if (TYPE_PARAM.test(k)) out.push(...v.split(","));
-  return out.map((x) => x.trim()).filter(Boolean);
-}
-
 /**
  * The layers a record names for the WFS service at `endpoint`: the typeName in a resource's URL, else the resource's
  * name (which may be a mere title: the capabilities decide). Pure.
@@ -416,7 +394,7 @@ export function wfsNames(d: CkanPackage, endpoint: string): WfsNames {
       elders.push(`${i + 1}=${x.name}`);
       continue;
     }
-    const asked = urlTypeNames(x.url);
+    const asked = urlNames(x.url, TYPE_PARAM);
     if (!asked.length) namen.add(x.name);
     for (const n of asked) {
       namen.add(n);

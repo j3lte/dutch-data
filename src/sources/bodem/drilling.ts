@@ -10,7 +10,7 @@ import { drillingObject, objectUrl } from "./bro.ts";
 import { BRON_BRO } from "./client.ts";
 import { blocks, chooseLog, mergeLayers, parseLogs, value, type Layer, type Log } from "./layers.ts";
 import type { BodemFn } from "./types.ts";
-import { NOTE_IMBRO_A, type Register } from "./objects.ts";
+import { heightNAP, NOTE_IMBRO_A, toNumber, type Register } from "./objects.ts";
 
 /** Spelled as bodem_nearby returns them. */
 export const DRILLING_REGISTERS = ["BHR-GT", "BHR-P", "BHR-G"] as const;
@@ -82,11 +82,6 @@ function inBlock(xml: string, block: string, name: string): string | undefined {
   return value(blocks(xml, block)[0] ?? "", name);
 }
 
-function toNumber(s: string | undefined): number | null {
-  const n = s === undefined ? Number.NaN : Number(s);
-  return Number.isFinite(n) ? n : null;
-}
-
 function placeOf(xml: string): Punt | null {
   const [lat, lon] = (inBlock(xml, "standardizedLocation", "pos") ?? "").split(/\s+/).map(Number);
   return Number.isFinite(lat) && Number.isFinite(lon) ? puntFromWgs84(lat as number, lon as number) : null;
@@ -129,14 +124,12 @@ function siteEstimate(xml: string): string[] {
 
 function facts(xml: string) {
   const vertical = blocks(xml, "deliveredVerticalPosition")[0] ?? "";
-  const datum = value(vertical, "verticalDatum");
   return {
     punt: placeOf(xml),
     datum: dateOf(xml, "boringStartDate") ?? dateOf(xml, "boringEndDate") ?? null,
     einddiepteM: finalDepth(xml),
     referentiepunt: value(vertical, "localVerticalReferencePoint") ?? null,
-    // a height against another datum would be read as NAP: left out
-    hoogteMNAP: datum === undefined || datum === "NAP" ? toNumber(value(vertical, "offset")) : null,
+    hoogteMNAP: heightNAP(value(vertical, "verticalDatum"), value(vertical, "offset")),
     hoogteMethode: value(vertical, "verticalPositioningMethod") ?? null,
     grondwaterTijdensBorenMOnderReferentiepunt: toNumber(value(xml, "groundwaterLevel")),
     kwaliteitsregime: value(xml, "qualityRegime") ?? null,

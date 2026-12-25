@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { attributes, parseXml } from "../../src/lib/xml-tree.ts";
+import { ATTR_RE, attributes, parseXml } from "../../src/lib/xml-tree.ts";
 
 describe("parseXml", () => {
   test("nesting, text with entities, CDATA kept raw, comments and declarations skipped", () => {
@@ -24,16 +24,13 @@ describe("parseXml", () => {
 });
 
 describe("hostile and odd input", () => {
-  test("a 2 MB open tag without '=' is refused quickly", () => {
-    const started = performance.now();
+  test("a 2 MB open tag without '=' is refused", () => {
     expect(parseXml(`<a><Layer ${"a".repeat(2_000_000)}></Layer></a>`)).toBeUndefined();
-    expect(performance.now() - started).toBeLessThan(2000);
   });
-  test("attributes are read in one pass: 60 000 characters without '=' take no time", () => {
-    const started = performance.now();
-    const root = parseXml(`<a ${"a".repeat(60_000)} b="1"></a>`);
-    expect(attributes(root?.open ?? "").get("b")).toBe("1");
-    expect(performance.now() - started).toBeLessThan(2000);
+  test("attributes are read in one pass: 60 000 characters without '=' are one match, not a new try per character", () => {
+    const open = parseXml(`<a ${"a".repeat(60_000)} b="1"></a>`)?.open ?? "";
+    expect(attributes(open).get("b")).toBe("1");
+    expect(Array.from(open.matchAll(ATTR_RE), (m) => m[0].length)).toEqual([60_000, 5]);
   });
   test("a tag of up to 64 KB is read, a longer one is not", () => {
     expect(parseXml(`<a x="${"y".repeat(60_000)}"/>`)?.name).toBe("a");

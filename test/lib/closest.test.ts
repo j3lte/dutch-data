@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { closest, fold, nearest } from "../../src/lib/closest.ts";
 
 const LEVELS = ["nederland", "landsdeel", "regionale eenheid", "district", "basisteam", "gemeente", "wijk", "buurt"];
+const INDEX = /^\d+$/;
 const POLITIE_LEVELS = ["nederland", "landsdeel", "regio", "district", "basisteam", "wijk", "buurt"];
 
 describe("fold", () => {
@@ -66,16 +67,20 @@ describe("closest", () => {
     expect(closest("a", ["-", "b"])).toEqual(["b"]);
   });
 
-  test("20 000 candidates finish quickly and find the match", () => {
+  test("20 000 candidates are each read once per call, and the match is found", () => {
     const candidates = Array.from({ length: 20_000 }, (_, i) => `K-${i.toString(36).padStart(5, "0")}`);
     const target = candidates[12_345]!;
-    const started = performance.now();
-    const found = closest(target.toLowerCase().replace("-", "/"), candidates);
-    const typo = closest(`${target.slice(0, 4)}${target.slice(5)}`, candidates, { max: 1 });
-    const ms = performance.now() - started;
-    expect(found[0]).toBe(target);
-    expect(typo.length).toBe(1);
-    expect(ms).toBeLessThan(500);
+    let reads = 0;
+    const counted = new Proxy(candidates, {
+      get(list, key, self) {
+        if (typeof key === "string" && INDEX.test(key)) reads++;
+        return Reflect.get(list, key, self);
+      },
+    });
+    expect(closest(target.toLowerCase().replace("-", "/"), counted)[0]).toBe(target);
+    expect(reads).toBe(candidates.length);
+    expect(closest(`${target.slice(0, 4)}${target.slice(5)}`, counted, { max: 1 }).length).toBe(1);
+    expect(reads).toBe(2 * candidates.length);
   });
 });
 
