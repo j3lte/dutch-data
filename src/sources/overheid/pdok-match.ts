@@ -144,15 +144,15 @@ interface Scored {
 
 /** Undefined when the API covers less than half of what was asked. */
 function score(c: Candidate, asked: Asked): Scored | undefined {
-  const own = asked.words.some((w) => fit(w, c) > 0);
-  const fits = asked.words.map((w) => ({ w, fit: own && c.common.has(stem(w)) && COMMON.has(w) ? 1 : fit(w, c), place: asked.optional.has(w) }));
+  if (!asked.words.some((w) => fit(w, c) > 0)) return undefined;
+  const fits = asked.words.map((w) => ({ w, fit: COMMON.has(w) && c.common.has(stem(w)) ? 1 : fit(w, c), place: asked.optional.has(w) }));
   const hits = fits.reduce((n, f) => n + f.fit, 0);
   // place words are free only next to a subject: "in welke wijk ..." has none before the preposition
   const subject = fits.some((f) => f.fit > 0 && !f.place);
   const needed = fits.filter((f) => f.fit > 0 || !(subject && f.place)).length;
-  const coverage = needed ? hits / needed : 0;
+  const coverage = hits / needed;
   const certain = fits.some((f) => f.fit === 1 && CERTAIN.has(f.w));
-  if (!hits || (coverage < 0.5 && !certain)) return undefined;
+  if (coverage < 0.5 && !certain) return undefined;
   const specific = Math.min(1, hits / Math.max(1, c.words.length));
   const year = asked.years.has(c.year) ? 2 : 0;
   const harmonised = c.inspire && !asked.inspire ? 1.5 : 0;
