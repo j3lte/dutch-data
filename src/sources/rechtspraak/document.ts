@@ -161,7 +161,7 @@ function texts(xml: string, tag: string): string[] {
 // "met annotatie van …" is the only form seen live; "met noot" and "m.nt." are the usual legal notation
 const ANNOTATOR = /(?<![\p{L}\p{N}])(?:met\s+(?:annotaties?|noot|noten)(?![\p{L}\p{N}])|m\.\s*nt(?![\p{L}\p{N}])\.?|mnt\.)/iu;
 // the lookbehind keeps this linear: a run of these characters is tried from its start only
-const DANGLING = /(?<![\s,;(])[\s,;(]+$/;
+const DANGLING = /(?<![\s,;(\[\-–])[\s,;(\[\-–]+$/;
 
 /**
  * A vindplaats without the annotator: rechtspraak.nl appends the names of the people who annotated the ruling in that

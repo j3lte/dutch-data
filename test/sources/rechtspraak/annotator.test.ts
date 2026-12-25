@@ -1,9 +1,11 @@
 // `vindplaatsen` names journals, never the people who annotated the ruling there (#173). The names below are invented.
 import { describe, expect, test } from "bun:test";
-import { Effect, Schema } from "effect";
+import { Clock, Effect, Schema } from "effect";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { formatResult } from "../../../src/format.ts";
 import { parseDoc, withoutAnnotator } from "../../../src/sources/rechtspraak/document.ts";
+import { SOURCE } from "../../../src/sources/rechtspraak/client.ts";
 import { source } from "../../../src/sources/rechtspraak/index.ts";
 import { type Route, runDriven, text } from "../../support/effect.ts";
 import { fixture } from "./fixtures.ts";
@@ -42,6 +44,9 @@ describe("withoutAnnotator", () => {
     ["NJ 2005/1 M.nt Verzonnen", "NJ 2005/1"],
     ["NJ 2005/1; mnt. Verzonnen", "NJ 2005/1"],
     ["NJ 2005/1 (m.nt. Verzonnen)", "NJ 2005/1"],
+    ["NJ 2005/1 [met annotatie van Verzonnen]", "NJ 2005/1"],
+    ["NJ 2005/1 - met annotatie van Verzonnen", "NJ 2005/1"],
+    ["NJ 2005/1 – met annotatie van Verzonnen", "NJ 2005/1"],
     ["met annotatie van Verzonnen", ""],
   ])("%s", (ref, expected) => {
     expect(withoutAnnotator(ref)).toBe(expected);
@@ -56,6 +61,7 @@ describe("withoutAnnotator", () => {
     "Helmnt. 2001",
     "Tijdschrift met nootmuskaat 4",
     " NJ 2005, 482, ",
+    "NJ 2005/1 [verkort] -",
   ])("leaves %p as it is", (ref) => {
     expect(withoutAnnotator(ref)).toBe(ref);
   });
@@ -76,13 +82,17 @@ const route: Route = (u) => {
   return undefined;
 };
 
-/** The tool's answer as a client reads it. */
-function answer(name: string, input: Record<string, unknown>): Promise<string> {
+/** The tool call as the runner makes it, its answer as a client reads it. */
+function callE(name: string, input: Record<string, unknown>): Effect.Effect<string, unknown, ToolServices> {
   const t = source.tools.find((x) => x.name === name) as ToolDef;
   // the helpers in schema.ts build schemas without decoding services
   const decoded = Schema.decodeUnknownEffect(t.parameters)(input) as Effect.Effect<ToolDef["parameters"]["Type"], Schema.SchemaError>;
   const call = Effect.flatMap(decoded, (i) => t.handler(i)) as Effect.Effect<unknown, unknown, ToolServices>;
-  return runDriven(Effect.map(call, (out) => formatResult(out, "json")), { route });
+  return Effect.map(call, (out) => formatResult(out, "json"));
+}
+
+function answer(name: string, input: Record<string, unknown>): Promise<string> {
+  return runDriven(callE(name, input), { route });
 }
 
 describe("no tool returns an annotator", () => {
@@ -97,4 +107,22 @@ describe("no tool returns an annotator", () => {
     expect(out).not.toContain("Bedacht");
     expect(out).not.toContain("annotatie");
   });
+});
+
+// rows written before the names were cut: the keys changed, so they are not served
+test.each(["meta", "doc2"])("a fresh `%s:` row with an annotator is not served to metaOnly", async (prefix) => {
+  const old = { ecli: ECLI, zaaknummers: [], procedures: [], rechtsgebieden: [], relaties: [], vindplaatsen: [`NJ 2005, 482 met annotatie van ${NAME}`] };
+  const body = JSON.stringify(old);
+  const out = await runDriven(
+    Effect.gen(function* () {
+      const until = (yield* Clock.currentTimeMillis) + 3_600_000;
+      yield* (yield* CacheStore)
+        .query(SOURCE, `INSERT INTO entries VALUES ('${prefix}:${ECLI}', '${body}', 'json', 'none', ${body.length}, 0, ${until}, ${until}, 2)`)
+        .pipe(Effect.orDie);
+      return yield* callE("rechtspraak_ruling", { ecli: [ECLI], metaOnly: true });
+    }),
+    { route },
+  );
+  expect(out).toContain("NJ 2005, 482");
+  expect(out).not.toContain("Verzonnen");
 });
