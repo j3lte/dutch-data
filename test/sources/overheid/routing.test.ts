@@ -509,8 +509,8 @@ describe("routing English and Dutch questions", () => {
     expect(rank([], Array(8).fill(cbsHit))).toMatchObject([{ score: 2, op: ["8 catalogus-treffers"] }]);
   });
 
-  // an English keyword counts as a whole word only: these words merely start with one
-  test.each(["lawaai bij de buren", "weathering van gevels", "motionless", "courtage bij verkoop", "treesje en judgemental", "carnaval in Breda"])("%s names no source", (q) => {
+  // a word of `heleWoorden` counts as a whole word only: each of these merely starts with one, and would name a source by prefix
+  test.each(["frosting op de taart", "weathering van gevels", "motionless", "courtage bij verkoop", "treesje en judgemental", "crashtest met poppen"])("%s names no source", (q) => {
     expect(route(q)).toEqual([]);
   });
 
@@ -531,8 +531,84 @@ describe("routing English and Dutch questions", () => {
   test.each(["city council motion on parking", "traffic decision about paid parking", "municipal gazette parking permits"])("%s: parking in a publication does not name RDW", (q) => {
     expect(route(q).map((m) => m.bron.id)).not.toContain("rdw");
   });
-  test("English keywords are lowercase and reported in op", () => {
-    for (const b of BRONNEN) expect((b.engels ?? []).every((k) => k === k.toLowerCase())).toBe(true);
+  test("whole-word keywords are lowercase, not listed twice and reported in op", () => {
+    for (const b of BRONNEN) {
+      expect((b.heleWoorden ?? []).every((k) => k === k.toLowerCase())).toBe(true);
+      expect((b.heleWoorden ?? []).filter((k) => b.trefwoorden.includes(k))).toEqual([]);
+    }
     expect(route("air quality")[0]?.op).toContain("air quality");
+  });
+
+  // singular and plural of a permit word count once, so the source the question is about wins
+  test.each<[string, string]>([
+    ["rechtbank vernietigt omgevingsvergunning", "rechtspraak"],
+    ["uitspraken over omgevingsvergunningen", "rechtspraak"],
+    ["omgevingsvergunning en het omgevingsplan", "dso"],
+    ["vergunningen voor een rijksmonument", "rce"],
+    ["vergunningen voor laadpalen", "ndw"],
+    ["kamervragen over vergunningen", "tweede-kamer"],
+    ["omgevingsvergunningen in de buurt", "officiele-publicaties"],
+    // a 2:2 tie with the publications, won by the order of the registry
+    ["hoeveel woningen kregen een bouwvergunning in 2023", "cbs"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+  test.each(["vergunningverlening", "vergunningaanvraag", "vergunningaanvragen"])("%s names the publications", (q) => {
+    expect(top(q)).toBe("officiele-publicaties");
+  });
+
+  test.each<[string, string]>([
+    ["car crash statistics", "rws-bron"],
+    ["traffic deaths per province", "rws-bron"],
+    ["road fatalities 2024", "rws-bron"],
+    ["water board documents about dikes", "ori"],
+    ["who won the parliamentary elections", "kiesraad"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+  test("cars per household is a CBS figure once the catalog agrees", () => {
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    expect(rank(route("cars per household"), Array(8).fill(cbsHit))[0]?.bron.id).toBe("cbs");
+  });
+  test.each<[string, string]>([
+    ["car crashes", "rws-bron"],
+    ["traffic fatalities", "rws-bron"],
+    ["road death", "rws-bron"],
+    ["fatal accident", "rws-bron"],
+    ["parliamentary election", "kiesraad"],
+    ["household", "cbs"],
+    ["inhabitant", "cbs"],
+    ["resident", "cbs"],
+    ["immigrant", "cbs"],
+    ["birth", "cbs"],
+    ["bankruptcy", "cbs"],
+    ["house price", "cbs"],
+    ["consumer price", "cbs"],
+    ["missing person", "politie"],
+    ["wanted person", "politie"],
+    ["parliamentary question", "tweede-kamer"],
+    ["official announcement", "officiele-publicaties"],
+    ["official publication", "officiele-publicaties"],
+    ["municipal boundary", "pdok"],
+    ["provincial boundary", "pdok"],
+    ["province boundary", "pdok"],
+    ["satellite image", "knmi"],
+    ["road casualty", "rws-bron"],
+    ["pupil", "duo"],
+    ["student", "duo"],
+    ["exam result", "duo"],
+    ["insurer", "dnb"],
+    ["council document", "ori"],
+    ["disclosed document", "open-overheid"],
+    ["government contract", "tenderned"],
+    ["ai system", "algoritmeregister"],
+    ["subsidy recipient", "rijksfinancien"],
+    ["smoker", "rivm"],
+    ["infectious disease", "rivm"],
+    ["bridge opening", "ndw"],
+    ["tree", "gemeenten"],
+    ["waste container", "gemeenten"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
   });
 });

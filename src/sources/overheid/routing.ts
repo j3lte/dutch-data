@@ -49,7 +49,7 @@ function keywordScore(q: Question, k: string): number {
   return best;
 }
 
-/** Score of one English keyword: whole words only, 3 for a phrase, 2 for a word. */
+/** Score of one keyword of `heleWoorden`: whole words only, 3 for a phrase, 2 for a word. */
 function wholeWordScore(q: Question, k: string): number {
   if (!hasKeyword(q, k)) return 0;
   return k.includes(" ") ? 3 : 2;
@@ -79,7 +79,7 @@ function listScore(b: Bron, q: Question, keywords: readonly string[], scoreOf: (
 function scoreBron(b: Bron, q: Question): Match | undefined {
   if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
   const op = new Set<string>();
-  const score = listScore(b, q, b.trefwoorden, keywordScore, op) + listScore(b, q, b.engels ?? [], wholeWordScore, op);
+  const score = listScore(b, q, b.trefwoorden, keywordScore, op) + listScore(b, q, b.heleWoorden ?? [], wholeWordScore, op);
   return score ? { bron: b, score, op: [...op] } : undefined;
 }
 
