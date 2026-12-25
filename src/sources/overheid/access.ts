@@ -143,10 +143,11 @@ export interface WmsLink {
   weg?: string;
 }
 
-function urlLayers(url: string): string[] {
+/** The comma-separated names in the query parameters matching `param`. URLSearchParams decodes, and keeps a malformed escape as it is. */
+function urlNames(url: string, param: RegExp): string[] {
   const query = url.split("#", 1)[0]?.split("?").slice(1).join("?");
   const out: string[] = [];
-  for (const [k, v] of new URLSearchParams(query)) if (LAYER_PARAM.test(k)) out.push(...v.split(","));
+  for (const [k, v] of new URLSearchParams(query)) if (param.test(k)) out.push(...v.split(","));
   return out.map((x) => x.trim()).filter(Boolean);
 }
 
@@ -160,7 +161,7 @@ export function wmsLinks(d: CkanPackage): WmsLink[] {
   for (const [i, x] of resourcesOf(d).entries()) {
     if (!isWmsResource(x)) continue;
     const weg = goneService(x.url);
-    out.push({ nr: i + 1, naam: x.name, url: x.url, lagen: urlLayers(x.url), ...(weg ? { weg } : {}) });
+    out.push({ nr: i + 1, naam: x.name, url: x.url, lagen: urlNames(x.url, LAYER_PARAM), ...(weg ? { weg } : {}) });
   }
   return out;
 }
@@ -378,14 +379,6 @@ function serviceKey(url: string): string {
   return host.toLowerCase() + (path.includes("/geoserver/") ? path.replace(GEOSERVER_ENDING, "/ows") : path);
 }
 
-/** The layers a GetFeature link asks for. URLSearchParams decodes, and keeps a malformed escape as it is. */
-function urlTypeNames(url: string): string[] {
-  const query = url.split("#", 1)[0]?.split("?").slice(1).join("?");
-  const out: string[] = [];
-  for (const [k, v] of new URLSearchParams(query)) if (TYPE_PARAM.test(k)) out.push(...v.split(","));
-  return out.map((x) => x.trim()).filter(Boolean);
-}
-
 /**
  * The layers a record names for the WFS service at `endpoint`: the typeName in a resource's URL, else the resource's
  * name (which may be a mere title: the capabilities decide). Pure.
@@ -401,7 +394,7 @@ export function wfsNames(d: CkanPackage, endpoint: string): WfsNames {
       elders.push(`${i + 1}=${x.name}`);
       continue;
     }
-    const asked = urlTypeNames(x.url);
+    const asked = urlNames(x.url, TYPE_PARAM);
     if (!asked.length) namen.add(x.name);
     for (const n of asked) {
       namen.add(n);
