@@ -8,9 +8,12 @@ import { AppConfig, type Config } from "../../core/config.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
-import { classify, type CkanPackage } from "./access.ts";
+import { accessOf, type CkanPackage } from "./access.ts";
 import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
-import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type PackageSearch, type SearchResult } from "./catalog.ts";
+import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type PackageSearch } from "./catalog.ts";
+import { accessNote, indexFor, listsPdok, searchWithPdok, type Listed } from "./pdok-answer.ts";
+import type { PdokIndex } from "./pdok-index.ts";
+import { pdokByTitle } from "./pdok-match.ts";
 import { cachedDerived, canonical, type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from "./http.ts";
 import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, runQuery, schema, type Target } from "./query.ts";
 import { advise, bronRow, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
@@ -60,20 +63,24 @@ type Out = Effect.Effect<unknown, ToolFailure, Upstream | Cache>;
 type OutFn = Effect.fn.Return<unknown, ToolFailure, Upstream | Cache>;
 
 export function routeQuestion(i: CatalogFilterInput & { question: string; top: number }): Effect.Effect<unknown, ToolFailure, Upstream | Cache | AppConfig> {
-  return Effect.flatMap(AppConfig, (config) => Effect.map(search(i.question, toFilters(i), i.top), (cat) => routeAnswer(i.question, cat, config)));
+  const f = toFilters(i);
+  const listed = searchWithPdok(search(i.question, f, i.top), listsPdok(f) ? i.question : undefined);
+  return Effect.flatMap(AppConfig, (config) => Effect.map(listed, (l) => routeAnswer(i.question, l, config)));
 }
 
-function routeAnswer(q: string, cat: SearchResult, config: Config): unknown {
+function routeAnswer(q: string, { cat, datasets: hits, hits: pdok, keys }: Listed, config: Config): unknown {
   const ws = terms(q);
   const ms = route(q, ws);
   const no = nietOpen(q);
-  const datasets = cat.datasets.map(hitView);
+  const datasets = hits.map(hitView);
   const ranked = rank(ms, datasets);
+  const best = pdok[0];
   return {
     vraag: q,
     zoektermen: ws,
     ...(no.length ? { niet_open: no } : {}),
     bronnen: ranked.map((m) => bronView(m.bron, config, { score: m.score, op: m.op })),
+    ...keys,
     catalogus: {
       totaal: cat.totaal,
       zoekwijze: cat.zoekwijze,
@@ -82,27 +89,34 @@ function routeAnswer(q: string, cat: SearchResult, config: Config): unknown {
       formaten: Object.fromEntries(cat.formaten.slice(0, 6)),
       datasets,
     },
-    advies: advise(ranked, datasets, no, ws, config),
+    advies: advise(ranked, datasets, no, ws, config, best && { hit: best, bronhouder: cat.zoekwijze === "woorden + bronhouder" }),
   };
 }
 
 // ---------- overheid_search_datasets (zoek) ----------
+
+/** The words the PDOK list can be matched on: none for newest-first, or a filter the index cannot honour. */
+function listedWords(q: string, f: Filters, recent: boolean | undefined): string | undefined {
+  return q && !recent && listsPdok(f) ? q : undefined;
+}
 
 export function searchDatasets(i: CatalogFilterInput & { query?: string; recent?: boolean; top: number }): Out {
   const q = i.query?.trim() ?? "";
   const f = toFilters(i);
   if (!q && !Object.keys(f).length)
     return Effect.fail(inputError("give search words or at least one filter", "E.g. query 'fietsenstallingen', or theme 'criminaliteit' with apiOnly: true."));
-  return Effect.map(search(q, f, i.top, i.recent ? "metadata_modified desc" : undefined), (r) => ({
+  const found = search(q, f, i.top, i.recent ? "metadata_modified desc" : undefined);
+  return Effect.map(searchWithPdok(found, listedWords(q, f, i.recent)), ({ cat, datasets, keys }) => ({
     ...(q ? { zoek: q } : {}),
     filters: f,
-    totaal: r.totaal,
-    zoekwijze: r.zoekwijze,
-    ...(r.let ? { let: r.let } : {}),
-    getoond: r.datasets.length,
-    organisaties: Object.fromEntries(r.organisaties),
-    formaten: Object.fromEntries(r.formaten),
-    datasets: r.datasets.map(hitView),
+    totaal: cat.totaal,
+    zoekwijze: cat.zoekwijze,
+    ...(cat.let ? { let: cat.let } : {}),
+    getoond: datasets.length,
+    organisaties: Object.fromEntries(cat.organisaties),
+    formaten: Object.fromEntries(cat.formaten),
+    ...keys,
+    datasets: datasets.map(hitView),
   }));
 }
 
@@ -111,11 +125,13 @@ export function searchDatasets(i: CatalogFilterInput & { query?: string; recent?
 const WS = /\s+/g;
 
 export function datasetDetails(i: { id: string }): Out {
-  return Effect.map(ckan<CkanPackage>("package_show", { id: datasetId(i.id) }, DAY), datasetView);
+  return Effect.flatMap(ckan<CkanPackage>("package_show", { id: datasetId(i.id) }, DAY), (d) => Effect.map(indexFor(d), (index) => datasetView(d, index)));
 }
 
-function datasetView(d: CkanPackage): unknown {
-  const h = toHit(d);
+function datasetView(d: CkanPackage, index: PdokIndex): unknown {
+  const toegang = accessOf(d, pdokByTitle(index.apis));
+  const h = toHit(d, toegang);
+  const note = accessNote(d, toegang, index);
   const b = bronVoor(h);
   const rs = Array.isArray(d.resources) ? d.resources : [];
   const resources = rs.slice(0, MAX_RESOURCES).map((r) => ({
@@ -145,7 +161,8 @@ function datasetView(d: CkanPackage): unknown {
     identifier: d.identifier,
     bronCatalogus: d.source_catalog,
     ...(contact ? { contact } : {}),
-    toegang: classify(d),
+    toegang,
+    ...(note ? { let: note } : {}),
     ...(b ? { bronId: b } : {}),
     ...(h.niet_open ? { niet_open: h.niet_open } : {}),
     ...(rs.length > MAX_RESOURCES ? { resourcesTotaal: rs.length } : {}),

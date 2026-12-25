@@ -206,7 +206,8 @@ describe("catalog tools", () => {
       return u.searchParams.get("q")?.includes("2024") ? json(empty) : json(fixtureJson("package-search.json"));
     };
     const r = await call("overheid_route", { question: "kerncijfers wijken 2024" }, route);
-    expect(calls().map((c) => new URL(c.url).searchParams.get("q"))).toEqual(["kerncijfers wijken 2024", "kerncijfers wijken"]);
+    const searches = calls().filter((c) => c.url.includes("/package_search"));
+    expect(searches.map((c) => new URL(c.url).searchParams.get("q"))).toEqual(["kerncijfers wijken 2024", "kerncijfers wijken"]);
     expect(r.zoektermen).toEqual(["kerncijfers", "wijken", "2024"]);
     const bronnen = r.bronnen as Obj[];
     expect(bronnen[0]).toMatchObject({ id: "cbs", skill: "cbs-data", tools: "cbs_*" });

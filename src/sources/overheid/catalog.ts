@@ -10,7 +10,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
-import { classify, type CkanPackage, type Toegang } from "./access.ts";
+import { classify, organisationName, type CkanPackage, type Toegang } from "./access.ts";
 import { cachedFor, getJson, HOUR, WEEK } from "./http.ts";
 import { norm } from "../../lib/text.ts";
 import { fmt, label, terms, YEAR } from "./text.ts";
@@ -214,11 +214,6 @@ export interface Hit {
   niet_open: string | null;
 }
 
-function organisationName(o: CkanPackage["organization"]): string | null {
-  if (typeof o === "string") return o;
-  return o?.name ?? null;
-}
-
 const AVAILABLE = /\/beschikbaar$/;
 
 /** Distinct formats, from a search hit (`res_format`) or a full record (`resources`). */
@@ -244,7 +239,8 @@ export function closedReason(d: Pick<CkanPackage, "access_rights" | "dataset_sta
   return reason;
 }
 
-export function toHit(d: CkanPackage): Hit {
+/** `toegang` is the record's own route unless the caller knows a better one (`accessOf`). */
+export function toHit(d: CkanPackage, toegang: Toegang = classify(d)): Hit {
   return {
     naam: d.name,
     titel: d.title ?? d.name,
@@ -255,7 +251,7 @@ export function toHit(d: CkanPackage): Hit {
     gewijzigd: (d.modified ?? d.metadata_modified)?.slice(0, 10) ?? null,
     frequentie: label(d.frequency)?.toLowerCase() ?? null,
     hvd: d.high_value === true || d.high_value === "true",
-    toegang: classify(d),
+    toegang,
     url: `${SITE}/${d.name}`,
     niet_open: closedReason(d),
   };
@@ -271,7 +267,8 @@ export interface SearchResult {
   zoekwijze: Zoekwijze;
   organisaties: [string, number][];
   formaten: [string, number][];
-  datasets: Hit[];
+  /** The records of the hits, as the catalog gave them: `toHit` makes the rows. */
+  records: CkanPackage[];
 }
 
 const GENERIC = new Set(
@@ -379,6 +376,6 @@ export const search = Effect.fn("overheid.search")(function* (q: string, f: Filt
     ...(placeNote ? { let: placeNote } : {}),
     organisaties: facet(r, "organization"),
     formaten: facet(r, "res_format", fmt),
-    datasets: (Array.isArray(r.results) ? r.results : []).slice(0, rows).map(toHit),
+    records: (Array.isArray(r.results) ? r.results : []).slice(0, rows),
   };
 });

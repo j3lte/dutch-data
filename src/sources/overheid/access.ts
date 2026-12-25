@@ -4,6 +4,8 @@
  * with `resources`). Each regex runs over the record's handful of URLs once.
  */
 import { RDW_TOOLS_BY_ID } from "../rdw/datasets.ts";
+import type { PdokApi } from "./pdok-index.ts";
+import { sameData } from "./pdok-match.ts";
 import { fmt } from "./text.ts";
 
 export interface CkanResource {
@@ -42,7 +44,7 @@ export interface CkanPackage {
 
 /** Access route. Same key set for every dataset (null when absent). */
 export interface Toegang {
-  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | bekendmakingen | raad | rijksfin | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend */
+  /** cbs-odata | politie-odata | odata | tweede-kamer | rechtspraak | luchtmeetnet | tenderned | bekendmakingen | raad | rijksfin | ogc-api | wfs | wms | wcs | atom | socrata | arcgis | sparql | download | webpagina | onbekend | vervallen (only services that no longer exist) */
   type: string;
   /** What to call: API base or the best download URL. */
   endpoint: string | null;
@@ -80,6 +82,33 @@ const SPARQL = /sparql/i;
 const FILE_FORMAT = /^(CSV|XLSX|XLS|ODS|JSON|GEOJSON|GPKG|SHP|ZIP|XML|GML|KML|TAR XZ)$/;
 const HTML_URL = /\.html?($|\?)/;
 
+/** Services the catalog still links to that are gone, checked 2026-12-25: the host does not resolve, the path is a 404. */
+const RETIRED: readonly [name: string, url: RegExp][] = [
+  ["geodata.nationaalgeoregister.nl", /^https?:\/\/geodata\.nationaalgeoregister\.nl(?=[/:?#]|$)/i],
+  ["test.geodata.nationaalgeoregister.nl", /^https?:\/\/test\.geodata\.nationaalgeoregister\.nl(?=[/:?#]|$)/i],
+  ["service.pdok.nl/lvnl/drone-no-flyzones", /^https?:\/\/service\.pdok\.nl\/lvnl\/drone-no-flyzones(?=[/?#]|$)/i],
+];
+
+/** The name of the retired service a URL is on, if it is on one. */
+export function goneService(url: string): string | undefined {
+  return RETIRED.find(([, re]) => re.test(url))?.[0];
+}
+
+/** The retired services a record links to, each once. */
+export function goneServices(d: CkanPackage): string[] {
+  const names = new Set<string>();
+  for (const u of [d.identifier ?? "", ...resourcesOf(d).map((r) => r.url)]) {
+    const name = goneService(u);
+    if (name) names.add(name);
+  }
+  return [...names];
+}
+
+export function organisationName(o: CkanPackage["organization"]): string | null {
+  if (typeof o === "string") return o;
+  return o?.name ?? null;
+}
+
 interface Res {
   name: string;
   format: string;
@@ -102,12 +131,18 @@ function resourcesOf(d: CkanPackage): Res[] {
   return us.map((url, i) => ({ name: "", format: fmt(fs[i]), url }));
 }
 
-function record(d: CkanPackage): Rec {
-  const id = d.identifier ?? "";
-  const res = resourcesOf(d);
+/** The record with only the links for which `keep` holds: by default those not on a retired service. */
+function record(d: CkanPackage, keep: (url: string) => boolean = isLive): Rec {
+  const identifier = d.identifier ?? "";
+  const id = keep(identifier) ? identifier : "";
+  const res = resourcesOf(d).filter((r) => keep(r.url));
   const all = [id];
   for (const r of res) all.push(r.url);
   return { id, auth: d.authority ?? "", res, all };
+}
+
+function isLive(url: string): boolean {
+  return goneService(url) === undefined;
 }
 
 function toegang(type: string, endpoint?: string, tabel?: string, skill?: string): Toegang {
@@ -218,9 +253,8 @@ const ROUTES: readonly [type: string, url: (r: Rec) => string | undefined][] = [
   ["wms", (r) => byFormat(r, "WMS", WMS)?.url],
 ];
 
-/** Decide how a dataset is accessed and whether a sibling source wraps it. Pure (no network). */
-export function classify(d: CkanPackage): Toegang {
-  const r = record(d);
+/** The sibling source or access route of a record's links. */
+function routeOf(r: Rec): Toegang | undefined {
   for (const rule of SIBLING_RULES) {
     const t = rule(r);
     if (t) return t;
@@ -229,8 +263,43 @@ export function classify(d: CkanPackage): Toegang {
     const u = url(r);
     if (u !== undefined) return toegang(type, u);
   }
+  return undefined;
+}
+
+/**
+ * Decide how a dataset is accessed and whether a sibling source wraps it. Links on a retired service give no route;
+ * when only those would give one, the answer is `vervallen`. Pure (no network).
+ */
+export function classify(d: CkanPackage): Toegang {
+  const r = record(d);
+  const t = routeOf(r);
+  if (t) return t;
+  if (routeOf(record(d, (url) => !isLive(url)))) return toegang("vervallen");
   const page = r.res[0]?.url || r.id;
-  return page ? toegang("webpagina", page) : toegang("onbekend");
+  if (page) return toegang("webpagina", page);
+  return toegang(goneServices(d).length ? "vervallen" : "onbekend");
+}
+
+/** Access routes that already give exact counts, layers and fields: kept unless the record also has dead links. */
+const KEPT_ROUTES: ReadonlySet<string> = new Set(["ogc-api", "wfs", "arcgis", "socrata"]);
+
+/** A record of the Nationaal Georegister whose own route is worth replacing by the PDOK API of the same title. */
+function isOutdated(d: CkanPackage, t: Toegang): boolean {
+  if (t.skill || organisationName(d.organization) !== "nationaalgeoregister-nl") return false;
+  return !KEPT_ROUTES.has(t.type) || goneServices(d).length > 0;
+}
+
+/** Whether the answer about this record can use the PDOK index: a swap, or an alternative for dead links only. */
+export function needsPdok(d: CkanPackage): boolean {
+  const t = classify(d);
+  return t.type === "vervallen" || isOutdated(d, t);
+}
+
+/** `classify`, with an outdated record pointed at the PDOK OGC API that has its exact title. */
+export function accessOf(d: CkanPackage, byTitle: ReadonlyMap<string, PdokApi>): Toegang {
+  const t = classify(d);
+  const api = isOutdated(d, t) ? sameData(d, byTitle) : undefined;
+  return api ? toegang("ogc-api", api.endpoint) : t;
 }
 
 /** What a record says about the layers of its WFS resources. */
@@ -274,7 +343,7 @@ export function wfsNames(d: CkanPackage, endpoint: string): WfsNames {
   const uitUrl = new Set<string>();
   const elders: string[] = [];
   for (const [i, x] of resourcesOf(d).entries()) {
-    if (!x.url || !hasFormat(x, "WFS", WFS)) continue;
+    if (!x.url || !isLive(x.url) || !hasFormat(x, "WFS", WFS)) continue;
     if (serviceKey(x.url) !== service) {
       elders.push(`${i + 1}=${x.name}`);
       continue;

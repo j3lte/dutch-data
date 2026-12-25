@@ -8,6 +8,7 @@ import { everyRequired, keyInfos, keyNeeded, keyState, missingKeys, missingOneOf
 import { BRON_BY_ID, BRON_INDEX, BRONNEN, NIET_OPEN, type Bron } from "./bronnen.ts";
 import type { Toegang } from "./access.ts";
 import type { Hit } from "./catalog.ts";
+import type { PdokHit } from "./pdok-match.ts";
 import { phraseText, terms, tokMatch, YEAR } from "./text.ts";
 
 export interface Match {
@@ -282,9 +283,41 @@ function tableSkills(datasets: readonly HitView[]): Set<string> {
   return tables;
 }
 
-/** How to go on with the catalog hits: query the first queryable one, else look at the first one's details. */
-function datasetTip(datasets: readonly HitView[]): string | undefined {
+/** The best PDOK API for the question, and whether the catalog search was narrowed to a named bronhouder. */
+export interface PdokAdvice {
+  hit: PdokHit;
+  bronhouder: boolean;
+}
+
+function pdokTip({ hit }: PdokAdvice): string {
+  return `Landelijke PDOK-API "${hit.titel}": overheid_query {dataset: "${hit.endpoint}", schema: true} → bij meer collecties noemt de foutmelding ze: overheid_query {dataset: "${hit.endpoint}", layer: "<collectie>", limit: 25}`;
+}
+
+/**
+ * Before the top source's tip when that source is weak or PDOK itself. A KNMI source stays first unless the API covers
+ * every word: a measured value at a place is KNMI's, where the PDOK set is a static map.
+ */
+function pdokFirst({ hit }: PdokAdvice, top: Match | undefined): boolean {
+  if (!top) return true;
+  if (top.bron.id.startsWith("knmi") && !hit.volledig) return false;
+  return top.score < 2 || top.bron.id === "pdok";
+}
+
+/** The top source's tip and, with a PDOK API, its tip before or after. */
+function sourceTips(top: Match | undefined, ws: readonly string[], config: Config, pdok: PdokAdvice | undefined): string[] {
+  const own = topTip(top, ws, config);
+  const tips = own ? [own] : [];
+  if (pdok) tips.splice(pdokFirst(pdok, top) ? 0 : tips.length, 0, pdokTip(pdok));
+  return tips;
+}
+
+/**
+ * How to go on with the catalog hits: query the first queryable one, else look at the first one's details.
+ * `query` false: a PDOK API is the thing to query, not one province's copy from the catalog.
+ */
+function datasetTip(datasets: readonly HitView[], query: boolean): string | undefined {
   const q = datasets.find((d) => QUERYABLE_TYPES.has(d.toegang.type));
+  if (q && !query) return undefined;
   if (q)
     return `Bevragen (${q.toegang.type}): overheid_query {dataset: "${q.naam}", schema: true} → overheid_query {dataset: "${q.naam}", filter: ["veld=waarde"], limit: 25}`;
   if (datasets.length) return `Details + endpoints van een dataset: overheid_dataset {id: "${datasets[0]?.naam}"}`;
@@ -292,15 +325,13 @@ function datasetTip(datasets: readonly HitView[]): string | undefined {
 }
 
 /** Next steps, as tool calls. */
-export function advise(ms: readonly Match[], datasets: readonly HitView[], vrij: readonly string[], ws: readonly string[], config: Config): string[] {
-  const tips: string[] = [];
-  const top = topTip(ms[0], ws, config);
-  if (top) tips.push(top);
+export function advise(ms: readonly Match[], datasets: readonly HitView[], vrij: readonly string[], ws: readonly string[], config: Config, pdok?: PdokAdvice): string[] {
+  const tips = sourceTips(ms[0], ws, config, pdok);
   const tables = tableSkills(datasets);
   for (const t of tables) tips.push(`Catalogus-tabel: ${t}`);
-  const next = tables.size ? undefined : datasetTip(datasets);
+  const next = tables.size ? undefined : datasetTip(datasets, !pdok || pdok.bronhouder);
   if (next) tips.push(next);
-  if (!datasets.length) tips.push("Niets in de catalogus: probeer synoniemen, overheid_search_datasets met theme/org/author, of de bronnen hierboven direct.");
+  if (!datasets.length) tips.push(`Niets in de catalogus: probeer synoniemen, overheid_search_datasets met theme/org/author, of ${pdok ? "de PDOK-API en bronnen" : "de bronnen"} hierboven direct.`);
   for (const x of vrij) tips.push(`Niet open: ${x}`);
   return tips;
 }
