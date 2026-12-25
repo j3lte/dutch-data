@@ -58,6 +58,8 @@ export const PHRASES: readonly [RegExp, string][] = [
   [/\btrain stations?\b/g, "treinstation"],
   [/\b100 ?m(?:eter)?\b/g, "100m"],
   [/\bn2000\b/g, "natura2000"],
+  // the marine set, only for who asks for it; before the next one
+  [/\bkrm beschermde gebieden\b/g, "krm"],
   [/\bbeschermde? gebied(?:en)?\b/g, "beschermdgebied"],
   [/\bgeografische namen\b/g, "geografischenamen"],
   [/\b(?:rijks)?beschermde? (?=(?:stads|dorps)(?:gezicht|-))/g, ""],

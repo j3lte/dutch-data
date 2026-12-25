@@ -53,9 +53,10 @@ describe("matchPdok", () => {
     ["wegen in Utrecht", ["rws/nationaal-wegenbestand-wegen"]],
     ["nationaal park de hoge veluwe", ["rvo/nationale-parken"]],
     ["dijken langs de Maas", ["hwh/waterschappen-keringen-imwa"]],
-    ["beschermde gebieden", ["rvo/krm-beschermde-gebieden", "rvo/nationaal-beschermde-gebieden-cdda", "rce/beschermde-gebieden-cultuurhistorie"]],
+    ["beschermde gebieden", ["rvo/nationaal-beschermde-gebieden-cdda", "rce/beschermde-gebieden-cultuurhistorie"]],
+    ["KRM beschermde gebieden", ["rvo/krm-beschermde-gebieden", "rws/kaderrichtlijn-mariene-strategie"]],
     ["geografische namen", ["kadaster/brt-geografische-namen"]],
-    ["publiekrechtelijke beperkingen op mijn perceel", []],
+    ["publiekrechtelijke beperkingen op mijn perceel", ["kadaster/brk-publiekrechtelijke-beperkingen-wkpb"]],
     ["is mijn huis een beschermd stadsgezicht", ["rce/beschermde-gebieden-cultuurhistorie"]],
     ["beschermde stads- en dorpsgezichten", ["rce/beschermde-gebieden-cultuurhistorie"]],
     ["rijksbeschermd stadsgezicht", ["rce/beschermde-gebieden-cultuurhistorie"]],
@@ -84,6 +85,7 @@ describe("matchPdok", () => {
     ["TOP10NL", ["kadaster/brt-top10nl"]],
     ["BGT", ["kadaster/bgt"]],
   ])("%s", (q, want) => {
+    expect(want).not.toBeEmpty();
     expect(paths(q).slice(0, want.length)).toEqual(want);
   });
 
