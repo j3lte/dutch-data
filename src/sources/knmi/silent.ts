@@ -4,8 +4,9 @@
  * for every station open on a day, also for a variable it does not measure; `uurgegevens` lacks nearly all of them
  * before 1951 and `monv/reeksen` now and then lacks an open gauge, so the claim is "probably", never certain. Pure.
  */
+import { UpstreamError } from "../../core/errors.ts";
 import { addDays } from "../../lib/dates.ts";
-import { RAIN_LAG_DAYS } from "./client.ts";
+import { RAIN_LAG_DAYS, SOURCE } from "./client.ts";
 import type { Period } from "./period.ts";
 import { SEED_CHECKED, type RainStation } from "./rain-stations.ts";
 import type { Station } from "./stations.ts";
@@ -51,4 +52,46 @@ export function gaugeDue(s: RainStation, p: Period, today: string): Due {
   if (van <= (p.tot < known ? p.tot : known)) return van <= addDays(today, -RAIN_LAG_DAYS) ? "yes" : "unsure";
   // an open gauge after the seed date: it may have closed since
   return s.last === null && p.tot > SEED_CHECKED && van <= p.tot ? "unsure" : "no";
+}
+
+/** A station or gauge without rows that should, or might, have them. */
+export interface Silent {
+  station: { code: number; naam: string };
+  due: Exclude<Due, "no">;
+}
+
+/** One message for all stations of the same kind of doubt; `gauges` have no station list to quote. */
+function message(due: Silent["due"], silent: readonly Silent[], span: string, gauges: boolean): string {
+  const names = silent.map((s) => `${s.station.code} ${s.station.naam}`).join(", ");
+  const start = `KNMI returned no rows for ${names} (${span})`;
+  if (due === "unsure") return `${start}: this can be a temporary fault at KNMI. Try again in a few minutes.`;
+  const one = silent.length === 1;
+  const open = one ? "it was open then" : "they were open then";
+  const claim = gauges ? open : `the station list says ${open} and ${one ? "measures" : "measure"} this`;
+  return `${start}, although ${claim}: probably a temporary fault at KNMI, not an absence of data. Try again in a few minutes; if it stays empty, KNMI has a gap here.`;
+}
+
+/** The notes of a result that has rows from others, or of one where nothing is sure. */
+export function silentNotes(silent: readonly Silent[], span: string, gauges = false): string[] {
+  return (["yes", "unsure"] as const).flatMap((due) => {
+    const these = silent.filter((s) => s.due === due);
+    return these.length ? [message(due, these, span, gauges)] : [];
+  });
+}
+
+export function hasCertain(silent: readonly Silent[]): boolean {
+  return silent.some((s) => s.due === "yes");
+}
+
+/**
+ * The failure of a call without any row while some should be there: zero rows without an error would read as a real
+ * absence of data. Raised outside `Upstream`, so the breaker does not count it.
+ */
+export function silentError(silent: readonly Silent[], span: string, url: string, gauges = false): UpstreamError {
+  const certain = silent.filter((s) => s.due === "yes");
+  return new UpstreamError({ source: SOURCE, status: 0, reason: "network", url, message: message("yes", certain, span, gauges) });
+}
+
+export function spanOf(p: Period): string {
+  return `${p.van}/${p.tot}`;
 }

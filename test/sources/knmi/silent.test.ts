@@ -12,7 +12,7 @@ import { dueOf, gaugeDue } from "../../../src/sources/knmi/silent.ts";
 import { buildStations, lackingGroups, type Station } from "../../../src/sources/knmi/stations.ts";
 import type { Kind, ProfileGroup } from "../../../src/sources/knmi/vars.ts";
 import { runDriven, text, world, type Route } from "../../support/effect.ts";
-import { callE, knmiRoute, notes, NOW, rows } from "./fake.ts";
+import { callE, knmiRoute, notes, NOW, rows, withoutRows } from "./fake.ts";
 import { fixtureText } from "./helpers.ts";
 
 const TODAY = "2026-12-21";
@@ -99,12 +99,7 @@ describe("the station list", () => {
 
 /** `knmiRoute`, answering the header alone while `down()` holds. */
 function flaky(down: () => boolean): Route {
-  const full = knmiRoute();
-  return async (u, c) => {
-    const r = await full(u, c);
-    if (!r || !down()) return r;
-    return text((await r.text()).split("\n").filter((l) => l.startsWith("#")).join("\n"));
-  };
+  return withoutRows(knmiRoute(), () => (down() ? "all" : []));
 }
 
 const at = (ms: number) => TestClock.setTime(NOW + ms);
@@ -205,11 +200,7 @@ describe("an answer without rows is kept briefly", () => {
 
   test("per station: the one without rows is asked again after 5 minutes, the other is not", async () => {
     let down = true;
-    const full = knmiRoute();
-    const only380: Route = async (u, c) => {
-      const r = await full(u, c);
-      return r && down ? text((await r.text()).split("\n").filter((l) => !l.startsWith("  380,")).join("\n")) : r;
-    };
+    const only380 = withoutRows(knmiRoute(), () => (down ? [380] : []));
     const each = Effect.gen(function* () {
       const n: [number, number][] = [];
       yield* fetchDailyEach([260, 380], ["TG"], "2025-01-01", "2025-01-02", { ttlSeconds: 30 * 86_400, expect: [260, 380] }, (stn, csv) => n.push([stn, csv.rows.length]));

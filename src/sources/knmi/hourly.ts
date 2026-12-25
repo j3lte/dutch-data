@@ -39,7 +39,8 @@ const SPEC: Spec = {
     const van = addDays(p.van, -1);
     return {
       url: (s) => hourlyUrl(s, codes, van, p.tot),
-      get: (s) => fetchHourly(s, codes, van, p.tot),
+      get: (s, expect) => fetchHourly(s, codes, van, p.tot, { expect }),
+      days: { van, tot: p.tot },
       expected: (daysInclusive(p.van, p.tot) + 1) * 24,
     };
   },

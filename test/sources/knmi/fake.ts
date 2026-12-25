@@ -97,3 +97,14 @@ export function withoutSun(base: Route, codes: readonly number[]): Route {
     });
   };
 }
+
+/** `route`, but without the rows of these stations ("all": the header alone, as during a fault at KNMI). */
+export function withoutRows(base: Route, stations: (u: URL) => readonly number[] | "all"): Route {
+  return async (u, c) => {
+    const r = await base(u, c);
+    if (!r) return r;
+    const gone = stations(u);
+    const keep = (l: string) => l.startsWith("#") || (gone !== "all" && !gone.includes(Number(l.split(",", 1)[0])));
+    return text((await r.text()).split("\n").filter(keep).join("\n"));
+  };
+}
