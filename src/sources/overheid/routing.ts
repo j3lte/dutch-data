@@ -79,7 +79,7 @@ function hasKeyword(q: Question, k: string): boolean {
 /** The keywords of one of the source's lists that count for this question. */
 function countedKeywords(b: Bron, q: Question, keywords: readonly string[]): readonly string[] {
   const has = (k: string) => hasKeyword(q, k);
-  const rules = b.tellenNiet?.filter((r) => r.bij?.some(has) || (r.zonder && !r.zonder.some(has)));
+  const rules = b.tellenNiet?.filter((r) => !r.behalve?.some(has) && (r.bij?.some(has) || (r.zonder && !r.zonder.some(has))));
   if (!rules?.length) return keywords;
   const off = new Set(rules.flatMap((r) => r.trefwoorden));
   return keywords.filter((k) => !off.has(k));
