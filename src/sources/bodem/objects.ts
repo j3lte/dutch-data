@@ -63,16 +63,20 @@ const START = dateField("boringStartDate");
 const END = dateField("boringEndDate");
 const CPT_START = dateField("startTime");
 
-function toNumber(s: string | undefined): number | null {
+export function toNumber(s: string | undefined): number | null {
   const n = s === undefined ? Number.NaN : Number(s);
   return Number.isFinite(n) ? n : null;
+}
+
+/** The height of the reference point. One against another datum would be read as NAP: left out. */
+export function heightNAP(datum: string | undefined, offset: string | undefined): number | null {
+  return datum === undefined || datum === "NAP" ? toNumber(offset) : null;
 }
 
 /** The fields of one kept object; undefined without a position. */
 function objectOf(doc: string, id: string, register: Register): BroObject | undefined {
   const [lat, lon] = (POS(doc) ?? "").split(/\s+/).map(Number);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
-  const datum = DATUM(doc);
   return {
     id,
     register,
@@ -80,8 +84,7 @@ function objectOf(doc: string, id: string, register: Register): BroObject | unde
     lon: lon as number,
     diepteM: toNumber(DEPTH[register](doc)),
     datum: (register === "cpt" ? CPT_START(doc) : (START(doc) ?? END(doc))) ?? null,
-    // a height against another datum would be read as NAP: left out
-    hoogteMNAP: datum === undefined || datum === "NAP" ? toNumber(OFFSET(doc)) : null,
+    hoogteMNAP: heightNAP(DATUM(doc), OFFSET(doc)),
     referentie: REFERENCE(doc) ?? null,
     kwaliteitsregime: REGIME(doc) ?? null,
     inOnderzoek: REVIEW(doc) === "ja",

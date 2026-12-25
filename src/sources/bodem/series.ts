@@ -131,7 +131,7 @@ function byPrefix(days: readonly DayLevel[], length: number): Map<string, DayLev
   return out;
 }
 
-function mean(values: readonly number[]): number {
+export function mean(values: readonly number[]): number {
   let sum = 0;
   for (const v of values) sum += v;
   return sum / values.length;

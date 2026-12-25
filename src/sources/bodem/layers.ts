@@ -4,6 +4,7 @@
  * found by name with one forward scan each.
  */
 import { decode } from "../../lib/xml.ts";
+import { toNumber } from "./objects.ts";
 
 export interface Layer {
   /** Metres below the reference point. */
@@ -94,9 +95,7 @@ function additions(layer: string): string | null {
 }
 
 function depth(s: string, name: string): number | null {
-  const v = value(s, name);
-  const n = v === undefined ? Number.NaN : Number(v);
-  return Number.isFinite(n) ? n : null;
+  return toNumber(value(s, name));
 }
 
 /** The names by register: NEN 5104 or geotechnical (BHR-GT, BHR-G), the components' standard name (BHR-P). */
