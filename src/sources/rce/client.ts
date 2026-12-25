@@ -133,3 +133,18 @@ export function totalOf(rows: readonly Row[], column: "a" | "n"): Effect.Effect<
   if (value === undefined) return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: "the register answered no total; try again later" }));
   return Effect.succeed(Number(value));
 }
+
+/**
+ * A group in two rows means the register grouped wrongly. Its figure would be too low, and adding the rows is no way
+ * out: the same monument could be in both.
+ */
+export function eachOnce(rows: readonly Row[], nameOf: (r: Row) => string): Effect.Effect<void, UpstreamError> {
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const naam = nameOf(r);
+    const group = `${r.k}|${naam}`;
+    if (seen.has(group)) return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: `the register answered "${naam}" twice; try other filters` }));
+    seen.add(group);
+  }
+  return Effect.void;
+}

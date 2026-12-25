@@ -293,8 +293,9 @@ export type Per = "gemeente" | "provincie" | "functie" | "aard";
 const GROUPS: Record<Per, string> = {
   gemeente: `?s ${REL}/ceo:gemeentenaam ?a .`,
   provincie: `?s ${REL}/ceo:heeftProvincie ?a .`,
-  // one group per name: "Boerderij (M)" and "Boerderij(M)" are two concepts for one function
-  functie: `?s ${FUNCTION} ?fn . ?fn skos:prefLabel ?l . BIND(REPLACE(STR(?l), "\\\\s*\\\\([^)]*\\\\)\\\\s*$", "") AS ?a)`,
+  // one group per name: "Boerderij (M)" and "Boerderij(M)" are two concepts for one function. The outer STR() is needed:
+  // with a bare REPLACE() as key of a subquery, Virtuoso gives a row per monument and name for some filters
+  functie: `?s ${FUNCTION} ?fn . ?fn skos:prefLabel ?l . BIND(STR(REPLACE(STR(?l), "\\\\s*\\\\([^)]*\\\\)\\\\s*$", "")) AS ?a)`,
   aard: "?s ceo:heeftMonumentAard/skos:prefLabel ?l . BIND(STR(?l) AS ?a)",
 };
 

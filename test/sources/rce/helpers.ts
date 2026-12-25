@@ -1,6 +1,6 @@
 /**
  * Shared by the rce tool tests: a fake register and PDOK, and a tool caller. The fixtures are real answers of
- * 2026-12-22 (long texts cut); the value lists are small hand-made ones in the same shape.
+ * 2026-12-22, count-berlage* of 2026-12-25 (long texts cut); the value lists are small hand-made ones in the same shape.
  */
 import { readFileSync } from "node:fs";
 import { Effect, Schema } from "effect";
