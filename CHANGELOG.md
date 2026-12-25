@@ -1,5 +1,43 @@
 # @j3lte/dutch-data
 
+## 0.13.0
+
+### Minor Changes
+
+- [#190](https://github.com/j3lte/dutch-data/pull/190) [`1133c3d`](https://github.com/j3lte/dutch-data/commit/1133c3da84a9ebd319a091799291e8eefc7ce259) - New tool `bodem_geotop` (experimental): the layers of clay, peat and sand under an address or point from TNO's 3D model
+  GeoTOP, with depths, geological units and chances. A model, not a measurement. The national register lists it as
+  CC0; the file refers to dinoloket.nl (personal, non-commercial use, otherwise permission of TNO). Docs name both.
+
+- [#188](https://github.com/j3lte/dutch-data/pull/188) [`5e1321c`](https://github.com/j3lte/dutch-data/commit/5e1321c4ce5d43602e5476f67be5ababd750f426) - New source BRO (ondergrond): soil map, groundwater depth and ground height at a point (`bodem_place`), drillings with
+  layers, CPTs and measured groundwater levels nearby, and a `bodem` skill. No key needed. The server now also
+  tells the model to go straight to a source's own tool, not to the overview (`dutch_data_sources`) first.
+
+- [#187](https://github.com/j3lte/dutch-data/pull/187) [`cb88641`](https://github.com/j3lte/dutch-data/commit/cb88641bc2cd619d11a75e71f508ffa549dc1f23) - `overheid_query` has `point`: the value of a map layer (WMS) at one address, `lat,lon` or RD point, such as heat,
+  noise or flood depth. Datasets that are only a map now point to it, in errors and in
+  `overheid_route`, which gives a ready call for heat and noise ([#179](https://github.com/j3lte/dutch-data/issues/179)).
+
+### Patch Changes
+
+- [#182](https://github.com/j3lte/dutch-data/pull/182) [`8b91c3c`](https://github.com/j3lte/dutch-data/commit/8b91c3c030a8c98dfad980c46733b0d2dd865f1f) - - `overheid_route` understands English questions on the main topic of every source.
+  - CLI: `--flag true|false` is now an error instead of becoming search text; `--help` shows `--flag / --no-flag`.
+  - `rechtspraak_ruling`/`_search`: `vindplaatsen` no longer names annotators.
+  - `knmi_rain`: the rain gauges run up to about a month behind.
+
+- [#193](https://github.com/j3lte/dutch-data/pull/193) [`a752cc2`](https://github.com/j3lte/dutch-data/commit/a752cc2501a5a6ba0ccade799bb6e257fdd0c755) - `rce_count` with `per=functie` no longer fails with "the register answered … twice" for some filters, such as an architect.
+
+- [#186](https://github.com/j3lte/dutch-data/pull/186) [`4e5e079`](https://github.com/j3lte/dutch-data/commit/4e5e07964140bc38200f2ec84e413fbb1ca309cf) - KNMI tools no longer report "no data" when KNMI answers without rows during a fault: they return an error or a note naming the station or gauge, leave the affected periods out of summaries and ask again after 5 minutes.
+
+- [#187](https://github.com/j3lte/dutch-data/pull/187) [`cb88641`](https://github.com/j3lte/dutch-data/commit/cb88641bc2cd619d11a75e71f508ffa549dc1f23) - `overheid_query` reads the CSV of a dataset also when its record lists another file, such as a ZIP, first.
+
+- [#180](https://github.com/j3lte/dutch-data/pull/180) [`8ce043e`](https://github.com/j3lte/dutch-data/commit/8ce043e8995e2316e0e6e15f88c2c42092661fc4) - `overheid_route` and `overheid_search_datasets` now offer the nationwide PDOK OGC APIs (`pdok`). Catalog links to
+  retired services (geodata.nationaalgeoregister.nl, drone no-fly zones) are no longer offered: `overheid_dataset` and
+  `overheid_query` use the PDOK API with the same title, or say the service is gone ([#177](https://github.com/j3lte/dutch-data/issues/177)).
+
+- [#189](https://github.com/j3lte/dutch-data/pull/189) [`f92d201`](https://github.com/j3lte/dutch-data/commit/f92d201f233ba62eb06a3ceae60c127b0788dbd9) - - `overheid_route` finds the right source for open data of a named body, money from the state and noise nuisance (trains, planes, neighbours), and searches a map by its topic, without the address.
+  - `overheid_query` with `point` warns about a newer version of the map in more cases, and names the rows of a dataset whose map fails.
+
+- [#185](https://github.com/j3lte/dutch-data/pull/185) [`de2c188`](https://github.com/j3lte/dutch-data/commit/de2c1886c6ab5e67ea4b1ae081355eeab1bcbe41) - - `overheid_route` counts each word of your question once per source, so a source no longer wins by listing more spellings.
+
 ## 0.12.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@j3lte/dutch-data",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Dutch public data (CBS, Politie, Tweede Kamer, Rechtspraak, wetten, Rijkswaterstaat, NDW, RDW, PDOK, Luchtmeetnet, KNMI, TenderNed, Officiële bekendmakingen, Raadsinformatie, Algoritmeregister, Rijksfinanciën, Woo documents, DUO education, RIVM, Kiesraad election results, Rijksmonumenten, Register van Overheidsorganisaties, CBG registered medicines, Omgevingswet rules per address, BRO (ondergrond) soil, groundwater and drillings, data.overheid.nl) for LLM agents: CLI, MCP server and Claude skills",
   "type": "module",
   "license": "MIT",
