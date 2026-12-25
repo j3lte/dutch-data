@@ -75,7 +75,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // four tools on the Omgevingswet and the old plans, with when to take which
   dso: 3_000, // 2 682
   // bodem_nearby has 7 parameters for three kinds of objects
-  bodem: 3_800, // 3 409
+  // raised 2026-12-25: bodem_geotop, whose description has to say "model" and TNO's terms before the call
+  bodem: 4_700, // 4 240
 };
 
 export interface ToolSize {

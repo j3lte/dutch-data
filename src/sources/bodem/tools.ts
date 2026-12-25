@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { intDefault, oneOf, oneOfDefault, optInt, optNum, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { DRILLING_REGISTERS, drillingLayers } from "./drilling.ts";
+import { geotopProfile } from "./geotop.ts";
 import { groundwaterSeries } from "./groundwater.ts";
 import { nearbyInvestigations } from "./nearby.ts";
 import { bodemPlace } from "./place.ts";
@@ -75,4 +76,20 @@ const drillingTool = defineTool({
   handler: (input) => drillingLayers(input),
 });
 
-export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool];
+const geotopTool = defineTool({
+  name: "bodem_geotop",
+  title: "Soil layers expected under a point (GeoTOP model)",
+  description:
+    "Grondsoort (veen, klei, zand, grind) and geological unit per layer expected under one address or point, with chances. " +
+    "Model of TNO (100 m cells), not a measurement. Experimental. The file refers to dinoloket.nl for its terms (personal, non-commercial use, otherwise permission of TNO). " +
+    "Measured layers near a place: start with bodem_nearby soort=boring; surface soil type: bodem_place.",
+  parameters: Schema.Struct({
+    locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
+    diepteM: intDefault("Depth in m below the top of the model.", 30, { min: 1, max: 160 }),
+  }),
+  positional: ["locatie"],
+  readOnly: true,
+  handler: (input) => geotopProfile(input),
+});
+
+export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, geotopTool];

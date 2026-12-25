@@ -40,8 +40,8 @@ the DSO and Ruimtelijke plannen APIs, each with a free key) go to the `omgevings
 `dso_rules`, `dso_zoning`, `dso_text`).
 
 Soil type and groundwater depth at an address (soil map, groundwater model, ground height), soil drillings, cone
-penetration tests and groundwater levels (BRO) go to the `bodem` skill (`bodem_place`, `bodem_nearby`,
-`bodem_drilling`, `bodem_groundwater`).
+penetration tests, groundwater levels (BRO) and TNO's subsurface model GeoTOP go to the `bodem` skill (`bodem_place`,
+`bodem_nearby`, `bodem_drilling`, `bodem_groundwater`, `bodem_geotop`).
 
 Council documents (gemeenteraad, Provinciale Staten, waterschap: raadsvoorstellen, agendas, moties, votes, minutes) go to the
 `raadsinformatie` skill (`raad_search`, `raad_document`, `raad_sources`).

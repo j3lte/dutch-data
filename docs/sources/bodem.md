@@ -4,12 +4,12 @@
 
 # BRO (ondergrond) (`bodem`)
 
-BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers and groundwater levels.
+BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP.
 
 - Official site: <https://www.broloket.nl>
-- Licence: [CC0 1.0; soil map and groundwater depth model CC BY 4.0](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
+- Licence: [CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows personal, non-commercial use](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
 - API key: no
-- Tools: 4
+- Tools: 5
 - Skill: [bodem](https://github.com/j3lte/dutch-data/blob/main/skills/bodem/SKILL.md)
 - [All sources](README.md)
 
@@ -19,12 +19,32 @@ The licence link above is that of CC0. The soil map and the groundwater depth mo
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl): name "Wageningen Environmental Research (2025)" when
 you use them, as the `bron` of the answer does.
 
+### Terms of GeoTOP
+
+`bodem_geotop` reads one column of GeoTOP, the 3D model of TNO Geologische Dienst Nederland, from TNO's OPeNDAP server
+(`www.dinodata.nl`). Two statements about its use exist (both read on 2026-12-25):
+
+- The [national register](https://www.nationaalgeoregister.nl/geonetwork/srv/dut/catalog.search#/metadata/7D35598D-DFBF-C64D-0F1A-92A80A45EB14)
+  lists the dataset "BRO - GeoTOP (GTM) as-is" under CC0 1.0: "Geen gebruiksbeperkingen" and "Er zijn geen condities voor
+  toegang en gebruik".
+- The file on the server refers to www.dinoloket.nl for its terms of use. The
+  [disclaimer there](https://www.dinoloket.nl/disclaimer) says: "Behoudens persoonlijk, niet-commercieel, gebruik is
+  het niet toegestaan informatie op deze website te kopiëren, te downloaden of op enigerlei wijze openbaar te maken, te
+  verspreiden of te verveelvoudigen zonder voorafgaande schriftelijke toestemming van TNO of de rechtmatige toestemming
+  van de rechthebbende." It applies to the website www.dinoloket.nl, and adds that other TNO websites can have other
+  terms.
+
+This project does not judge which of the two applies to your use. Every answer of `bodem_geotop` names TNO's terms
+(`voorwaarden`). No other tool reads GeoTOP. TNO asks for this citation: "TNO – GDN (2025) BRO GeoTOP v1.6.1 TNO -
+Geologische Dienst Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart; geraadpleegd op dd-mm-jjjj."
+
 ## Example questions
 
 - What kind of soil lies under Domplein 29 in Utrecht, and how high does the groundwater get there? (`bodem_place`)
-- Which soil drillings were done near Domplein 29 in Utrecht, and how deep did they go? (`bodem_nearby`)
-- What layers of sand, clay or peat were found in drilling BHR000000378640? (`bodem_drilling`)
+- Which soil drillings were done near Domplein 29 in Utrecht, and what layers were found in drilling BHR000000378640?
+  (`bodem_nearby`, `bodem_drilling`)
 - How high was the groundwater in series GLD000000013726 in 2022? (`bodem_groundwater`)
+- Which layers of clay, peat and sand does TNO's model give under Dam 1 in Amsterdam, down to 30 m? (`bodem_geotop`)
 
 ## Sample answers
 
@@ -67,11 +87,22 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 - Drillings, CPTs and wells are measurements at a stated distance, not the ground under the address.
 - A search circle with more than 2000 objects is refused. Use a smaller radius.
 - A year or month of groundwater levels with gaps is marked `onvolledig`: do not compare it with a complete one.
-- The curves of cone penetration tests are not read. Soil pits and the 3D model GeoTOP are not covered.
+- The curves of cone penetration tests are not read. Soil pits are not covered.
 - `grondwaterInProfiel` of a drilling (GHG and GLG) was estimated from the soil by the person who described it. It is
   not a measured level and not the groundwater model.
 - A postcode is answered for one of its addresses, which the answer names.
 - Provisional groundwater values are not checked and can hold sensor errors. Pumping and tide are not recorded.
+- GeoTOP (`bodem_geotop`, experimental) is a model with cells of 100 x 100 x 0.5 m, not a measurement. Without other
+  data it is [not suited for local use](https://basisregistratieondergrond.nl/inhoud-bro/registratieobjecten/modellen/geotop-gtm/),
+  such as one street or building. It covers about 71 % of the country: parts of Flevoland, the east and the north, and
+  the south of Limburg, are missing. It reaches to 50 m below NAP. Depths count from the top of the model, which can
+  differ by metres from the ground at the address.
+- The GeoTOP areas Zuid-Holland, Noord-Holland and Rivierengebied do
+  [not yet meet the quality rules of the BRO](https://www.dinoloket.nl/detaillering-van-de-bovenste-lagen-met-geotop)
+  (v1.6.1, read on 2026-12-25). The file does not say in which area a cell lies.
+- The soil that GeoTOP shows for a cell is not always the class with the highest chance: TNO keeps the overall share of
+  each class right. A chance of 100 % does not mean that the whole cell is known.
+- TNO gives no service level for the GeoTOP server. When it is down, only `bodem_geotop` fails.
 - This is no advice on foundations, building or soil pollution.
 
 <!-- reference:start -->
@@ -84,6 +115,7 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 | [`bodem_nearby`](#bodem_nearby) | Soil investigations and wells nearby (BRO) |
 | [`bodem_groundwater`](#bodem_groundwater) | Groundwater levels of one well (BRO) |
 | [`bodem_drilling`](#bodem_drilling) | Soil layers of one drilling (BRO) |
+| [`bodem_geotop`](#bodem_geotop) | Soil layers expected under a point (GeoTOP model) |
 
 ### `bodem_place`
 
@@ -142,5 +174,18 @@ dutch-data bodem drilling <bhr> [flags]
 |---|---|---|---|---|
 | `bhr` | `--bhr` | string | required | BHR id, e.g. BHR000000378640. |
 | `register` | `--register` | one of `BHR-GT`, `BHR-P`, `BHR-G` |  | Register from bodem_nearby; tried in turn when absent. |
+
+### `bodem_geotop`
+
+Grondsoort (veen, klei, zand, grind) and geological unit per layer expected under one address or point, with chances. Model of TNO (100 m cells), not a measurement. Experimental. The file refers to dinoloket.nl for its terms (personal, non-commercial use, otherwise permission of TNO). Measured layers near a place: start with bodem_nearby soort=boring; surface soil type: bodem_place.
+
+```text
+dutch-data bodem geotop <locatie> [flags]
+```
+
+| Parameter | CLI flag | Type | Default | Description |
+|---|---|---|---|---|
+| `locatie` | `--locatie` | string | required | Address with number, or 'lat,lon'. |
+| `diepteM` | `--diepte-m` | integer, 1–160 | `30` | Depth in m below the top of the model. |
 
 <!-- reference:end -->

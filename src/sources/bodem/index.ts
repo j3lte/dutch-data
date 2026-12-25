@@ -9,6 +9,11 @@
  * The soil map and the groundwater depth model are CC BY 4.0: their records in the national register ask for
  * attribution (checked 2026-12-25; the WMS capabilities say CC0, the stricter one is followed). AHN: CC0.
  *
+ * GeoTOP (bodem_geotop): the national register lists it as CC0 without restrictions, but the file on TNO's server refers
+ * to www.dinoloket.nl, whose disclaimer allows personal, non-commercial use, otherwise permission of TNO (both read
+ * 2026-12-25). So it is a tool of its own that says so in its description and in every answer, and no other tool reads
+ * it. docs/sources/bodem.md quotes both.
+ *
  * No raw tool: overheid_get is the passthrough for anything the bodem_* tools do not cover.
  */
 import type { Source } from "../../core/tool.ts";
@@ -18,9 +23,9 @@ export const source: Source = {
   id: "bodem",
   name: "BRO (ondergrond)",
   homepage: "https://www.broloket.nl",
-  licence: "CC0 1.0; soil map and groundwater depth model CC BY 4.0",
+  licence: "CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows personal, non-commercial use",
   licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.nl",
-  description: "BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers and groundwater levels",
+  description: "BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP",
   defaultTtlSeconds: 86_400,
   cacheMaxMb: 50,
   tools,

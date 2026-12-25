@@ -73,7 +73,7 @@ const RAAD_HOST = /(?:openbesluitvorming|openraadsinformatie)\.nl/i;
 const BRO_HOST = /publiek\.broservices\.nl/i;
 /** The BRO maps and wells at PDOK that the bodem_* tools read: these name the tools and keep their own access route. */
 const BRO_PDOK = /(?:service|api)\.pdok\.nl\/(?:tno|bzk)\/bro-(?:bodemkaart|model-grondwaterspiegeldiepte|grondwatermonitoring-in-samenhang)/i;
-const BRO_SKILL = "bodem: bodem_* tools (bodem_place, bodem_nearby, bodem_drilling, bodem_groundwater)";
+const BRO_SKILL = "bodem: bodem_* tools (bodem_place, bodem_nearby, bodem_drilling, bodem_groundwater, bodem_geotop)";
 const OGC = /\/ogc\/v\d/;
 const QUERY_OR_HASH = /[?#].*$/;
 const QUERY = /\?.*$/;

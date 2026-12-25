@@ -1,6 +1,6 @@
 ---
 name: bodem
-description: "Soil, groundwater and subsurface at a place in the Netherlands, from the BRO (Basisregistratie Ondergrond) and its soil and groundwater maps (bodem_* tools): soil type from the soil map, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP (AHN), measured levels of monitoring wells (peilbuis) over the years, drillings with their layers and nearby CPTs (sonderingen). Use whenever the user asks what is in the ground or how high the groundwater is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"wat zit er in de grond tot 30 meter\", \"maaiveldhoogte t.o.v. NAP\", \"what soil type is under this address\", \"how high does the groundwater get\"). Not for river or sea levels (rws), buildings and parcels (pdok), soil pollution data (overheid-data), or foundation and building advice."
+description: "Soil, groundwater and subsurface at a place in the Netherlands, from the BRO (Basisregistratie Ondergrond) and its soil and groundwater maps (bodem_* tools): soil type from the soil map, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP (AHN), measured levels of monitoring wells (peilbuis) over the years, drillings with their layers, nearby CPTs (sonderingen), and TNO's 3D model GeoTOP (clay, peat, sand per layer). Use whenever the user asks what is in the ground or how high the groundwater is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"wat zit er in de grond tot 30 meter\", \"maaiveldhoogte t.o.v. NAP\", \"what soil type is under this address\", \"how high does the groundwater get\"). Not for river or sea levels (rws), buildings and parcels (pdok), soil pollution data (overheid-data), or foundation and building advice."
 ---
 
 # BRO (soil, groundwater, subsurface)
@@ -10,6 +10,12 @@ government bodies delivered, plus the soil map 1:50,000, the groundwater depth m
 published through PDOK. No key. Attribution: repeat the `bron` of the block you use. The soil map and the groundwater
 model are CC BY 4.0 and name "Wageningen Environmental Research (2025)"; the AHN is CC0; drillings, CPTs and wells are
 BRO (CC0).
+
+GeoTOP (`bodem_geotop`) has two statements about its use. The [national register](https://www.nationaalgeoregister.nl/geonetwork/srv/dut/catalog.search#/metadata/7D35598D-DFBF-C64D-0F1A-92A80A45EB14)
+lists it as CC0 without restrictions. The file that the tool reads, on www.dinodata.nl, refers to www.dinoloket.nl, and the
+[disclaimer there](https://www.dinoloket.nl/disclaimer) allows personal, non-commercial use, otherwise prior written
+permission of TNO. That disclaimer is for www.dinoloket.nl and says that other TNO websites can have other terms.
+Repeat the `voorwaarden` of the answer, name both when the user asks about reuse, and do not judge which one holds.
 
 Never quote figures from memory — query them.
 
@@ -41,6 +47,7 @@ Connect the server:
 - Which drillings, CPTs or monitoring wells lie near a place → `bodem_nearby`
 - Measured groundwater levels over time of one well → `bodem_groundwater`
 - The layers of one drilling → `bodem_drilling`
+- Clay, peat and sand per layer under the spot itself, as TNO models it (GeoTOP) → `bodem_geotop`
 - Not this source: river, lake and sea levels → `rws`; bouwjaar, size, parcel → `pdok`; soil pollution → not in the
   `bodem_*` tools, look for a dataset with `overheid-data`; foundation or building advice → no source gives that, say so
 
@@ -52,6 +59,7 @@ Connect the server:
 | Investigations and wells nearby, nearest first | `bodem_nearby` | `locatie`, `soort` (`sondering`, `boring`, `put`), `straalM` (default 500, put 1000, max 3000), `minDiepteM`, `vanaf` (sondering, boring), `reeksVanaf` (put), `limit` |
 | Levels of one well series | `bodem_groundwater` | `gld`, `van`, `tot`, `per` (`jaar` default, `maand`, `dag`) |
 | Layers of one drilling | `bodem_drilling` | `bhr`, `register` (`BHR-GT`, `BHR-P`, `BHR-G`, as `bodem_nearby` gives it; optional) |
+| Modelled layers at a point (GeoTOP, experimental) | `bodem_geotop` | `locatie`, `diepteM` (default 30, max 160) |
 
 There is no raw tool: use `overheid_get` for anything else.
 
@@ -69,6 +77,21 @@ A block with `fout` could not be read: that is not "no data". A layer that faile
 `melding` appears when every map is empty (outside the Netherlands or at sea). Keys in `ofDieper` hold the cap: that
 value or deeper.
 
+## What `bodem_geotop` answers
+
+One column of a 3D model with cells of 100 x 100 x 0.5 m, from the top down.
+
+| Key | Meaning |
+|---|---|
+| `model` | `versie`, the cell (`cel`, RD) and the base of the model (`onderkantMNAP`) |
+| `bovenkantMNAP` | Top of the column: the ground level that `vanM` and `totM` count from; in open water the water bottom |
+| `gevraagdeDiepteM`, `bereiktM` | Depth asked, and the depth that the column has |
+| `lagen` | `vanM`, `totM` (below the top), `vanMNAP`, `totMNAP`, `grondsoort`, `eenheid` (geological unit), `kansMinPct`, `kansMaxPct` (chance of the class shown), `onzekerheidGrondsoort`, `onzekerheidEenheid` (0 low, 1 high; the second can exceed 1), `waarschijnlijker`, `waarschijnlijkerPct` (another class with a higher mean chance over the layer, else null) |
+| `eenheden` | Name per unit code |
+| `perGrondsoort` | Metres per class down to `bereiktM` |
+| `reden` | Why there is no column: outside the grid, or not modelled here |
+| `voorwaarden`, `bron` | Terms and citation: repeat them; TNO's own form ends with "geraadpleegd op dd-mm-jjjj" |
+
 ## Workflow
 
 **Soil type under an address:** `bodem_place`. Quote the code and name of the soil map, and say it is a map unit at
@@ -84,9 +107,12 @@ water table. Compare complete years (`onvolledig` false) or the same months only
 lists the nearest running ones with their start dates: say from when each starts and that the change since 2020
 cannot be read from them.
 
-**What is in the ground to 30 m:** `bodem_nearby` with `soort` `boring` and `minDiepteM` 30, then `bodem_drilling`.
-Say it is a measurement at the stated distance, not the ground under the house. If nothing reaches 30 m, `diepste` is
-the deepest one in the circle: raise `straalM`.
+**What is in the ground to 30 m:** two answers, and say which one you give.
+- Measured, nearby: `bodem_nearby` with `soort` `boring` and `minDiepteM` 30, then `bodem_drilling`. Say it is a
+  measurement at the stated distance, not the ground under the house. If nothing reaches 30 m, `diepste` is the deepest
+  one in the circle: raise `straalM`.
+- Modelled, at the spot: `bodem_geotop`. Say it is a model and name its version and terms, and offer the nearest drilling
+  as the measurement. Compare the two in m NAP, not in depth below ground.
 
 **Drillings and CPTs nearby:** `bodem_nearby` with `soort` `sondering` or `boring`; report distance, final depth, date
 and id. `vanaf` keeps the recent ones.
@@ -95,6 +121,11 @@ and id. `vanaf` keeps the recent ones.
 
 - **Map, model, measurement:** `soortGegeven` says which. The soil map is a `kaart`, GHG/GLG/GVG a 50 m `model`, wells,
   drillings and CPTs a `meting`. Never carry a value over from a measurement or a neighbour to the address.
+- **GeoTOP** is a `model` of 100 m cells, without other data not suited for one street or building. The class shown is not
+  always the most likely one: `waarschijnlijker` names a likelier class for the layer as a whole, and null does not rule
+  one out for a part of it. 100 % or uncertainty 0 does not make a cell certain. The areas Zuid-Holland, Noord-Holland
+  and Rivierengebied do not yet meet the BRO's quality rules (v1.6.1).
+  Antropogeen (made ground) has no chances. A layer of `eenheid` without a name keeps its number.
 - **Units and reference:** `cm` below ground level (maaiveld) is not m NAP. Convert between them only with a ground
   level the answer states; never with an assumed one.
 - **GHG and GLG** are long-term averages of the three highest or lowest levels of a year, not extremes. The water can
@@ -123,7 +154,10 @@ and id. `vanaf` keeps the recent ones.
 
 - **More than 2000 objects in a circle is refused**, never cut: lower `straalM` (dense cities: a few hundred metres).
 - **CPT curves are not read**: give the object link.
-- **Not covered:** soil pits (SFR) and GeoTOP (the 3D model).
+- **`bodem_geotop` is experimental:** TNO gives no service level for its server. When it fails, use the drillings; the
+  other tools do not need it. About 71 % of the country is modelled: not parts of
+  Flevoland, the east and the north, nor South Limburg.
+- **Not covered:** soil pits (SFR).
 - The BRO holds what was delivered to it, so no hit does not mean nobody ever investigated there. Point to
   https://www.broloket.nl and, for more, https://www.dinoloket.nl (TNO).
 - A drilling id does not tell its register; `bodem_drilling` tries them in turn.
@@ -133,7 +167,8 @@ and id. `vanaf` keeps the recent ones.
 
 Only when the tools are unavailable (see "Data access" above). No key. BRO answers XML, PDOK JSON. Cite the BRO id and
 the request URL, and attribute "Wageningen Environmental Research (2025)" for the soil map and the groundwater model
-(CC BY 4.0); 255 in the model means no value.
+(CC BY 4.0); 255 in the model means no value. GeoTOP: `lithok` 0 made ground, 1 peat, 2 clay, 3 clayey sand, sandy clay or
+loam, 5 fine, 6 medium, 7 coarse sand, 8 gravel, 9 shells, -127 no data.
 
 | Need | Request |
 |---|---|
@@ -143,6 +178,7 @@ the request URL, and attribute "Wageningen Environmental Research (2025)" for th
 | The rejected and undecided values of that series, to drop from it | `https://publiek.broservices.nl/gm/gld/v1/seriesAsCsv/GLD000000013726?asISO8601=JA&filterOnStatusQualityControl=onbeslist,afgekeurd` |
 | One series with its dates and tube (GeoJSON) | `https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gld/items?f=json&bro_id=GLD000000013726` |
 | Soil map at RD 140000.25,455000.25 (gives Rn44C) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=soilarea&query_layers=soilarea&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
+| GeoTOP column at RD 121400,487300 (mind TNO's terms; index = (x - 13600) / 100 and (y - 338500) / 100, rounded down; from -50 m NAP up, 0.5 m a step) | `https://www.dinodata.nl/opendap/GeoTOP/geotop.nc.ascii?x%5B1078%5D,y%5B1488%5D,strat.strat%5B1078%5D%5B1488%5D%5B0:1:312%5D,lithok.lithok%5B1078%5D%5B1488%5D%5B0:1:312%5D` |
 | Ground height at the same point (m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=dtm_05m&query_layers=dtm_05m&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 | GHG at the same point (cm below ground) | `https://service.pdok.nl/tno/bro-model-grondwaterspiegeldiepte/wms/v2_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=bro-grondwaterspiegeldieptemetingen-GHG&query_layers=bro-grondwaterspiegeldieptemetingen-GHG&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 

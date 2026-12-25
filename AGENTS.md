@@ -17,7 +17,8 @@ bodies, their codes and addresses, mergers; GET only, no people), **CBG medicine
 the one CSV the Geneesmiddeleninformatiebank publishes; no medical advice), **Omgevingswet** (`dso`: omgevingsplan,
 verordeningen, drafts and old bestemmingsplannen at a place; two free keys, one per API, no legal advice),
 **BRO (ondergrond)** (`bodem`: soil map, groundwater model and ground height at a point, drillings, CPTs and measured
-groundwater levels near it, over publiek.broservices.nl and PDOK; no advice on foundations or pollution).
+groundwater levels near it, over publiek.broservices.nl and PDOK; TNO's GeoTOP model on www.dinodata.nl is
+experimental and its file refers to other terms, which every answer names; no advice on foundations or pollution).
 All read-only and public. Only `dso` needs API keys; RDW's app token (`RDW_APP_TOKEN`, a higher request limit for the
 `rdw_*` tools) is optional; every other source has no key. An API that needs a key (DNB, KNMI Data Platform, KVK, …) gets its own source and skill, with
 its key, rather than a key on a raw tool.
