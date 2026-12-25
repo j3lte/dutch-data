@@ -15,78 +15,67 @@ import { sources } from "../src/app/registry.ts";
 import { loadConfig, SOURCE_ENV } from "../src/core/config.ts";
 import { loggerLayer } from "../src/core/log.ts";
 
-/** Bytes of tool JSON per source. Raise a budget only with a reason: every byte is paid on every prompt. */
+/**
+ * Bytes of tool JSON per source: the measured size (the comment behind each line) plus 10 %, rounded up to the next
+ * 100. Growth inside that headroom needs no reason. Growth past the budget does: every byte is paid on every prompt.
+ * Write the reason above the line and set the budget to the new measured size plus 10 % again, not to the exact need.
+ */
 export const BUDGETS: Readonly<Record<string, number>> = {
-  // raised 2026-12-20 (#85): the sentence that sends government data outside the sources to overheid_route (449 bytes);
-  // an eval rerun showed the gain
-  // raised 2026-12-20 (#91): dutch_data_map, the boundary map tool, always loaded (1 088 bytes; 1 537 with the
-  // sources tool)
-  "dutch-data": 1_600, // 1 590
+  // raised 2026-12-20 (#85): the sentence that sends government data outside the sources to overheid_route; an eval
+  // rerun showed the gain
+  // raised 2026-12-20 (#91): dutch_data_map, the boundary map tool, always loaded
+  "dutch-data": 1_800, // 1 590
   // Reset 2026-12-18 after slimTool (src/app/mcp/toolkit.ts): read-only tools send only readOnlyHint and
   // destructiveHint false, and the input schemas lose additionalProperties true, minLength 1 and the max-safe-integer
-  // maximum (103 848 -> 94 914 bytes in all). Each budget is the slim measurement rounded up to 100 plus 200 bytes of
-  // headroom; growth past it needs a reason.
-  cbs: 16_600, // 16 358
-  politie: 19_800, // 19 550
-  tk: 24_900, // 24 642
-  rechtspraak: 7_900, // 7 618
-  // raised 2026-12-20 (#90): the worked RDW example and the output column names of agg and order (+294 bytes)
-  // raised 2026-12-21 (#103): overheid_get names bekendmakingen_* as the tools for official publications (+36 bytes)
-  // raised 2026-12-21 (#106): overheid_get names raad_* as the tools for council documents (+26 bytes)
-  // raised 2026-12-21 (#107): overheid_get names algoritmes_* as the tools for registered algorithms (+25 bytes)
-  // raised 2026-12-22: overheid_get names woo_* as the tools for Woo documents (+11 bytes)
+  // maximum. Reset 2026-12-25 (#178): every budget is the measured size plus 10 %; growth past it needs a reason.
+  cbs: 18_300, // 16 584
+  politie: 21_800, // 19 797
+  tk: 27_400, // 24 899
+  rechtspraak: 8_600, // 7 755
+  // raised 2026-12-20 (#90): the worked RDW example and the output column names of agg and order
+  // raised 2026-12-21 and 2026-12-22 (#103, #106, #107): overheid_get names the tools for official publications,
+  // council documents, registered algorithms and Woo documents
   // raised 2026-12-25 (#179): overheid_query reads one place on a WMS map with `point`, and its description says so,
-  // so that map layers are found without a call that fails; the budget is the measured size plus 10 %
-  overheid: 9_580, // 8 706
+  // so that map layers are found without a call that fails
+  overheid: 9_600, // 8 705
   // wetten_raw's description carries the SRU's index list
-  // raised 2026-12-23 (#152): wetten_text says what to cite a version by, and that an id's dates are kept (+126 bytes)
-  wetten: 3_300, // 3 291
+  // raised 2026-12-23 (#152): wetten_text says what to cite a version by, and that an id's dates are kept
+  wetten: 3_500, // 3 159
   // the accident tools carry BRON's value lists as enums (provincie, aard, wegbeheerder), rws_assets its 12 asset kinds
-  rws: 12_300, // 12 022
-  // 2026-12-22 (#142): ndw_charging 1 138 bytes (9 parameters)
-  ndw: 4_900, // 4 419
-  // rdw_fleet_count carries the fuel x make refusal, the electric proxy and the hybrid gotchas in its description (3 012)
-  // 2026-12-24 (#151): rdw_parking_now (927 bytes)
-  rdw: 7_100, // 7 059
-  // 2026-12-21 (#101): pdok_features carries the bouwjaar, gebruiksdoel and bbox rules (2 015 bytes), the three other tools
-  // 720 to 845 each (pdok_locate says what its percelen are)
-  pdok: 4_600, // 4 385
-  // lucht_series carries the 31-day cap, the daily roll-up and samenvatting/boven (1 582 bytes, 8 parameters); the other three 523 to 1 026
-  lucht: 4_400, // 3 990
-  // 2026-12-21 (#100): knmi_summary 1 462 (aggregates, caps, notes), knmi_daily 1 338, knmi_hourly 1 188, knmi_stations 933
-  // 2026-12-21 (#115): knmi_rain 1 319 (rain gauges: own codes, the lag, the 08-08 day), knmi_stations +212 for netwerk
-  knmi: 7_100, // 6 480
-  // 2026-12-21 (#105): tenderned_search 2 790 and tenderned_count 2 831 both carry the 15-field filter block (about 2 300 bytes
-  // each: code glosses for soortOpdrachtgever and procedure, the buyer-name rule), tenderned_tender 839, tenderned_buyers 502.
-  // The shared block is accepted over the 5 kB target (the maintainer lets budgets grow for a new source): measured + ~10 %.
-  tenderned: 7_650, // 6 962
-  // 2026-12-21 (#103): bekendmakingen_search has 16 parameters (2 470 bytes); bekendmakingen_text 758
-  bekendmakingen: 3_600, // 3 228
-  // 2026-12-21 (#106): raad_search 1 768 bytes, raad_document 1 221 (id pattern, paging, zoek, perLid), raad_sources 909
-  raad: 4_300, // 3 898
-  // 2026-12-21 (#107): algoritmes_search 2 219 (13 parameters), algoritmes_detail 485
-  algoritmes: 2_950, // 2 704
-  // 2026-12-21 (#108): rijksfin_budget 1 946 bytes, rijksfin_instruments 1 690; measured + ~10 %
-  rijksfin: 4_000, // 3 636
-  // 2026-12-22: woo_search and woo_document; measured + ~10 %
-  woo: 2_900, // 2 602
-  // 2026-12-22: five duo_* tools; duo_students and duo_exams carry the province and group enums. Measured + ~10 %
-  duo: 7_000, // 6 383
-  // 2026-12-22: rivm_health, rivm_vaccination, rivm_mortality and rivm_care_costs; measured + ~5 %
-  rivm: 5_400, // 5 144
-  // 2026-12-22: the five kiesraad tools (election results); measured + ~10 %
-  kiesraad: 5_500, // 5 041
-  // 2026-12-22: rce_monument, rce_search and rce_count; search and count share nine filters
-  rce: 3_700, // 3 534
-  // 2026-12-22: roo_organisation, roo_search and roo_changes
-  roo: 3_700, // 3 662
-  // 2026-12-22 (#134): cbg_search and cbg_medicine; search has fourteen filters
-  cbg: 2_750, // 2 500
-  // 2026-12-24 (#146): four tools on the Omgevingswet and the old plans, with when to take which
-  dso: 2_900, // 2 632
-  // 2026-12-25 (#178): bodem_nearby 1 408 bytes (7 parameters for three kinds), groundwater 798, drilling 615, place 546;
-  // measured + ~10 %
-  bodem: 3_700, // 3 367
+  rws: 13_400, // 12 176
+  ndw: 5_100, // 4 554
+  // rdw_fleet_count carries the fuel x make refusal, the electric proxy and the hybrid gotchas in its description
+  rdw: 7_800, // 7 059
+  // pdok_features carries the bouwjaar, gebruiksdoel and bbox rules; pdok_locate says what its percelen are
+  pdok: 4_900, // 4 417
+  // lucht_series carries the 31-day cap, the daily roll-up and samenvatting/boven
+  lucht: 4_500, // 4 016
+  // knmi_summary carries aggregates, caps and notes; knmi_rain the rain gauges' own codes, the lag and the 08-08 day
+  knmi: 7_200, // 6 504
+  // tenderned_search and tenderned_count both carry the 15-field filter block (code glosses for soortOpdrachtgever and
+  // procedure, the buyer-name rule): the maintainer lets budgets grow for a new source
+  tenderned: 8_000, // 7 191
+  // bekendmakingen_search has 16 parameters
+  bekendmakingen: 3_700, // 3 289
+  // raad_document carries the id pattern, paging, zoek and perLid
+  raad: 4_500, // 4 010
+  // algoritmes_search has 13 parameters
+  algoritmes: 3_000, // 2 704
+  rijksfin: 4_100, // 3 723
+  woo: 2_900, // 2 618
+  // duo_students and duo_exams carry the province and group enums
+  duo: 7_700, // 6 998
+  rivm: 5_800, // 5 241
+  kiesraad: 6_100, // 5 485
+  // rce_search and rce_count share nine filters
+  rce: 4_000, // 3 613
+  roo: 4_100, // 3 662
+  // cbg_search has fourteen filters
+  cbg: 3_100, // 2 749
+  // four tools on the Omgevingswet and the old plans, with when to take which
+  dso: 3_000, // 2 682
+  // bodem_nearby has 7 parameters for three kinds of objects
+  bodem: 3_800, // 3 409
 };
 
 export interface ToolSize {
@@ -144,12 +133,17 @@ function kb(bytes: number): string {
   return `${(bytes / 1000).toFixed(1)} KB`;
 }
 
+/** What is left of the budget, in percent of the size: far above 10 % means the source shrank and its budget did not. */
+function room(s: SourceSize): string {
+  return s.budget === undefined ? "" : `${Math.round((s.budget / s.bytes - 1) * 100)} %`;
+}
+
 /** Plain-text report: sources, then tools. `total` is the size of the whole tools array. */
 export function formatReport(sizes: readonly SourceSize[], tools: readonly ToolSize[], total: number): string {
-  const lines = ["source        tools     bytes    budget"];
+  const lines = ["source        tools     bytes    budget    room"];
   for (const s of sizes) {
     const budget = s.budget === undefined ? "-" : String(s.budget);
-    lines.push(`${s.source.padEnd(12)}  ${String(s.tools).padStart(5)}  ${String(s.bytes).padStart(8)}  ${budget.padStart(8)}`);
+    lines.push(`${s.source.padEnd(12)}  ${String(s.tools).padStart(5)}  ${String(s.bytes).padStart(8)}  ${budget.padStart(8)}  ${room(s).padStart(6)}`.trimEnd());
   }
   lines.push(`total         ${String(tools.length).padStart(5)}  ${String(total).padStart(8)}  (${kb(total)}, ~${Math.round(total / 4)} tokens)`, "");
   for (const t of tools) lines.push(`${String(t.bytes).padStart(6)}  ${t.source.padEnd(12)}  ${t.name}`);
