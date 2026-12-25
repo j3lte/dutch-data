@@ -1,7 +1,8 @@
 /**
  * knmi_rain: daily rain of the KNMI rain gauges (`monv/reeksen`, variable RD), per day or aggregated with the
  * arithmetic of knmi_summary. Three things differ from the weather stations: a value covers 08-08 UTC, the data is
- * validated first and so runs up to about a month behind, and the choice of a gauge near a place can be strict, there are plenty.
+ * validated first and so runs up to about a month behind, and the choice of a gauge near a place can be strict,
+ * there are plenty.
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
