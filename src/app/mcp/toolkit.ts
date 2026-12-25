@@ -80,7 +80,7 @@ const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
   "Zero results without isError is a real empty answer, not a failure: this source holds no match, which is no proof that nothing exists. A `fout` field marks one part that failed " +
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid. " +
-  "Go straight to the tool of the source that fits (its name starts with the source): no overview or address lookup first.";
+  "Go straight to the fitting source's tool, without an overview; a tool that takes an address needs no lookup first.";
 
 /** A source's entry in the key line: its name when no tool of it is left, else its name and the hidden tools. */
 function hiddenByKey(config: Config, s: Source): { text: string; named: boolean }[] {

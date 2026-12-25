@@ -46,7 +46,7 @@ A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
 
 ### `dutch_data_sources`
 
-About this server itself: its version, which sources are enabled and which miss an API key. Holds no data: never a first step for a question about the Netherlands. For that, find the source's own tool and call it; if no source fits, overheid_route.
+About this server itself: which sources it has, which are enabled and which miss an API key. Holds no data: never a first step for a question about the Netherlands. For that, find the source's own tool and call it; if no source fits, overheid_route (when listed).
 
 ```text
 dutch-data sources [flags]

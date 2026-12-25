@@ -94,7 +94,7 @@ function keyList(config: Config, s: Source) {
   return (s.keys ?? []).map(({ name, unlocks, request }) => ({ name, state: keyState(config, name), required: required.includes(name), unlocks, request }));
 }
 
-/** By default only what picking a source needs: this answer is read before a question, so every field costs tokens. */
+/** By default only what tells the sources and their tools apart: every field costs tokens. */
 function sourceInfo(config: Config, s: Source, details: boolean) {
   const on = selected(config, s);
   // of a source that SOURCES leaves out, no key is missing: setting one would not help
@@ -124,9 +124,9 @@ export function makeMetaSource(data: readonly Source[]): Source {
     name: "dutch_data_sources",
     title: "Status of this server",
     description:
-      "About this server itself: its version, which sources are enabled and which miss an API key. Holds no data: " +
+      "About this server itself: which sources it has, which are enabled and which miss an API key. Holds no data: " +
       "never a first step for a question about the Netherlands. For that, find the source's own tool and call it; if no " +
-      "source fits, overheid_route.",
+      "source fits, overheid_route (when listed).",
     parameters: Schema.Struct({ details: optBool("Add licence, homepage, keys, cache.") }),
     readOnly: true,
     alwaysLoad: true,

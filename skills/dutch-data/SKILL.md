@@ -34,11 +34,12 @@ Connect the server:
 
 ## Start
 
-1. Pick the source from the routing table, then load that source's skill for workflow, parameters and gotchas.
-2. `dutch_data_sources` is about this server, not a step towards data. Call it to see which sources are enabled or why a
-   tool is missing (`details: true` adds licence, homepage, keys and cache stats). A tool that needs an API key is hidden
-   until the key is set: `keysNotSet` says what it unlocks and where to request it. Never ask the user to paste a key
-   into the chat.
+Pick the source from the routing table, then load that source's skill for workflow, parameters and gotchas.
+
+`dutch_data_sources` is about this server, not a step towards data. Call it to see which sources are enabled or why a
+tool is missing (`details: true` adds licence, homepage, keys and cache stats). A tool that needs an API key is hidden
+until the key is set: `keysNotSet` says what it unlocks and where to request it. Raw tools are off when `RAW_TOOLS` is
+false. Never ask the user to paste a key into the chat.
 
 ## Routing
 

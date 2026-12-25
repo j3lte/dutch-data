@@ -118,7 +118,8 @@ const MAP_LINE = "- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincie
 const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
   "Zero results without isError is a real empty answer, not a failure: this source holds no match, which is no proof that nothing exists. A `fout` field marks one part that failed " +
-  "(a bijlage, a video, an unknown ECLI); the rest of that result is valid.";
+  "(a bijlage, a video, an unknown ECLI); the rest of that result is valid. " +
+  "Go straight to the fitting source's tool, without an overview; a tool that takes an address needs no lookup first.";
 
 const RULES =
   "Never answer figures, law text, rulings or votes from memory: query and cite the table id, ECLI, artikel or " +

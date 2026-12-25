@@ -265,29 +265,35 @@ of bekendmakingen, pdok, wetten, overheid-data and raadsinformatie; 3 runs for t
 - In ow-raak-01 (no house number) and ow-raak-06 (a street address) Haiku asks for the address or looks it up with
   `pdok_address` first. The `dso` tools take an address themselves, so that is one call too many, not a wrong source.
 
-### The `bodem` source (#178): a small loss, and the text that undid it
+### The `bodem` source (#178): a small loss, and four texts that undid it
 
-Haiku, 2026-12-25, the 238 routing cases that do not ask for soil. Scores are per 476 runs (2 passes). From the
-third pass on, all sides of a round started at the same moment. No run ended in a timeout or an error.
+Haiku, 2026-12-25, the 238 routing cases that do not ask for soil. Scores are per 476 runs (2 passes); one comparison of
+4 passes has a standard deviation of 5 to 6. The first four passes ran one side after the other; from the fifth on, all
+sides of a round started together. No run ended in a timeout or an error.
 
-| | passes | main | with `bodem` |
-| --- | --- | --- | --- |
-| First passes | 4 | 423 | 406.5 |
-| Paired passes | 4 | 422.5 | 411 |
-| Six versions at once | 4 | 426 | 415 |
+| | passes per side | main | with `bodem` | with `bodem` and the four texts |
+| --- | --- | --- | --- | --- |
+| First passes | 4 | 423 | 406.5 | |
+| Paired passes | 4 | 422.5 | 411 | |
+| Six versions at once | 4 | 426 | 415 | 437.5 (first wording) |
+| Last wording | 4 | 418.5 | | 433 |
 
-- **The loss was real but spread:** 11 to 16 per 476, over many cases and sources. No case got a `bodem_*` tool first.
+- **The loss was real but spread:** 11 to 16.5 per 476, over many cases and sources. No case got a `bodem_*` tool first.
   Most of it went to `dutch_data_sources` and `pdok_address` as a first call.
-- **No single part caused it.** Without the line in the server instructions: 421.5. Without the skill texts: 421. Without
-  the four tools: 415.5. One comparison of 4 passes has a standard deviation of about 5.5.
-- **`dutch_data_sources` was used as an index.** It is loaded before any search and said that it lists "its tools", so
-  Haiku called it first on 47 cases on main already, mostly questions with an id or a number.
-- **What helped: 437.5,** which is 11.5 above main in the same rounds. The overview's title and description now say that
-  it is about the server and never a first step, the server instructions say to go straight to the source's tool, the
-  `dutch-data` skill no longer starts with the overview, and `pdok_address` says that it is not a lookup for another
-  tool. The overview came first in 23 runs instead of 52, and still in 4 of 4 for the case that asks for it (route-106).
-- `pdok_address` is often called without a search, so on its name and the server instructions alone: its description
-  cannot reach those calls. A text that is loaded before any search is a stronger lever than a description.
+- **No single part could be singled out.** Without the line in the server instructions: 421.5. Without the skill texts:
+  421. Without the four tools: 415.5. The first two differ from the 415 by about one standard deviation.
+- **`dutch_data_sources` came first too often on main already:** 181 of 3,808 runs, on 74 cases, one of which asks for it
+  (route-106). It is loaded before any search and said that it lists "its tools", so it could serve as an index.
+- **The four texts:** its title and description say that it is about the server and never a first step for data; one
+  sentence in the server instructions says to go straight to the source's tool; the `dutch-data` skill no longer starts
+  with it; `pdok_address` says that a tool that takes an address needs no lookup first. They were measured together and on
+  Haiku only, so none of them can be credited alone.
+- **With the last wording** the overview came first in 34 runs, against 56 on main in the same rounds, and still in 4 of 4
+  for route-106. Wrong first calls of `pdok_address`: 6 against 15.
+- **The soil cases** (7, main has no tool for them): right in 21 of 28 runs before the four texts, 19 with the first wording
+  and 21 with the last.
+- In 11 chosen cases with transcripts, all 21 first calls of `pdok_address` came without a tool search, so on its name and
+  the texts that are always loaded. Its description cannot reach such a call.
 
 ## Tasks
 

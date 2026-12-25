@@ -2549,5 +2549,17 @@
       "overheid_query",
       "overheid_sources"
     ]
+  },
+  {
+    "id": "route-253",
+    "vraag": "Wat is de gemiddelde WOZ-waarde in de buurt waar Dam 1 in Amsterdam ligt?",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "pdok_locate",
+      "politie_address",
+      "pdok_address"
+    ]
   }
 ]
