@@ -333,7 +333,7 @@ export const BRONNEN: readonly Bron[] = [
     naam: "BRON verkeersongevallen (Rijkswaterstaat)",
     beheerder: "Rijkswaterstaat",
     wat: "Geregistreerde verkeersongevallen: afloop (dodelijk, letsel, schade), aard, partijen, omstandigheden, plaats; per jaar.",
-    trefwoorden: ["verkeersongevallen", "verkeersongeval", "ongevallen", "ongeluk", "ongelukken", "aanrijding", "bron", "verkeersveiligheid", "dodelijke ongevallen", "verkeersongeluk", "verkeersongelukken", "ongeval", "verkeersdoden"],
+    trefwoorden: ["verkeersongevallen", "verkeersongeval", "ongevallen", "ongeluk", "ongelukken", "aanrijding", "bron", "verkeersveiligheid", "dodelijke ongevallen", "verkeersongeluk", "verkeersongelukken", "verkeersdoden"],
     engels: ["accident", "accidents", "road accident", "road accidents", "traffic accident", "traffic accidents", "car accident", "car accidents", "crash", "crashes", "fatal accidents", "road deaths", "road safety", "road casualties"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["aantal geregistreerde ongevallen voor '<woorden>' (2022-2024, per gemeente, provincie of afloop)", "dodelijke ongevallen per provincie in 2024", "lijst van ongevallen in een gemeente (bv. Utrecht)"] },
     api: {
