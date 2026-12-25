@@ -273,7 +273,7 @@ export const BRONNEN: readonly Bron[] = [
         ],
       },
       // RDW has no figures per inhabitant
-      { trefwoorden: ["car", "cars", "vehicle", "vehicles"], bij: ["per inhabitant"] },
+      { trefwoorden: ["car", "cars", "vehicle", "vehicles"], bij: ["inhabitant", "inhabitants"] },
     ],
     skill: { naam: "rdw", tools: "rdw_*", voorbeelden: ["voertuigaantallen per merk, brandstof of bouwjaar voor '<woorden>' (rdw_fleet_count)", "voertuig opzoeken op kenteken (rdw_vehicle) of APK-historie en terugroepacties (rdw_apk)", "waar betaald parkeren en vergunninggebieden liggen, parkeergarages en P+R van een gemeente (rdw_parking)", "vrije parkeerplaatsen nu in de garages en P+R van een gemeente (rdw_parking_now)"] },
     api: {
@@ -339,7 +339,7 @@ export const BRONNEN: readonly Bron[] = [
         bij: ["water board", "water boards"],
       },
     ],
-    heleWoorden: ["water", "water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality"],
+    heleWoorden: ["water", "water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality", "temperatuur van het water", "temperature of the water"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["meting, reeks of verwachting voor '<woorden>' (waterstand, afvoer, golven, temperatuur)", "waterstand nu (bv. Lobith)", "verwachte waterstand en getij (bv. Hoek van Holland)"] },
     api: {
       type: "REST (POST JSON), DD-API 2.0",

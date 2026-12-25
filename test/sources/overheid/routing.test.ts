@@ -776,6 +776,8 @@ describe("one word in more forms, and words that only say where or who", () => {
     ["huis", "huizen"],
     ["burglary", "burglaries"],
     ["kamerlid", "kamerleden"],
+    ["vermist", "vermiste"],
+    ["gemeente", "gemeenten"],
   ])("sameWord(%s, %s), in both orders", (a, b) => {
     expect([sameWord(a, b), sameWord(b, a)]).toEqual([true, true]);
   });
@@ -803,6 +805,12 @@ describe("one word in more forms, and words that only say where or who", () => {
     ["moties over school en scholen", "tweede-kamer"],
     // 4 each: duo has more points from words that are not general
     ["inkomen van leerlingen en scholen in gemeenten", "duo"],
+    // decision words say what is asked for: they add up in full
+    ["Welk besluit is er genomen over de omgevingsvergunning voor de basisschool?", "officiele-publicaties"],
+    ["besluit op de aanvraag omgevingsvergunning voor het kappen van een boom", "officiele-publicaties"],
+    ["temperatuur van het water", "rws-water"],
+    ["temperature of the water in Zeeland", "rws-water"],
+    ["cars per 1000 inhabitants in Utrecht", "cbs"],
   ])("%s → %s", (q, want) => {
     expect(top(q)).toBe(want);
   });
@@ -823,10 +831,14 @@ describe("one word in more forms, and words that only say where or who", () => {
     expect(match("building permits near my address", "bag-brk")).toMatchObject({ score: 2, op: ["building", "address"] });
   });
   test("catalog hits never lower a score, and a word is general as asked, not by the keyword it hits", () => {
-    const d = { name: "x", res_url: ["https://repository.overheid.nl/frbr/officielepublicaties/gmb/2026/gmb-2026-1/1/xml/gmb-2026-1.xml"] };
-    const q = "vergunningverlening besluit regeling"; // a stem of its own (1) plus two general words (2)
-    expect(match(q, "officiele-publicaties")?.score).toBe(3);
-    expect(rank(route(q), [hitView(toHit(d))]).find((m) => m.bron.id === "officiele-publicaties")?.score).toBe(3);
+    const q = "gemeentelijk wijken buurten"; // a stem of its own (1) plus two words that say where (2)
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    expect(match(q, "cbs")?.score).toBe(3);
+    expect(rank(route(q), [cbsHit]).find((m) => m.bron.id === "cbs")?.score).toBe(3);
+  });
+  test("the water of a water board is no measurement", () => {
+    const ids = route("which water board manages the water in Friesland").map((m) => m.bron.id);
+    expect(ids).not.toContain("rws-water");
   });
 
   const PARK = "Which park-and-ride sites in Amsterdam still have free spaces right now?";

@@ -19,7 +19,7 @@ export interface Match {
 
 /** A match with what orders equal scores and weighs catalog points; none of this is in the answer. */
 export interface Routed extends Match {
-  /** Points from words that are not in `ALGEMEEN`: the first tie-break, and what lets catalog hits add fully. */
+  /** Points from words that are not general (`PLACE_WORDS`, `DECISION_WORDS`): the first tie-break, and what lets catalog hits add fully. */
   eigen: number;
   /** The best single phrase or word: the second tie-break. */
   sterkste: number;
@@ -27,18 +27,24 @@ export interface Routed extends Match {
   positie: number;
 }
 
-// Words that also occur in questions for other sources (where or who, decisions and references). Together they give a
-// source at most MAX_GENERAL_SCORE: "gemeente", "adres" and "vergunning" say where or who, not three topics. They also
-// lose a tie, so "omgevingsvergunning voor laadpalen" is about the charging points.
-const ALGEMEEN = new Set(
+// Words that also occur in questions for other sources. Both groups only lose a tie, so "omgevingsvergunning voor
+// laadpalen" is about the charging points. The words that say where or who give a source at most MAX_PLACE_SCORE
+// together: "gebouwen op dit adres in de gemeente" names a place, not three topics.
+const PLACE_WORDS = new Set(
   (
     "gemeente gemeenten provincie provincies wijk wijken buurt buurten inwoner inwoners inhabitant inhabitants resident residents " +
-    "adres adressen address addresses postcode buurtcode pand panden gebouw gebouwen building buildings vergunning vergunningen " +
-    "omgevingsvergunning omgevingsvergunningen bouwvergunning bouwvergunningen permit permits besluit besluiten regeling " +
-    "regelingen publicatie publicaties artikel artikelen nevenfuncties"
+    "adres adressen address addresses postcode buurtcode pand panden gebouw gebouwen building buildings"
   ).split(" "),
 );
-const MAX_GENERAL_SCORE = 2;
+const MAX_PLACE_SCORE = 2;
+// Decisions and references say what is asked for, so they add up in full: "besluit over de omgevingsvergunning" is twice
+// about publications.
+const DECISION_WORDS = new Set(
+  (
+    "vergunning vergunningen omgevingsvergunning omgevingsvergunningen bouwvergunning bouwvergunningen permit permits " +
+    "besluit besluiten regeling regelingen publicatie publicaties artikel artikelen nevenfuncties"
+  ).split(" "),
+);
 
 /** A word of the question and the forms it matches as: itself first, then the parts of a hyphenated word. */
 interface Word {
@@ -75,6 +81,9 @@ function countedKeywords(b: Bron, q: Question, keywords: readonly string[]): rea
 interface Counted {
   keyword: string;
   score: number;
+  /** Says where or who (`PLACE_WORDS`): capped. */
+  place: boolean;
+  /** A place or decision word: no points in `eigen`. */
   general: boolean;
   /** Offset in the phrase text. */
   at: number;
@@ -98,7 +107,7 @@ function bestKeyword(q: Question, { word, parts }: Word, keywords: Keywords): Co
     const keyword = stem !== part && keywords.whole.includes(part) ? part : stem;
     if (!keyword) continue;
     const score = keyword === part ? 2 : 1;
-    if (score > (best?.score ?? 0)) best = { keyword, score, general: ALGEMEEN.has(part), at: q.text.indexOf(` ${word} `) };
+    if (score > (best?.score ?? 0)) best = { keyword, score, place: PLACE_WORDS.has(part), general: PLACE_WORDS.has(part) || DECISION_WORDS.has(part), at: q.text.indexOf(` ${word} `) };
   }
   return best;
 }
@@ -122,8 +131,9 @@ function wordHits(q: Question, words: readonly Word[], keywords: Keywords): Coun
 
 /**
  * The phrases of the question, longest first. A phrase takes its words, so they do not count again beside it, and one
- * that shares a word with a phrase already taken, or lies inside it (its words may all be stopwords), is skipped. It is worth 3, or what its words
- * would give apart when that is more ("court rulings": 2 + 2), so a phrase never lowers a source.
+ * that shares a word with a phrase already taken, or lies inside it (its words may all be stopwords), is skipped. It is
+ * worth 3, or what its words would give apart when that is more ("court rulings": 2 + 2), so a phrase never lowers a
+ * source.
  */
 function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords): { hits: Counted[]; taken: ReadonlySet<string> } {
   const hits: Counted[] = [];
@@ -135,7 +145,7 @@ function phraseHits(q: Question, phrases: readonly string[], keywords: Keywords)
     if (content.some((w) => sameAsAny(w.word, taken)) || hits.some((h) => ` ${h.keyword} `.includes(` ${keyword} `))) continue;
     for (const w of content) taken.add(w.word);
     const apart = wordHits(q, content, keywords).reduce((sum, h) => sum + h.score, 0);
-    hits.push({ keyword, score: Math.max(3, apart), general: false, at: q.text.indexOf(` ${keyword} `) });
+    hits.push({ keyword, score: Math.max(3, apart), place: false, general: false, at: q.text.indexOf(` ${keyword} `) });
   }
   return { hits, taken };
 }
@@ -157,18 +167,17 @@ function scoreBron(b: Bron, q: Question): Routed | undefined {
   const hits = countedHits(b, q);
   if (!hits.length) return undefined;
   const match: Routed = { bron: b, score: 0, op: [], eigen: 0, sterkste: 0, positie: Infinity };
-  let general = 0;
+  let place = 0;
   for (const h of hits) {
     match.op.push(h.keyword);
+    match.score += h.score;
     match.sterkste = Math.max(match.sterkste, h.score);
-    if (h.general) {
-      general += h.score;
-      continue;
-    }
+    if (h.place) place += h.score;
+    if (h.general) continue;
     match.eigen += h.score;
     match.positie = Math.min(match.positie, h.at);
   }
-  match.score = match.eigen + Math.min(general, MAX_GENERAL_SCORE);
+  match.score -= Math.max(0, place - MAX_PLACE_SCORE);
   return match;
 }
 
