@@ -375,6 +375,34 @@ describe("rce_count", () => {
     expect(e.message).toContain('"Winkel" twice');
   });
 
+  /**
+   * Real answers of 2026-12-25. Grouped on the bare REPLACE() in a subquery, Virtuoso gave a row per monument
+   * and name; with STR() around it a row per name. The numbers are those of the 23 monuments, listed one by one.
+   */
+  test("per function with an architect: the group key is a string, so each name is one row", async () => {
+    const register = (q: string) => fixture(/BIND\(STR\(REPLACE\(.*?\)\) AS \?a\)/.test(q) ? "count-berlage.json" : "count-berlage-split.json");
+    const r = await call("rce_count", { per: "functie", top: 400, architect: "Berlage" }, { register });
+    expect(r).toMatchObject({ totaal: 23, zonderGemeente: 0, groepen: 16 });
+    expect(r.zonderFunctie).toBeUndefined();
+    const once = ["Boomgroep", "Hek", "Kantoorgebouw", "Kiosk", "Onderwijs en wetenschap", "Paviljoen", "Pergola", "Siervaas", "Tuin", "Verkeersbrug", "Vijver", "Voetgangersbrug", "Winkelmagazijn"];
+    expect(r.rows).toEqual([{ naam: "Woonhuis", aantal: 14 }, { naam: "Winkel", aantal: 3 }, { naam: "Museum", aantal: 2 }, ...once.map((naam) => ({ naam, aantal: 1 }))]);
+  });
+
+  test("the split answer itself is refused, never added up", async () => {
+    const e = await fails("rce_count", { per: "functie", architect: "Berlage" }, answers("count-berlage-split.json"));
+    expect(e._tag).toBe("UpstreamError");
+    expect(e.message).toContain("twice");
+  });
+
+  test.each<[string, Obj, string]>([
+    ["the monuments without a function", { k: "rij", n: "1" }, '"zonderFunctie" twice'],
+    ["an architect", { k: "architect", a: "Berlage, H.P. ; Utrecht", n: "1" }, '"Berlage, H.P. ; Utrecht" twice'],
+  ])("%s in two rows: an error too", async (_what, row, message) => {
+    const rows = table([row as Record<string, string>, row as Record<string, string>, { k: "totaal", n: "2" }]);
+    const e = await fails("rce_count", { per: "functie", architect: "Berlage" }, { register: () => rows });
+    expect(e.message).toContain(message);
+  });
+
   test("the woonplaats note: monuments without a gemeente, and no gemeente under 1 % of them", async () => {
     const places = table([
       { a: "Hoorn", b: "Hoorn", n: "900" },

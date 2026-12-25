@@ -1,6 +1,6 @@
 /**
  * Live smoke tests against the SPARQL endpoint of the Rijksdienst voor het Cultureel Erfgoed (keyless) and PDOK. Network.
- * `CACHE_DIR=$(mktemp -d) bun run test:live rce [case]`. About 35 register requests at 4/s.
+ * `CACHE_DIR=$(mktemp -d) bun run test:live rce [case]`. About 37 register requests at 4/s.
  */
 import { assert, callTool, rejects, type LiveCase } from "./index.ts";
 
@@ -89,6 +89,12 @@ export const cases: LiveCase[] = [
         const names = rows(r.rows).map((x) => String(x.naam));
         assert(Number(r.totaal) > 5 && names.length > 5 && new Set(names).size === names.length, `${String(r.totaal)}: ${names.join("; ")}`);
       }
+      // the same figures counted here, from the list of these monuments
+      const [counts, list] = [await obj("rce_count", { per: "functie", top: 400, architect: "Berlage" }), await obj("rce_search", { architect: "Berlage", limit: 50 })];
+      const own: Record<string, number> = {};
+      for (const m of rows(list.rows)) for (const f of m.functie ? String(m.functie).split("; ") : []) own[f] = (own[f] ?? 0) + 1;
+      const wrong = rows(counts.rows).filter((x) => own[String(x.naam)] !== x.aantal);
+      assert(list.totaal === rows(list.rows).length && counts.totaal === list.totaal && !wrong.length && rows(counts.rows).length === Object.keys(own).length, `${JSON.stringify(wrong)} against ${JSON.stringify(own)}`);
       // all of the register per function: selecting the monuments once for the three figures broke here
       const all = await obj("rce_count", { per: "functie", top: 400 });
       assert(Number(all.totaal) > 60_000 && Number(all.groepen) > 500, `${String(all.totaal)} in ${String(all.groepen)}`);

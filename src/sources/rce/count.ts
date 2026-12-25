@@ -15,6 +15,12 @@ export interface CountInput extends FilterInput {
 /** What a monument without a value for the group is called. */
 const MISSING: Record<Per, string> = { gemeente: "zonderGemeente", provincie: "zonderProvincie", functie: "zonderFunctie", aard: "zonderAard" };
 
+/** The name of a row's group as answered. */
+function groupName(a: string | undefined, per: Per): string {
+  if (!a) return MISSING[per];
+  return per === "provincie" ? provinceName(a) : a;
+}
+
 interface Group {
   naam: string;
   aantal: number;
@@ -26,25 +32,30 @@ function groupsOf(rows: readonly Row[], per: Per): { groups: Group[]; missing: n
   for (const r of rows) {
     if (r.k !== "rij") continue;
     const aantal = Number(r.n ?? 0);
-    if (r.a) groups.push({ naam: per === "provincie" ? provinceName(r.a) : r.a, aantal });
+    if (r.a) groups.push({ naam: groupName(r.a, per), aantal });
     else missing += aantal;
   }
   groups.sort((a, b) => b.aantal - a.aantal || a.naam.localeCompare(b.naam));
   return { groups, missing };
 }
 
-/** A name in two rows means the register grouped wrongly: every figure of it would be too low. */
-function eachOnce(groups: readonly Group[]): Effect.Effect<void, UpstreamError> {
+/**
+ * A group in two rows means the register grouped wrongly. Its figure would be too low, and adding the rows is no way
+ * out: the same monument can be in both.
+ */
+function eachOnce(rows: readonly Row[], per: Per): Effect.Effect<void, UpstreamError> {
   const seen = new Set<string>();
-  for (const { naam } of groups) {
-    if (seen.has(naam)) return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: `the register answered "${naam}" twice; try other filters` }));
-    seen.add(naam);
+  for (const { k, a } of rows) {
+    const naam = k === "rij" ? groupName(a, per) : (a ?? k);
+    const group = `${k}|${naam}`;
+    if (seen.has(group)) return Effect.fail(new UpstreamError({ source: SOURCE, status: 200, reason: "status", message: `the register answered "${naam}" twice; try other filters` }));
+    seen.add(group);
   }
   return Effect.void;
 }
 
 const counted = Effect.fn("rce.counted")(function* (applied: Applied, per: Per): Effect.fn.Return<{ rows: Row[]; totaal: number }, RceError, RceServices> {
-  const check = (rows: readonly Row[]) => totalOf(rows, "n").pipe(Effect.andThen(eachOnce(groupsOf(rows, per).groups)));
+  const check = (rows: readonly Row[]) => totalOf(rows, "n").pipe(Effect.andThen(eachOnce(rows, per)));
   const rows = yield* select(countQuery(applied.filters, per), { narrow: "Add a filter or choose another per.", check });
   return { rows, totaal: yield* totalOf(rows, "n") };
 });
