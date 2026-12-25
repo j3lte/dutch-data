@@ -380,7 +380,7 @@ export const BRONNEN: readonly Bron[] = [
     id: "bodem",
     naam: "BRO (ondergrond)",
     beheerder: "TNO Geologische Dienst Nederland",
-    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model) en maaiveldhoogte op een punt, grondboringen met bodemlagen, sonderingen (CPT) en grondwaterstanden uit meetputten (peilbuizen) bij een plek. Geen advies over fundering, bouwen of verontreiniging.",
+    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model) en maaiveldhoogte op een punt, grondboringen met bodemlagen, sonderingen (CPT) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, en de lagen van het 3D-model GeoTOP. Geen advies over fundering, bouwen of verontreiniging.",
     // phrases are matched without punctuation: "t o v nap" is t.o.v. NAP
     trefwoorden: [
       "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
@@ -395,13 +395,14 @@ export const BRONNEN: readonly Bron[] = [
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
       "huis boven nap", "huis onder nap", "adres boven nap", "meter boven nap", "meter onder nap", "t o v nap", "ten opzichte van nap", "above nap", "below nap",
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
-      "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
+      "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "soil layers", "subsurface model", "model van de ondergrond", "3d model ondergrond", "3d-model ondergrond", "3d-model van de ondergrond", "basisregistratie ondergrond",
     ],
     // the bare words "bodem", "grond", "ground" and "peil" are the start of these and say too little
     heleWoorden: [
       "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem", "soil",
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
+      "geotop", "ondergrondmodel", "ondergrondmodellen", "grondlagen", "bodemlagen", "aardlagen",
     ],
     // KLIC, the constitution and a floor of a building
     uitsluiten: ["kabels en leidingen", "grondwet", "grondwettelijk", "begane grond", "ground floor"],
@@ -410,13 +411,16 @@ export const BRONNEN: readonly Bron[] = [
       // what is in the soil or the groundwater is not in the BRO tools
       {
         trefwoorden: [
-          "soil", "in de grond", "onder de grond", "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in", "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground", "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells",
+          "soil", "in de grond", "onder de grond", "in de ondergrond", "wat voor grond", "soort grond", "welke grond zit", "welke grond ligt", "op welke grond staat mijn", "op welke grond is mijn huis", "op welke grond is mijn woning", "uit welke grond bestaat", "welke grond heb ik in", "wat voor bodem", "welke bodem", "soort bodem", "wat is de bodem", "in the ground", "under the ground", "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells", "grondlagen", "bodemlagen", "aardlagen", "soil layers",
+          "ondergrondmodel", "ondergrondmodellen", "subsurface model", "model van de ondergrond", "3d model ondergrond", "3d-model ondergrond", "3d-model van de ondergrond",
         ],
         bij: [...POLLUTION, "kwaliteit", "quality"],
       },
       // not beside "quality": a question on the quality of a level series is still about the levels
       { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand"], bij: POLLUTION },
       { trefwoorden: ["soil", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"], bij: ["price", "prices", "prijs", "prijzen", "hectare"] },
+      // paint goes on in "grondlagen" too
+      { trefwoorden: ["grondlagen"], bij: ["verf", "schilderwerk", "schilderen", "primer", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
       { trefwoorden: ["boringen", "drillings"], bij: ["aardgas", "gaswinning", "natural gas", "gas extraction"] },
       { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground"], bij: ["bodemdaling", "subsidence", "waterbodem", "kabels", "leidingen", "cables"] },
@@ -451,9 +455,9 @@ export const BRONNEN: readonly Bron[] = [
       { trefwoorden: ["boringen", "drillings", "in de grond", "in the ground", "under the ground", "onder de grond", "meter onder nap"], bij: ["tunnel", "tunnels", "maastunnel", "metro", "parkeergarage"] },
       { trefwoorden: ["ghg"], bij: ["emissions", "emissie", "emissies", "uitstoot", "greenhouse", "broeikasgas", "broeikasgassen", "co2"] },
     ],
-    api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1", docs: "https://www.broloket.nl", sleutel: "geen" },
+    api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc (GeoTOP, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
     geverifieerd: "live",
-    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte en maaiveldhoogte op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag"] },
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte en maaiveldhoogte op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag"] },
   },
   {
     id: "bag-brk",

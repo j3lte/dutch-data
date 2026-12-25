@@ -13,6 +13,10 @@ export const BRO_BREAKER = "bodem-bro";
 export const WELLS_BREAKER = "bodem-wells";
 /** The PDOK WMS maps (soil, groundwater model, AHN): their outage does not stop the BRO tools. */
 export const MAPS_BREAKER = "bodem-kaart";
+/** TNO's OPeNDAP server of GeoTOP (www.dinodata.nl): a server of its own, with no service level. */
+export const GEOTOP_BREAKER = "bodem-geotop";
+/** Its .das alone: on one key, each .das that answers would wipe the failures of the columns after it. */
+export const GEOTOP_INFO_BREAKER = "bodem-geotop-info";
 
 /** The place of a `locatie`. A postcode is geocoded to one of its addresses, which the answer has to say. */
 export const placeIn = Effect.fn("bodem.placeIn")(function* (locatie: string): BodemFn<Place> {
@@ -24,5 +28,8 @@ export const placeIn = Effect.fn("bodem.placeIn")(function* (locatie: string): B
 export const DAY_S = 86_400;
 /** The whole BRO answers heavy searches and long series in 4 to 6 s: one longer try and one retry fit the deadline. */
 export const HEAVY = { timeoutMs: 25_000, retries: 1 } as const;
+
+/** A GeoTOP column is about 20 kB and comes in under a second. */
+export const GEOTOP = { timeoutMs: 15_000, retries: 1, maxBytes: 200_000 } as const;
 
 export const BRON_BRO = "Basisregistratie Ondergrond (BRO), publiek.broservices.nl";

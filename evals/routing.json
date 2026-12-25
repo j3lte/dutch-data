@@ -2521,6 +2521,67 @@
       "bodem"
     ],
     "eerste_tool": [
+      "bodem_nearby",
+      "bodem_geotop"
+    ]
+  },
+  {
+    "id": "route-270",
+    "vraag": "Welke lagen klei, veen en zand geeft het 3D-model GeoTOP onder Dam 1 in Amsterdam tot 30 meter diep?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_geotop"
+    ]
+  },
+  {
+    "id": "route-271",
+    "vraag": "According to TNO's subsurface model, at what depth does the first sand start right under Coolsingel 40, Rotterdam?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_geotop"
+    ]
+  },
+  {
+    "id": "route-272",
+    "vraag": "Hoe dik is het veen onder Dorpsstraat 1 in Zegveld volgens het ondergrondmodel?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_geotop"
+    ]
+  },
+  {
+    "id": "route-273",
+    "vraag": "Welke boringen van minstens 20 meter diep zijn er echt gezet in de buurt van Dam 1 in Amsterdam?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_nearby"
+    ]
+  },
+  {
+    "id": "route-274",
+    "vraag": "What soil type does the soil map show at the surface at 52.1314, 4.8395?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_place"
+    ]
+  },
+  {
+    "id": "route-275",
+    "vraag": "Which cone penetration tests were done around Coolsingel 40 in Rotterdam?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
       "bodem_nearby"
     ]
   },

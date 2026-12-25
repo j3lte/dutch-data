@@ -164,7 +164,8 @@ Kiesraad's election results sit under organization `data-overheid-nl`, not `kies
 
 ## BRO (soil and groundwater)
 Use the `bodem_*` tools (skill `bodem`, which lists the requests): `bodem_place` for the soil map, the groundwater model
-and the ground height at a point, the others for measurements. `overheid_get` on `publiek.broservices.nl` or
+and the ground height at a point, `bodem_geotop` for the layers of TNO's model GeoTOP (mind the `voorwaarden`), the others for
+measurements. `overheid_get` on `publiek.broservices.nl` or
 `service.pdok.nl` only for what they don't cover.
 
 ## Not open / key required

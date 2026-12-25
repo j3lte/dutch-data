@@ -36,6 +36,18 @@
     "soort": "raak"
   },
   {
+    "id": "bod-raak-07",
+    "vraag": "Hoe dik is de veenlaag onder Dorpsstraat 1 in Zegveld volgens het model van TNO?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-08",
+    "vraag": "Give me a modelled profile of clay, peat and sand below Dam 1, Amsterdam, down to 30 metres.",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
     "id": "bod-bijna-01",
     "vraag": "Hoe hoog staat de IJssel op dit moment bij Deventer?",
     "verwacht": "rws",

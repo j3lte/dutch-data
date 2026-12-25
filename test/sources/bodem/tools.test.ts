@@ -11,6 +11,7 @@ import type { ToolDef } from "../../../src/core/tool.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { source } from "../../../src/sources/bodem/index.ts";
 import { drive, runTest, type Route } from "../../support/effect.ts";
+import { geotop } from "./geotop-helpers.ts";
 import { fixture, kindOf, searches, searchXml, xml } from "./helpers.ts";
 import { down, maps, raster, soil } from "./maps.ts";
 
@@ -43,9 +44,9 @@ function mcp(calls: readonly { name: string; input: Record<string, unknown> }[],
 const textOf = (r: { content: readonly unknown[] }) => (r.content as { text: string }[]).map((c) => c.text).join("\n");
 
 describe("bodem tools", () => {
-  test("is registered before overheid, with four read-only tools, bodem_place first and every parameter described", () => {
+  test("is registered before overheid, with five read-only tools, bodem_place first and every parameter described", () => {
     expect(sources.map((s) => s.id).slice(-3)).toEqual(["dso", "bodem", "overheid"]);
-    expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling"]);
+    expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_geotop"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       const properties = Object.values(inputJsonSchema(t.parameters).properties as Record<string, { description?: string }>);
@@ -63,6 +64,8 @@ describe("bodem tools", () => {
     ["bodem_drilling", { bhr: "BHR000000390516", register: "BHR-G" }],
     ["bodem_place", { locatie: "140000.25,455000.25" }],
     ["bodem_place", { locatie: "Domplein 29, Utrecht" }],
+    ["bodem_geotop", { locatie: "121400,487300" }],
+    ["bodem_geotop", { locatie: "Dam 1, Amsterdam", diepteM: 160 }],
   ])("%s takes the documented %o", (name, input) => expect(decodes(name, input)).toBe(true));
 
   test.each([
@@ -76,7 +79,34 @@ describe("bodem tools", () => {
     ["bodem_drilling", { bhr: "BHR000000378640", register: "bhrgt" }],
     ["bodem_place", {}],
     ["bodem_place", { locatie: "x" }],
+    ["bodem_geotop", {}],
+    ["bodem_geotop", { locatie: "121400,487300", diepteM: 0 }],
+    ["bodem_geotop", { locatie: "121400,487300", diepteM: 161 }],
+    ["bodem_geotop", { locatie: "121400,487300", diepteM: 2.5 }],
   ])("%s refuses %o", (name, input) => expect(decodes(name, input)).toBe(false));
+
+  // the terms of TNO differ from the other tools: they are known before the call
+  test("bodem_geotop says model and terms in its description, and reads 30 m by default", () => {
+    const geotop = tool("bodem_geotop");
+    for (const part of ["Model of TNO (100 m cells), not a measurement", "Experimental", "The file refers to dinoloket.nl for its terms (personal, non-commercial use, otherwise permission of TNO)", "bodem_nearby soort=boring", "bodem_place"])
+      expect(geotop.description).toContain(part);
+    expect(JSON.stringify(inputJsonSchema(geotop.parameters))).toContain('"default":30');
+  });
+
+  test("over MCP: bodem_geotop answers, and is isError with a hint for a bad depth", async () => {
+    const { results } = await mcp(
+      [
+        { name: "bodem_geotop", input: { locatie: "121400,487300" } },
+        { name: "bodem_geotop", input: { locatie: "121400,487300", diepteM: 500 } },
+      ],
+      geotop(),
+    );
+    expect(results[0]?.isError).toBeFalsy();
+    expect(textOf(results[0] as never)).toContain("NUNIHO");
+    expect(textOf(results[0] as never)).toContain("dinoloket.nl/disclaimer");
+    expect(results[1]?.isError).toBe(true);
+    expect(textOf(results[1] as never)).toContain("between 1 and 160");
+  });
 
   // maand allows 600 rows, so only dag limits a normal range
   test("per says the row cap of dag, not that maand needs a short range", () => {
@@ -88,7 +118,7 @@ describe("bodem tools", () => {
 
   test("over MCP: lists the tools and answers", async () => {
     const { names, results } = await mcp([{ name: "bodem_nearby", input: near }], found);
-    expect(names).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling"]);
+    expect(names).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_geotop"]);
     expect(results[0]?.isError).toBeFalsy();
     expect(textOf(results[0] as never)).toContain("CPT000000000001");
   });

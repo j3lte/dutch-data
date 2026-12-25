@@ -140,7 +140,7 @@ Each source has a page with its tools, their parameters, the CLI commands, examp
 | <a id="register-van-overheidsorganisaties-roo"></a>[Register van Overheidsorganisaties](https://github.com/j3lte/dutch-data/blob/main/docs/sources/roo.md) (`roo`) | Dutch government organisations: names, codes (KvK, OIN), addresses, contact, Woo index, and mergers or renames. | 3 | no |
 | <a id="cbg-registered-medicines-cbg"></a>[CBG (registered medicines)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/cbg.md) (`cbg`) | Medicines registered in the Netherlands: substances, excipients, holder, prescription status, leaflet and SmPC links. | 2 | no |
 | <a id="omgevingswet-dso-and-ruimtelijke-plannen-dso"></a>[Omgevingswet (DSO) and Ruimtelijke plannen](https://github.com/j3lte/dutch-data/blob/main/docs/sources/dso.md) (`dso`) | Building and planning rules at an address: omgevingsplan, verordeningen, drafts ter inzage and old bestemmingsplannen. | 4 | required |
-| <a id="bro-ondergrond-bodem"></a>[BRO (ondergrond)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/bodem.md) (`bodem`) | BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers and groundwater levels. | 4 | no |
+| <a id="bro-ondergrond-bodem"></a>[BRO (ondergrond)](https://github.com/j3lte/dutch-data/blob/main/docs/sources/bodem.md) (`bodem`) | BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP. | 5 | no |
 | <a id="dataoverheidnl-overheid"></a>[data.overheid.nl](https://github.com/j3lte/dutch-data/blob/main/docs/sources/overheid.md) (`overheid`) | Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CSV datasets. | 8 | no |
 | <a id="boundary-maps-dutch_data_map"></a>[Boundary maps](https://github.com/j3lte/dutch-data/blob/main/docs/sources/map.md) (`dutch_data_map`) | Boundary map of the Netherlands (kaart, grenzen) as GeoJSON or TopoJSON: returns a direct download URL, never the file. | 1 | no |
 
@@ -333,4 +333,4 @@ Bugs, changes to existing tools and skills, and new data sources start as an iss
 ## License
 
 [MIT](https://github.com/j3lte/dutch-data/blob/main/LICENSE). Data comes from the respective publishers under their own terms (mostly CC0 / CC BY 4.0); cite
-them. See the [Disclaimer](#disclaimer).
+them. GeoTOP (`bodem_geotop`) comes with [terms of TNO](https://github.com/j3lte/dutch-data/blob/main/docs/sources/bodem.md#terms-of-geotop). See the [Disclaimer](#disclaimer).

@@ -19,6 +19,21 @@ async function layersOf(input: Json): Promise<Json> {
   return r;
 }
 
+const DAM = "121400,487300";
+/** A 100 m cell on a slope of the Utrechtse Heuvelrug near Rhenen: the model top drops some 20 m to the cell east of it. */
+const SLOPE = { x: 168000, y: 441400 };
+
+/** The mean AHN height at four points spread over the 100 m cell of which `x`, `y` is the south-west corner. */
+async function heightOfCell(x: number, y: number): Promise<number> {
+  const heights: number[] = [];
+  for (const [dx, dy] of [[25, 25], [25, 75], [75, 25], [75, 75]] as const) {
+    const r = await call("bodem_place", { locatie: `${x + dx},${y + dy}` });
+    if (typeof r.maaiveld.mNAP === "number") heights.push(r.maaiveld.mNAP);
+  }
+  assert(heights.length >= 2, `AHN has a height at ${heights.length} of 4 points only`);
+  return heights.reduce((sum, h) => sum + h, 0) / heights.length;
+}
+
 export const cases: LiveCase[] = [
   {
     name: "the maps at a rural point",
@@ -111,6 +126,46 @@ export const cases: LiveCase[] = [
       assert(p.register === "BHR-P", p.register);
       const g = await layersOf({ bhr: "BHR000000390516" });
       assert(g.register === "BHR-G", g.register);
+    },
+  },
+  {
+    name: "GeoTOP at the Dam",
+    async run() {
+      const r = await call("bodem_geotop", { locatie: DAM });
+      assert(/^\d+\.\d+/.test(r.model.versie), `version: ${r.model.versie}`);
+      assert(r.model.cel.xVan === 121400 && r.model.cel.yVan === 487300, `cell: ${JSON.stringify(r.model.cel)}`);
+      const peat = r.lagen.some((l: Json) => l.grondsoort.includes("veen") && l.vanMNAP > -6 && l.totMNAP < -2);
+      assert(peat, `no peat between -2 and -6 m NAP: ${JSON.stringify(r.lagen.slice(0, 8))}`);
+      assert(/disclaimer/.test(r.voorwaarden) && /GeoTOP/.test(r.bron), "terms or citation missing");
+    },
+  },
+  {
+    name: "GeoTOP where it is not modelled",
+    async run() {
+      const r = await call("bodem_geotop", { locatie: "257000,471000" });
+      assert(r.lagen.length === 0 && /no model here/.test(r.reden), `Enschede: ${r.reden}, ${r.lagen.length} layers`);
+      assert(r.model.cel !== undefined && /disclaimer/.test(r.voorwaarden), "cell or terms missing");
+    },
+  },
+  {
+    name: "GeoTOP outside its grid",
+    async run() {
+      const r = await call("bodem_geotop", { locatie: "176000,317500" });
+      assert(r.lagen.length === 0 && /outside the grid/.test(r.reden), `Maastricht: ${r.reden}`);
+      assert(/disclaimer/.test(r.voorwaarden), "terms missing");
+    },
+  },
+  {
+    // the coordinates of the file are corners: were it off by a cell, this slope would show it
+    name: "GeoTOP's cell is the cell the AHN ground is in",
+    async run() {
+      const { x, y } = SLOPE;
+      const own = await call("bodem_geotop", { locatie: `${x + 50},${y + 50}`, diepteM: 1 });
+      const east = await call("bodem_geotop", { locatie: `${x + 150},${y + 50}`, diepteM: 1 });
+      const ground = await heightOfCell(x, y);
+      const off = Math.abs(own.bovenkantMNAP - ground);
+      const nextOff = Math.abs(east.bovenkantMNAP - ground);
+      assert(off + 5 < nextOff, `AHN ${ground.toFixed(2)}: own cell ${own.bovenkantMNAP}, the cell east ${east.bovenkantMNAP}`);
     },
   },
 ];
