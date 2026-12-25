@@ -91,7 +91,7 @@ dutch-data overheid route <question> [flags]
 
 ### `overheid_search_datasets`
 
-Search the data.overheid.nl catalog (~21 000 datasets) by words and filters (theme, org, format, recency); a plain need goes to overheid_route. Words are ANDed; `zoekwijze` says how a miss was relaxed. Returns total, facets, pdok, datasets (toegang, niet_open).
+Search the data.overheid.nl catalog (~21 000 datasets) by words and filters (theme, org, format, recency); a plain-language need goes to overheid_route. Words are ANDed; `zoekwijze` says how a miss was relaxed. Returns total, facets, pdok, datasets (naam, toegang, niet_open).
 
 ```text
 dutch-data overheid search-datasets [<query>] [flags]
@@ -138,7 +138,7 @@ dutch-data overheid sources [<query>] [flags]
 
 ### `overheid_query`
 
-Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw\_\* first. Call `schema: true` first when you don't know the field names (they differ per source). Several resources/layers: pass `resource`/`layer` (the error lists them). Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, charging points per city: dataset 'hilversum-agol-laadpalen-voorkeurslocaties', filter ['charging_points>=1'], group ['city'].
+Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw\_\* first. Call `schema: true` first when you don't know the field names. Several resources/layers: pass `resource`/`layer` (the error lists them). Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, charging points per city: dataset 'hilversum-agol-laadpalen-voorkeurslocaties', filter ['charging_points>=1'], group ['city'].
 
 ```text
 dutch-data overheid query <dataset> [flags]
