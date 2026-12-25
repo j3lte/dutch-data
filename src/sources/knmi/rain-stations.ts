@@ -30,6 +30,9 @@ function stationOf([code, naam, lat, lon, provincie, first, last]: SeedRow): Rai
 
 export const RAIN_STATIONS: readonly RainStation[] = (seedJson.stations as SeedRow[]).map(stationOf);
 
+/** The day the seed was built: what a gauge did later is not in it. */
+export const SEED_CHECKED: string = seedJson.checked;
+
 /** The first day any gauge has data for: earlier days need no request. */
 export const FIRST_RAIN_DAY = RAIN_STATIONS.reduce((m, s) => (s.first < m ? s.first : m), "9999");
 

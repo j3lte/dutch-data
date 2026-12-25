@@ -20,7 +20,7 @@ import { runTest, text, world, type Route } from "../../support/effect.ts";
 import { pdok } from "../pdok/helpers.ts";
 import { fixtureText } from "./helpers.ts";
 
-const stations = buildStations(parseKnmiCsv(fixtureText("all-daily.csv")));
+const stations = buildStations(parseKnmiCsv(fixtureText("all-daily.csv")), "2026-12-21");
 const by = (code: number): Station => {
   const s = stations.find((x) => x.code === code);
   if (!s) throw new Error(`no ${code}`);
