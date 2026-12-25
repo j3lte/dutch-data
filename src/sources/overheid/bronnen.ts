@@ -20,8 +20,8 @@ export interface Bron {
   trefwoorden: string[];
   /**
    * Words and phrases that count on whole words only, so plurals are written out. The English ones, because the prefix
-   * and stem match of `trefwoorden` would let them hit Dutch words ("court" in "courtage"), and Dutch ones whose
-   * singular and plural would otherwise both score ("omgevingsvergunning", "omgevingsvergunningen").
+   * and stem match of `trefwoorden` would let them hit Dutch words ("court" in "courtage"), and Dutch ones that a
+   * shorter word in the question would hit ("verkeer" hits "verkeersongeluk", "verkeersongelukken", "verkeersdoden").
    */
   heleWoorden?: readonly string[];
   /**
@@ -71,7 +71,7 @@ export const BRONNEN: readonly Bron[] = [
       "kerncijfers", "wijken", "buurten", "gemeenten", "provincies", "corop", "gebiedsindeling", "energieverbruik",
       "gezondheid", "levensverwachting", "zorgkosten", "jeugdzorg", "wmo", "onderwijsniveau", "opleidingsniveau", "landbouw", "veestapel",
     ],
-    heleWoorden: ["statistics netherlands", "population", "inhabitants", "residents", "households", "immigration", "emigration", "immigrants", "births", "unemployment", "employment", "income", "poverty", "inflation", "consumer prices", "house prices", "housing stock", "gdp", "economy", "bankruptcies", "tourism", "livestock", "companies", "household", "inhabitant", "resident", "immigrant", "birth", "bankruptcy", "house price", "consumer price"],
+    heleWoorden: ["statistics netherlands", "population", "inhabitants", "residents", "households", "immigration", "emigration", "immigrants", "births", "unemployment", "employment", "income", "poverty", "inflation", "consumer prices", "house prices", "housing stock", "gdp", "economy", "bankruptcies", "tourism", "livestock", "companies", "household", "per huishouden", "inhabitant", "resident", "immigrant", "birth", "bankruptcy", "house price", "consumer price"],
     skill: { naam: "cbs-data", tools: "cbs_*", voorbeelden: ["zoek StatLine-tabellen op '<woorden>' en haal waarden per gemeente op", "bevolking/kerncijfers van een gemeente (bv. Utrecht)", "kerncijfers wijken en buurten (bv. buurt Jordaan)"] },
     api: { type: "OData v4 (v3 fallback)", basis: "https://datasets.cbs.nl/odata/v1/CBS/<tabel>", docs: "https://www.cbs.nl/nl-nl/onze-diensten/open-data", sleutel: "geen" },
     catalogusOrg: "centraal-bureau-voor-de-statistiek",
@@ -116,9 +116,9 @@ export const BRONNEN: readonly Bron[] = [
     wat: "Officiële bekendmakingen: Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad en Tractatenblad; verordeningen, regelingen en vergunningen (omgevingsvergunning, evenementenvergunning, verkeersbesluit).",
     trefwoorden: [
       "staatscourant", "staatsblad", "gemeenteblad", "provinciaal", "waterschapsblad", "bekendmaking", "bekendmakingen",
-      "publicatie", "verordening", "verkeersbesluit", "verkeersbesluiten", "vergunning", "regeling", "besluit", "officiele",
+      "publicatie", "verordening", "verkeersbesluit", "verkeersbesluiten", "vergunning", "omgevingsvergunning", "bouwvergunning", "regeling", "besluit", "officiele",
     ],
-    heleWoorden: ["permit", "permits", "building permit", "building permits", "environmental permit", "environmental permits", "event permit", "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision", "traffic decisions", "omgevingsvergunning", "omgevingsvergunningen", "bouwvergunning", "bouwvergunningen", "omgevingsvergunningaanvraag", "omgevingsvergunningsaanvraag", "omgevingsvergunningaanvragen", "official announcement", "official publication"],
+    heleWoorden: ["permit", "permits", "building permit", "building permits", "environmental permit", "environmental permits", "event permit", "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision", "traffic decisions", "vergunningen in de buurt", "omgevingsvergunningen in de buurt", "official announcement", "official publication"],
     // a residence or work permit is a figure about people, not a publication
     tellenNiet: [{ trefwoorden: ["permit", "permits"], bij: ["residence permit", "residence permits", "work permit", "work permits"] }],
     skill: { naam: "bekendmakingen", tools: "bekendmakingen_*", voorbeelden: ["bekendmakingen en vergunningen over '<woorden>' in Gemeenteblad of Staatscourant", "omgevingsvergunningen bij een adres of per gemeente (bv. Oudegracht Utrecht)", "tel bekendmakingen per gemeente, soort of blad (groepeerOp)", "tekst van één bekendmaking (bv. gmb-2026-594713)"] },
@@ -397,7 +397,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "Dienst Uitvoering Onderwijs",
     wat: "Scholen en vestigingen (adressen, BRIN), leerlingen- en studentenaantallen, examenresultaten, zittenblijvers, diploma's, per school/gemeente.",
     trefwoorden: ["duo", "school", "scholen", "basisschool", "middelbare", "leerlingen", "studenten", "examen", "examens", "slagingspercentage", "brin", "mbo", "hbo", "universiteit", "onderwijs", "diploma"],
-    heleWoorden: ["schools", "primary school", "primary schools", "secondary school", "secondary schools", "pupils", "students", "exam results", "pass rate", "pass rates", "university", "universities", "education", "pupil", "student", "exam result"],
+    heleWoorden: ["schools", "primary school", "primary schools", "secondary school", "secondary schools", "pupils", "students", "exam results", "pass rate", "pass rates", "university", "universities", "education", "pupil", "exam result"],
     api: { type: "CKAN datastore + CSV-downloads", basis: "https://onderwijsdata.duo.nl/api/3/action/package_search", docs: "https://onderwijsdata.duo.nl", sleutel: "geen" },
     catalogusOrg: "dienst-uitvoering-onderwijs",
     geverifieerd: "live",

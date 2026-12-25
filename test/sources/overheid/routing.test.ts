@@ -570,6 +570,10 @@ describe("routing English and Dutch questions", () => {
     const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
     expect(rank(route("cars per household"), Array(8).fill(cbsHit))[0]?.bron.id).toBe("cbs");
   });
+  test("a figure per huishouden is a CBS figure once the catalog agrees", () => {
+    const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+    expect(rank(route("afval per huishouden"), Array(8).fill(cbsHit))[0]?.bron.id).toBe("cbs");
+  });
   test.each<[string, string]>([
     ["car crashes", "rws-bron"],
     ["traffic fatalities", "rws-bron"],
@@ -629,6 +633,18 @@ describe("routing English and Dutch questions", () => {
     ["raadsvragen over vergunningen", "ori"],
     ["water board documents about dikes", "ori"],
     ["permits in Utrecht", "officiele-publicaties"],
+    ["omgevingsvergunningplichtig", "officiele-publicaties"],
+    ["omgevingsvergunningsvrij", "officiele-publicaties"],
+    ["omgevingsvergunningsaanvragen", "officiele-publicaties"],
+    ["bouwvergunningplichtig", "officiele-publicaties"],
+    ["vonnis over omgevingsvergunningen", "rechtspraak"],
+    ["vonnis over bouwvergunningen", "rechtspraak"],
+    ["wetgeving over omgevingsvergunningen", "wetten"],
+    ["raadsvragen over omgevingsvergunningen", "ori"],
+    ["omgevingsvergunningen in de buurt", "officiele-publicaties"],
+    ["vergunningen in de buurt", "officiele-publicaties"],
+    ["inkomen van een student", "cbs"],
+    ["wet over huishouden", "wetten"],
   ])("%s → %s", (q, want) => {
     expect(top(q)).toBe(want);
   });
