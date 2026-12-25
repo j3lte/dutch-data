@@ -391,7 +391,7 @@ export const BRONNEN: readonly Bron[] = [
       "stand on peat", "stand on clay", "stand on sand", "is there peat", "is there clay", "is there sand", "peat under", "clay under", "sand under",
       // whole questions that no rule below switches off: a permit or a river beside them does not change what is asked
       "hoe diep is het grondwater", "hoe diep zit het grondwater", "hoe hoog staat het grondwater", "hoe hoog komt het grondwater", "how deep is the groundwater", "groundwater level", "groundwater levels",
-      "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn", "elevation of my",
+      "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn", "elevation of my house", "elevation of my home", "elevation of my street", "elevation of my address",
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
       "huis boven nap", "huis onder nap", "adres boven nap", "meter boven nap", "meter onder nap", "t o v nap", "ten opzichte van nap", "above nap", "below nap",
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",

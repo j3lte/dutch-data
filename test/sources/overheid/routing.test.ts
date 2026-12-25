@@ -8,7 +8,7 @@ import { toHit } from "../../../src/sources/overheid/catalog.ts";
 import { EDGES, topicOnly } from "../../../src/sources/overheid/kaartzoek.ts";
 import type { PdokHit } from "../../../src/sources/overheid/pdok-match.ts";
 import { advise, bronVoor, bronView, hitView, nietOpen, rank, route } from "../../../src/sources/overheid/routing.ts";
-import { fmt, label, licentie, sameWord, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
+import { fmt, label, licentie, phraseText, sameWord, terms, tokMatch } from "../../../src/sources/overheid/text.ts";
 
 const FT = "http://publications.europa.eu/resource/authority/file-type/";
 
@@ -232,6 +232,7 @@ describe("routing to the BRO (bodem)", () => {
     "welke bodemsoort is er in Gouda",
     "wat zit er in de ondergrond van Gouda",
     "hoe hoog ligt Dam 1 t.o.v. NAP",
+    "Hoe hoog ligt de grond t. o. v. NAP in Gouda",
     "hoogte van mijn adres ten opzichte van NAP",
     "grondwaterstand t.o.v. NAP bij de dijk in Lent",
     "Welke grondsoort heeft de grond onder mijn woning?",
@@ -287,7 +288,7 @@ describe("routing to the BRO (bodem)", () => {
     "ground height at an address",
     "elevation at Dam 1",
     "what is the elevation of my house",
-    "elevation of my house near the water",
+    ...["house", "home", "street", "address"].map((w) => `elevation of my ${w} near the water`),
     "groundwater and elevation at Dam 1",
     "elevation above sea level at Dam 1",
     "surface elevation at Dam 1",
@@ -349,6 +350,8 @@ describe("routing to the BRO (bodem)", () => {
     "sea surface elevation",
     "elevation at the bridge",
     "elevation of the bridge over the Maas",
+    "What is the elevation of my roof",
+    "elevation of my building in The Hague",
     // the bare words bodem, grond and ground say too little
     "Is de bodem vervuild bij Dam 1 Amsterdam?",
     "Zit er PFAS in de bodem bij mijn huis?",
@@ -1491,6 +1494,19 @@ describe("the search words of a question for a map layer", () => {
     expect(startsIn("a.....")).toEqual([1]);
     expect(startsIn("a'....")).toEqual([1]);
     expect(topicOnly("kaartlaag bomenkap.....")).toEqual(["bomenkap"]);
+  });
+});
+
+describe("phrases stop at the end of a sentence", () => {
+  test.each([
+    ["Ik zoek open. Data is er niet.", " ik zoek open . data is er niet "],
+    ["Is het open? Data graag", " is het open . data graag "],
+    ["Het is open! Data graag", " het is open . data graag "],
+    ["max. bouwhoogte", " max bouwhoogte "], // no capital: an abbreviation
+    ["hoogte t.o.v. NAP", " hoogte t o v nap "],
+    ["hoogte t. o. v. NAP", " hoogte t o v nap "],
+  ])("%s", (q, text) => {
+    expect(phraseText(q)).toBe(text);
   });
 });
 

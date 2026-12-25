@@ -93,8 +93,8 @@ export function sameWord(a: string, b: string): boolean {
   return inflects(a, b) || inflects(b, a);
 }
 
-/** The last stop of an abbreviation ("t.o.v. NAP") ends no sentence. */
-const SENTENCE_END = /(?<!\.\p{L})[.?!]\s+(?=\p{Lu})/u;
+/** The last stop of an abbreviation ("t.o.v. NAP", "t. o. v. NAP") ends no sentence. */
+const SENTENCE_END = /(?<![.\s]\p{L})[.?!]\s+(?=\p{Lu})/u;
 
 /**
  * Question as " w1 w2 … " for phrase matching: punctuation dropped, so "Eerste Kamer?" still matches "eerste kamer". A

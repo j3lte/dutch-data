@@ -122,7 +122,7 @@ function bestKeyword(q: Question, { word, parts }: Word, keywords: Keywords): Co
     if (score <= (best?.score ?? 0)) continue;
     const place = PLACE_WORDS.has(part);
     const decision = DECISION_WORDS.has(part);
-    const buiten = decision && sameWord(keyword, part) ? 2 : score;
+    const buiten = decision ? 2 : score;
     best = { keyword, score, place, eigen: place || decision ? 0 : score, at: q.text.indexOf(` ${word} `), woorden: [word], buiten };
   }
   return best;
