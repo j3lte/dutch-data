@@ -1,13 +1,14 @@
 ---
 name: overheid-data
-description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the source's own skill when one covers it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat and officiële publicaties. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
+description: Decide which Dutch government open data source or API answers a data need, and how to access it — routes to the source's own skill when one covers it, otherwise finds the dataset in the data.overheid.nl catalog (~21 000 datasets, CKAN) with endpoint, license and access restrictions, and queries it through its own API (RDW Socrata, ArcGIS, PDOK OGC API/WFS). Also reads the value of a map layer (WMS) at one address or point, such as heat, noise, height, soil or flood depth ("hitte-eiland op mijn adres", "geluidbelasting volgens de kaart bij …"). Covers PDOK BGT/BRT, other RDW datasets, KNMI radar/forecasts, Rijkswaterstaat and officiële publicaties. Use whenever the user asks where/how to get Dutch government data ("is er open data over…", "welke API heeft…", "waar vind ik gegevens over laadpalen/bomen/parkeren", "waterstanden opvragen", "TenderNed-datasets downloaden", "gemeentegrenzen als GeoJSON", "zoek op data.overheid.nl"), or before writing code against an unfamiliar Dutch government source.
 ---
 
 # Overheid open data: welke bron, welke API?
 
 Discovery layer: the **data.overheid.nl** catalog (CKAN 2.8 Action API, DCAT-AP-DONL, public, no key) plus a curated
 registry of the sources that matter — several of which aren't in the catalog (Tweede Kamer) or are listed there with
-stale URLs (old `*.basisregistraties.overheid.nl`). Plus one query tool that speaks five dataset protocols.
+stale URLs (old `*.basisregistraties.overheid.nl`). Plus one query tool: rows through five dataset protocols, or one
+place of a WMS map layer.
 
 Vehicle questions (what a kenteken is, APK, recalls, counts of registered vehicles, parking garages, paid and permit parking zones) go to the `rdw`
 skill (`rdw_vehicle`, `rdw_apk`, `rdw_fleet_count`, `rdw_parking`, `rdw_parking_now`). Other RDW datasets stay here, through
@@ -82,6 +83,7 @@ Connect the server:
 | One dataset: all resources, endpoint, license, contact | `overheid_dataset` id `"<naam>"` (or the data.overheid.nl URL) |
 | Fields of a dataset's API | `overheid_query` dataset `"<naam>"`, schema true |
 | Rows through the dataset's own API (Socrata, ArcGIS, OGC API, WFS, CSV) | `overheid_query` dataset `"<naam>"`, filter `["veld=waarde"]`, select `["a","b"]`, limit 25 |
+| Value of a map layer (WMS) at one address or point | `overheid_query` dataset `"<naam>"`, point `"<address>"`, `"lat,lon"` or RD `"x,y"` |
 | Count / group / aggregate, server-side where possible | `overheid_query` dataset `"hilversum-agol-laadpalen-voorkeurslocaties"`, filter `["charging_points>=1"]`, group `["city"]`, limit 10 · count true · agg `"sum:veld"` |
 | Pick layer / resource, geometry | layer `"gemeentegebied"` · resource `"2024"` (number or name part) · geo true (GeoJSON; keep limit small) |
 | The curated source list / one source (no network call) | `overheid_sources` · query `"weer"` · query `"rdw"`, `"knmi"`, `"rws-water"`, `"ori"` (points to raad_*), `"open-overheid"`, `"tenderned"`, `"rijksfinancien"` |
@@ -102,7 +104,8 @@ Catalog filters (`overheid_route`, `overheid_search_datasets`):
 `tweede-kamer` (tk_* tools), `rechtspraak` (rechtspraak_* tools), `ogc-api`, `wfs`, `wms`, `wcs`, `atom`, `socrata`
 (RDW: `endpoint` = SODA resource, `tabel` = 4x4 id), `arcgis` (FeatureServer/MapServer), `sparql`, `download` (direct
 file), `webpagina` (only a landing page — no machine access found), `vervallen` (the catalog only links a service
-that no longer exists: don't call it; take the alternative from `let` or look elsewhere).
+that no longer exists: don't call it; take the alternative from `let` or look elsewhere). A record with a live WMS
+resource can be read with `point`, whatever its type says.
 
 `pdok` (`overheid_route`, `overheid_search_datasets`): nationwide PDOK OGC APIs matching the words, each with
 `endpoint`. Query that with `overheid_query` (dataset = the endpoint) rather than one province's copy in the catalog.
@@ -110,7 +113,7 @@ A note in its place says when the list could not be checked; next to it, that it
 with filters other than `apiOnly`/`openOnly`, and with `recent`. A record of the Nationaal Georegister with dead links,
 or without a queryable route, points at the PDOK API with the same title (`let` says so).
 
-## `overheid_query`: one interface, five protocols
+## `overheid_query`: rows through five protocols
 
 Resolves the dataset's access type from the catalog (or takes an endpoint URL with `type`, or an RDW 4x4 id). `filter`
 `~` = contains, literally: `%`, `_` and `*` are not wildcards; one condition per item. On big tables `~` scans every
@@ -160,6 +163,45 @@ a bare name that fits several layers is an error that lists their full names.
   characters; when the whole reply is needed and a shell is available, the refusal names the CLI command with
   `--full` that writes it to a file: read parts of that file (`jq`, `head`), never the whole file into the chat.
 - Cite `request` (the exact upstream URL) and the catalog page.
+
+## One place on a map: `point`
+
+For "what does the map say here": heat, noise, height, soil, flood depth and other WMS layers. It reads one place; it
+gives no rows, counts or totals.
+
+Known maps, no search needed (`overheid_route` gives the same calls):
+
+| Topic | `dataset` | `layer` |
+|---|---|---|
+| Urban heat island | `30398-stedelijk-hitte-eiland-effect--uhi--in-nederland` | |
+| Cooling by green and water | `30399-verkoelend-effect-van-groen-en-blauw` | |
+| Noise, all sources (Lden) | `7133-geluid-in-nederland--lden-` | `rivm_Geluid_lden_allebronnen_actueel` |
+| Road traffic noise (Lden) | `5589-geluid-in-nederland-van-wegverkeer--lden-` | `rivm_20250101_Geluid_lden_wegverkeer_2022` |
+| Ground height (AHN, m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0` | `dtm_05m` |
+| Soil type (bodemkaart; larger older built-up areas are mapped as built-up, without a soil type) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0` | `soilarea` |
+
+1. Other topics: find the dataset with topic words only, without the address: an address in the question makes the catalog search
+   worse (`overheid_route` question `"<topic> kaart"`).
+2. `overheid_query` dataset `"<naam>"` (or a WMS URL), point `"<address>"`, `"lat,lon"` or RD `"x,y"`. An area name
+   such as a gemeente is refused. When the error lists several layers or services, pass `layer` or `resource`; of
+   several map versions of a record, take the newest that fits and say which year.
+
+`point` does not go with `schema`, `filter`, `where`, `select`, `group`, `agg`, `order`, `offset`, `count`, `bbox`,
+`geo`, `gebied` or `type`.
+
+The answer has `laag`, `punt`, `request` and, by kind of layer: `waarde` with `veld` (raster; `cel` = centre of the
+cell, `klasse` = its legend class, when the service gives them), `waarden` (several bands: usually the colours of the
+picture, no measurement) or `objecten` (polygons and other features at the point). Read `let`, and:
+
+- Unit and year are not in the answer: take them from `omschrijving`, the titles or `overheid_dataset`, else say they
+  are unknown.
+- `waarde: null` = no data or outside the map, never 0. With `ruweWaarde` the code is doubtful (often "no data"):
+  don't report it as a value.
+- A point on the edge of a cell: `let` gives the range of the cells around it.
+- One cell or polygon is no average of a street or buurt.
+- An address is geocoded to its BAG point, often inside a building: some layers (ground height) have no data there.
+- A modelled map is no measurement at that spot: say which it is.
+- Cite `request` and the dataset page.
 
 ## API keys
 

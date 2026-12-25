@@ -389,6 +389,13 @@ describe("classify", () => {
     const geo = toHit({ name: "x", title: "x", organization: "nationaalgeoregister-nl", res_format: [`${FT}WFS_SRVC`], res_url: ["https://geo.rijkswaterstaat.nl/wfs"] });
     expect(bronVoor(geo)).toBeUndefined(); // NGR ≠ PDOK
   });
+  test("a later CSV passes over an earlier file only when its address says csv", () => {
+    const of = (csv: string) => classify({ name: "x", res_format: [`${FT}XML`, `${FT}CSV`], res_url: ["https://x.nl/a.xml", csv] }).endpoint;
+    expect(of("https://x.nl/a.csv")).toBe("https://x.nl/a.csv");
+    expect(of("https://x.nl/download?format=csv")).toBe("https://x.nl/download?format=csv");
+    expect(of("https://x.nl/api/organisaties")).toBe("https://x.nl/a.xml");
+    expect(of("https://csv.x.nl/organisaties")).toBe("https://x.nl/a.xml");
+  });
   test("RDW datasets the rdw tools read name those tools; other RDW sets do not", () => {
     const pinned = classify({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/m9d7-ebf2" });
     expect(pinned).toEqual({ type: "socrata", endpoint: "https://opendata.rdw.nl/resource/m9d7-ebf2.json", tabel: "m9d7-ebf2", skill: "rdw: rdw_vehicle, rdw_fleet_count" });
@@ -473,6 +480,7 @@ describe("routing English and Dutch questions", () => {
     ["rijksfinancien", "hoe hoog is de rijksbegroting van Defensie", "what is the government budget for Defence"],
     ["rivm", "hoeveel mensen roken in Enschede", "what is the smoking rate in Enschede"],
     ["ndw", "staat er file op de A12", "is there a traffic jam on the A12"],
+    ["kaartlagen", "wat is de geluidbelasting op mijn adres", "what does the noise map show here"],
     ["gemeenten", "waar staan de afvalcontainers", "where are the waste containers"],
     ["dataoverheid", "welke datasets staan in de catalogus", "what is in the Dutch data catalogue"],
     ["api-register", "welke openapi specificaties zijn er voor developers", "which APIs are in the API register"],
@@ -846,5 +854,207 @@ describe("one word in more forms, and words that only say where or who", () => {
     const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
     expect(top(PARK)).toBe("rdw");
     expect(rank(route(PARK), Array(8).fill(cbsHit))[0]?.bron.id).toBe("rdw");
+  });
+});
+
+describe("one place on a map: the ready call", () => {
+  const HEAT = 'dataset: "30398-stedelijk-hitte-eiland-effect--uhi--in-nederland", point:';
+  const COOL = 'dataset: "30399-verkoelend-effect-van-groen-en-blauw", point:';
+  const NOISE = 'dataset: "7133-geluid-in-nederland--lden-", layer: "rivm_Geluid_lden_allebronnen_actueel", point:';
+  const ROAD = 'dataset: "5589-geluid-in-nederland-van-wegverkeer--lden-", layer: "rivm_20250101_Geluid_lden_wegverkeer_2022", point:';
+  const AHN = 'dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0", layer: "dtm_05m", point:';
+  const SOIL = 'dataset: "https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0", layer: "soilarea", point:';
+  const tips = (q: string) => advise(route(q), [], [], terms(q), CONFIG);
+
+  test.each<[string, string]>([
+    ["heat island at my address", HEAT],
+    ["hitte-eiland op mijn adres", HEAT],
+    ["hitte-eilandeffect op dit punt", HEAT],
+    ["cooling effect of green near my house", COOL],
+    ["verkoelend effect van groen op mijn adres", COOL],
+    ["geluidbelasting op mijn adres", NOISE],
+    ["how many decibel is it at this address", NOISE],
+    ["how loud is road traffic noise at my house", ROAD],
+    ["geluidbelasting van wegverkeer op mijn adres", ROAD],
+    ["maaiveldhoogte op een punt", AHN],
+    ["maaiveldhoogte op mijn adres", AHN],
+    ["ground height at an address", AHN],
+    ["bodemkaart op mijn adres", SOIL],
+    ["what is the soil type at this address", SOIL],
+  ])("%s", (q, call) => {
+    expect(tips(q)[0]).toContain(`overheid_query {${call} "<adres of lat,lon>"}`);
+  });
+  test.each([
+    "hittegolf juli 2019",
+    "geluidsoverlast van buren per gemeente",
+    "building height allowed at my address",
+    "files op de A2",
+    "grondwaterstand",
+    "geluidsregels in het omgevingsplan",
+    "welke geluidbelasting mag volgens de omgevingswet",
+    "noise nuisance reports per neighbourhood",
+  ])("%s gets none", (q) => {
+    expect(tips(q)[0] ?? "").not.toContain("point:");
+  });
+  test("directly after a sibling the catalog puts first", () => {
+    const ws = terms("geluidbelasting op mijn adres");
+    const ms = route("geluidbelasting op mijn adres");
+    const rivm = { bron: BRON_BY_ID.get("rivm")!, score: 9, op: [] };
+    const out = advise([rivm, ...ms.filter((m) => m.bron.id !== "rivm")], [], [], ws, CONFIG);
+    expect(out[0]).toContain("skill rivm");
+    expect(out[1]).toContain(NOISE);
+  });
+  test("no second, bare map call for the dataset of the ready one", () => {
+    const hit = hitView(toHit({ name: "7133-geluid-in-nederland--lden-", title: "t" }));
+    const q = "geluidbelasting op mijn adres";
+    const out = advise(route(q), [hit], [], terms(q), CONFIG, undefined, new Set([hit.naam]));
+    expect(out.filter((t) => t.includes(`"${hit.naam}", point`))).toEqual([]);
+    expect(out.filter((t) => t.startsWith("Kaartlaag (WMS)"))).toHaveLength(1);
+  });
+  test.each([
+    "wat is de geluidbelasting in decibel door wegverkeerslawaai op mijn adres",
+    "Hoeveel decibel verkeerslawaai is er op de geluidkaart bij Neude 11?",
+    "noise map: how many decibel of traffic noise at my house",
+  ])("the narrower topic wins over more words of the wider one: %s", (q) => {
+    expect(tips(q)[0]).toContain(ROAD);
+  });
+  test("the tip for noise of all sources says it is the total", () => {
+    expect(tips("geluidbelasting op mijn adres")[0]).toContain("totaal van alle bronnen");
+  });
+  test.each(["overstromingsdiepte op mijn adres", "waterdiepte bij een overstroming bij Neude 11", "flood depth at my address"])("%s goes to the map search", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("kaartlagen");
+    expect(tips(q)[0]).toContain('overheid_search_datasets {query: "');
+    expect(tips(q)[0]).toContain('formats: ["WMS"]');
+  });
+});
+
+describe("a map word in a question about another subject", () => {
+  const tips = (q: string) => advise(route(q), [], [], terms(q), CONFIG);
+  const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+  const ids = (ms: readonly { bron: { id: string } }[]) => ms.map((m) => m.bron.id);
+
+  test.each<[string, string]>([
+    ["hoeveel mensen ervaren hinder van geluid van wegverkeer", "rivm"],
+    ["ernstige geluidhinder door verkeerslawaai per wijk", "rivm"],
+    ["raadsvoorstel geluidbelasting wegverkeer Utrecht", "ori"],
+    ["uitspraken over geluidbelasting wegverkeer", "rechtspraak"],
+    ["parliament questions about road noise", "tweede-kamer"],
+    ["wet geluidbelasting wegverkeer", "wetten"],
+    ["Woo documents on traffic noise", "open-overheid"],
+    ["tenders for noise maps", "tenderned"],
+    ["algoritme voor geluidbelasting wegverkeer", "algoritmeregister"],
+    ["How much traffic noise does the environmental plan allow at Dam 1?", "dso"],
+    ["temperature in the urban heat island last summer", "knmi-klimatologie"],
+    ["files A2 en geluid van wegverkeer", "ndw"],
+  ])("%s → %s, the map call second", (q, want) => {
+    const ms = route(q);
+    expect(ids(ms).slice(0, 2)).toEqual([want, "kaartlagen"]);
+    expect(tips(q)[1]).toContain('overheid_query {dataset: "');
+    expect(tips(q)[1]).toContain("point:");
+    const ranked = rank(ms, Array(8).fill(cbsHit));
+    expect(ids(ranked)).toContain("kaartlagen");
+    expect(ids(ranked).indexOf("kaartlagen")).toBeGreaterThan(ids(ranked).indexOf(want));
+  });
+
+  test("the map stays among the four when the catalog lifts others above it", () => {
+    const q = "uitspraken over geluidbelasting wegverkeer";
+    const bron = (id: string, score: number) => ({ bron: BRON_BY_ID.get(id)!, score, op: [], eigen: 0, buiten: 0, sterkste: 0, positie: 0 });
+    const ranked = rank([...route(q), bron("cbs", 9), bron("politie", 8), bron("duo", 7)], []);
+    expect(ids(ranked)).toEqual(["cbs", "politie", "duo", "kaartlagen"]);
+  });
+
+  test.each<[string, string]>([
+    ["hitte-eiland op Dam 1", "30398"],
+    ["urban heat at Coolsingel 40", "30398"],
+    ["Hoeveel verkoeling geven groen en water rond Domplein 1 in Utrecht", "30399"],
+    ["cooling effect of green and water at Dam 1", "30399"],
+    ["geluidbelasting op Dam 1", "7133"],
+    ["noise level at Dam 1 Amsterdam", "7133"],
+    ["noise levels at Coolsingel 40", "7133"],
+    ["geluidniveau op Dam 1", "7133"],
+    ["hoeveel geluid is er op Dam 1", "7133"],
+    ["Wat is de geluidbelasting van het wegverkeer op Coolsingel 40?", "5589"],
+    ["geluidsbelasting door wegverkeer op Dam 1", "5589"],
+    ["geluidsbelasting wegverkeer op Dam 1", "5589"],
+    ["road noise at Dam 1", "5589"],
+    ["wat is de maaiveldhoogte op Coolsingel 40", "rws/ahn"],
+    ["elevation at Dam 1", "rws/ahn"],
+    ["soil type at 52.09, 5.12", "bro-bodemkaart"],
+    ["bodemtype op Dam 1", "bro-bodemkaart"],
+  ])("one place, the map first: %s", (q, dataset) => {
+    expect(ids(route(q))[0]).toBe("kaartlagen");
+    expect(ids(rank(route(q), Array(8).fill(cbsHit)))[0]).toBe("kaartlagen");
+    expect(tips(q)[0]).toContain(dataset);
+  });
+
+  test("the flood search uses the words the catalog has", () => {
+    expect(tips("flood depth at Dam 1")[0]).toContain('overheid_search_datasets {query: "overstromingsdiepte", ');
+    expect(tips("waterdiepte bij een overstroming bij Neude 11")[0]).toContain('{query: "overstromingsdiepte", ');
+  });
+  test.each(["kaartlaag bomenkap", "kaartlagen over bomenkap"])("%s: the search uses the other words, not 'kaartlaag'", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("kaartlagen");
+    expect(tips(q)[0]).toContain('overheid_search_datasets {query: "bomenkap", ');
+  });
+});
+
+describe("words that are about a map only in some questions", () => {
+  const top = (q: string) => route(q)[0]?.bron.id;
+  const tips = (q: string) => advise(route(q), [], [], terms(q), CONFIG);
+
+  test.each<[string, string]>([
+    ["hinder door wegwerkzaamheden op de A12", "ndw"],
+    ["hinder door file op de A2", "ndw"],
+    ["onrechtmatige hinder artikel 5:37 BW", "wetten"],
+    ["hinder van drugs en overlast", "politie"],
+    ["hinder van bouwwerkzaamheden vergunning", "officiele-publicaties"],
+    ["geluidshinder windturbines Kamervragen", "tweede-kamer"],
+    ["nuisance from road noise", "rivm"],
+    ["nuisance from traffic noise in Utrecht", "rivm"],
+    ["how many people are annoyed by road noise", "rivm"],
+    ["geluidbelasting vergunning evenement", "officiele-publicaties"],
+    ["besluit geluidbelasting wegverkeer", "officiele-publicaties"],
+    ["Besluit hogere waarden geluidsbelasting Utrecht", "officiele-publicaties"],
+    ["bodemkaart bouwvergunning", "officiele-publicaties"],
+    ["noise level limits for a festival permit", "officiele-publicaties"],
+    ["waar kan ik verkoeling zoeken in het water", "rws-water"],
+    ["verkoeling arbeidsmarkt cijfers", "cbs"],
+    ["wanneer komt er verkoeling na de hitte", "knmi-klimatologie"],
+    ["hoeveel geluid mag een warmtepomp maken", "rivm"],
+  ])("%s → %s", (q, want) => {
+    expect(top(q)).toBe(want);
+  });
+  test.each(["elevation of the bridge over the Maas", "wave elevation", "verkoeling in de kantine", "hoeveel geluid mag een warmtepomp maken"])("%s gets no map call", (q) => {
+    expect(tips(q).join("\n")).not.toContain("point:");
+  });
+  test.each<[string, string]>([
+    ["Hoeveel verkoeling geven de bomen en het water rond Domplein 1 in Utrecht volgens de landelijke kaart?", "30399"],
+    ["verkoeling door bomen op Dam 1", "30399"],
+    ["how much verkoeling from trees at Dam 1", "30399"],
+    ["elevation at Dam 1", "rws/ahn"],
+    ["what is the elevation of my house", "rws/ahn"],
+    ["surface elevation at Dam 1", "rws/ahn"],
+  ])("one place, the map first: %s", (q, dataset) => {
+    expect(top(q)).toBe("kaartlagen");
+    expect(tips(q)[0]).toContain(dataset);
+  });
+
+  test.each<[string, string]>([
+    ["Welke kaartlaag toont de bomenkap op Stadsplateau 1 in Utrecht?", "toont bomenkap"],
+    ["kaartlaag bomenkap bij 52.09, 5.12 en 3511 CE 's-Hertogenbosch", "bomenkap"],
+    ["Bomenkap kaartlaag", "bomenkap"],
+  ])("%s searches without the address", (q, words) => {
+    const tip = tips(q).find((t) => t.startsWith("Kaartlaag (WMS), zoek"));
+    expect(tip).toContain(`overheid_search_datasets {query: "${words}", `);
+  });
+});
+
+describe("the skill's table of known maps", () => {
+  test("lists the same dataset and layer pairs as the route's topics", async () => {
+    const skill = await Bun.file(new URL("../../../skills/overheid-data/SKILL.md", import.meta.url)).text();
+    const table = skill.slice(skill.indexOf("| Topic | `dataset` | `layer` |"));
+    const rows = table.slice(0, table.indexOf("\n\n")).split("\n").slice(2);
+    const listed = rows.map((r) => r.split("|").slice(2, 4).map((c) => c.trim().replaceAll("`", "")).join(" "));
+    const topics = (BRON_BY_ID.get("kaartlagen")?.onderwerpen ?? []).map((o) => `${o.dataset} ${o.layer ?? ""}`);
+    expect(listed.sort()).toEqual(topics.sort());
   });
 });

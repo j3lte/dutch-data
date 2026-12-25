@@ -4,6 +4,9 @@
  */
 import { UpstreamError } from "../../src/core/errors.ts";
 import { inPoly, parseWkt } from "../../src/lib/geo.ts";
+import { wmsLinks, type CkanPackage } from "../../src/sources/overheid/access.ts";
+import { BRON_BY_ID } from "../../src/sources/overheid/bronnen.ts";
+import { isNewer } from "../../src/sources/overheid/kaartversie.ts";
 import { assert, callTool, type LiveCase, rejects } from "./index.ts";
 
 type Obj = Record<string, unknown>;
@@ -300,6 +303,63 @@ export const cases: LiveCase[] = [
       const rows = arr(r.rijen);
       const n = (x: Obj | undefined) => Number(x?.["Aantal ontvangen in opvang"]);
       assert(rows.length === 3 && n(rows[0]) >= n(rows[1]), "CSV rows not ordered");
+    },
+  },
+  {
+    name: "point: a heat map by dataset name (GeoServer raster)",
+    async run() {
+      const r = obj(await callTool("overheid_query", { dataset: "30398-stedelijk-hitte-eiland-effect--uhi--in-nederland", point: "136700,455850" }));
+      assert(r.type === "wms" && Math.abs(Number(r.waarde) - 2.186876) < 1e-5, `waarde ${String(r.waarde)}`);
+      assert(String(r.let).includes("eenheid en jaar"), `let ${String(r.let)}`);
+    },
+  },
+  {
+    name: "point: AHN height by URL and layer, and no data under a building (MapServer raster)",
+    async run() {
+      const ahn = { dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0", layer: "dtm_05m" };
+      const r = obj(await callTool("overheid_query", { ...ahn, point: "140000.25,455000.25" }));
+      assert(Math.abs(Number(r.waarde) - 2.0363) < 1e-6, `waarde ${String(r.waarde)}`);
+      const none = obj(await callTool("overheid_query", { ...ahn, point: "121392.52,487418.75" }));
+      assert(none.waarde === null && String(none.let).includes("geen data"), `waarde ${String(none.waarde)}`);
+    },
+  },
+  {
+    name: "point: AHN height by WGS84 point, at a cell edge too (MapServer degree boxes)",
+    async run() {
+      const ahn = { dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0", layer: "dtm_05m" };
+      const at = async (point: string) => obj(await callTool("overheid_query", { ...ahn, point }));
+      const utrecht = await at("52.0907,5.1214");
+      assert(utrecht.waarde === null && String(utrecht.let).includes("geen data"), `waarde ${String(utrecht.waarde)}`);
+      // 4 cm north and 2 cm south of the cell edge at latitude 52.0830653
+      for (const [point, height] of [["52.0830657,5.168370866", 2.0363], ["52.0830651,5.168370866", 2.0371]] as const) {
+        const r = await at(point);
+        assert(Math.abs(Number(r.waarde) - height) < 1e-4, `${point}: waarde ${String(r.waarde)}`);
+      }
+    },
+  },
+  {
+    name: "point: a polygon layer",
+    async run() {
+      const dataset = "81524-groenpercentage-per-gemeente-wijk-buurt";
+      await rejects(callTool("overheid_query", { dataset, point: "52.0907,5.1214" }), /names several layers/);
+      const r = obj(await callTool("overheid_query", { dataset, point: "52.0907,5.1214", layer: "rivm_2022_groenpercentage_kaart_per_gemeente" }));
+      assert(Number(r.totaal) === 1 && JSON.stringify(r.objecten).includes("Utrecht"), `objecten ${JSON.stringify(r.objecten)}`);
+    },
+  },
+  {
+    name: "point: the ready call of every other map topic answers",
+    async run() {
+      // heat and AHN have their own cases above, with values
+      const topics = (BRON_BY_ID.get("kaartlagen")?.onderwerpen ?? []).filter((o) => !/30398|ahn/.test(o.dataset));
+      assert(topics.length === 4, `${topics.length} topics`);
+      for (const { naam, dataset, layer } of topics) {
+        const r = obj(await callTool("overheid_query", { dataset, point: "52.0907,5.1214", ...(layer ? { layer } : {}) }));
+        assert(r.type === "wms" && (!layer || r.laag === layer) && ("waarde" in r || "waarden" in r || "objecten" in r), `${naam}: ${JSON.stringify(r).slice(0, 300)}`);
+        if (dataset.startsWith("https:")) continue;
+        const record = (await callTool("overheid_ckan", { action: "package_show", params: `id=${dataset}` })) as CkanPackage;
+        const newer = wmsLinks(record).flatMap((l) => [l.naam, ...l.lagen]).filter((n) => isNewer(n, String(r.laag), new Date().getFullYear()));
+        assert(!newer.length, `${naam}: the record names a newer layer (${newer.join(", ")}) than the topic's "${String(r.laag)}": update KAART_ONDERWERPEN and the SKILL.md table`);
+      }
     },
   },
   {

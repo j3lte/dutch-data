@@ -8,6 +8,7 @@ import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { closest } from "../../lib/closest.ts";
+import { localName } from "../../lib/xml-name.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
 import type { WfsNames } from "./access.ts";
@@ -77,11 +78,6 @@ const featureTypes = Effect.fn("overheid.featureTypes")(function* (base: string)
   if (!types.length) return yield* inputError(`no FeatureTypes in ${url}`, "Is this a WFS endpoint? Check the dataset's resources with overheid_dataset.");
   return [...new Set(types)];
 });
-
-/** The part of a feature type name after its prefix. */
-function localName(name: string): string {
-  return name.slice(name.lastIndexOf(":") + 1);
-}
 
 function byLocalName(types: readonly string[]): Map<string, string[]> {
   const out = new Map<string, string[]>();

@@ -7,7 +7,8 @@ import { Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
 import { inNetherlands, parsePoint, type ParsedPoint } from "../../lib/rd.ts";
 import { findAddressDoc, reversePage, type AdresDoc, type DocsPage, type PdokDoc, type ReversePoint } from "../shared/pdok.ts";
-import { AREA_FL, AREA_TYPES, areaOf, CRS_PUNT, LICENCE_BRK, LOC_CALLER, MAX_ITEMS, neitherPointNorAddress, puntFromRd, puntFromWgs84, puntOf, type AreaRef, type AreaType, type Punt } from "./client.ts";
+import { AREA_FL, AREA_TYPES, areaOf, CRS_PUNT, LICENCE_BRK, LOC_CALLER, MAX_ITEMS, neitherPointNorAddress, puntOf, type AreaRef, type AreaType } from "./client.ts";
+import { puntFromRd, puntFromWgs84, type Punt } from "../shared/point.ts";
 import type { PdokFn } from "./types.ts";
 
 /** An address within this many metres is named as the nearest one. */

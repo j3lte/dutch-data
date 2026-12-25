@@ -8,7 +8,8 @@ import { inputError } from "../../core/errors.ts";
 import { parseWkt, type Geometry } from "../../lib/geo.ts";
 import { inNetherlands, parsePoint, type ParsedPoint } from "../../lib/rd.ts";
 import { linkedParcels, quote, reversePage, searchFree, type AdresDoc, type PdokDoc } from "../shared/pdok.ts";
-import { CRS_GEOMETRY, CRS_PUNT, GEOMETRY_DECIMALS, LOC_CALLER, MAX_ITEMS, neitherPointNorAddress, puntOf, thinGeometry, type Punt } from "./client.ts";
+import { CRS_GEOMETRY, CRS_PUNT, LOC_CALLER, MAX_ITEMS, neitherPointNorAddress, puntOf, thinGeometry } from "./client.ts";
+import { GEOMETRY_DECIMALS, type Punt } from "../shared/point.ts";
 import type { Pdok, PdokFn } from "./types.ts";
 
 const LICENCE = "CC BY 4.0, Kadaster";

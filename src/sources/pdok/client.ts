@@ -8,7 +8,7 @@ import { DID_YOU_MEAN, noHuisnummerMessage, notFoundMessage, type PdokCaller } f
 import type { Pdok } from "./types.ts";
 import { simplifyGeometry, wktPoint, type Geometry } from "../../lib/geo.ts";
 import { round } from "../../lib/numbers.ts";
-import { rdToWgs84, wgs84ToRd } from "../../lib/rd.ts";
+import { GEOMETRY_DECIMALS, puntFromWgs84, RD_DECIMALS, type Punt } from "../shared/point.ts";
 
 export const SOURCE = "pdok";
 /** Locatieserver: addresses, areas, parcels by name or point. */
@@ -24,31 +24,9 @@ export const DAY_S = 86_400;
 export const CRS_PUNT = "punt: lat/lon WGS84 (EPSG:4326) en x/y RD (EPSG:28992)";
 export const CRS_GEOMETRY = "geometrie: GeoJSON, lon/lat WGS84 (EPSG:4326)";
 
-/** A point in both systems the Dutch data uses. */
-export interface Punt {
-  lat: number;
-  lon: number;
-  x: number;
-  y: number;
-}
-
-/** Decimals of a coordinate kept in answers: 6 of a degree is 0.1 m (1 of an RD metre); more digits would only claim precision. */
-export const GEOMETRY_DECIMALS = 6;
-export const RD_DECIMALS = 1;
-
 /** A geometry thinned to 0.1 m (`decimals` 6 for degrees, 1 for RD metres). */
 export function thinGeometry(g: Geometry, decimals = GEOMETRY_DECIMALS): Geometry {
   return simplifyGeometry(g, decimals) ?? g;
-}
-
-export function puntFromWgs84(lat: number, lon: number): Punt {
-  const rd = wgs84ToRd(lat, lon);
-  return { lat: round(lat, GEOMETRY_DECIMALS), lon: round(lon, GEOMETRY_DECIMALS), x: round(rd.x, RD_DECIMALS), y: round(rd.y, RD_DECIMALS) };
-}
-
-export function puntFromRd(x: number, y: number): Punt {
-  const w = rdToWgs84(x, y);
-  return { lat: round(w.lat, GEOMETRY_DECIMALS), lon: round(w.lon, GEOMETRY_DECIMALS), x: round(x, RD_DECIMALS), y: round(y, RD_DECIMALS) };
 }
 
 /** A Locatieserver doc's `centroide_ll` (lon lat) and `centroide_rd` as a Punt; the RD point is computed when absent. */

@@ -20,6 +20,7 @@ Which government source/API answers a data need; query Socrata/ArcGIS/OGC/WFS/CS
 - Which Dutch government source has water levels? (`overheid_route`)
 - Which datasets about trees does Amsterdam publish? (`overheid_search_datasets`, `overheid_dataset`)
 - How many gemeenten (municipalities) were in the 2024 boundary division? (`overheid_query`)
+- How much warmer is this spot than the countryside around the city? (`overheid_query` with `point`)
 
 ## Sample answers
 
@@ -32,21 +33,25 @@ dutch-data overheid route waterstanden --top 2
 Answer on 2026-12-24: Rijkswaterstaat WaterWebservices, which needs no key and is covered by the `rws` tools. The
 catalog also has 36 datasets for this word. Source: https://rijkswaterstaatdata.nl
 
-### How many gemeenten are in the 2024 boundaries?
+### What does the heat island map say here?
 
 ```sh
-dutch-data overheid query https://api.pdok.nl/cbs/gebiedsindelingen/ogc/v1 --layer gemeente_gegeneraliseerd --filter jaarcode=2024 --count
+dutch-data overheid query 30398-stedelijk-hitte-eiland-effect--uhi--in-nederland --point 136700,455850
 ```
 
-Answer on 2026-12-24: 342. Source: CBS gebiedsindelingen (area divisions) on PDOK,
-https://api.pdok.nl/cbs/gebiedsindelingen/ogc/v1
+Answer on 2026-12-25: 2.19 °C at this point in Utrecht (RD coordinates). The unit is from the description of the
+dataset: the mean difference in air temperature between town and the countryside around it. It is a modelled map, not a
+measurement. Source: RIVM, https://data.overheid.nl/dataset/30398-stedelijk-hitte-eiland-effect--uhi--in-nederland
 
 ## Known limits
 
 - The data.overheid.nl catalog holds descriptions. It can be out of date or point to a dead address, and some datasets
   are not open.
 - The catalog is mostly in Dutch, so search with Dutch words.
-- `overheid_query` reads Socrata, ArcGIS, OGC API, WFS and CSV. Other formats and APIs are not queried this way.
+- `overheid_query` reads rows from Socrata, ArcGIS, OGC API, WFS and CSV, and with `point` one place of a WMS map
+  layer. Other formats and APIs are not queried this way.
+- A WMS map gives the value at one address or point: no rows, counts or averages of a street or buurt. Some services
+  only draw pictures and give no value. The service does not state the unit or year; no value is not 0.
 - Large answers are cut: about 250 KB of rows, 50 MB for a CSV download, and 10,000 features for some counts.
 - APIs that need a personal key get none from the raw `overheid_get` call.
 
@@ -138,7 +143,7 @@ dutch-data overheid sources [<query>] [flags]
 
 ### `overheid_query`
 
-Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw\_\* first. Call `schema: true` first when you don't know the field names. Several resources/layers: pass `resource`/`layer` (the error lists them). Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, charging points per city: dataset 'hilversum-agol-laadpalen-voorkeurslocaties', filter ['charging_points>=1'], group ['city'].
+Rows from one dataset via its own API: Socrata (RDW), ArcGIS, OGC API (PDOK), WFS or CSV. With `point`: the value of a WMS map layer at that place (height, heat, noise, soil, …); pick the layer with `layer`. Vehicles, kentekens, APK, recalls, fleet counts, parking: rdw\_\* first. Call `schema: true` first when you don't know the field names. Several resources/layers: pass `resource`/`layer` (the error lists them). Returns request (cite it), totaal, rijen; Socrata/CSV values are strings. Example, charging points per city: dataset 'hilversum-agol-laadpalen-voorkeurslocaties', filter ['charging_points>=1'], group ['city'].
 
 ```text
 dutch-data overheid query <dataset> [flags]
@@ -160,6 +165,7 @@ dutch-data overheid query <dataset> [flags]
 | `bbox` | `--bbox` | list of number, exactly 4 items |  | [minLon, minLat, maxLon, maxLat], WGS84. |
 | `geo` | `--geo` | boolean |  | GeoJSON with geometry; keep limit small. |
 | `gebied` | `--gebied` | string |  | Area name ('Utrecht', 'provincie Gelderland', 'Lombok Utrecht'): rows inside it only. OGC API, ArcGIS, WFS. |
+| `point` | `--point` | string |  | Address, 'lat,lon' or RD 'x,y': the place on the map. |
 | `layer` | `--layer` | string |  | Layer / collection id or name. |
 | `resource` | `--resource` | string |  | Catalog resource: 1-based number or name part. |
 | `type` | `--type` | one of `socrata`, `arcgis`, `ogc-api`, `wfs`, `csv`, `download` |  | Force the access type of a direct URL. |

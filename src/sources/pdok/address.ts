@@ -10,7 +10,8 @@ import { Upstream } from "../../core/http/upstream.ts";
 import type { Geometry } from "../../lib/geo.ts";
 import { qs } from "../../lib/odata.ts";
 import { findAddressDoc, type AdresDoc } from "../shared/pdok.ts";
-import { AREA_FL, AREA_TYPES, areaOf, BAG_BREAKER, CRS_GEOMETRY, CRS_PUNT, DAY_S, LICENCE_BRK, LOC_CALLER, MAX_ITEMS, SOURCE, puntOf, thinGeometry, type AreaRef, type AreaType, type Punt } from "./client.ts";
+import { AREA_FL, AREA_TYPES, areaOf, BAG_BREAKER, CRS_GEOMETRY, CRS_PUNT, DAY_S, LICENCE_BRK, LOC_CALLER, MAX_ITEMS, SOURCE, puntOf, thinGeometry, type AreaRef, type AreaType } from "./client.ts";
+import { type Punt } from "../shared/point.ts";
 import type { PdokFn } from "./types.ts";
 
 export const BAG = "https://api.pdok.nl/kadaster/bag/ogc/v2";
