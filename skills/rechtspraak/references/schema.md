@@ -28,7 +28,7 @@ First `rdf:Description` (no `rdf:about`) = the ECLI register:
 | `dcterms:spatial` | `zittingsplaats` | 20/39 | |
 | `dcterms:relation` | `relaties` | 3/39 | `@ecli:resourceIdentifier`, **`@psi:type`**, `@psi:aanleg`, `@psi:gevolg?`; values in `Waardelijst/FormeleRelaties` |
 | `dcterms:references` | `verwijzingen` | 3/39 | mostly older rulings. `Wetsverwijzing` + `@bwb:resourceIdentifier` = Juriconnect id `jci1.31:c:BWBR…&artikel=…&g=…` (opens at `https://wetten.overheid.nl/<id>`); `Verwijzing` + `@ecli:resourceIdentifier`; schema also allows `eu:`/`cvdr:` |
-| `dcterms:hasVersion/rdf:list/rdf:li` | `vindplaatsen` | 33/39 | |
+| `dcterms:hasVersion/rdf:list/rdf:li` | `vindplaatsen` | 33/39 | journal, year, number; the annotator (`met annotatie van …`, `m.nt.`) is cut off (the ruling text and `rechtspraak_raw` are unchanged) |
 | `dcterms:replaces` | `vervangt` | 7/39 | old LJN or wrongly issued ECLI |
 | `dcterms:isReplacedBy` | `vervangenDoor` | rare | |
 | `dcterms:alternative` | `alias` | rare | name of a well-known case |

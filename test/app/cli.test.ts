@@ -136,6 +136,13 @@ describe("parseToolArgs", () => {
     ["a repeated scalar flag keeps the last value", [], ["--top", "1", "--top", "2"], { top: 2 }],
     ["fewer positionals than declared", ["first", "rest"], ["a"], { first: "a" }],
     ["absent flags are omitted, never undefined", [], [], {}],
+    ["=true and =false are values of a boolean flag", [], ["--ascending=true"], { ascending: true }],
+    ["yes after a boolean flag is a word of the text", ["first"], ["--ascending", "yes"], { ascending: true, first: "yes" }],
+    ["no after a boolean flag is a word of the text", ["first"], ["--ascending", "no"], { ascending: true, first: "no" }],
+    ["1 after a boolean flag is a word of the text", ["first"], ["--ascending", "1"], { ascending: true, first: "1" }],
+    ["0 after --no-<boolean> is a word of the text", ["first"], ["--no-ascending", "0"], { ascending: false, first: "0" }],
+    ["-- keeps a text that starts with true", ["first", "rest"], ["--ascending", "--", "true", "x"], { ascending: true, first: "true", rest: "x" }],
+    ["a quoted text that starts with true is one argument", ["first"], ["--ascending", "true crime"], { ascending: true, first: "true crime" }],
   ])("%s", (_, positional, argv, expected) => {
     const input = parseToolArgs(fixture(positional), argv);
     expect(input).toEqual(expected);
@@ -152,6 +159,42 @@ describe("parseToolArgs", () => {
     ["a positional without a declared slot", ["stray"], 'unexpected argument "stray"'],
   ])("refuses %s", (_, argv, message) => {
     expect(() => parseToolArgs(fixture([]), argv)).toThrow(message);
+  });
+
+  test.each<[string, string[], string]>([
+    ["true after a boolean flag", ["--ascending", "true", "crime"], "true"],
+    ["false after a boolean flag", ["--ascending", "false"], "false"],
+    ["True in any case", ["--ascending", "True"], "True"],
+    ["FALSE after the --no- form", ["--no-ascending", "FALSE"], "FALSE"],
+  ])("refuses %s as a separate value", (_, argv, word) => {
+    expect(() => parseToolArgs(fixture(["first"]), argv)).toThrow(
+      `--ascending takes no separate value: use --ascending or --no-ascending (or --ascending=${word}). For a value that starts with "${word}", put -- before it`,
+    );
+  });
+
+  const FIRST_SENTENCE = "--ascending takes no separate value: use --ascending or --no-ascending (or --ascending=true)";
+
+  test.each<[string, readonly string[], string]>([
+    ["no positional", [], ""],
+    ["an array positional", ["codes"], ""],
+    ["a positional with fixed values", ["kind"], ""],
+    ["a number positional", ["top"], ""],
+    ["free text", ["first"], '. For a value that starts with "true", put -- before it'],
+    ["free text after another positional", ["kind", "first"], '. For a value that starts with "true", put -- before it'],
+  ])("says how to search for the word only with %s", (_, positional, hint) => {
+    const tool = { ...fixture(positional), parameters: Schema.Struct({ first: optStr("text"), codes: optStrList("codes"), kind: Schema.optionalKey(oneOf("kind", ["a", "b"])), top: optInt("rows"), ascending: Schema.optionalKey(Schema.Boolean) }) };
+    let message = "";
+    try {
+      parseToolArgs(tool, ["--ascending", "true"]);
+    } catch (e) {
+      message = (e as Error).message;
+    }
+    expect(message).toBe(`${FIRST_SENTENCE}${hint}`);
+  });
+
+  test("dutch-data sources --details true: no text to search for, so one sentence", () => {
+    const meta = makeMetaSource(sources).tools[0]!;
+    expect(() => parseToolArgs(meta, ["--details", "true"])).toThrow(/\(or --details=true\)$/);
   });
 
   test("flags come from the tool's JSON Schema (camelCase → kebab-case)", () => {

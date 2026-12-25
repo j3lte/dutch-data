@@ -158,6 +158,25 @@ function texts(xml: string, tag: string): string[] {
   return out;
 }
 
+// "met annotatie van …" is the only form seen live; "met noot" and "m.nt." are the usual legal notation
+const ANNOTATOR = /(?<![\p{L}\p{N}])(?:met\s+(?:annotaties?|noot|noten)(?![\p{L}\p{N}])|m\.\s*nt(?![\p{L}\p{N}])\.?|mnt\.)/iu;
+// the lookbehind keeps this linear: a run of these characters is tried from its start only
+const DANGLING = /(?<![\s,;(\[\-–])[\s,;(\[\-–]+$/;
+
+/**
+ * A vindplaats without the annotator: rechtspraak.nl appends the names of the people who annotated the ruling in that
+ * journal. "" when nothing but the annotation is there; a text without one comes back unchanged.
+ */
+export function withoutAnnotator(ref: string): string {
+  const marker = ANNOTATOR.exec(ref);
+  return marker ? ref.slice(0, marker.index).replace(DANGLING, "") : ref;
+}
+
+/** Journal, year and number only. Two annotations in one issue become the same entry, listed once. */
+function vindplaatsen(xml: string): string[] {
+  return [...new Set(texts(xml, "rdf:li").map(withoutAnnotator).filter(Boolean))];
+}
+
 function relation(e: XmlElement): Relatie {
   const label = text(e.inner);
   return {
@@ -268,7 +287,7 @@ export function parseDoc(xml: string): Doc {
     zittingsplaats: firstText(regXml, "dcterms:spatial"),
     alias: firstText(regXml, "dcterms:alternative"),
     relaties: elements(regXml, "dcterms:relation").map(relation),
-    vindplaatsen: texts(regXml, "rdf:li"),
+    vindplaatsen: vindplaatsen(regXml),
     vervangt: nonEmpty(texts(regXml, "dcterms:replaces")),
     vervangenDoor: firstText(regXml, "dcterms:isReplacedBy"),
     verwijzingen: nonEmpty(references(regXml)),
@@ -335,7 +354,7 @@ export function normEcli(s: string): string {
 type DocError = RechtspraakError | ToolInputError;
 type DocServices = Upstream | Cache | CacheStore;
 
-/** A fresh stored full document (`doc2:<ECLI>`), never fetched: a metadata request can be served from it. */
+/** A fresh stored full document (`doc3:<ECLI>`), never fetched: a metadata request can be served from it. */
 const storedFull = Effect.fn("rechtspraak.storedFull")(function* (key: string): Effect.fn.Return<Doc | undefined, never, CacheStore> {
   const store = yield* CacheStore;
   const row = yield* store.get(SOURCE, key);
@@ -356,15 +375,15 @@ const storedFull = Effect.fn("rechtspraak.storedFull")(function* (key: string): 
  */
 export const getDoc = Effect.fn("rechtspraak.getDoc")(function* (ecli: string, meta = false): Effect.fn.Return<Doc, DocError, DocServices> {
   const e = yield* fromPure(() => normEcli(ecli));
-  // doc2: the value holds `delen` as offsets (StoredDoc); `doc:` rows of 0.5 and earlier are no longer read
-  const fullKey = `doc2:${e}`;
+  // doc3, meta2: older rows (`doc2:`, `meta:`) hold annotator names in `vindplaatsen` and are no longer read
+  const fullKey = `doc3:${e}`;
   if (meta) {
     const full = yield* storedFull(fullKey);
     if (full) return full;
   }
   const url = `${BASE}/uitspraken/content?id=${encodeURIComponent(e)}${meta ? "&return=META" : ""}`;
   const fetch = Effect.flatMap(getXml(url), (xml) => fromPure(() => packDoc(parseDoc(xml))));
-  return unpackDoc(yield* cachedFor(meta ? `meta:${e}` : fullKey, DOC_TTL, fetch, DOC_STALE_S));
+  return unpackDoc(yield* cachedFor(meta ? `meta2:${e}` : fullKey, DOC_TTL, fetch, DOC_STALE_S));
 });
 
 /**

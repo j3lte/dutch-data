@@ -510,7 +510,7 @@ describe("rechtspraak_ruling", () => {
         const store = yield* CacheStore;
         const until = (yield* Clock.currentTimeMillis) + 3_600_000;
         yield* store
-          .query(SOURCE, `INSERT OR REPLACE INTO entries VALUES ('doc2:${e}', ${body}, '${kind}', '${codec}', ${rawBytes}, 0, ${until}, ${until}, 2)`)
+          .query(SOURCE, `INSERT OR REPLACE INTO entries VALUES ('doc3:${e}', ${body}, '${kind}', '${codec}', ${rawBytes}, 0, ${until}, ${until}, 2)`)
           .pipe(Effect.orDie);
         const meta = yield* callE("rechtspraak_ruling", { ecli: [e], metaOnly: true });
         return { meta, fetched: world().calls.filter((c) => c.url.includes("/uitspraken/content")).length };
@@ -524,7 +524,7 @@ describe("rechtspraak_ruling", () => {
     const e = "ECLI:NL:HR:1900:99999";
     const doc = { ecli: e, type: "Uitspraak", instantie: "Hoge Raad", relaties: [], vindplaatsen: [], zaaknummers: [], procedures: [], rechtsgebieden: [], tekst: "oud" };
     const outcome = await runDriven(
-      Effect.andThen(storeExpired(`doc2:${e}`, doc), runTool(tool("rechtspraak_ruling"), { ecli: [e] }, { decode: true, deadline: false, format: "json" })),
+      Effect.andThen(storeExpired(`doc3:${e}`, doc), runTool(tool("rechtspraak_ruling"), { ecli: [e] }, { decode: true, deadline: false, format: "json" })),
       { route: routes() },
     );
     expect(calls().filter((c) => c.url.includes("/uitspraken/content")).length).toBe(1);

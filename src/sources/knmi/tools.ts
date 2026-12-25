@@ -96,7 +96,7 @@ const rainTool = defineTool({
   description:
     "Rain at a place from KNMI's ~310 manual rain gauges (neerslagstations; some from the 1850s), much denser than the ~33 " +
     "weather stations with rain: sum, wettest day and wet days per month, year, season, calendar month or period, or " +
-    "mm per day. First choice for rain in a town. Runs 3 to 5 weeks behind: for yesterday or last week use knmi_daily. " +
+    "mm per day. First choice for rain in a town. Runs up to about a month behind: for yesterday or last week use knmi_daily. " +
     "A day runs 08-08 UTC. bij takes the nearest gauge with the data.",
   parameters: Schema.Struct({
     stations: optStrList("Gauge codes or names, at most 5: ['550', 'Winterswijk']. Own codes, not those of knmi_daily (De Bilt = 550). Or bij.", { max: 5, item: { min: 1, trim: true } }),

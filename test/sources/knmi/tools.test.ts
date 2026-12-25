@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Clock, Effect } from "effect";
 import { McpProtocol, McpTest } from "effect/ai";
 import { TestClock } from "effect/testing";
@@ -8,8 +10,10 @@ import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { fetchDaily, SHUTDOWN_MESSAGE } from "../../../src/sources/knmi/client.ts";
 import { source } from "../../../src/sources/knmi/index.ts";
+import { BRON_BY_ID } from "../../../src/sources/overheid/bronnen.ts";
 import { drive, json, runDriven, runTest, text, world, type Route } from "../../support/effect.ts";
-import { callE, knmiRoute, NOW, rows } from "./fake.ts";
+import { callE, knmiRoute, notes, NOW, rows } from "./fake.ts";
+import { rainRoute } from "./rain-fake.ts";
 
 describe("knmi source", () => {
   test("id, licence, five read-only tools, no raw tool", () => {
@@ -46,6 +50,19 @@ describe("knmi source", () => {
     expect(r.stations).toEqual([{ code: 260, naam: "De Bilt" }]);
     expect(Object.keys(rows(r)[0] ?? {})).toEqual(["station", "datum", "TG", "TN", "TX", "FXX"]);
   });
+});
+
+test("one wording for the delay of the rain gauges: tool, skill, source page, route advice and the note of a call", async () => {
+  const page = (path: string) => readFileSync(join(import.meta.dirname, "..", "..", "..", path), "utf8").replace(/\s+/g, " ");
+  const r = await runDriven(callE("knmi_rain", { stations: ["666"], van: "2026", per: "jaar" }, NOW), { route: rainRoute() });
+  const english = [source.tools.find((t) => t.name === "knmi_rain")?.description ?? "", page("skills/knmi/SKILL.md"), page("docs/sources/knmi.md"), notes(r)];
+  for (const text of english) {
+    expect(text).toContain("up to about a month behind");
+    expect(text).not.toContain("3 to 5 weeks");
+  }
+  const advice = BRON_BY_ID.get("knmi-klimatologie")?.let;
+  expect(advice).toContain("tot ongeveer een maand achter");
+  expect(advice).not.toContain("3 tot 5 weken");
 });
 
 describe("deadlines and timeouts", () => {

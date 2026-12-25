@@ -95,7 +95,7 @@ Connect the server:
   wettest day use `per: jaar` or `maand` and read `rdMax` with `rdMaxDatum`. Fields as in `knmi_summary`, with `rd` for `rh`.
 - A value dated D covers 08 UTC on D-1 to 08 UTC on D (read by hand in the morning), so most of it often fell the day
   before. `knmi_daily` covers 00-24 UTC: never compare the two day by day.
-- KNMI publishes the gauges after validation, 3 to 5 weeks late. "No data yet" means use `knmi_daily`, and say so.
+- KNMI publishes the gauges after validation, so they run up to about a month behind. "No data yet" means use `knmi_daily`, and say so.
 - `bij` takes the nearest gauge with at least 90% of the days; the note names nearer ones that were passed over, with their
   share. For a town the distance is from about the middle of its postcodes: give an address or postcode when the exact spot
   matters. Check `dekking` and `compleet` before quoting a sum: a gap makes it too low.
