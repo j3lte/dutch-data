@@ -100,7 +100,7 @@ describe("what the summary says about a silent decade", () => {
 
   test("a group the station does not measure is not claimed", async () => {
     const r = await call({ stations: ["260", "225"], van: "2001", tot: "2010", per: "jaar", variabelen: ["temperatuur"] }, profile(hole("2001", [225])));
-    expect(notes(r)).toContain("225 IJmuiden (2001-01-01/2010-12-31): this can be a temporary fault");
+    expect(notes(r)).toContain("225 IJmuiden (2001-01-01/2010-12-31): this can be a temporary fault at KNMI, or the station has no data for these days.");
     expect(notes(r)).not.toContain("measures this");
   });
 
@@ -144,4 +144,12 @@ describe("what the summary says about a silent decade", () => {
     const r = await call({ bij: "Dam 1, Amsterdam", van: "2001", tot: "2002", per: "jaar" }, (u, c) => pdok(u, c) ?? (u.searchParams.get("stns") === "ALL" ? blank(u, c) : knmiRoute()(u, c)));
     expect(notes(r)).toContain("What the stations measure is unknown now");
   });
+});
+
+describe("a station that may not have started yet", () => {
+  test("a real absence is named next to a fault", async () => {
+    const r = await call({ stations: ["392"], van: "2024", tot: "2025-05", per: "maand" }, withoutRows(knmiRoute(), (u) => (u.searchParams.get("stns") === "ALL" ? [] : [392])));
+    expect(notes(r)).toContain("392 Horst (2024-01-01/2025-05-31): this can be a temporary fault at KNMI, or the station has no data for these days. Try again after 5 minutes.");
+  });
+
 });

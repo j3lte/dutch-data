@@ -84,6 +84,17 @@ describe("a gauge without rows", () => {
     expect(notes(r)).not.toContain("too little data");
   });
 
+  test("bij: a nearer gauge silent in one part only, with too few values, gets both notes", async () => {
+    const input = { bij: DAM, van: "1900", tot: "2025", per: "jaar" };
+    const nearest = codes(await call(input, without([])))[0]!;
+    const late = rainRoute((s, d) => (s === nearest && d < "1970" ? undefined : 10));
+    const second = withoutRows(late, (u) => (u.searchParams.get("end")?.startsWith("2025") ? [nearest] : []));
+    const r = await call(input, (u, c) => pdok(u, c) ?? second(u, c));
+    expect(codes(r)[0]).not.toBe(nearest);
+    expect(notes(r)).toContain(`KNMI returned no rows for ${nearest} `);
+    expect(notes(r)).toMatch(new RegExp(`too little data in this period: [^|]*\\b${nearest} `));
+  });
+
   test("bij: a silent candidate farther than the chosen one is not noted", async () => {
     const input = { bij: DAM, van: "2025-07", per: "maand" };
     const full = await call(input, without([]));
@@ -102,7 +113,7 @@ describe("a gauge without rows", () => {
   test("days that may still come: unsure, and no 'No values'", async () => {
     const r = await call({ stations: ["550"], van: "2026-11", per: "dag" }, without([550]));
     expect(rows(r)).toEqual([]);
-    expect(notes(r)).toContain("this can be a temporary fault");
+    expect(notes(r)).toContain("this can be a temporary fault at KNMI, or the gauge has no data for these days.");
     expect(notes(r)).not.toContain("No values:");
   });
 

@@ -10,7 +10,7 @@ import { callE, defaultCell, knmiRoute, NOW, notes, rows, withoutRows, type Cell
 const DAM = "Dam 1, Amsterdam";
 const MIN = 60_000;
 const YES = "although the station list says it was open then and measures this: probably a temporary fault at KNMI, not an absence of data. Try again after 5 minutes; if it stays empty for hours, KNMI may have a gap here.";
-const UNSURE = "this can be a temporary fault at KNMI. Try again after 5 minutes.";
+const UNSURE = "this can be a temporary fault at KNMI, or the station has no data for these days. Try again after 5 minutes.";
 const EMPTY = "No values:";
 
 const without = (stations: readonly number[] | "all", cell?: Cell): Route => {
@@ -135,7 +135,7 @@ describe("station list without values", () => {
     const placed = await call("knmi_daily", { bij: DAM, van: "2025-01-01", tot: "2025-01-05", variabelen: ["TG"] }, blank);
     expect(rows(placed)).toEqual([]);
     expect(codes(placed)).toHaveLength(1);
-    expect(notes(placed)).toContain(UNSURE);
+    expect(notes(placed)).toContain("this can be a temporary fault at KNMI, or the stations have no data for these days.");
     expect(notes(placed)).toContain("What the stations measure is unknown now");
   });
 });

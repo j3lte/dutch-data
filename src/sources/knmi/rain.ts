@@ -221,8 +221,8 @@ export function chooseGauge(cands: readonly RankedGauge[], shareOf: (code: numbe
 
 /** Which nearer gauges were passed over: the fetched ones, also without any value, and others that existed for a part of the period. */
 function skippedNote(best: RankedGauge, others: readonly RankedGauge[], shareOf: (g: RankedGauge) => number, silent: ReadonlyMap<number, unknown>): string[] {
-  // a silent gauge has its own note
-  const nearer = others.filter((g) => g.afstandKm < best.afstandKm && !silent.has(g.station.code)).sort((a, b) => a.afstandKm - b.afstandKm);
+  // a silent gauge without any value has its own note; one with values elsewhere in the period also needs this reason
+  const nearer = others.filter((g) => g.afstandKm < best.afstandKm && !(silent.has(g.station.code) && shareOf(g) === 0)).sort((a, b) => a.afstandKm - b.afstandKm);
   if (!nearer.length) return [];
   const list = nearer.slice(0, MAX_SKIPPED_LISTED).map((g) => `${g.station.code} ${g.station.naam} (${g.afstandKm} km, ${Math.floor(shareOf(g) * 100)}% of the days)`);
   return [`nearer gauges not used, too little data in this period: ${list.join("; ")}`];

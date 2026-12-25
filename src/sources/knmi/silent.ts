@@ -78,11 +78,17 @@ function claim(silent: readonly Silent[], gauges: boolean): string {
   return `the station list says ${open}${measures}`;
 }
 
+function noData(count: number, gauges: boolean): string {
+  const noun = gauges ? "gauge" : "station";
+  return count === 1 ? `the ${noun} has no data` : `the ${noun}s have no data`;
+}
+
 /** One message for all stations of the same kind of doubt; `gauges` have no station list to quote. */
 function message(due: Silent["due"], silent: readonly Silent[], gauges: boolean): string {
   const names = silent.map((s) => `${s.station.code} ${s.station.naam} (${s.span})`).join(", ");
   const start = `KNMI returned no rows for ${names}`;
-  if (due === "unsure") return `${start}: this can be a temporary fault at KNMI. ${RETRY}.`;
+  // unsure: a real absence can be the likelier cause, so it is named too
+  if (due === "unsure") return `${start}: this can be a temporary fault at KNMI, or ${noData(silent.length, gauges)} for these days. ${RETRY}.`;
   return `${start}, although ${claim(silent, gauges)}: probably a temporary fault at KNMI, not an absence of data. ${RETRY}; if it stays empty for hours, KNMI may have a gap here.`;
 }
 
