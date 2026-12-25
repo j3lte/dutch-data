@@ -445,17 +445,15 @@ function sourceTips(top: Match | undefined, ws: readonly string[], config: Confi
   return tips;
 }
 
-/** Access types that answer rows from the server, so a map layer is not the way in. */
-const ROWS_API = new Set(["socrata", "arcgis", "ogc-api", "wfs"]);
-/** The catalog hits with a WMS map layer (`mapHits`): true when there is nothing else to query. */
-export type MapHits = ReadonlyMap<string, boolean>;
+/** The catalog hits with a WMS map layer and no rows to query (`mapHits`). */
+export type MapHits = ReadonlySet<string>;
 
 /**
  * How to go on with the catalog hits: query the first queryable one, else look at the first one's details.
  * `query` false: a PDOK API is the thing to query, not one province's copy from the catalog.
  */
 function datasetTip(datasets: readonly HitView[], query: boolean, maps: MapHits): string | undefined {
-  const q = datasets.find((d) => QUERYABLE_TYPES.has(d.toegang.type) && !maps.get(d.naam));
+  const q = datasets.find((d) => QUERYABLE_TYPES.has(d.toegang.type) && !maps.has(d.naam));
   if (q && !query) return undefined;
   if (q)
     return `Bevragen (${q.toegang.type}): overheid_query {dataset: "${q.naam}", schema: true} → overheid_query {dataset: "${q.naam}", filter: ["veld=waarde"], limit: 25}`;
@@ -463,24 +461,23 @@ function datasetTip(datasets: readonly HitView[], query: boolean, maps: MapHits)
   return undefined;
 }
 
-/** When no hit has rows from a server, the first map layer: one value at one place. */
+/** The first hit that is only a map: one value at one place. */
 function mapTip(datasets: readonly HitView[], maps: MapHits): string | undefined {
-  if (datasets.some((d) => ROWS_API.has(d.toegang.type))) return undefined;
   const m = datasets.find((d) => maps.has(d.naam));
   return m && `Kaartlaag (WMS), alleen voor één plek: overheid_query {dataset: "${m.naam}", point: "<adres of lat,lon>"}`;
 }
 
-/** The catalog's own next steps. Tables of a sibling source come first and leave out the query tip. */
+/** The catalog's own next steps. Tables of a sibling source come first and leave out the query tip; a map tip is last. */
 function catalogTips(datasets: readonly HitView[], query: boolean, maps: MapHits): string[] {
   const tables = tableSkills(datasets);
   const tips = [...tables].map((t) => `Catalogus-tabel: ${t}`);
   const next = tables.size ? undefined : datasetTip(datasets, query, maps);
-  const map = query ? mapTip(datasets, maps) : undefined;
+  const map = mapTip(datasets, maps);
   return [...tips, ...(next ? [next] : []), ...(map ? [map] : [])];
 }
 
 /** Next steps, as tool calls. */
-export function advise(ms: readonly Match[], datasets: readonly HitView[], vrij: readonly string[], ws: readonly string[], config: Config, pdok?: PdokAdvice, maps: MapHits = new Map()): string[] {
+export function advise(ms: readonly Match[], datasets: readonly HitView[], vrij: readonly string[], ws: readonly string[], config: Config, pdok?: PdokAdvice, maps: MapHits = new Set()): string[] {
   const tips = sourceTips(ms[0], ws, config, pdok);
   tips.push(...catalogTips(datasets, !pdok || pdok.bronhouder, maps));
   if (!datasets.length) tips.push(`Niets in de catalogus: probeer synoniemen, overheid_search_datasets met theme/org/author, of ${pdok ? "de PDOK-API en bronnen" : "de bronnen"} hierboven direct.`);

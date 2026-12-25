@@ -405,6 +405,21 @@ describe("without point", () => {
       expect(world().calls).toHaveLength(1);
     }
   });
+  test.each([
+    ["atom", res("a", "ATOM", "https://maps.example.nl/atom.xml")],
+    ["wcs", res("c", "WCS_SRVC", "https://maps.example.nl/geo/wcs")],
+    ["webpagina", res("p", "HTML", "https://maps.example.nl/over.html")],
+    ["sparql", res("s", "HTML", "https://maps.example.nl/sparql")],
+    ["onbekend", res("o", "UNKNOWN", "https://maps.example.nl/iets")],
+  ])("access type %s next to a WMS is a map too", async (_type, other) => {
+    const t = await refusal({ dataset: "kaart" }, { record: record([res("heat", "WMS", WMS), other]) });
+    expect(t).toContain("is a map (WMS): it has no rows overheid_query can read");
+    expect(t).toContain(hint);
+  });
+  test("such a type without a WMS keeps its own error", async () => {
+    const t = await refusal({ dataset: "kaart" }, { record: record([res("a", "ATOM", "https://maps.example.nl/atom.xml")]) });
+    expect(t).toContain("access type 'atom'");
+  });
   test("a download that may be a CSV is read", async () => {
     const csv = record([res("heat", "WMS", WMS), res("data", "CSV", "https://maps.example.nl/download?id=1")]);
     const o = await outcome({ dataset: "kaart" }, { record: csv });
@@ -423,8 +438,8 @@ describe("without point", () => {
 describe("the route tip", () => {
   const route = source.tools.find((t) => t.name === "overheid_route") as ToolDef;
   const tip = 'Kaartlaag (WMS), alleen voor één plek: overheid_query {dataset: "kaart", point: "<adres of lat,lon>"}';
-  async function advice(hits: Obj[]): Promise<string[]> {
-    const o = await outcome({ question: "stedelijk hitte eiland" }, { hits }, route);
+  async function advice(hits: Obj[], question = "stedelijk hitte eiland"): Promise<string[]> {
+    const o = await outcome({ question }, { hits }, route);
     return (JSON.parse(o.text) as Obj).advies as string[];
   }
   test("a map with a zip: the tip, and no rows call that would fail", async () => {
@@ -433,14 +448,37 @@ describe("the route tip", () => {
     expect(tips.join("\n")).not.toContain("Bevragen");
     expect(tips.join("\n")).toContain("overheid_dataset");
   });
-  test("no tip when a hit has rows", async () => {
-    const wfs = { ...record([res("w", "WFS", "https://maps.example.nl/geo/wfs")]), name: "rows" };
-    expect(await advice([HEAT_RECORD, wfs])).not.toContain(tip);
+  const rows = { ...record([res("w", "WFS", "https://maps.example.nl/geo/wfs")]), name: "rows" };
+  const table = { ...record([], { identifier: "https://opendata.cbs.nl/ODataApi/OData/83765NED" }), name: "tabel" };
+  test("next to a hit with rows: the map tip is the last one", async () => {
+    const tips = await advice([rows, HEAT_RECORD]);
+    expect(tips.join("\n")).toContain('Bevragen (wfs): overheid_query {dataset: "rows"');
+    expect(tips.at(-1)).toBe(tip);
   });
-  test("a CSV download keeps its call, next to the tip", async () => {
+  test("next to a PDOK API", async () => {
+    const tips = await advice([HEAT_RECORD], "ligt dit in een Natura 2000 gebied");
+    expect(tips.join("\n")).toContain("Landelijke PDOK-API");
+    expect(tips).toContain(tip);
+  });
+  test("next to a sibling table", async () => {
+    const tips = await advice([table, HEAT_RECORD]);
+    expect(tips.join("\n")).toContain("Catalogus-tabel");
+    expect(tips.at(-1)).toBe(tip);
+  });
+  test("a map that has rows itself gives no tip", async () => {
+    const own = record([res("heat", "WMS", WMS), res("w", "WFS", "https://maps.example.nl/geo/wfs")]);
+    expect((await advice([own])).join("\n")).not.toContain("Kaartlaag");
+  });
+  test.each([
+    ["atom", res("a", "ATOM", "https://maps.example.nl/atom.xml")],
+    ["wcs", res("c", "WCS_SRVC", "https://maps.example.nl/geo/wcs")],
+  ])("a map next to %s gives the tip", async (_type, other) => {
+    expect(await advice([record([res("heat", "WMS", WMS), other])])).toContain(tip);
+  });
+  test("a CSV download keeps its call, and has no tip", async () => {
     const tips = await advice([record([res("heat", "WMS", WMS), res("data", "CSV", "https://maps.example.nl/a.csv")])]);
     expect(tips.join("\n")).toContain("Bevragen (download)");
-    expect(tips).toContain(tip);
+    expect(tips).not.toContain(tip);
   });
   test("no tip for a map on a retired service", async () => {
     const tips = await advice([record([res("x", "WMS", "https://geodata.nationaalgeoregister.nl/x/wms"), res("z", "ZIP", "https://maps.example.nl/a.zip")])]);

@@ -17,7 +17,7 @@ import { pdokByTitle } from "./pdok-match.ts";
 import { cachedDerived, canonical, type Capped, DAY, HOUR, open, readCapped, requestSpec, SOURCE } from "./http.ts";
 import { assertNotCovered, pointQuery } from "./kaartpunt.ts";
 import { datasetId, isQueryable, query, QUERYABLE, resolveTarget, runQuery, schema, type Target } from "./query.ts";
-import { advise, bronRow, bronVoor, bronView, hitView, nietOpen, rank, route } from "./routing.ts";
+import { advise, bronRow, bronVoor, bronView, hitView, nietOpen, rank, route, type MapHits } from "./routing.ts";
 import { boundJson, boundRows, MAX_OUTPUT_BYTES, uniformRows, type Cut } from "../../lib/output.ts";
 import { groupBy, notesOf, parseAgg, parseFilters, parseOrder, type Result, type Row, type Spec } from "./spec.ts";
 import { fmt, label, licentie, terms } from "./text.ts";
@@ -95,16 +95,20 @@ function routeAnswer(q: string, { cat, datasets: hits, hits: pdok, keys }: Liste
   };
 }
 
-/** The hits with a map layer that still exists, and whether that is all they have (a download that is no CSV). */
-function mapHits(records: readonly CkanPackage[], hits: readonly Hit[]): Map<string, boolean> {
+/** The hits with a map layer that still exists. */
+function mapHits(records: readonly CkanPackage[], hits: readonly Hit[]): MapHits {
   const byName = new Map(hits.map((h) => [h.naam, h]));
-  const out = new Map<string, boolean>();
+  const out = new Set<string>();
   for (const d of records) {
     const t = byName.get(d.name)?.toegang;
-    if (!t || t.skill || !wmsLinks(d).some((l) => !l.weg)) continue;
-    out.set(d.name, t.type === "download" && notCsv(d, t.endpoint ?? ""));
+    if (t && !t.skill && hasNoRows(d, t) && wmsLinks(d).some((l) => !l.weg)) out.add(d.name);
   }
   return out;
+}
+
+/** Nothing for overheid_query to read rows from: a type it can't query, or a download that is certainly no CSV. */
+function hasNoRows(d: CkanPackage, t: Hit["toegang"]): boolean {
+  return !isQueryable(t.type) || (t.type === "download" && notCsv(d, t.endpoint ?? ""));
 }
 
 // ---------- overheid_search_datasets (zoek) ----------
@@ -262,11 +266,11 @@ const OUTPUT_KB = Math.round(MAX_OUTPUT_BYTES / 1000);
 
 /** The target has a map layer and no rows: its value is read with `point`. */
 function mapError(t: Target, dataset: string, resource: string | undefined): ToolInputError | undefined {
-  const map = t.type === "wms" || (t.type === "wcs" && t.kaart) || t.geenCsv;
+  const map = t.type === "wms" || t.geenCsv || (t.kaart && !t.skill && !isQueryable(t.type));
   if (!map) return undefined;
   const rest = t.resources?.length ? ` Or pick another resource with \`resource\`: ${t.resources.join(" · ")}` : "";
   return inputError(
-    `${t.dataset ?? dataset} is a map (WMS${t.geenCsv ? "; its download is not a CSV file" : ""}): it has no rows`,
+    `${t.dataset ?? dataset} is a map (WMS${t.geenCsv ? "; its download is not a CSV file" : ""}): it has no rows overheid_query can read`,
     `Read its value at one place: overheid_query {dataset: "${t.dataset ?? dataset}",${resource ? ` resource: "${resource}",` : ""} point: "<address or lat,lon>"}.${rest}`,
   );
 }
