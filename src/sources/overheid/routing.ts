@@ -23,6 +23,8 @@ export interface Match {
 export interface Routed extends Match {
   /** Points from words that are not general (`PLACE_WORDS`, `DECISION_WORDS`): the first tie-break, and what lets catalog hits add fully. */
   eigen: number;
+  /** `eigen` from the words that are not of a map topic the question names: two of them put the map below this source. */
+  buiten: number;
   /** The best single phrase or word: the second tie-break. */
   sterkste: number;
   /** Where the question first names something not general, as an offset in its phrase text (Infinity when nowhere): the third tie-break. */
@@ -171,12 +173,49 @@ function mapTopic(b: Bron, q: Question): KaartOnderwerp | undefined {
   return b.onderwerpen?.find((o) => o.woorden.some((k) => hasKeyword(q, k)));
 }
 
+const MAP_ENTRY = "kaartlagen";
+
+/** The words and phrases of the map topics the question names. */
+function mapWords(q: Question): string[] {
+  const entry = BRON_BY_ID.get(MAP_ENTRY);
+  const named = (entry?.onderwerpen ?? []).filter((o) => o.woorden.some((k) => hasKeyword(q, k)));
+  const own = (entry?.heleWoorden ?? []).filter((k) => hasKeyword(q, k));
+  return [...own, ...named.flatMap((o) => o.samen ?? []).filter((k) => hasKeyword(q, k))];
+}
+
+/** The question without them: what it says beside the map. */
+function besideMap(q: Question): Question {
+  const found = mapWords(q);
+  if (!found.length) return q;
+  const taken = new Set(found.flatMap((k) => k.split(" ")));
+  const words = q.words.filter((w) => !taken.has(w.word));
+  // longest first: a shorter keyword must not break up a longer one
+  const text = found.sort((a, b) => b.length - a.length).reduce((t, k) => t.replaceAll(` ${k} `, " | "), q.text);
+  return { text, tokens: new Set(words.flatMap((w) => w.parts)), words };
+}
+
+function ownPoints(hits: readonly Counted[]): number {
+  return hits.reduce((sum, h) => sum + (h.general ? 0 : h.score), 0);
+}
+
+/**
+ * A map word alone does not make a question about a map: the map goes directly below the last source with two points of
+ * its own from other words.
+ */
+function mapBelow(ms: readonly Routed[]): Routed[] {
+  const at = ms.findIndex((m) => m.bron.id === MAP_ENTRY);
+  const last = ms.findLastIndex((m) => m.buiten >= 2);
+  const map = ms[at];
+  if (!map || last <= at) return [...ms];
+  return [...ms.slice(0, at), ...ms.slice(at + 1, last + 1), map, ...ms.slice(last + 1)];
+}
+
 /** One source against the question; undefined when an exclusion word occurs or nothing matches. */
-function scoreBron(b: Bron, q: Question): Routed | undefined {
+function scoreBron(b: Bron, q: Question, beside: Question): Routed | undefined {
   if (b.uitsluiten?.some((k) => hasKeyword(q, k))) return undefined;
   const hits = countedHits(b, q);
   if (!hits.length) return undefined;
-  const match: Routed = { bron: b, score: 0, op: [], eigen: 0, sterkste: 0, positie: Infinity };
+  const match: Routed = { bron: b, score: 0, op: [], eigen: 0, buiten: 0, sterkste: 0, positie: Infinity };
   let place = 0;
   for (const h of hits) {
     match.op.push(h.keyword);
@@ -188,6 +227,7 @@ function scoreBron(b: Bron, q: Question): Routed | undefined {
     match.positie = Math.min(match.positie, h.at);
   }
   match.score -= Math.max(0, place - MAX_PLACE_SCORE);
+  if (b.id !== MAP_ENTRY) match.buiten = beside === q ? match.eigen : ownPoints(countedHits(b, beside));
   const kaart = mapTopic(b, q);
   if (kaart) match.kaart = kaart;
   return match;
@@ -210,12 +250,13 @@ function compareMatches(a: Routed, b: Routed): number {
 export function route(q: string, ws: readonly string[] = terms(q)): Routed[] {
   const words = [...new Set(ws)].map(toWord);
   const question: Question = { text: phraseText(q), tokens: new Set(words.flatMap((w) => w.parts)), words };
+  const beside = besideMap(question);
   const out: Routed[] = [];
   for (const b of BRONNEN) {
-    const m = scoreBron(b, question);
+    const m = scoreBron(b, question, beside);
     if (m) out.push(m);
   }
-  return out.sort(compareMatches);
+  return mapBelow(out.sort(compareMatches));
 }
 
 /** Explanations for closed data (BRP, microdata, individual income) the question asks about. */
@@ -376,6 +417,12 @@ function lifted(score: number, eigen: number, points: number): number {
   return eigen >= 2 ? score + points : Math.max(score, Math.min(MAX_VOTE_SCORE, score + points));
 }
 
+/** The first four, with the map in the last place when it came lower: its ready call must stay. */
+function topFour(ms: readonly Routed[]): Routed[] {
+  const map = ms.slice(4).find((m) => m.bron.id === MAP_ENTRY);
+  return map ? [...ms.slice(0, 3), map] : ms.slice(0, 4);
+}
+
 /** Registry matches plus votes from catalog hits (e.g. CBS tables for a question without CBS keywords), top 4. */
 export function rank(ms: readonly Routed[], datasets: readonly HitView[]): Routed[] {
   const votes = new Map<string, number>();
@@ -392,10 +439,10 @@ export function rank(ms: readonly Routed[], datasets: readonly HitView[]): Route
     if (m) m.score = lifted(m.score, m.eigen, points);
     else {
       const bron = BRON_BY_ID.get(id);
-      if (bron) scored.set(id, { bron, score: points, op: [`${v} catalogus-treffers`], eigen: 0, sterkste: 0, positie: Infinity });
+      if (bron) scored.set(id, { bron, score: points, op: [`${v} catalogus-treffers`], eigen: 0, buiten: 0, sterkste: 0, positie: Infinity });
     }
   }
-  return [...scored.values()].sort((a, b) => b.score - a.score).slice(0, 4);
+  return topFour(mapBelow([...scored.values()].sort((a, b) => b.score - a.score)));
 }
 
 /** Registry sources with a sibling skill that is not the main way in (PDOK, Eerste Kamer). */
@@ -409,10 +456,24 @@ function mapTopicTip(m: Match | undefined): string | undefined {
   return `Kaartlaag (WMS) ${naam}, voor één plek: overheid_query {dataset: "${dataset}",${layer ? ` layer: "${layer}",` : ""} point: "<adres of lat,lon>"}`;
 }
 
+/** Words that name the source and say nothing of the map. */
+const MAP_ITSELF = new Set(["kaartlaag", "kaartlagen"]);
+/** The catalog is Dutch: how it calls what has no ready topic. */
+const CATALOG_WORD: Readonly<Record<string, string>> = Object.fromEntries(
+  ["overstromingsdiepte", "overstromingsdiepten", "waterdiepte bij overstroming", "waterdiepte bij een overstroming", "flood depth", "flood depths"].map((k) => [k, "overstromingsdiepte"]),
+);
+
+/** The topic words to search the catalog with; for a question that only says "map layer", its other words. */
+function searchWords(m: Match, ws: readonly string[]): string {
+  const topic = m.op.filter((k) => !MAP_ITSELF.has(k)).map((k) => CATALOG_WORD[k] ?? k);
+  const words = topic.length ? topic : ws.filter((w) => !MAP_ITSELF.has(w));
+  return [...new Set(words)].join(" ") || "<onderwerp>";
+}
+
 /** A map question without a ready topic: find the map in the catalog first. */
 function mapSearchTip(m: Match, ws: readonly string[]): string | undefined {
   if (!m.bron.onderwerpen) return undefined;
-  const words = m.op.join(" ") || ws.join(" ");
+  const words = searchWords(m, ws);
   return `Kaartlaag (WMS), zoek eerst de kaart met alleen onderwerpwoorden (geen adres): overheid_search_datasets {query: "${words}", formats: ["WMS"]} → dan overheid_query met dataset en point`;
 }
 

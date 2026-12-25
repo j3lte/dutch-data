@@ -20,6 +20,8 @@ export interface KaartOnderwerp {
   woorden: readonly string[];
   dataset: string;
   layer?: string;
+  /** Words that belong to the topic once one of `woorden` names it, so that they do not count for another source. */
+  samen?: readonly string[];
 }
 
 export interface Bron {
@@ -73,6 +75,9 @@ const PARKEREN = ["parkeren", "parkeergarage", "betaald parkeren", "blauwe zone"
 // a question for rulings, motions or monuments is about those, also when it names permits nearby or permits to build
 const OTHER_SUBJECT = ["uitspraak", "uitspraken", "rechtbank", "motie", "moties", "rijksmonument", "rijksmonumenten"];
 
+// "geluidbelasting van het wegverkeer" and its other forms
+const WEGVERKEER_GELUID = ["geluidbelasting", "geluidsbelasting"].flatMap((w) => ["", "van ", "van het ", "door ", "door het "].map((v) => `${w} ${v}wegverkeer`));
+
 // road noise comes before all noise: its phrases are the narrower ones
 const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
   {
@@ -82,30 +87,31 @@ const KAART_ONDERWERPEN: readonly KaartOnderwerp[] = [
   },
   {
     naam: "verkoeling door groen en water",
-    woorden: ["verkoelend effect", "verkoelende effect", "verkoeling door groen", "cooling effect of green", "cooling effect of water", "cooling by green", "cooling by water"],
+    woorden: ["verkoeling", "verkoelend effect", "verkoelende effect", "verkoeling door groen", "cooling effect of green", "cooling effect of water", "cooling by green", "cooling by water"],
+    samen: ["groen", "water", "blauw", "green", "blue"],
     dataset: "30399-verkoelend-effect-van-groen-en-blauw",
   },
   {
     naam: "geluid van wegverkeer (Lden)",
-    woorden: ["wegverkeerslawaai", "verkeerslawaai", "geluid van wegverkeer", "geluid van het wegverkeer", "geluidbelasting wegverkeer", "geluidbelasting van wegverkeer", "geluidsbelasting van wegverkeer", "road noise", "traffic noise"],
+    woorden: ["wegverkeerslawaai", "verkeerslawaai", "geluid van wegverkeer", "geluid van het wegverkeer", ...WEGVERKEER_GELUID, "road noise", "traffic noise"],
     dataset: "5589-geluid-in-nederland-van-wegverkeer--lden-",
     layer: "rivm_20250101_Geluid_lden_wegverkeer_2022",
   },
   {
     naam: "totaal van alle bronnen samen, niet van één bron (geluid, Lden)",
-    woorden: ["geluidbelasting", "geluidsbelasting", "geluidkaart", "geluidskaart", "geluidkaarten", "geluidskaarten", "decibel", "noise map", "noise maps"],
+    woorden: ["geluidbelasting", "geluidsbelasting", "geluidkaart", "geluidskaart", "geluidkaarten", "geluidskaarten", "geluidniveau", "geluidsniveau", "hoeveel geluid", "decibel", "noise map", "noise maps", "noise level", "noise levels"],
     dataset: "7133-geluid-in-nederland--lden-",
     layer: "rivm_Geluid_lden_allebronnen_actueel",
   },
   {
     naam: "maaiveldhoogte (AHN, m NAP)",
-    woorden: ["maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "ahn", "ground height", "ground elevation", "terrain height"],
+    woorden: ["maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "ahn", "ground height", "ground elevation", "terrain height", "elevation"],
     dataset: "https://service.pdok.nl/rws/ahn/wms/v1_0",
     layer: "dtm_05m",
   },
   {
     naam: "grondsoort (bodemkaart)",
-    woorden: ["bodemkaart", "grondsoort", "grondsoorten", "soil type", "soil types", "soil map", "soil maps"],
+    woorden: ["bodemkaart", "grondsoort", "grondsoorten", "bodemtype", "bodemtypen", "soil type", "soil types", "soil map", "soil maps"],
     dataset: "https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0",
     layer: "soilarea",
   },
@@ -621,7 +627,7 @@ export const BRONNEN: readonly Bron[] = [
     beheerder: "RIVM",
     wat: "Volksgezondheid en milieu: gezondheid en leefstijl per wijk en buurt, vaccinatiegraad, doodsoorzaken, levensverwachting en zorgkosten (StatLine); infectieziekten, geluid, stikstofdepositie, Atlas Leefomgeving-kaarten (downloads, WMS/WFS).",
     trefwoorden: ["rivm", "vaccinatie", "vaccinatiegraad", "infectieziekte", "corona", "covid", "stikstof", "depositie", "geluid", "geluidsoverlast", "milieu", "volksgezondheid", "rokers", "roken", "overgewicht", "obesitas", "eenzaamheid", "eenzaam", "doodsoorzaak", "doodsoorzaken", "levensverwachting", "zorgkosten", "gezondheidsmonitor", "ervaren gezondheid"],
-    heleWoorden: ["smokers", "smoking", "loneliness", "lonely", "obesity", "overweight", "vaccination", "vaccination rate", "vaccination coverage", "causes of death", "cause of death", "life expectancy", "healthcare costs", "health care costs", "public health", "infectious diseases", "nitrogen deposition", "smoker", "infectious disease"],
+    heleWoorden: ["smokers", "smoking", "loneliness", "lonely", "obesity", "overweight", "vaccination", "vaccination rate", "vaccination coverage", "causes of death", "cause of death", "life expectancy", "healthcare costs", "health care costs", "public health", "infectious diseases", "nitrogen deposition", "smoker", "infectious disease", "hinder", "geluidhinder", "geluidshinder"],
     skill: { naam: "rivm", tools: "rivm_*", voorbeelden: ["gezondheid, eenzaamheid of roken per gemeente, wijk of buurt (ook trend en ranglijst)", "vaccinatiegraad per gemeente of GGD-regio", "doodsoorzaken, levensverwachting en zorgkosten per gemeente"] },
     api: { type: "Downloads + WMS/WFS (GeoNetwork-catalogus)", basis: "https://data.rivm.nl/geo/<werkruimte>/wfs (bv. alo)", docs: "https://data.rivm.nl/meta/srv/dut/catalog.search", sleutel: "geen" },
     geverifieerd: "live",

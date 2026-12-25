@@ -276,10 +276,16 @@ function raad(r: Rec): Toegang | undefined {
   return toegang("raad", "https://openbesluitvorming.nl/api", undefined, "raad: raad_* tools (raad_search, raad_document, raad_sources)");
 }
 
-/** A file download that is not a web page; a CSV before any other, the one kind overheid_query reads as rows. */
+/** "csv" in the path or query; the host says nothing about the file. */
+const CSV_ADDRESS = /^[a-z]+:\/\/[^/?#]*[/?][^#]*csv/i;
+
+/**
+ * A file download that is not a web page. A CSV, the one kind overheid_query reads as rows, passes over an earlier file
+ * only when its address says so: a format label alone may sit on any endpoint.
+ */
 function fileUrl(r: Rec): string | undefined {
   const files = r.res.filter((x) => FILE_FORMAT.test(x.format) && !HTML_URL.test(x.url));
-  return (files.find((x) => x.format === "CSV") ?? files[0])?.url;
+  return (files.find((x) => x.format === "CSV" && CSV_ADDRESS.test(x.url)) ?? files[0])?.url;
 }
 
 /** An Atom feed, but not the data.politie.nl viewer (its tables are cbs-odata). */

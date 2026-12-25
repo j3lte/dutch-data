@@ -357,7 +357,7 @@ export const cases: LiveCase[] = [
         assert(r.type === "wms" && (!layer || r.laag === layer) && ("waarde" in r || "waarden" in r || "objecten" in r), `${naam}: ${JSON.stringify(r).slice(0, 300)}`);
         if (dataset.startsWith("https:")) continue;
         const record = (await callTool("overheid_ckan", { action: "package_show", params: `id=${dataset}` })) as CkanPackage;
-        const newer = wmsLinks(record).flatMap((l) => [l.naam, ...l.lagen]).filter((n) => isNewer(n, String(r.laag)));
+        const newer = wmsLinks(record).flatMap((l) => [l.naam, ...l.lagen]).filter((n) => isNewer(n, String(r.laag), new Date().getFullYear()));
         assert(!newer.length, `${naam}: the record names a newer layer (${newer.join(", ")}) than the topic's "${String(r.laag)}": update KAART_ONDERWERPEN and the SKILL.md table`);
       }
     },

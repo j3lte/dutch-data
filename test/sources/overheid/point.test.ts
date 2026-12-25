@@ -309,7 +309,7 @@ describe("which WMS service", () => {
     expect(lets(r)).toContain("meer WMS-diensten");
     expect(lets(r)).toContain("2=Heat_2022");
   });
-  test.each([["WMS"], ["WMS service"], ["kaart.zip"], [""]])("services that only share the generic name %j are a choice", async (name) => {
+  test.each([["WMS"], ["WMS service"], ["kaart.zip"], [""], ["WMS_1.3.0"], ["wms-2"]])("services that only share the generic name %j are a choice", async (name) => {
     const t = await refusal(at(), { record: record([res(name, "WMS", WMS), res(name, "WMS", OTHER)]) });
     expect(t).toContain("`resource`");
     expect(mapCalls()).toHaveLength(0);
@@ -320,6 +320,21 @@ describe("which WMS service", () => {
     expect(t).toContain("`resource`");
     expect(t).toContain("`layer`");
     expect(mapCalls()).toHaveLength(0);
+  });
+  const WORKSPACE = "https://maps.example.nl/geoserver/RUIMTE";
+  test("/ows and /wms of one workspace are one map, read where the link names the layer", async () => {
+    const two = record([res("Cool Spots WMS", "WMS", `${WORKSPACE}/ows?service=WMS`), res("Cool Spots Preview", "WMS", `${WORKSPACE}/wms?layers=heat&request=GetMap`)]);
+    const r = await answer(at(), { record: two });
+    expect(r).toMatchObject({ endpoint: `${WORKSPACE}/wms`, laag: "heat" });
+    expect(lets(r)).not.toContain("meer WMS-diensten");
+  });
+  test.each([
+    ["another workspace", "https://maps.example.nl/geoserver/GROEN/wms"],
+    ["another host", "https://other.example.nl/geoserver/RUIMTE/wms"],
+    ["another path part", `${WORKSPACE}/wfs2`],
+  ])("%s stays a second map", async (_what, second) => {
+    const two = record([res("a", "WMS", `${WORKSPACE}/ows`), res("b", "WMS", second)]);
+    expect(await refusal(at(), { record: two })).toContain("several WMS maps");
   });
   test("the same names, other layers in the address: listed", async () => {
     const two = record([res("map", "WMS", `${WMS}?layers=a`), res("map", "WMS", `${OTHER}?layers=b`)]);
@@ -448,10 +463,39 @@ describe("the description belongs to the layer that was read", () => {
     expect(r.omschrijving).toBe("Uitleg van de dataset.");
     expect(lets(r)).toContain("van de dataset als geheel");
   });
-  test("a layer with its own abstract needs no note", async () => {
-    const r = await answer(at({ layer: "b_1" }), { record: rec("a_1"), caps: { "maps.example.nl": caps([{ name: "a_1" }, { name: "b_1", abstract: "Eigen uitleg." }]) } });
+  const withOwn = { "maps.example.nl": caps([{ name: "a_1" }, { name: "b_1", abstract: "Eigen uitleg." }]) };
+  test("its own abstract does not make the record about it", async () => {
+    const r = await answer(at({ layer: "b_1" }), { record: rec("a_1"), caps: withOwn });
     expect(r.omschrijving).toBe("Eigen uitleg.");
+    expect(r).not.toHaveProperty("titel");
+    expect(r).not.toHaveProperty("gewijzigd");
+    expect(lets(r)).toContain("het record beschrijft een andere laag");
+    expect(lets(r)).not.toContain("onbekend (zie laagTitel)");
+    expect(lets(r)).toContain("haal ze uit titel/omschrijving");
+  });
+  test("its own abstract, a record without layer names: nothing to add", async () => {
+    const r = await answer(at({ layer: "b_1" }), { record: rec("Een mooie titel"), caps: withOwn });
+    expect(r.titel).toBe("Een kaart");
     expect(lets(r)).not.toContain("record");
+  });
+});
+
+describe("names the service lost still say what the record is about", () => {
+  const roads = { "maps.example.nl": caps([{ name: "noise_2016", abstract: "Geluid." }, { name: "rail_2016" }]) };
+  const byUrl = record([res("map", "WMS", `${WMS}?layers=noise_2016,noise_2022`)]);
+  test("a named layer next to a lost one is at most a version", async () => {
+    const r = await answer(at({ layer: "noise_2016" }), { record: byUrl, caps: roads });
+    expect(r.titel).toBe("Een kaart");
+    expect(lets(r)).toContain("een andere versie");
+  });
+  test.each([
+    ["a resource name", record([res("noise_2022", "WMS", WMS)])],
+    ["a name in the address", record([res("map", "WMS", `${WMS}?layers=noise_2022`)])],
+  ])("the only named layer is gone (%s): another layer is not what the record describes", async (_what, rec) => {
+    const r = await answer(at({ layer: "rail_2016" }), { record: rec, caps: roads });
+    expect(r).not.toHaveProperty("titel");
+    expect(r).not.toHaveProperty("gewijzigd");
+    expect(lets(r)).toContain("het record beschrijft deze laag niet");
   });
 });
 
@@ -575,6 +619,11 @@ describe("without point", () => {
     const o = await outcome({ dataset: "kaart" }, { record: csv });
     expect(o.text).not.toContain("is a map");
     expect(world().calls.some((c) => c.url.endsWith("/a.csv"))).toBe(true);
+  });
+  test("a CSV by its format only does not pass over an earlier file", async () => {
+    const two = record([res("heat", "WMS", WMS), res("xml", "XML", "https://maps.example.nl/a.xml"), res("data", "CSV", "https://maps.example.nl/api/endpoint")]);
+    await outcome({ dataset: "kaart" }, { record: two });
+    expect(world().calls.some((c) => c.url.endsWith("/api/endpoint"))).toBe(false);
   });
   test("a download that may be a CSV is read", async () => {
     const csv = record([res("heat", "WMS", WMS), res("data", "CSV", "https://maps.example.nl/download?id=1")]);

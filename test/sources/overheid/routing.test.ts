@@ -389,6 +389,13 @@ describe("classify", () => {
     const geo = toHit({ name: "x", title: "x", organization: "nationaalgeoregister-nl", res_format: [`${FT}WFS_SRVC`], res_url: ["https://geo.rijkswaterstaat.nl/wfs"] });
     expect(bronVoor(geo)).toBeUndefined(); // NGR ≠ PDOK
   });
+  test("a later CSV passes over an earlier file only when its address says csv", () => {
+    const of = (csv: string) => classify({ name: "x", res_format: [`${FT}XML`, `${FT}CSV`], res_url: ["https://x.nl/a.xml", csv] }).endpoint;
+    expect(of("https://x.nl/a.csv")).toBe("https://x.nl/a.csv");
+    expect(of("https://x.nl/download?format=csv")).toBe("https://x.nl/download?format=csv");
+    expect(of("https://x.nl/api/organisaties")).toBe("https://x.nl/a.xml");
+    expect(of("https://csv.x.nl/organisaties")).toBe("https://x.nl/a.xml");
+  });
   test("RDW datasets the rdw tools read name those tools; other RDW sets do not", () => {
     const pinned = classify({ name: "rdw-x", title: "x", identifier: "https://opendata.rdw.nl/api/views/m9d7-ebf2" });
     expect(pinned).toEqual({ type: "socrata", endpoint: "https://opendata.rdw.nl/resource/m9d7-ebf2.json", tabel: "m9d7-ebf2", skill: "rdw: rdw_vehicle, rdw_fleet_count" });
@@ -918,6 +925,75 @@ describe("one place on a map: the ready call", () => {
     expect(route(q)[0]?.bron.id).toBe("kaartlagen");
     expect(tips(q)[0]).toContain('overheid_search_datasets {query: "');
     expect(tips(q)[0]).toContain('formats: ["WMS"]');
+  });
+});
+
+describe("a map word in a question about another subject", () => {
+  const tips = (q: string) => advise(route(q), [], [], terms(q), CONFIG);
+  const cbsHit = hitView(toHit({ name: "t", title: "t", identifier: "https://opendata.cbs.nl/ODataApi/OData/83723NED" }));
+  const ids = (ms: readonly { bron: { id: string } }[]) => ms.map((m) => m.bron.id);
+
+  test.each<[string, string]>([
+    ["hoeveel mensen ervaren hinder van geluid van wegverkeer", "rivm"],
+    ["ernstige geluidhinder door verkeerslawaai per wijk", "rivm"],
+    ["raadsvoorstel geluidbelasting wegverkeer Utrecht", "ori"],
+    ["uitspraken over geluidbelasting wegverkeer", "rechtspraak"],
+    ["parliament questions about road noise", "tweede-kamer"],
+    ["wet geluidbelasting wegverkeer", "wetten"],
+    ["Woo documents on traffic noise", "open-overheid"],
+    ["tenders for noise maps", "tenderned"],
+    ["algoritme voor geluidbelasting wegverkeer", "algoritmeregister"],
+    ["How much traffic noise does the environmental plan allow at Dam 1?", "dso"],
+    ["temperature in the urban heat island last summer", "knmi-klimatologie"],
+    ["files A2 en geluid van wegverkeer", "ndw"],
+  ])("%s → %s, the map call second", (q, want) => {
+    const ms = route(q);
+    expect(ids(ms).slice(0, 2)).toEqual([want, "kaartlagen"]);
+    expect(tips(q)[1]).toContain('overheid_query {dataset: "');
+    expect(tips(q)[1]).toContain("point:");
+    const ranked = rank(ms, Array(8).fill(cbsHit));
+    expect(ids(ranked)).toContain("kaartlagen");
+    expect(ids(ranked).indexOf("kaartlagen")).toBeGreaterThan(ids(ranked).indexOf(want));
+  });
+
+  test("the map stays among the four when the catalog lifts others above it", () => {
+    const q = "uitspraken over geluidbelasting wegverkeer";
+    const bron = (id: string, score: number) => ({ bron: BRON_BY_ID.get(id)!, score, op: [], eigen: 0, buiten: 0, sterkste: 0, positie: 0 });
+    const ranked = rank([...route(q), bron("cbs", 9), bron("politie", 8), bron("duo", 7)], []);
+    expect(ids(ranked)).toEqual(["cbs", "politie", "duo", "kaartlagen"]);
+  });
+
+  test.each<[string, string]>([
+    ["hitte-eiland op Dam 1", "30398"],
+    ["urban heat at Coolsingel 40", "30398"],
+    ["Hoeveel verkoeling geven groen en water rond Domplein 1 in Utrecht", "30399"],
+    ["cooling effect of green and water at Dam 1", "30399"],
+    ["geluidbelasting op Dam 1", "7133"],
+    ["noise level at Dam 1 Amsterdam", "7133"],
+    ["noise levels at Coolsingel 40", "7133"],
+    ["geluidniveau op Dam 1", "7133"],
+    ["hoeveel geluid is er op Dam 1", "7133"],
+    ["Wat is de geluidbelasting van het wegverkeer op Coolsingel 40?", "5589"],
+    ["geluidsbelasting door wegverkeer op Dam 1", "5589"],
+    ["geluidsbelasting wegverkeer op Dam 1", "5589"],
+    ["road noise at Dam 1", "5589"],
+    ["wat is de maaiveldhoogte op Coolsingel 40", "rws/ahn"],
+    ["elevation at Dam 1", "rws/ahn"],
+    ["soil type at 52.09, 5.12", "bro-bodemkaart"],
+    ["bodemtype op Dam 1", "bro-bodemkaart"],
+  ])("one place, the map first: %s", (q, dataset) => {
+    expect(ids(route(q))[0]).toBe("kaartlagen");
+    expect(ids(rank(route(q), Array(8).fill(cbsHit)))[0]).toBe("kaartlagen");
+    expect(tips(q)[0]).toContain(dataset);
+  });
+
+  test("the flood search uses the words the catalog has", () => {
+    expect(tips("flood depth at Dam 1")[0]).toContain('overheid_search_datasets {query: "overstromingsdiepte", ');
+    expect(tips("waterdiepte bij een overstroming bij Neude 11")[0]).toContain('{query: "overstromingsdiepte", ');
+  });
+  test.each(["kaartlaag bomenkap", "kaartlagen over bomenkap"])("%s: the search uses the other words, not 'kaartlaag'", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("kaartlagen");
+    expect(tips(q)[0]).toContain('overheid_search_datasets {query: "bomenkap", ');
   });
 });
 

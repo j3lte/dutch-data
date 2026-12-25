@@ -71,6 +71,8 @@ interface Dienst {
   resources: string[];
   /** `namen` over all the record's links to this service, whatever `resource` chose: what its description is about. */
   alle: string[];
+  /** Those of `alle` that an address names. */
+  alleUrl: string[];
 }
 
 interface MapTarget {
@@ -78,9 +80,19 @@ interface MapTarget {
   record?: CkanPackage;
 }
 
+/** GeoServer answers one workspace at these paths alike. */
+const OWS_OR_WMS = /\/(?:ows|wms)\/?(?=\?|$)/i;
+
 /** Equal for two links of one service: the address without OGC parameters, the host in lower case, http as https. */
 function serviceKey(endpoint: string): string {
-  return URL.canParse(endpoint) ? new URL(endpoint).href.replace(/^http:/, "https:") : endpoint;
+  if (!URL.canParse(endpoint)) return endpoint;
+  return new URL(endpoint).href.replace(/^http:/, "https:").replace(OWS_OR_WMS, "/ows");
+}
+
+/** How clearly a link says which layer it is for: by its address, else by its name. */
+function naming(l: WmsLink): number {
+  if (l.lagen.length) return 2;
+  return layerLike(l.naam) ? 1 : 0;
 }
 
 function addLink(d: Dienst, l: Pick<WmsLink, "naam" | "lagen">): void {
@@ -95,18 +107,21 @@ function addLink(d: Dienst, l: Pick<WmsLink, "naam" | "lagen">): void {
 function diensten(links: readonly WmsLink[], known: readonly WmsLink[] = links): Dienst[] {
   const secure = new Map(known.map((l) => wmsBase(l.url)).filter((e) => /^https:/i.test(e)).map((e) => [serviceKey(e), e]));
   const by = new Map<string, Dienst>();
-  for (const l of links) {
+  // the link that names its layer comes first: its address is the one read
+  for (const l of [...links].sort((a, b) => naming(b) - naming(a))) {
     const given = wmsBase(l.url);
     const key = serviceKey(given);
     const endpoint = secure.get(key) ?? given;
-    const d = by.get(key) ?? { endpoint, namen: [], uitUrl: [], resources: [], alle: [] };
+    const d = by.get(key) ?? { endpoint, namen: [], uitUrl: [], resources: [], alle: [], alleUrl: [] };
     by.set(key, d);
     addLink(d, l);
     d.resources.push(`${l.nr}=${l.naam || "?"}`);
   }
   for (const l of known) {
     const d = by.get(serviceKey(wmsBase(l.url)));
-    if (d) d.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !d.alle.includes(n)));
+    if (!d) continue;
+    d.alle.push(...[l.naam, ...l.lagen].filter((n) => n && !d.alle.includes(n)));
+    d.alleUrl.push(...l.lagen);
   }
   return [...by.values()];
 }
@@ -175,7 +190,7 @@ function names(d: Dienst, layer: string): boolean {
 type Picked = { dienst: Dienst; service: WmsService };
 
 const FILE_NAME = /\.(zip|gpkg|tiff?|shp|json|xml|gml|csv|pdf)$/i;
-const GENERIC_NAME = /^wms(_?srvc|_?service)?$/i;
+const GENERIC_NAME = /^wms([-_]?(srvc|service))?([-_]?v?\d+(\.\d+)*)?$/i;
 
 /** A resource name may be a title, "WMS" or a file name; only one like this is taken for a layer name. */
 function layerLike(name: string): boolean {
@@ -453,20 +468,32 @@ function otherServices(t: MapTarget, used: Dienst): string[] {
 /** How far the record's description is about the layer that was read. */
 type Fit = "same" | "version" | "dataset" | "other";
 
-const FIT_NOTES: Record<Exclude<Fit, "same">, string> = {
+const FIT_NOTES = {
   other: "het record beschrijft deze laag niet: betekenis, eenheid en jaar zijn onbekend (zie laagTitel)",
-  version: "titel en omschrijving zijn van het record, dat meer lagen noemt: ze kunnen over een andere versie of laag gaan",
+  // the layer says itself what it is
+  otherDescribed: "het record beschrijft een andere laag: titel en datum van het record zijn weggelaten",
+  version: "titel (en omschrijving, als de laag er zelf geen heeft) zijn van het record, dat meer lagen noemt: ze kunnen over een andere versie of laag gaan",
   dataset: "de omschrijving is van de dataset als geheel, niet van deze laag",
 };
 
-/** The newest of the named versions is what a record describes: no doubt to report then. */
-function recordFit(service: WmsService, d: Dienst, layer: WmsLayer): Fit {
-  if (layer.abstract) return "same";
+/**
+ * By the names first: a name the service lost still says the record is about some layer. A lone newest version of the
+ * named layers is what the record describes, and a layer with its own text needs no word on the dataset's.
+ */
+function recordFit(service: WmsService, d: Dienst, layer: WmsLayer, year: number): Fit {
+  const lost = d.alle.some((n) => (d.alleUrl.includes(n) || layerLike(n)) && !findLayer(service, n));
   const named = namedLayers(service, d.alle);
-  if (!named.found) return "dataset";
   const all = named.layers.map((l) => l.name);
-  if (!all.includes(layer.name)) return named.more ? "version" : "other";
-  return all.every((n) => n === layer.name || isNewer(layer.name, n)) ? "same" : "version";
+  if (all.includes(layer.name)) return !lost && all.every((n) => n === layer.name || isNewer(layer.name, n, year)) ? "same" : "version";
+  if (lost) return "other";
+  if (!named.found) return layer.abstract ? "same" : "dataset";
+  // a group may hold layers the service does not list
+  return named.more ? "version" : "other";
+}
+
+function fitNote(fit: Fit, layer: WmsLayer): string | undefined {
+  if (fit === "same") return undefined;
+  return FIT_NOTES[fit === "other" && layer.abstract ? "otherDescribed" : fit];
 }
 
 /** The titles, description and date: the record's only when it is about this layer. */
@@ -474,16 +501,19 @@ function about(v: WmsValue, record: CkanPackage | undefined, fit: Fit): Row {
   const full = (v.layer.abstract ?? record?.notes ?? "").replace(WS, " ").trim();
   const text = full.length > MAX_TEXT ? `${full.slice(0, MAX_TEXT - 1).toWellFormed()}…` : full;
   const changed = (record?.modified ?? record?.metadata_modified)?.slice(0, 10);
-  if (fit === "other") return {};
-  return { ...(text ? { omschrijving: text } : {}), ...(changed ? { gewijzigd: changed } : {}) };
+  // of another layer's record only the layer's own text is left
+  const own = fit !== "other" || Boolean(v.layer.abstract);
+  return { ...(text && own ? { omschrijving: text } : {}), ...(changed && fit !== "other" ? { gewijzigd: changed } : {}) };
 }
 
 function pointOutput(t: MapTarget, used: Dienst, service: WmsService, v: WmsValue, place: Place, point: string, choice: Choice): Row {
   const body = readingBody(v, place);
-  const fit = t.record ? recordFit(service, used, v.layer) : "same";
+  const fit = t.record ? recordFit(service, used, v.layer, new Date().getFullYear()) : "same";
+  const note = fitNote(fit, v.layer);
   const notes = [
-    ...(body.value && fit !== "other" ? [UNIT_NOTE] : []),
-    ...(fit === "same" ? [] : [FIT_NOTES[fit]]),
+    // without the record and the layer's own text there is nothing to take a unit from
+    ...(body.value && (fit !== "other" || v.layer.abstract) ? [UNIT_NOTE] : []),
+    ...(note ? [note] : []),
     ...body.notes,
     ...requestNotes(v, place, point),
     ...(choice.note ? [choice.note] : []),
