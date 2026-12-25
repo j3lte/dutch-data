@@ -444,7 +444,8 @@ export const BRONNEN: readonly Bron[] = [
       { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand", ...GROUND_MODEL], bij: POLLUTION },
       { trefwoorden: ["soil", "kleigrond", "veengrond", "zandgrond", "kleibodem", "veenbodem", "zandbodem"], bij: PRICE },
       // not beside "bodemdaling": which layers lie there is a question for the model
-      { trefwoorden: [...LAYERS, "opbouw van de ondergrond"], bij: [...PRICE, ...PIPES, ...PLAN], behalve: LIES_UNDER },
+      { trefwoorden: LAYERS, bij: [...PRICE, ...PIPES, ...PLAN], behalve: LIES_UNDER },
+      { trefwoorden: ["opbouw van de ondergrond"], bij: ["bestemmingsplan", "bestemmingsplannen", "omgevingsplan", "omgevingsplannen"] },
       { trefwoorden: ["grondlaag"], zonder: LIES_BELOW },
       { trefwoorden: ["zandlaag", "sand layer"], bij: ["bestrating", "tegels", "klinkers", "paving"] },
       // paint goes on in "grondlagen" too

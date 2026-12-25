@@ -263,6 +263,8 @@ describe("routing to the BRO (bodem)", () => {
     "welke bodemlagen liggen er onder Coolsingel 40, voor een omgevingsvergunning",
     "Which soil layers are under my house? I need a permit for a basement",
     "Which clay layers are under my house, I want to lay cables",
+    "Wat is de opbouw van de ondergrond bij Dam 1? Ik vraag een omgevingsvergunning aan voor een kelder",
+    "Hoe is de opbouw van de ondergrond onder mijn perceel van 2 hectare",
     "Waar begint de zandlaag in Amsterdam",
     "de eerste zandlaag bij Dam 1",
     "zandlaag Rotterdam Coolsingel 40",
