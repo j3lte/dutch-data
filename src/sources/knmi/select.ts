@@ -41,6 +41,8 @@ export interface Fetcher {
   get(s: Stns, expect: Expect): Effect.Effect<KnmiCsv, UpstreamError | SourceUnavailable, Upstream | Cache>;
   /** Should this station have rows for the days requested? */
   due(s: Station): Due;
+  /** The days asked, as named in messages. */
+  span: string;
   /** Rows a complete series of one station would have (for `dekking`). */
   expected: number;
 }
@@ -95,7 +97,7 @@ function silentOf(f: Fetcher, stations: readonly Station[], csv: KnmiCsv): Silen
   const seen = new Set(csv.rows.map((r) => r.stn));
   return stations.flatMap((station) => {
     const due = seen.has(station.code) ? "no" : f.due(station);
-    return due === "no" ? [] : [{ station, due }];
+    return due === "no" ? [] : [{ station, due, span: f.span }];
   });
 }
 
@@ -112,8 +114,10 @@ function placed(r: Ranked, dekking: number): StationOut {
 }
 
 /** A nearer station was skipped: say so with its coverage, so the caller can see why. */
-export function skippedNote(pick: Pick): string[] {
-  const near = pick.coverage.filter((c) => c.afstandKm < pick.chosen.afstandKm);
+export function skippedNote(pick: Pick, silent: readonly Silent[]): string[] {
+  // a silent station has its own note
+  const own = new Set(silent.map((s) => s.station.code));
+  const near = pick.coverage.filter((c) => c.afstandKm < pick.chosen.afstandKm && !own.has(c.code));
   if (!near.length) return [];
   const list = near.map((c) => `${c.code} ${c.naam} (${c.afstandKm} km, ${Math.round(c.dekking * 100)}% of days with data)`).join("; ");
   return [`nearer stations skipped for lack of data: ${list}`];
@@ -166,7 +170,7 @@ const byPlace = Effect.fn("knmi.byPlace")(function* (all: readonly Station[], c:
   const cands = near.candidates;
   const first = near.first;
   const base = { plaats: near.place.naam, ...approximate(near.place) };
-  const notes = (chosen: Ranked, pick?: Pick) => [...profileNotes(all), ...leftOutNote(near.skipped, chosen.afstandKm), ...(pick ? skippedNote(pick) : []), ...lacking(c, chosen)];
+  const notes = (chosen: Ranked, pick?: Pick, silent: readonly Silent[] = []) => [...profileNotes(all), ...leftOutNote(near.skipped, chosen.afstandKm), ...(pick ? skippedNote(pick, silent) : []), ...lacking(c, chosen)];
   if (!f) return { ...base, stations: [placed(first, 0)], csv: null, urls: [], silent: [], notes: notes(first) };
   if (inProfileWindow(c.period, c.today)) {
     const csv = yield* f.get([first.station.code], expected(f, [first.station]));
@@ -177,7 +181,7 @@ const byPlace = Effect.fn("knmi.byPlace")(function* (all: readonly Station[], c:
   const chosen = got.pick?.chosen ?? first;
   const cover = got.pick?.coverage.find((x) => x.code === chosen.station.code)?.dekking ?? 0;
   const urls = [f.url(cands.map((x) => x.station.code))];
-  return { ...base, stations: [placed(chosen, cover)], csv: got.csv, urls, silent: got.silent, notes: notes(chosen, got.pick ?? undefined) };
+  return { ...base, stations: [placed(chosen, cover)], csv: got.csv, urls, silent: got.silent, notes: notes(chosen, got.pick ?? undefined, got.silent) };
 });
 
 /** Stations by name or by place, and their data in one request (none when the period lies after the latest data). */

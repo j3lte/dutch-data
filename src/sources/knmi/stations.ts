@@ -4,7 +4,7 @@
  * names; and picking stations near a place (`bij`).
  */
 import { Effect } from "effect";
-import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
 import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { closest, fold } from "../../lib/closest.ts";
@@ -12,7 +12,7 @@ import { nearest } from "../../lib/geo.ts";
 import { addDays } from "../../lib/dates.ts";
 import type { Provincie } from "../../lib/provinces.ts";
 import { locate, type Loc, type PdokCaller } from "../shared/pdok.ts";
-import { DAY_S, fetchDaily, knmiToday, SOURCE, type FetchOptions } from "./client.ts";
+import { dailyUrl, DAY_S, EMPTY_TTL_S, fetchDaily, knmiToday, SOURCE, type FetchOptions } from "./client.ts";
 import type { KnmiCsv } from "./csv.ts";
 import { historyOf } from "./history.ts";
 import { latestDay, type Period } from "./period.ts";
@@ -30,9 +30,9 @@ export interface Station {
   lat: number;
   lon: number;
   hoogteM: number;
-  /** At least one value in the profile window. */
+  /** At least one value in the profile window; with `profiel` leeg only what the history says (not closed). */
   actief: boolean;
-  /** Groups with a value in the profile window. */
+  /** Groups with a value in the profile window; with `profiel` leeg unknown (empty). */
   meet: ProfileGroup[];
   /** First and last year with data (static history); tot null while active. */
   sinds: number | null;
@@ -84,6 +84,11 @@ export function buildStations(csv: KnmiCsv, today: string): Station[] {
   });
 }
 
+function noListError(url: string): UpstreamError {
+  const message = `KNMI returned no station list: probably a temporary fault at KNMI. Try again after ${EMPTY_TTL_S / 60} minutes.`;
+  return new UpstreamError({ source: SOURCE, status: 0, reason: "network", url, message });
+}
+
 /**
  * All stations with their profile: one cached request (1 day). The window moves every day, so the cache key is fixed:
  * with the URL as key a day-old answer would never be found as the stale fallback.
@@ -92,7 +97,10 @@ export const fetchStations = Effect.fn("knmi.fetchStations")(function* (o: Parti
   const today = yield* knmiToday();
   const p = profilePeriod(today);
   const csv = yield* fetchDaily("ALL", PROFILE_VARS, p.van, p.tot, { ttlSeconds: DAY_S, key: "stations-profile", expect: "any", ...o });
-  return buildStations(csv, today);
+  const stations = buildStations(csv, today);
+  // without the header's station table every name or code would read as unknown
+  if (!stations.length) return yield* Effect.fail(noListError(dailyUrl("ALL", PROFILE_VARS, p.van, p.tot)));
+  return stations;
 });
 
 /** What a station needs to be found by code or name: the weather stations here, the gauges in rain-stations.ts. */

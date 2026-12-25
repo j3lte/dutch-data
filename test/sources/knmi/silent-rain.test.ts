@@ -35,7 +35,7 @@ describe("a gauge without rows", () => {
       { route },
     );
     expect(got.e).toBeInstanceOf(UpstreamError);
-    expect(got.e.message).toBe(`KNMI returned no rows for 550 De Bilt (2025-07-01/2025-07-31), ${OPEN} Try again in a few minutes; if it stays empty, KNMI has a gap here.`);
+    expect(got.e.message).toBe(`KNMI returned no rows for 550 De Bilt (2025-07-01/2025-07-31), ${OPEN} Try again after 5 minutes; if it stays empty for hours, KNMI may have a gap here.`);
     expect(rows(got.r)).toHaveLength(31);
   });
 
@@ -54,7 +54,15 @@ describe("a gauge without rows", () => {
     const years = rows(got).map((x) => x.periode as string);
     expect(years[0]).toBe("1900");
     expect(years.at(-1)! < "2025").toBe(true);
-    expect(notes(got)).toContain("Rows that touch these dates are left out.");
+    expect(notes(got)).toContain("Its rows that touch these dates are left out.");
+  });
+
+  test("no first or last data day is named next to a missing span", async () => {
+    const late = rainRoute((_s, d) => (d < "1910" ? undefined : 5));
+    const route = withoutRows(late, (u) => (u.searchParams.get("end")?.startsWith("2025") ? "all" : []));
+    const got = await call({ stations: ["550"], van: "1900", tot: "2025", per: "jaar" }, route);
+    expect(notes(got)).toContain("without data left out");
+    expect(notes(got)).not.toContain("(data ");
   });
 
   test("a closed gauge after its closure: no fault", async () => {
@@ -71,6 +79,31 @@ describe("a gauge without rows", () => {
     expect(codes(r)[0]).not.toBe(nearest);
     expect(rows(r)).toHaveLength(1);
     expect(notes(r)).toContain(`KNMI returned no rows for ${nearest} `);
+    // passed over, so not in the result, and explained once
+    expect(notes(r)).not.toContain("left out");
+    expect(notes(r)).not.toContain("too little data");
+  });
+
+  test("bij: a silent candidate farther than the chosen one is not noted", async () => {
+    const input = { bij: DAM, van: "2025-07", per: "maand" };
+    const full = await call(input, without([]));
+    const others = new URL((full.bron as string[])[0]!).searchParams.get("stns")!.split(":").map(Number).filter((c) => c !== codes(full)[0]);
+    expect(others.length).toBeGreaterThan(0);
+    const r = await call(input, without(others));
+    expect(codes(r)).toEqual(codes(full));
+    expect(notes(r)).not.toContain("KNMI returned no rows");
+  });
+
+  test("a gauge in the result says its rows are left out", async () => {
+    const r = await call({ stations: ["550", "666"], van: "2025-07", per: "dag" }, without([550]));
+    expect(notes(r)).toContain("Its rows that touch these dates are left out.");
+  });
+
+  test("days that may still come: unsure, and no 'No values'", async () => {
+    const r = await call({ stations: ["550"], van: "2026-11", per: "dag" }, without([550]));
+    expect(rows(r)).toEqual([]);
+    expect(notes(r)).toContain("this can be a temporary fault");
+    expect(notes(r)).not.toContain("No values:");
   });
 
   test("bij: every candidate silent is a fault, not a gauge to replace", async () => {
@@ -84,7 +117,7 @@ describe("the whole network without rows", () => {
   test("a period that starts after the settled days: a failure", async () => {
     const e = await failure({ stations: ["666"], van: "2026-12-01", per: "dag" }, without("all", false));
     expect(e).toBeInstanceOf(UpstreamError);
-    expect(e.message).toBe(`${NETWORK}: probably a temporary fault at KNMI, not an absence of data. Try again in a few minutes.`);
+    expect(e.message).toBe(`${NETWORK}: probably a temporary fault at KNMI, not an absence of data. Try again after 5 minutes.`);
   });
 
   test("an older start: rows up to the settled day, with the note", async () => {
@@ -92,5 +125,24 @@ describe("the whole network without rows", () => {
     const r = await call({ stations: ["666"], van: "2026", per: "jaar" }, route);
     expect(rows(r)).toHaveLength(1);
     expect(notes(r)).toContain(`data tot 2026-10-22: ${NETWORK}, probably a temporary fault at KNMI`);
+  });
+});
+
+describe("the newest day of the network", () => {
+  test("an empty answer is asked again after 5 minutes", async () => {
+    let down = true;
+    const route = withoutRows(rainRoute(), (u) => (down && u.searchParams.get("stns") === "ALL" ? "all" : []));
+    const input = { stations: ["666"], van: "2026-11", per: "dag" };
+    const got = await runDriven(
+      Effect.gen(function* () {
+        const e = yield* Effect.flip(callE("knmi_rain", { ...input, van: "2026-12-01", tot: "2026-12-02" }));
+        down = false;
+        return { e, r: yield* callE("knmi_rain", input, NOW + 6 * 60_000) };
+      }),
+      { route },
+    );
+    expect(got.e).toBeInstanceOf(UpstreamError);
+    expect(rows(got.r)).toHaveLength(30);
+    expect(notes(got.r)).not.toContain(NETWORK);
   });
 });

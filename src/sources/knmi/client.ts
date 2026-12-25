@@ -136,7 +136,8 @@ function routesOf(key: string, ttlSeconds: number, expect: Expect) {
 /** Cached under `key`; an answer in which an expected station has no row is kept 5 minutes under `${key}#leeg` instead. */
 const cachedCsv = Effect.fn("knmi.cachedCsv")(function* <E, R>(key: string, ttlSeconds: number, expect: Expect | undefined, fetch: Effect.Effect<string, E, R>) {
   const cache = yield* Cache;
-  if (!expectsRows(expect)) return yield* cache.cached(csvRoute(key, ttlSeconds), fetch);
+  // also without expectations: this call can join the flight of one that has them
+  if (!expectsRows(expect)) return yield* cache.cached(csvRoute(key, ttlSeconds), fetch).pipe(Effect.catchIf(isSilentAnswer, (e) => Effect.succeed(e.body)));
   const { good, empty, lacks } = routesOf(key, ttlSeconds, expect);
   const checked = cache.cached(empty, fetch).pipe(Effect.flatMap((body) => (lacks(body) ? Effect.fail(new SilentAnswer(body, key)) : Effect.succeed(body))));
   return yield* cache.cached(good, checked).pipe(Effect.catchIf(isSilentAnswer, (e) => Effect.succeed(e.body)));

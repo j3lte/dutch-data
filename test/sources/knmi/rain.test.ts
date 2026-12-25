@@ -267,7 +267,7 @@ describe("knmi_rain with bij", () => {
   });
   test("a nearer gauge without any value is named too", async () => {
     const first = near[0]?.station.code;
-    const r = await rain({ bij: DAM, van: "2024-07" }, rainRoute((s) => (s === first ? undefined : 10)));
+    const r = await rain({ bij: DAM, van: "2024-07" }, rainRoute((s) => (s === first ? null : 10)));
     expect(notes(r)).toContain(`${first} `);
     expect(notes(r)).toContain(", 0% of the days");
   });

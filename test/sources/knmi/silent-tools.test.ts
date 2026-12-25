@@ -9,8 +9,8 @@ import { callE, defaultCell, knmiRoute, NOW, notes, rows, withoutRows, type Cell
 
 const DAM = "Dam 1, Amsterdam";
 const MIN = 60_000;
-const YES = "although the station list says it was open then and measures this: probably a temporary fault at KNMI, not an absence of data. Try again in a few minutes; if it stays empty, KNMI has a gap here.";
-const UNSURE = "this can be a temporary fault at KNMI. Try again in a few minutes.";
+const YES = "although the station list says it was open then and measures this: probably a temporary fault at KNMI, not an absence of data. Try again after 5 minutes; if it stays empty for hours, KNMI may have a gap here.";
+const UNSURE = "this can be a temporary fault at KNMI. Try again after 5 minutes.";
 const EMPTY = "No values:";
 
 const without = (stations: readonly number[] | "all", cell?: Cell): Route => {
@@ -131,10 +131,59 @@ describe("station list without values", () => {
     const named = await call("knmi_hourly", YESTERYEAR, blank);
     expect(rows(named)).toEqual([]);
     expect(notes(named)).toContain(`KNMI returned no rows for 260 De Bilt (2025-10-01/2025-10-02): ${UNSURE}`);
+    expect(notes(named)).not.toContain(EMPTY);
     const placed = await call("knmi_daily", { bij: DAM, van: "2025-01-01", tot: "2025-01-05", variabelen: ["TG"] }, blank);
     expect(rows(placed)).toEqual([]);
     expect(codes(placed)).toHaveLength(1);
     expect(notes(placed)).toContain(UNSURE);
     expect(notes(placed)).toContain("What the stations measure is unknown now");
+  });
+});
+
+describe("what is claimed", () => {
+  test("a closed station: the list says it was open, not that it measures this", async () => {
+    const e = await failure("knmi_daily", { stations: ["210"], van: "2005-01-01", tot: "2005-01-02" }, without("all"));
+    expect(e.message).toContain("210 VALKENBURG VK (2005-01-01/2005-01-02), although the station list says it was open then: probably");
+    expect(e.message).not.toContain("measure");
+  });
+
+  test.each([
+    ["a closed station in its last year, after January", "210", "2016-03-01", "2016-03-05"],
+    ["an open station in its first year, before July", "392", "2025-03-01", "2025-03-05"],
+  ])("%s: unsure", async (_n, station, van, tot) => {
+    const r = await call("knmi_daily", { stations: [station], van, tot }, without("all"));
+    expect(rows(r)).toEqual([]);
+    expect(notes(r)).toContain(UNSURE);
+  });
+
+  test("an error names only the certain stations, each with its span", async () => {
+    const e = await failure("knmi_daily", { stations: ["260", "380", "392"], van: "2025-03-01", tot: "2025-03-02" }, without("all"));
+    expect(e.message).toContain("260 De Bilt (2025-03-01/2025-03-02), 380 Maastricht Airport (2025-03-01/2025-03-02), although the station list says they were open then and measure this");
+    expect(e.message).not.toContain("392");
+  });
+
+  test("hourly asks from the day before: the default call without rows is a failure", async () => {
+    const e = await failure("knmi_hourly", { stations: ["260"] }, without("all"));
+    expect(e).toBeInstanceOf(UpstreamError);
+  });
+});
+
+describe("bij and the other notes", () => {
+  const input = { bij: DAM, van: "2025-01-01", tot: "2025-01-05", variabelen: ["TG"] };
+  const candidates = (r: Record<string, unknown>) => new URL((r.bron as string[])[0]!).searchParams.get("stns")!.split(":").map(Number);
+
+  test("a silent candidate farther than the chosen one is not noted", async () => {
+    const full = await call("knmi_daily", input, without([]));
+    const others = candidates(full).filter((c) => c !== codes(full)[0]);
+    const r = await call("knmi_daily", input, without(others));
+    expect(codes(r)).toEqual(codes(full));
+    expect(notes(r)).not.toContain("KNMI returned no rows");
+  });
+
+  test("a silent nearer candidate has its own note only, not also 'lack of data'", async () => {
+    const nearest = codes(await call("knmi_daily", input, without([])))[0]!;
+    const r = await call("knmi_daily", input, without([nearest]));
+    expect(notes(r)).toContain(`KNMI returned no rows for ${nearest} `);
+    expect(notes(r)).not.toContain("for lack of data");
   });
 });

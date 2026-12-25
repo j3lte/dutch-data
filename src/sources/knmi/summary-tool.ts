@@ -133,11 +133,18 @@ function mayHaveData(s: Station, c: Chunk): boolean {
 }
 
 /**
- * One chunk of the stations that may have data in it. All groups decide what is expected, not the chosen ones: the
- * cached chunk is shared by every choice of `variabelen`.
+ * Whether a station should have rows in a chunk, and how sure a missing one is. All groups decide what is expected, not
+ * the asked ones: the cached chunk is shared by every choice of `variabelen`. Certain is only what was asked.
  */
-const fetchChunk = Effect.fn("knmi.summaryChunk")(function* (entries: readonly Entry[], codes: readonly string[], chunk: Chunk, today: string): Effect.fn.Return<void, Fail, Upstream | Cache> {
-  const asked = new Map(entries.filter((e) => mayHaveData(e.station, chunk)).map((e) => [e.station.code, { entry: e, due: dueOf(e.station, "daily", GROUPS, chunk, today) }]));
+function chunkDue(s: Station, asked: readonly Group[], chunk: Chunk, today: string): Missing["due"] | "no" {
+  if (dueOf(s, "daily", GROUPS, chunk, today) === "no") return "no";
+  return dueOf(s, "daily", asked, chunk, today) === "yes" ? "yes" : "unsure";
+}
+
+/** One chunk of the stations that may have data in it. */
+const fetchChunk = Effect.fn("knmi.summaryChunk")(function* (entries: readonly Entry[], groups: readonly Group[], chunk: Chunk, today: string): Effect.fn.Return<void, Fail, Upstream | Cache> {
+  const codes = codesFor(groups);
+  const asked = new Map(entries.filter((e) => mayHaveData(e.station, chunk)).map((e) => [e.station.code, { entry: e, due: chunkDue(e.station, groups, chunk, today) }]));
   const expect = [...asked].flatMap(([code, a]) => (a.due === "no" ? [] : [code]));
   yield* fetchDailyEach([...asked.keys()], ALL_CODES, chunk.van, chunk.tot, { ttlSeconds: chunkTtl(chunk), timeoutMs: CHUNK_TIMEOUT_MS, expect }, (stn, csv) => {
     const { entry, due } = asked.get(stn)!;
@@ -146,17 +153,17 @@ const fetchChunk = Effect.fn("knmi.summaryChunk")(function* (entries: readonly E
   });
 });
 
-function fetchAll(entries: readonly Entry[], codes: readonly string[], chunks: readonly Chunk[], today: string): Effect.Effect<void, Fail, Upstream | Cache> {
-  return Effect.forEach(chunks, (chunk) => fetchChunk(entries, codes, chunk, today), { concurrency: CHUNK_CONCURRENCY, discard: true });
+function fetchAll(entries: readonly Entry[], groups: readonly Group[], chunks: readonly Chunk[], today: string): Effect.Effect<void, Fail, Upstream | Cache> {
+  return Effect.forEach(chunks, (chunk) => fetchChunk(entries, groups, chunk, today), { concurrency: CHUNK_CONCURRENCY, discard: true });
 }
 
 /**
- * The newest day with a row. "" when the last chunk is missing and no station has rows in it: the newest day of an
- * older chunk is then not where the data ends.
+ * The newest day with a row. "" when a chunk after it is missing: the newest day of an older chunk is then not where
+ * the data ends. Not only the last chunk: a closed station's later decades are never asked.
  */
-function newestDay(entries: readonly Entry[], last: Chunk | undefined): string {
+function newestDay(entries: readonly Entry[]): string {
   const newest = entries.reduce((m, e) => (e.state.newest > m ? e.state.newest : m), "");
-  const silent = last !== undefined && newest < last.van && entries.some((e) => e.missing.some((m) => m.span.van === last.van));
+  const silent = entries.some((e) => e.missing.some((m) => m.span.van > newest));
   return silent ? "" : newest;
 }
 
@@ -198,7 +205,7 @@ function build(entries: readonly Entry[], ctx: Ctx): Built {
   for (const e of entries) {
     const r = stationRows(e.station.code, e.state, { ...ctx, measured: measuredOf(e.station, ctx.groups), missing: e.missing.map((m) => m.span) });
     out.rows.push(...r.rows);
-    out.notes.push(...missingNotes(e.station, e.missing));
+    out.notes.push(...missingNotes(e.station, e.missing, true));
     // with a missing span the first and last day seen say nothing about the station
     out.notes.push(...leftOutOf(e.station.code, r.leftOut, e.missing.length ? "" : e.state.first, e.state.last, ctx.period.tot));
     if (r.fewer) out.notes.push(`station ${e.station.code}: ${r.fewer.join(", ")} rests on other years than jaren in some calendar months.`);
@@ -270,8 +277,8 @@ export const knmiSummary = Effect.fn("knmi.summary")(function* (input: SummaryIn
   const clamp = clampPeriod(asked, latest);
   const entries: Entry[] = picked.stations.map((s) => ({ ...s, state: newState(), missing: [] }));
   const chunks = clamp.period ? decadeChunks(clamp.period, today) : [];
-  yield* fetchAll(entries, codesFor(groups), chunks, today);
-  const newest = newestDay(entries, chunks.at(-1));
+  yield* fetchAll(entries, groups, chunks, today);
+  const newest = newestDay(entries);
   const effective: Period | null = clamp.period && { van: clamp.period.van, tot: effectiveEnd(clamp.period.tot, newest, today) };
   const built: Built = effective ? build(entries, { per, groups, period: effective }) : { rows: [], notes: [], stations: entries.map((e) => ({ code: e.station.code, naam: e.station.naam, dekking: 0 })) };
   const urls = entries.map((e) => dailyUrl([e.station.code], ALL_CODES, (effective ?? asked).van, (effective ?? asked).tot));

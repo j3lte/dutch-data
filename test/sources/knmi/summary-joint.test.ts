@@ -105,13 +105,13 @@ describe("splitKnmiCsv", () => {
     expect(parseKnmiCsv(parts.get(999)!).rows).toEqual([]);
   });
 
-  test("a joint request cut by its own call's deadline does not fail another call that waits with time left", async () => {
+  test.each([["", undefined], [", with expected stations", [260, 235]]])("a joint request cut by its own call's deadline does not fail another call that waits with time left%s", async (_n, expected) => {
     const base = knmiRoute();
     // the first request never answers
     const route: Route = (u, ctx) => (world().calls.length === 1 ? new Promise<Response>(() => {}) : base(u, ctx));
     const load = (stns: number[], seconds: number) => {
       const lengths: number[] = [];
-      const o = { ttlSeconds: 60, timeoutMs: 60_000 };
+      const o = { ttlSeconds: 60, timeoutMs: 60_000, ...(expected === undefined ? {} : { expect: expected }) };
       return fetchDailyEach(stns, vars, "2020-01-01", "2020-01-05", o, (_, csv) => lengths.push(csv.rows.length)).pipe(Effect.as(lengths), withDeadline("t", seconds));
     };
     const out = await runDriven(

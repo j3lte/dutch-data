@@ -31,7 +31,8 @@ describe("dueOf", () => {
     ["empty station list", { profiel: "leeg", meet: [] }, "daily", T, "2025-01-01", "2025-01-02", "unsure"],
     ["today-4 should be there", {}, "daily", T, "2026-12-17", "2026-12-19", "yes"],
     ["today-3 may not be", {}, "daily", T, "2026-12-18", "2026-12-19", "no"],
-    ["before 15 July of the first year", {}, "daily", T, "1901-01-01", "1901-07-14", "no"],
+    ["before 15 July of the first year", {}, "daily", T, "1901-01-01", "1901-07-14", "unsure"],
+    ["before the first year", {}, "daily", T, "1900-01-01", "1900-12-31", "no"],
     ["from 15 July of the first year", {}, "daily", T, "1901-01-01", "1901-07-15", "yes"],
     ["hourly before 1951", {}, "hourly", T, "1945-01-01", "1950-12-31", "no"],
     ["hourly from 1951", {}, "hourly", T, "1950-12-31", "1951-01-01", "yes"],
@@ -41,7 +42,9 @@ describe("dueOf", () => {
 
   test.each<[string, Partial<Station>, string, string]>([
     ["closed, open in the period", {}, "2016-01-15", "yes"],
-    ["closed, after 15 January of the last year", {}, "2016-01-16", "no"],
+    ["closed, after 15 January of the last year", {}, "2016-01-16", "unsure"],
+    ["closed, the last day of the last year", {}, "2016-12-31", "unsure"],
+    ["after the last year", {}, "2017-01-01", "no"],
     ["no recent data, unknown why", { tot: null }, "2016-01-15", "unsure"],
   ])("%s", (_n, s, van, due) => {
     expect(dueOf({ ...CLOSED, ...s }, "daily", T, { van, tot: "2020-01-01" }, TODAY)).toBe(due as "yes");
@@ -75,6 +78,10 @@ describe("silentIn", () => {
   test("a header alone: nothing at all", () => {
     expect(silentIn("# STN,YYYYMMDD,TG\n", [260])).toEqual({ any: true, stations: [260] });
     expect(silentIn("# STN,YYYYMMDD,TG\r\n\r\n", "any").any).toBe(true);
+  });
+  test('"any" needs a value, not only a line', () => {
+    expect(silentIn("# STN,YYYYMMDD,TG,RH\n  260,20250101,     ,     \r\n", "any").any).toBe(true);
+    expect(silentIn("# STN,YYYYMMDD,TG,RH\n  260,20250101,     ,   -1\r\n", "any").any).toBe(false);
   });
 });
 
@@ -230,6 +237,31 @@ describe("an answer without rows is kept briefly", () => {
 const UNKNOWN = "What the stations measure is unknown now: KNMI returned no recent values";
 const stationList = (ms: number) => callE("knmi_stations", { zoek: "260" }, NOW + ms);
 const meetOf = (r: Record<string, unknown>) => (r.stations as { meet: string; actief: boolean }[])[0]!;
+
+describe("callers that expect differently", () => {
+  test("a caller that expects nothing may join a flight that does: it gets the answer, not a failure", async () => {
+    const got = await runDriven(Effect.all([hourly([260]), hourly([])], { concurrency: "unbounded" }), { route: flaky(() => true) });
+    expect(got).toEqual([0, 0]);
+    expect(calls()).toBe(1);
+  });
+
+  test("a remembered empty station is not asked again with a new one", async () => {
+    const route = withoutRows(knmiRoute(), () => [380]);
+    const each = (stns: number[]) => fetchDailyEach(stns, ["TG"], "2025-01-01", "2025-01-02", { ttlSeconds: 30 * 86_400, expect: stns }, () => {});
+    await runDriven(Effect.andThen(each([380]), each([380, 240])), { route });
+    expect(world().calls.map((c) => new URL(c.url).searchParams.get("stns"))).toEqual(["380", "240"]);
+  });
+});
+
+describe("a station list without a station table", () => {
+  test("says KNMI returned no list, not that the station is unknown", async () => {
+    const full = knmiRoute();
+    const e = await runDriven(Effect.flip(callE("knmi_daily", { stations: ["260"], van: "2025-01-01" })), {
+      route: (u, c) => (u.searchParams.get("stns") === "ALL" ? text("# STN,YYYYMMDD,   TG\n") : full(u, c)),
+    });
+    expect(e).toMatchObject({ _tag: "UpstreamError", message: "KNMI returned no station list: probably a temporary fault at KNMI. Try again after 5 minutes." });
+  });
+});
 
 describe("a station list without values", () => {
   test("says so, is kept 5 minutes and then a good one for a day", async () => {
