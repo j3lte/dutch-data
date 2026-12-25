@@ -312,7 +312,7 @@ function refuseSeparateValue(ctx: ArgContext, name: string, next: string | undef
   if (next === undefined || !/^(true|false)$/i.test(next)) return;
   const flag = kebab(name);
   const message = `--${flag} takes no separate value: use --${flag} or --no-${flag} (or --${flag}=${next})`;
-  const hint = takesFreeText(ctx) ? `. For a search text that starts with "${next}", put -- before it` : "";
+  const hint = takesFreeText(ctx) ? `. For a value that starts with "${next}", put -- before it` : "";
   throw new CliError({ message: message + hint });
 }
 

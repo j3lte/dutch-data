@@ -168,7 +168,7 @@ describe("parseToolArgs", () => {
     ["FALSE after the --no- form", ["--no-ascending", "FALSE"], "FALSE"],
   ])("refuses %s as a separate value", (_, argv, word) => {
     expect(() => parseToolArgs(fixture(["first"]), argv)).toThrow(
-      `--ascending takes no separate value: use --ascending or --no-ascending (or --ascending=${word}). For a search text that starts with "${word}", put -- before it`,
+      `--ascending takes no separate value: use --ascending or --no-ascending (or --ascending=${word}). For a value that starts with "${word}", put -- before it`,
     );
   });
 
@@ -179,8 +179,8 @@ describe("parseToolArgs", () => {
     ["an array positional", ["codes"], ""],
     ["a positional with fixed values", ["kind"], ""],
     ["a number positional", ["top"], ""],
-    ["free text", ["first"], '. For a search text that starts with "true", put -- before it'],
-    ["free text after another positional", ["kind", "first"], '. For a search text that starts with "true", put -- before it'],
+    ["free text", ["first"], '. For a value that starts with "true", put -- before it'],
+    ["free text after another positional", ["kind", "first"], '. For a value that starts with "true", put -- before it'],
   ])("says how to search for the word only with %s", (_, positional, hint) => {
     const tool = { ...fixture(positional), parameters: Schema.Struct({ first: optStr("text"), codes: optStrList("codes"), kind: Schema.optionalKey(oneOf("kind", ["a", "b"])), top: optInt("rows"), ascending: Schema.optionalKey(Schema.Boolean) }) };
     let message = "";
