@@ -375,6 +375,10 @@ describe("overheid_get: SSRF guard, no credentials", () => {
     expect(calls()[0]!.body).toBeUndefined();
     expect(Object.keys(calls()[0]!.headers).sort()).toEqual(["accept", "user-agent"]);
   });
+  test("JSON rows with very many different fields come back as they are", async () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => ({ [`k${i}`]: i }));
+    expect(await call("overheid_get", { url: `${PUBLIC}/api` }, () => json(rows))).toEqual(rows as never);
+  });
   test("a body makes it a POST: JSON body as application/json, no credentials", async () => {
     const body = '{"LocatieLijst":[{"Code":"hoekvanholland"}]}';
     const r = await call("overheid_get", { url: `${PUBLIC}/query`, body }, () => json({ ok: true }));

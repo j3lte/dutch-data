@@ -45,6 +45,41 @@ describe("uniformRows", () => {
     uniformRows(rows);
     expect(rows).toEqual([{ a: 1 }, { b: 2 }]);
   });
+
+  /** `n` rows over `width` different fields, each row holding `held` of them. */
+  const table = (n: number, width: number, held: number): Record<string, number>[] =>
+    Array.from({ length: n }, (_, i) => Object.fromEntries(Array.from({ length: held }, (_, j) => [`k${(i * held + j) % width}`, i])));
+
+  test.each([
+    { name: "250 000 cells", rows: table(1000, 250, 1), width: 250 },
+    { name: "a larger table with a quarter of its cells filled", rows: table(1000, 400, 100), width: 400 },
+  ])("$name: every row gets every field", ({ rows, width }) => {
+    const out = uniformRows(rows);
+    expect(out).not.toBe(rows);
+    expect(out.every((r) => Object.keys(r).length === width)).toBe(true);
+  });
+
+  test.each([
+    { name: "one field more than 250 000 cells allow", rows: table(1000, 251, 1) },
+    { name: "a larger table with fewer cells filled", rows: table(1000, 400, 80) },
+  ])("$name: the rows stay as they are", ({ rows }) => {
+    expect(uniformRows(rows)).toBe(rows);
+  });
+
+  test("rows with very many different fields are not read to the end", () => {
+    let reads = 0;
+    const rows = Array.from({ length: 1000 }, (_, i) =>
+      Object.defineProperty({}, `k${i}`, {
+        enumerable: true,
+        get: () => {
+          reads++;
+          return i;
+        },
+      }),
+    );
+    expect(uniformRows(rows)).toBe(rows as Record<string, unknown>[]);
+    expect(reads).toBeLessThanOrEqual(251);
+  });
 });
 
 describe("fittingRows / boundRows", () => {
