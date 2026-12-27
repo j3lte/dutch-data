@@ -45,14 +45,16 @@ describe("filter / agg / order parsing", () => {
   });
   test("a filter without operator is a ToolInputError with a hint", () => {
     expect(() => parseCond("geenfilter")).toThrow(ToolInputError);
-    for (const s of ["=x", " =x", " ", `${" ".repeat(2000)}a`, "a=x\ny"]) expect(() => parseCond(s)).toThrow(ToolInputError);
-    expect(parseCond(" a b  >=  c d ")).toEqual({ veld: "a b", op: ">=", waarde: "c d " });
-    expect(parseCond("a= ")).toEqual({ veld: "a", op: "=", waarde: "" });
     try {
       parseCond("geenfilter");
     } catch (e) {
       expect((e as ToolInputError).hint).toContain("veld=waarde");
     }
+  });
+  test("parseCond: spaces around the parts, an empty value, and what is no condition", () => {
+    for (const s of ["=x", " =x", " ", `${" ".repeat(2000)}a`, "a=x\ny"]) expect(() => parseCond(s)).toThrow(ToolInputError);
+    expect(parseCond(" a b  >=  c d ")).toEqual({ veld: "a b", op: ">=", waarde: "c d " });
+    expect(parseCond("a= ")).toEqual({ veld: "a", op: "=", waarde: "" });
   });
   test("parseFilters glues back a value the CLI split on its comma", () => {
     expect(parseFilters(["Totaal van=Jaar", "Land van herkomst", "n>5"])).toEqual([
