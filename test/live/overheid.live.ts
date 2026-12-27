@@ -289,6 +289,14 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // ArcGIS: GeoJSON is `GEOJSON` there, and application/json a refusal
+    name: "query wfs: an ArcGIS server",
+    async run() {
+      const r = obj(await callTool("overheid_query", { dataset: "83487-vigerende-peilgebieden-waterschap-rivierenland", limit: 1 }));
+      assert(r.type === "wfs" && arr(r.rijen).length === 1, `type ${String(r.type)}`);
+    },
+  },
+  {
     name: "query csv",
     async run() {
       const r = obj(
