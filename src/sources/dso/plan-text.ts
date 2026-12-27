@@ -56,13 +56,15 @@ const ROOT = /_ROOT$/;
 const ARTICLE = /^artikel\s+(\d\w*(?:[.:-]\d\w*)*)(.*)$/i;
 const SUB_PART = /^(\d+(?:[.:]\d+)+)[.:]?(?:\s+(.*))?$/;
 const SEPARATORS = /^[\s:.\-–]+/;
-const PREFIX = /^\s*(?:artikel|art\.?)\s+/i;
+const PREFIX = /^\s*(?:artikel|art\.?)(?:\s+|(?=\d))/i;
 /** Only what an answer writes before a number: a heading can start with "Art". */
 const ARTICLE_WORD = /^\s*artikel\s+/i;
 const END_DOTS = /\.+$/;
 const LAST_NUMBER = /[.:-][^.:-]*$/;
 /** "4 lid 2", "4 lid a" and "lid 4.2": the article, if given, and what the lid is called. */
 const LID_FORM = /^(?:(\d\w*(?:[.:-]\d\w*)*)[\s,]*)?\blid\s+(\w+(?:[.:-]\w+)*)$/i;
+/** A lid at the end of a reference, with what joins it on. */
+const LID_END = /[\s,]+lid\s+\w+(?:[.:-]\w+)*\.*\s*$/i;
 const NUMBERED = /^\d/;
 const DOTTED = /[.:-]/;
 /** Named by the start of the heading, also when something inside it is pointed at. */
@@ -170,18 +172,39 @@ function numbered({ delen }: PlanText, wanted: string): TextPart[] {
   return delen.filter((d) => d.nummer !== "" && numberKey(d.nummer) === key);
 }
 
+/** The parts with that number and that heading, however the reference joins them: "art. 4.2 Bouwregels". */
+function headed(text: PlanText, reference: string): TextPart[] {
+  const { nummer, titel } = numberOf(`artikel ${addressKey(reference.replace(PREFIX, ""))}`);
+  const key = addressKey(titel);
+  return key === "" ? [] : numbered(text, nummer).filter((d) => addressKey(d.titel) === key);
+}
+
+/** Those parts with everything under them. */
+function under(text: PlanText, parts: readonly TextPart[]): PlanText {
+  const ids = new Set(parts.map((p) => p.id));
+  return { ...text, delen: text.delen.filter((d) => ids.has(d.id) || d.pad.some((id) => ids.has(id))) };
+}
+
 /**
- * All parts with that number: a plan can repeat one. When there is none, `bovenliggend` holds the nearest part above it
- * that there is, whose text then has what is asked for, if the plan has it at all.
+ * The parts with that number and heading; else all parts with that number: a plan can repeat one. A lid may follow
+ * either; after a heading it is only looked for in the parts with that heading. When there is none, `bovenliggend`
+ * holds the nearest part above it that there is, whose text then has what is asked for, if the plan has it at all.
  */
 export function findArticle(text: PlanText, nummer: string): { gevonden: TextPart[]; bovenliggend?: TextPart[] } {
-  const full = meant(nummer);
-  const gevonden = numbered(text, full.nummer);
+  const own = headed(text, nummer);
+  if (own.length > 0) return { gevonden: own };
+  const lid = LID_END.exec(nummer)?.[0] ?? "";
+  const articles = lid ? headed(text, nummer.slice(0, -lid.length)) : [];
+  const [article] = articles;
+  const full = meant(article ? `${article.nummer}${lid}` : nummer);
+  // another article can have the same number: its leden are not the ones asked for
+  const within = article ? under(text, articles) : text;
+  const gevonden = numbered(within, full.nummer);
   if (gevonden.length > 0) return full.inside ? { gevonden: [], bovenliggend: gevonden } : { gevonden };
   let wanted = full.nummer;
   for (let round = 0; round < MAX_SHORTER && LAST_NUMBER.test(wanted); round++) {
     wanted = wanted.replace(LAST_NUMBER, "");
-    const bovenliggend = numbered(text, wanted);
+    const bovenliggend = numbered(within, wanted);
     if (bovenliggend.length > 0) return { gevonden, bovenliggend };
   }
   return { gevonden };

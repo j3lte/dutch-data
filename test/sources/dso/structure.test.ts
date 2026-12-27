@@ -69,6 +69,32 @@ describe("findPart", () => {
     expect(one(findPart(utrecht, q)).wId).toBe("gm0344_68846bef1a4649ccb2ffa73c6da0c9a1__art_6.14");
   });
 
+  test.each(["art. 6.77 Wonen", "art.6.77 Wonen", "6.77 Wonen", "art.6.77"])("finds %s", (q) => {
+    expect(one(findPart(utrecht, q)).wId).toBe("gm0344_68846bef1a4649ccb2ffa73c6da0c9a1__art_6.14");
+  });
+
+  test.each(["artikel 6.77 Wonen lid 2", "6.77 wonen, lid 2."])("finds the lid of %s", (q) => {
+    const lid = one(findPart(utrecht, q));
+    expect([lid.soort, lid.nummer]).toEqual(["lid", "2."]);
+    expect(lid.ouder).toBe(one(findPart(utrecht, "6.77")).wId);
+  });
+
+  test.each(["artikel 6.77 Slopen", "artikel 6.77 Slopen lid 2", "artikel 6.77 Wonen lid 99"])("%s is not found", (q) => {
+    expect(findPart(utrecht, q)).toEqual({ reden: "niet gevonden" });
+  });
+
+  test("tells two articles with one number apart by their heading", () => {
+    const article = (id: string, titel: string) => ({
+      type: "ARTIKEL",
+      identificatie: id,
+      kop: `<Kop><Nummer>1</Nummer><Opschrift>${titel}</Opschrift></Kop>`,
+      _embedded: { documentComponenten: [{ type: "LID", identificatie: `${id}l`, kop: "<Kop><Nummer>1.</Nummer></Kop>" }] },
+    });
+    const s = reduceStructure({ _embedded: { documentComponenten: [article("a", "Begrippen"), article("b", "Meten")] } });
+    expect(one(findPart(s, "art. 1 Meten")).wId).toBe("b");
+    expect(one(findPart(s, "art. 1 Begrippen lid 1")).wId).toBe("al");
+  });
+
   test("finds chapters and appendices, ignoring case", () => {
     expect(one(findPart(utrecht, "HOOFDSTUK 4")).titel).toBe("Bouwen");
     expect(one(findPart(utrecht, "bijlage i")).titel).toBe("Lijst van bedrijfsactiviteiten in de woonomgeving");
@@ -182,6 +208,10 @@ describe("searchParts with a reference to a part", () => {
 
   test("a chapter is found with its articles", () => {
     expect(search(s, "hoofdstuk 5").map((d) => d.wId)).toEqual(["h", "p", "a", "b"]);
+  });
+
+  test("a number with a heading is searched as text", () => {
+    expect(searchParts(utrecht, "6.77 wonen").op).toBe("tekst");
   });
 
   test("a bare whole number is searched as text", () => {

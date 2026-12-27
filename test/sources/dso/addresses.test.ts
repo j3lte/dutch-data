@@ -133,6 +133,13 @@ describe("through dso_text", () => {
     expect((await read("Inleiding #2")).tekst).toContain("Tekst van i2.");
   });
 
+  test("a heading that ends in a word on -de is not taken for a lid", async () => {
+    const waarde = { _embedded: { documentComponenten: [component(["ARTIKEL", "w", "5", "Archeologische waarde"])] } };
+    const out = await call("dso_text", { document, onderdeel: "artikel 5 Archeologische waarde lid 99" }, { p: (r) => (r.path.endsWith("/documentstructuur") ? waarde : undefined) });
+    expect(out.onderdeel).toBe("artikel 5 Archeologische waarde");
+    expect(notes(out)).toContain("No part that was read is called artikel 5 Archeologische waarde lid 99: shown is the part above it.");
+  });
+
   test("a number alone is the article, with the other part of that number named", async () => {
     const out = await call("dso_text", { document, onderdeel: "22.1" });
     expect(out.onderdeel).toStartWith("artikel 22.1 ");
