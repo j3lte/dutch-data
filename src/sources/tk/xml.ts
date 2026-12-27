@@ -244,9 +244,9 @@ function splitActiviteiten(xml: string): ActiviteitPart[] {
 }
 
 /**
- * Indices of every <activiteit> part of one activiteit, in order: a debate resumed after the Regeling van
- * werkzaamheden or a schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A number that is
- * no part's own falls back to the parts that mention it.
+ * A lookup from an activiteit number to the indices of its <activiteit> parts, in order: a debate resumed after the
+ * Regeling van werkzaamheden or a schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A
+ * number that is no part's own falls back to the parts that mention it.
  */
 function activiteitPartIndexes(parts: readonly ActiviteitPart[]): (parlisid: string) => number[] {
   const own = new Map<string, number[]>();

@@ -51,7 +51,7 @@ describe("parseMeta", () => {
 test("parseMeta: line breaks before a block, and a block without a range", () => {
   expect(parseMeta(das().replace("    y {", "\r\n\n\t y {"))).toEqual({ value: META });
   expect(parseMeta(`x {\n}\n${das()}`)).toEqual({ value: META });
-  for (const part of ["\n", "\nx {"]) expect(parseMeta(`String title "t"${part.repeat(200_000)}`)).toHaveProperty("problem");
+  for (const part of ["\n", "\r", "\u2028", "\nx {", "x { "]) expect(parseMeta(`String title "t"${part.repeat(200_000)}`)).toHaveProperty("problem");
 });
 
 describe("cellOf: coordinates are the south-west corner of a cell", () => {

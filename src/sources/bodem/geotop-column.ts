@@ -29,11 +29,14 @@ export interface Meta {
 
 const TITLE = /String title "([^"]*)"/;
 const VERSION = /v(\d+)r(\d+)(?:s(\d+))?/;
-/** `actual_range` gives the outer edges of the grid, not the first and last coordinate. */
+/**
+ * `actual_range` gives the outer edges of the grid, not the first and last coordinate. The lookbehind is the start of
+ * the line: read from the name back, white space is looked at once.
+ */
 const RANGE = {
-  x: /^[^\S\n]*x \{[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
-  y: /^[^\S\n]*y \{[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
-  z: /^[^\S\n]*z \{[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
+  x: /x \{(?<=^\s*x \{)[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
+  y: /y \{(?<=^\s*y \{)[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
+  z: /z \{(?<=^\s*z \{)[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
 } as const;
 
 /** Lower edge and number of cells: the edges must lie on whole cells of `step`. */

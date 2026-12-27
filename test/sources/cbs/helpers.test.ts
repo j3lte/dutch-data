@@ -497,6 +497,7 @@ describe("descriptionText", () => {
     ['<a data-href="v" href="u">t</a> <a href="u" data-href="v">t</a>', "t (u) t (v)"],
     ['<a name="top">t</a> <a href="u"><b>t</b></a>', "t t"],
     ["<a href=u>t</a>", "t"],
+    ['<a href="u?q=a>b" title="x">t</a> <a>t</a>', "t (u?q=a>b) t"],
     ["<p>1 &lt; 2 &amp;&nbsp;3</p>\r\n", "1 < 2 & 3\n"],
     ["a <b>b</b> <i", "a b <i"],
   ])("%j → %j", (html, want) => {

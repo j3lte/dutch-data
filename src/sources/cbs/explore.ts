@@ -285,9 +285,9 @@ function dimCodes(meta: Meta, d: Dim, cl: CodeList, o: { group: string | undefin
   };
 }
 
-const LINK = /<a ([^<>]*)>([^<]*)<\/a>/g;
-/** The last one, as in `data-href="…" href="…"`. */
-const HREF = /^.*href=['"]([^'"]*)['"]/s;
+const LINK = /<a ([^<]*)<\/a>/g;
+/** The last `href` of the open tag, which may hold a `>` itself, and the text of the link. */
+const HREF_AND_TEXT = /^[^>]*href=['"]([^'"]*)['"][^>]*>(.*)$/s;
 const TAG = /<[^>]+>/g;
 const ENTITIES: Readonly<Record<string, string>> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " " };
 const ENTITY = /&(amp|lt|gt|quot|#39|apos|nbsp);/g;
@@ -315,9 +315,9 @@ export const methodology = Effect.fn("cbs.methodology")(function* (table: string
 
 /** A table's description as plain text; a link becomes `text (url)`. */
 export function descriptionText(html: string): string {
-  const linked = html.replace(LINK, (link, attrs: string, text: string) => {
-    const href = HREF.exec(attrs)?.[1];
-    return href === undefined ? link : `${text} (${href})`;
+  const linked = html.replace(LINK, (link, inner: string) => {
+    const m = inner.includes(">") ? HREF_AND_TEXT.exec(inner) : null;
+    return m ? `${m[2]} (${m[1]})` : link;
   });
   return replaceClosed(linked, ">", TAG, "")
     .replace(ENTITY, (e) => ENTITIES[e] ?? e)
