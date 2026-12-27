@@ -29,7 +29,8 @@ const DELIMITERS = [";", ",", "\t", "|"];
 export const MAX_COLUMNS = 16_384;
 /**
  * Empty fields that short rows may be filled up with, in the whole file. A complete row has a separator per column, so
- * it never holds more fields than characters; a row shorter than the header does. Past this, reading stops.
+ * it never holds more fields than characters; a row shorter than the header does. Past this, reading stops. Twice the
+ * largest file, so that a narrow file with short rows is read whole.
  */
 export const MAX_MISSING_FIELDS = 2 * MAX_CSV_BYTES;
 
