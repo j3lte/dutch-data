@@ -1,5 +1,30 @@
 # @j3lte/dutch-data
 
+## 0.13.1
+
+### Patch Changes
+
+- [#205](https://github.com/j3lte/dutch-data/pull/205) [`995c9ef`](https://github.com/j3lte/dutch-data/commit/995c9ef66cc5cccd8119a48edc654e56a0ee86ac) - A map server (WFS or WMS) that refuses a request with an error status now shows its own explanation instead of the start of the raw XML ([#202](https://github.com/j3lte/dutch-data/issues/202)). `overheid_query` refuses a filter without a column name as input, and accepts an order with a line break in it.
+
+- [#203](https://github.com/j3lte/dutch-data/pull/203) [`543ece1`](https://github.com/j3lte/dutch-data/commit/543ece134c4f8083ab45ffbb8b42b196df38c397) - `dso_text`:
+  
+  - says when the rules of an old plan could not be read, or only in part, with the plan's link, not that an article does not exist
+  - finds references such as "artikel 4.2 onder a", or "artikel 4 lid 2" in old plans
+  - names leden by their article, and says it does not read the toelichting
+
+- [#199](https://github.com/j3lte/dutch-data/pull/199) [`9402e98`](https://github.com/j3lte/dutch-data/commit/9402e9872fc3dd221d10f992516847f3a7e83f32) - - `bodem_nearby` with `soort=put` gives `lat` and `lon` for every well ([#197](https://github.com/j3lte/dutch-data/issues/197)).
+  - Well series without measurement dates are now listed last, named in a note, and counted in `zonderMeetdatum` instead of `nietMeerLopend` ([#198](https://github.com/j3lte/dutch-data/issues/198)); `bodem_groundwater` says it too when such a series is empty.
+
+- [#207](https://github.com/j3lte/dutch-data/pull/207) [`a98ebba`](https://github.com/j3lte/dutch-data/commit/a98ebba8b6f77932b52d603dadb9e4b5a3c77769) - - Laws, stenograms, rulings and other long documents are read in one pass; their text stays the same.
+  - `overheid_query` refuses a CSV file with more columns than a spreadsheet holds (16 384), and says so when it stopped at rows with far fewer fields than the header.
+
+- [#206](https://github.com/j3lte/dutch-data/pull/206) [`dcd8f2e`](https://github.com/j3lte/dutch-data/commit/dcd8f2ea17d3059f9c0d7de54a9adeb012d29fe2) - Rows that together would make a very large table of mostly empty cells are shown as the source sent them. Until now every row got every field. Ordinary tables do not change.
+
+- [#200](https://github.com/j3lte/dutch-data/pull/200) [`8daaa5d`](https://github.com/j3lte/dutch-data/commit/8daaa5d3f51123e9eb117153bd309c7081970287) - `overheid_query` reads more map services:
+  
+  - rows from ArcGIS WFS servers no longer fail, and a WFS refusal sent with HTTP 200 shows the server's message
+  - `point` no longer asks which map to read when a preview link with `maxFeatures` is the same service
+
 ## 0.13.0
 
 ### Minor Changes
