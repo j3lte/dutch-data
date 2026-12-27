@@ -228,6 +228,7 @@ describe("findPlanPart and what points inside a part", () => {
     ["artikel 4 1ste lid", artikel4],
     ["artikel 4 2de lid", artikel4],
     ["artikel 4 dertiende lid", artikel4],
+    ["artikel 4 dertigste lid", artikel4],
     ["artikel 4.2.9", "4.2 Bouwregels"],
     ["artikel 4.2.9 onder a", "4.2 Bouwregels"],
   ])("%s gives the part above", (q, kop) => {
