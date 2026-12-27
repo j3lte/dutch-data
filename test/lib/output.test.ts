@@ -64,6 +64,7 @@ describe("uniformRows", () => {
     { name: "one field more than 4 million characters allow", rows: table(201, 1) },
     { name: "five fields with long names, a fifth of the cells filled", rows: table(5, 1, 2000) },
     { name: "a larger table with fewer cells filled", rows: table(400, 80) },
+    { name: "names that JSON writes with escapes", rows: Array.from({ length: 1000 }, (_, i) => (i < 2 ? { [`${i}${'"'.repeat(1500)}`]: i } : {})) },
   ])("$name: the rows stay as they are", ({ rows }) => {
     expect(uniformRows(rows)).toBe(rows);
   });

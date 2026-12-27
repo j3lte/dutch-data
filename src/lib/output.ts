@@ -20,23 +20,26 @@ const MAX_FILLED = 4_000_000;
  * RDW vehicles more than half, CBS buurten (238 columns) all (2026-12-27).
  */
 const MAX_SPARSE = 4;
-/** Characters around the name of an empty cell in JSON: `"":null,`. */
-const EMPTY_CELL = 8;
 
 /** JSON length of a value in characters (`undefined` counts as `null`). */
 export function jsonSize(v: unknown): number {
   return JSON.stringify(v)?.length ?? 4;
 }
 
+/** Characters of an empty cell in a row's JSON: the name as JSON writes it, then `:null,`. */
+function emptyCell(name: string): number {
+  return jsonSize(name) + 6;
+}
+
 /**
  * Same key set for every row (first-seen order; missing and undefined values become null) so TOON prints one table.
- * Rows that are already uniform come back as the same array, and so do rows with very many different fields: those
- * would make a table of mostly nulls. Otherwise new row objects (the input is not mutated).
+ * Rows that are already uniform come back as the same array, and so do rows that would make a very large table of
+ * mostly nulls. Otherwise new row objects (the input is not mutated).
  * The table written is at most `MAX_FILLED` characters, or `MAX_SPARSE` times what the rows hold (values aside).
  */
 export function uniformRows(rows: readonly object[]): Record<string, unknown>[] {
   let held = 0;
-  for (const r of rows) for (const k of Object.keys(r)) held += k.length + EMPTY_CELL;
+  for (const r of rows) for (const k of Object.keys(r)) held += emptyCell(k);
   const found = columnsOf(rows, Math.max(MAX_FILLED, MAX_SPARSE * held) / rows.length);
   if (!found || found.uniform) return rows as Record<string, unknown>[];
   const cols = [...found.keys];
@@ -64,7 +67,7 @@ function columnsOf(rows: readonly object[], max: number): { keys: Set<string>; u
       n++;
       if (!keys.has(k)) {
         keys.add(k);
-        size += k.length + EMPTY_CELL;
+        size += emptyCell(k);
       }
       if ((r as Record<string, unknown>)[k] === undefined) uniform = false;
     }
