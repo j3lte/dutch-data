@@ -55,25 +55,49 @@ interface Extracted {
 }
 
 /**
- * Replace long multi-line strings by a marker and collect them, in place (the value is a fresh toPlain copy).
- * One pass, O(n).
+ * Replace long multi-line strings by a marker and collect them, and repair unpaired surrogates (half an emoji, which
+ * TOON refuses) in strings and keys. In place (the value is a fresh toPlain copy), except for an object with a broken
+ * key, which is rebuilt. One pass, O(n).
  */
 function extractTexts(value: unknown, path: string, out: Extracted[]): unknown {
   if (typeof value === "string") {
-    if (value.length >= LONG_TEXT && value.includes("\n")) {
-      out.push({ path, text: value });
+    const text = value.toWellFormed();
+    if (text.length >= LONG_TEXT && text.includes("\n")) {
+      out.push({ path, text });
       return `<text below: ${path}>`;
     }
-    return value;
+    return text;
   }
   if (value === null || typeof value !== "object") return value;
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) value[i] = extractTexts(value[i], `${path}[${i}]`, out);
     return value;
   }
-  const obj = value as Record<string, unknown>;
+  const obj = wellFormedKeys(value as Record<string, unknown>);
   for (const k in obj) obj[k] = extractTexts(obj[k], path ? `${path}.${k}` : k, out);
   return obj;
+}
+
+/**
+ * The same object when all its keys are well-formed, else a copy with repaired keys in the same order. A repaired key
+ * that is taken gets a number, from ` (2)` up, so no value is lost. Numbers count per object, not per name.
+ */
+function wellFormedKeys(obj: Record<string, unknown>): Record<string, unknown> {
+  const keys = Object.keys(obj);
+  if (keys.every((k) => k.isWellFormed())) return obj;
+  const out: Record<string, unknown> = {};
+  // one counter for the whole object: it only goes up, so many clashing keys stay linear
+  let n = 1;
+  for (const k of keys) {
+    let name = k.toWellFormed();
+    if (name !== k) {
+      const base = name;
+      // obj holds the well-formed keys still to come, out the ones already placed
+      while (Object.hasOwn(obj, name) || Object.hasOwn(out, name)) name = `${base} (${++n})`;
+    }
+    out[name] = obj[k];
+  }
+  return out;
 }
 
 /** TOON for the structure, then each long text verbatim under a `--- path ---` header. */

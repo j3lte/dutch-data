@@ -10,6 +10,7 @@ import { runTool, type ToolOutcome } from "../../src/core/runner.ts";
 import { intDefault, oneOf, optStr, str } from "../../src/core/schema.ts";
 import { defineTool, type ToolDef } from "../../src/core/tool.ts";
 import { formatResult } from "../../src/format.ts";
+import { boundText } from "../../src/lib/output.ts";
 import { json, runTest, world } from "../support/effect.ts";
 
 const T = { clock: "test" } as const;
@@ -63,6 +64,12 @@ describe("runTool", () => {
     expect(value).toEqual({ text: formatResult(DATA, "toon"), stale: [], isError: false });
     expect(value.text.startsWith("{")).toBe(false);
     expect(lines.some((l) => / DEBUG tool tool=fake_tool ms=\d+$/.test(l))).toBe(true);
+  });
+
+  test("text cut through an emoji is not an error in TOON", async () => {
+    const tool = fake({ handler: () => Effect.succeed({ tekst: boundText("ab\ud83d\ude00cd", 3).text }) });
+    const out = await runTest(runTool(tool, {}, MCP));
+    expect(out).toEqual({ text: "tekst: ab\ufffd", stale: [], isError: false });
   });
 
   test("format json is used when asked", async () => {
