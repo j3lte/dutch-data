@@ -22,12 +22,29 @@ export const CSV_TIMEOUT_MS = 120_000;
 const NOT_CSV = /html|zip|pdf|openxmlformats|spreadsheetml|msword|json|xml|geopackage|image\//i;
 const DELIMITERS = [";", ",", "\t", "|"];
 
+/**
+ * A header with more columns than this is refused. It is what a spreadsheet holds; the widest header in a sample of
+ * the catalog (about 50 files, 2026-12) had 88 columns.
+ */
+export const MAX_COLUMNS = 16_384;
+/**
+ * Empty fields that short rows may be filled up with, in the whole file. A complete row has a separator per column, so
+ * it never holds more fields than characters; a row shorter than the header does. Past this, reading stops.
+ */
+export const MAX_MISSING_FIELDS = MAX_CSV_BYTES;
+
+function separators(line: string, d: string): number {
+  let n = 0;
+  for (let at = line.indexOf(d); at >= 0; at = line.indexOf(d, at + 1)) n++;
+  return n;
+}
+
 /** The candidate delimiter that splits the header into the most columns (comma on a tie). */
 export function sniffDelimiter(header: string): string {
   let best = ",";
-  let bestN = header.split(best).length;
+  let bestN = separators(header, best);
   for (const d of DELIMITERS) {
-    const n = header.split(d).length;
+    const n = separators(header, d);
     if (n > bestN) {
       best = d;
       bestN = n;
@@ -288,29 +305,44 @@ interface CsvReader {
   tooBig: boolean;
   /** Stopped at a quoted field that never closed (MAX_LINE). */
   readonly unterminated: boolean;
-  /** What the sink threw (an unknown field): `push` must not throw, so it stops and keeps the error here. */
+  /** Stopped at `maxMissing`. */
+  ragged: boolean;
+  /** What the sink threw (an unknown field) or the header's refusal: `push` must not throw, so it stops and keeps the error here. */
   error?: unknown;
 }
 
-function csvReader(sink: Sink, decoder: Decoder): CsvReader {
+function readHeader(line: string, d: string): string[] {
+  if (separators(line, d) >= MAX_COLUMNS)
+    throw inputError(`the first line of this file has more than ${MAX_COLUMNS} columns`, "This is no table that can be queried here. Pick another resource or access type of the dataset (see overheid_dataset).");
+  return splitCsvLine(line, d).map((x) => x.trim());
+}
+
+function csvReader(sink: Sink, decoder: Decoder, maxMissing: number): CsvReader {
   let header: string[] | undefined;
   let d = ",";
   let chars = 0;
+  let missing = 0;
   const lines = createLineSplitter((line) => {
     if (!line.trim()) return false;
     if (!header) {
       const h = line.charCodeAt(0) === BOM ? line.slice(1) : line;
       d = sniffDelimiter(h);
-      header = splitCsvLine(h, d).map((x) => x.trim());
+      header = readHeader(h, d);
       return false;
     }
     const cells = splitCsvLine(line, d);
+    missing += Math.max(0, header.length - cells.length);
+    if (missing > maxMissing) {
+      r.ragged = true;
+      return true;
+    }
     const row: Row = {};
     for (let i = 0; i < header.length; i++) row[header[i] as string] = cells[i]?.trim() ?? null;
     return sink.add(row);
   }, () => (header ? d : undefined));
   const r: CsvReader = {
     tooBig: false,
+    ragged: false,
     get unterminated() {
       return lines.unterminated;
     },
@@ -340,7 +372,7 @@ function sinkFailure(e: unknown): Effect.Effect<never, ToolInputError> {
 }
 
 export const csv = Effect.fn("overheid.csv")(
-  function* (url: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream | Scope.Scope> {
+  function* (url: string, s: Spec, maxMissing = MAX_MISSING_FIELDS): Effect.fn.Return<Result, ToolFailure, Upstream | Scope.Scope> {
     const upstream = yield* Upstream;
     const spec = requestSpec(url, { timeoutMs: CSV_TIMEOUT_MS, retries: 1 });
     const res = yield* open(spec);
@@ -348,16 +380,18 @@ export const csv = Effect.fn("overheid.csv")(
     if (NOT_CSV.test(ct))
       return yield* inputError(`not a CSV file but ${ct}: ${url}`, "Pick a CSV resource with `resource` (see overheid_dataset), or another access type.");
     const sink = createSink(s, s.filters);
-    const reader = csvReader(sink, csvDecoder(ct));
+    const reader = csvReader(sink, csvDecoder(ct), maxMissing);
     const scanned = yield* upstream.scan(res, spec, (chunk) => reader.push(chunk));
     if (reader.error !== undefined) return yield* sinkFailure(reader.error);
-    const partial = scanned.stopped || scanned.over || reader.unterminated;
-    if (!partial) yield* fromPure(() => reader.end());
+    const stopped = scanned.stopped || scanned.over || reader.unterminated;
+    if (!stopped) yield* fromPure(() => reader.end());
+    const partial = stopped || reader.ragged;
     const tooBig = reader.tooBig || scanned.over;
     const { rijen, totaal, let: engineNotes = [] } = sink.result();
     const notes = [...engineNotes, ...(tooBig ? [`gestopt na ${MAX_CSV_BYTES / 1048576} MB; resultaten onvolledig`] : [])];
     if (reader.unterminated)
       notes.push(`geen afsluitend aanhalingsteken binnen ${MAX_LINE / 1048576} MB: rijen daarna zijn niet gelezen; resultaten onvolledig`);
+    if (reader.ragged) notes.push("gestopt: te veel rijen met minder velden dan de kopregel; resultaten onvolledig");
     return {
       request: url,
       ...(partial ? {} : { totaal }),
