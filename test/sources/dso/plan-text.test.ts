@@ -1,6 +1,6 @@
 /** dso's index of the parts of an old plan and the text of an article. */
 import { describe, expect, test } from "bun:test";
-import { articleText, findArticle, reduceTexts } from "../../../src/sources/dso/plan-text.ts";
+import { articleText, findArticle, findPlanPart, reduceTexts } from "../../../src/sources/dso/plan-text.ts";
 import { fixture } from "./fixtures.ts";
 
 const pages = [fixture("texts-actualisering-1"), fixture("texts-actualisering-2")];
@@ -141,5 +141,99 @@ describe("articleText", () => {
   test("gives nothing, not an empty text, when there is no text", () => {
     expect(articleText(reduceTexts([page([["Artikel 1 A", "Regels"]])]), "Artikel 1 A")).toBeUndefined();
     expect(articleText(plan, "nope")).toBeUndefined();
+  });
+});
+
+describe("findArticle and what points inside a part", () => {
+  const nummers = (q: string) => {
+    const got = findArticle(plan, q);
+    return { gevonden: got.gevonden.map((p) => p.nummer), boven: got.bovenliggend?.map((p) => p.nummer) };
+  };
+
+  test.each([
+    ["artikel 4 lid 99", "4"],
+    ["lid 4.99", "4"],
+    ["artikel 4 lid a", "4"],
+    ["artikel 4 lid 5.1", "4"],
+  ])("gives the part above %s", (q, boven) => {
+    expect(nummers(q)).toEqual({ gevonden: [], boven: [boven] });
+  });
+
+  test("shortens a number at most ten times", () => {
+    expect(nummers(`artikel 4.2${".9".repeat(10)}`).boven).toEqual(["4.2"]);
+    expect(nummers(`artikel 4.2${".9".repeat(11)}`).boven).toBeUndefined();
+  });
+
+  test.each(["artikel 04 lid 4.2", "artikel 4 lid 04.2"])("%s is 4.2: leading zeros are no difference", (q) => {
+    expect(nummers(q)).toEqual({ gevonden: ["4.2"], boven: undefined });
+  });
+
+  test.each(["art. 4.2", "Art 4 lid 2", "lid 4.2", "artikel 4 lid 2", "artikel 4, lid 2.", "4 lid 2", "artikel 4 lid 4.2"])("reads %s as 4.2", (q) => {
+    expect(nummers(q)).toEqual({ gevonden: ["4.2"], boven: undefined });
+  });
+
+  test.each(["lid 2", "onder a"])("does not guess what %s means", (q) => {
+    expect(nummers(q)).toEqual({ gevonden: [], boven: undefined });
+  });
+});
+
+describe("findPlanPart in plans with headings that look like references", () => {
+  const found = (q: string, ...parts: [titel: string, top?: string][]) => {
+    const { hits, above } = findPlanPart(reduceTexts([page(parts)]), q);
+    return { hits: hits.map((d) => d.kop), above };
+  };
+
+  test.each<[string, [string, string][], string]>([
+    ["Deco panden", [["Art deco panden", "Bijlagen bij regels"], ["Deco panden", "Bijlagen bij regels"]], "Deco panden"],
+    ["art. 4", [["Artikel 4 Centrum", "Regels"], ["Art. 4 Besluit", "Regels"]], "Art. 4 Besluit"],
+    ["artikel 4 lid 2", [["4.2 Bouwregels", "Regels"], ["Artikel 4 lid 2 Bouwregels", "Regels"]], "Artikel 4 lid 2 Bouwregels"],
+    ["lid 4.2", [["4.2 Bouwregels", "Regels"], ["Lid 4.2 Uitzondering", "Regels"]], "Lid 4.2 Uitzondering"],
+  ])("%s is the part with that heading", (q, parts, kop) => {
+    expect(found(q, ...parts)).toEqual({ hits: [kop], above: false });
+  });
+
+  test.each(["bouwen onder water", "bouwen sub optimaal", "regels onder water"])("%s does not point inside a part", (q) => {
+    expect(found(q, ["Regels"], ["Bouwen", "Regels"])).toEqual({ hits: [], above: false });
+  });
+});
+
+describe("findPlanPart and what points inside a part", () => {
+  const got = (q: string) => {
+    const { hits, above } = findPlanPart(plan, q);
+    return { hits: hits.map((d) => d.kop), above };
+  };
+  const artikel4 = "Artikel 4 Centrum";
+
+  test.each([
+    ["hoofdstuk 2 onder a", "Hoofdstuk 2 Bestemmingsregels"],
+    ["Artikel 4 Centrum onder a", artikel4],
+    ["4.2 Bouwregels onder a", "4.2 Bouwregels"],
+    ["4.2 Bouwregels, eerste lid", "4.2 Bouwregels"],
+    ["bijlage 1 onderdeel B", "Bijlage 1 "],
+    ["artikel 4.2.1 onder a", "4.2.1 Gebouwen"],
+    ["artikel 4.2.1, onder a.", "4.2.1 Gebouwen"],
+    ["artikel 4.2.1. onderdeel a", "4.2.1 Gebouwen"],
+    ["artikel 4.2.1 aanhef en onder a", "4.2.1 Gebouwen"],
+    ["artikel 4.2 sub a", "4.2 Bouwregels"],
+    ["art 4.2 onder a", "4.2 Bouwregels"],
+    ["artikel 4.2, eerste lid", "4.2 Bouwregels"],
+    ["artikel 4 tweede lid onder b", artikel4],
+    ["artikel 4 lid 2 onder a", "4.2 Bouwregels"],
+    ["artikel 4, 2e lid", artikel4],
+    ["artikel 4 1e lid onder a", artikel4],
+    ["artikel 4 lid a", artikel4],
+    ["artikel 4 lid 5.1", artikel4],
+    ["artikel 4 lid 99", artikel4],
+    ["artikel 4.2.9", "4.2 Bouwregels"],
+    ["artikel 4.2.9 onder a", "4.2 Bouwregels"],
+  ])("%s gives the part above", (q, kop) => {
+    const found = got(q);
+    expect(found.above).toBe(true);
+    expect(found.hits).toHaveLength(1);
+    expect(found.hits[0]).toStartWith(kop);
+  });
+
+  test.each(["bouwen onder water", "lid 2 van artikel 4", "artikel 4 lid 2 en 3", "Artikel 4 Centrum lid 2"])("%s has no hit", (q) => {
+    expect(got(q)).toEqual({ hits: [], above: false });
   });
 });

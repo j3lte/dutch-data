@@ -213,12 +213,22 @@ export function addresses(s: Structure): Map<Part, string> {
   );
 }
 
+/** Every name an answer can give: `addresses`, and each lid by its article. */
+export function partNames(s: Structure): Map<Part, string> {
+  const names = addresses(s);
+  const byId = new Map([...names].map(([part, name]) => [part.wId, name]));
+  const leden = s.delen.filter((d) => d.soort === "lid");
+  const base = (d: Part): string => `${byId.get(d.ouder ?? "") ?? ""} lid ${d.nummer.replace(END_DOTS, "")}`.trim();
+  for (const [lid, name] of addressesOf(leden, base)) names.set(lid, name);
+  return names;
+}
+
 const ARTICLE_WORD = /^artikel /;
 
 /** The part an answer named: by its name, by that with its heading, or an article by its number alone. */
 function addressed(s: Structure, onderdeel: string): Part | undefined {
   const wanted = addressKey(onderdeel);
-  for (const [part, address] of addresses(s)) {
+  for (const [part, address] of partNames(s)) {
     const names = [address, `${address} ${part.titel}`, ...(part.soort === "artikel" ? [address.replace(ARTICLE_WORD, "")] : [])];
     if (names.some((n) => addressKey(n) === wanted)) return part;
   }

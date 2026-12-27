@@ -107,6 +107,8 @@ the chat.
 - `dso_rules`: `hier_specifiek` (a location smaller than the gemeente), `hele_gebied` (rules for the whole area),
   `alleen_activiteit` (by its own location the rule does not apply here). `leden_niet_hier` names the leden that do not
   apply at this point.
+- When `dso_text` says that the rules of an old plan were not recognised or not all read, the article can still exist:
+  give the link of the plan, do not say that it is missing.
 - An old plan that is only a PDF (`alleen_pdf`) says nothing about bestemming or height here: give the link. Its row
   in `dso_zoning` has no `bestemming`, `bouwvlak`, `maten` or `aanduidingen`: that is unknown, not "none".
 
