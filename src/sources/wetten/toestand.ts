@@ -236,15 +236,19 @@ function spaceSegment(seg: string): string {
   return m?.[1] && m[2] ? `${m[1]} ${m[2]}` : seg;
 }
 
+/** Columns that a table keeps in place. The widest table in a sample of large laws (2026-12) has 44. */
+const MAX_TABLE_COLUMNS = 256;
+
 /**
  * Where each named column of a table stands, from 0. Real laws repeat a `colnum` for different columns (1, 2, 2): one
- * that does not go up is ignored for the next column.
+ * that does not go up is ignored for the next column, and so is one above the maximum.
  */
 function columnsOf(tgroup: string): Map<string, number> {
   const columns = new Map<string, number>();
   let next = 0;
   for (const [spec] of tgroup.matchAll(COLSPEC)) {
-    const at = Math.max(next, Number(attr(spec, "colnum") ?? 0) - 1 || 0);
+    const colnum = Number(attr(spec, "colnum") ?? 0);
+    const at = Math.min(MAX_TABLE_COLUMNS - 1, Math.max(next, colnum <= MAX_TABLE_COLUMNS ? colnum - 1 : 0));
     const name = attr(spec, "colname");
     if (name) columns.set(name, at);
     next = at + 1;
@@ -254,7 +258,7 @@ function columnsOf(tgroup: string): Map<string, number> {
 
 interface Table {
   columns: ReadonlyMap<string, number>;
-  /** Per column: how many more rows a cell from above covers. */
+  /** Per column, up to the maximum: how many more rows a cell from above covers. */
   held: number[];
 }
 
@@ -283,7 +287,7 @@ function rowLine(cells: string, table: Table): string {
     const [start, end] = spanOf(attrs, table, next);
     line[start] = cellText(inner);
     const rows = Number(attr(attrs, "morerows") ?? 0);
-    if (rows > 0) for (let c = start; c <= end; c++) below.push([c, rows]);
+    if (rows > 0) for (let c = start; c <= Math.min(end, MAX_TABLE_COLUMNS - 1); c++) below.push([c, rows]);
     next = end + 1;
   }
   table.held.forEach((rows, c) => {
