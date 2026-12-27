@@ -80,7 +80,7 @@ function extractTexts(value: unknown, path: string, out: Extracted[]): unknown {
 
 /**
  * The same object when all its keys are well-formed, else a copy with repaired keys in the same order. A repaired key
- * that is taken gets ` (2)`, ` (3)`, …, so no value is lost.
+ * that is taken gets a number, from ` (2)` up, so no value is lost. Numbers count per object, not per name.
  */
 function wellFormedKeys(obj: Record<string, unknown>): Record<string, unknown> {
   const keys = Object.keys(obj);

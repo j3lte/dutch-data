@@ -60,6 +60,11 @@ describe("formatResult TOON: unpaired surrogates", () => {
       { b: 1, "k\ud83d": 2, "k\ude00": 3, "k\ufffd (2)": 4, a: 5 },
       'b: 1\n"k\ufffd": 2\n"k\ufffd (3)": 3\n"k\ufffd (2)": 4\na: 5',
     ],
+    [
+      "clashing keys are numbered per object",
+      { "a\ud83d": 1, "a\ude00": 2, "b\ud83d": 3, "b\ude00": 4 },
+      '"a\ufffd": 1\n"a\ufffd (2)": 2\n"b\ufffd": 3\n"b\ufffd (3)": 4',
+    ],
     ["a well-formed key is never renamed", { "k\ud83d": 1, "k\ufffd": 2 }, '"k\ufffd (2)": 1\n"k\ufffd": 2'],
   ])("%s", (_, value, expected) => {
     expect(formatResult(value, "toon")).toBe(expected);
