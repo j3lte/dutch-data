@@ -44,6 +44,9 @@ describe("wellsNear", () => {
         laatsteMeting: "2026-12-01",
         loopt: true,
         kwaliteitsregime: "IMBRO",
+        // 100 m north of the point, at 111 195 m per degree of latitude
+        lat: expect.closeTo(PUNT.lat + 100 / 111_195, 9),
+        lon: PUNT.lon,
       },
     ]);
     expect(out).toMatchObject({ soortGegeven: "meting", gevonden: 1, getoond: 1, nietMeerLopend: 0, straalM: 1000 });
@@ -105,6 +108,49 @@ describe("wellsNear", () => {
       ["GLD-366", false],
       ["GLD-leeg", false],
     ]);
+  });
+
+  describe("series without measurement dates", () => {
+    const empty = (gld: string): [string, null, null] => [gld, null, null];
+    const at = (pk: number, northM: number, series: [string, string | null, string | null]): WellSpec => ({ pk, northM, tubes: [{ n: 1, top: 0, series: [series] }] });
+    const UNDATED_NOTE = "no measurement dates";
+
+    test("are listed after the running and the ended series, nearest first among themselves", async () => {
+      const out = await askWells([at(1, 10, empty("GLD-leeg-dichtbij")), at(2, 200, OLD), at(3, 500, NEW), at(4, 300, empty("GLD-leeg-ver"))]);
+      expect(out.reeksen.map((r) => r.gld)).toEqual(["GLD-nu", "GLD-oud", "GLD-leeg-dichtbij", "GLD-leeg-ver"]);
+    });
+
+    test("are named in a note, only the shown ones", async () => {
+      const wells = [at(1, 10, empty("GLD-leeg-dichtbij")), at(2, 20, empty("GLD-leeg-ver")), at(3, 500, NEW)];
+      const all = await askWells(wells);
+      expect(all.opmerkingen?.find((n) => n.includes(UNDATED_NOTE))).toBe(
+        "BRO has no measurement dates for these series, which usually means that it holds no measurements of them (yet): GLD-leeg-dichtbij, GLD-leeg-ver.",
+      );
+      const two = await askWells(wells, { limit: 2 });
+      expect(two.opmerkingen?.find((n) => n.includes(UNDATED_NOTE))).toEndWith(": GLD-leeg-dichtbij.");
+      const one = await askWells(wells, { limit: 1 });
+      expect(one.opmerkingen?.join(" ")).not.toContain(UNDATED_NOTE);
+      expect(one).toMatchObject({ gevonden: 3, zonderMeetdatum: 2 });
+    });
+
+    test("are counted apart from the series that no longer run", async () => {
+      const out = await askWells([at(1, 10, empty("GLD-leeg")), at(2, 200, OLD), at(3, 500, NEW)]);
+      expect(out).toMatchObject({ gevonden: 3, nietMeerLopend: 1, zonderMeetdatum: 1 });
+      expect(Object.keys(out).indexOf("zonderMeetdatum")).toBe(Object.keys(out).indexOf("nietMeerLopend") + 1);
+    });
+
+    test("leave no count and no note when there are none", async () => {
+      const out = await askWells([at(1, 200, OLD), at(2, 500, NEW)]);
+      expect(out).not.toHaveProperty("zonderMeetdatum");
+      expect(out.opmerkingen?.join(" ")).not.toContain(UNDATED_NOTE);
+    });
+
+    test("are left out by reeksVanaf, also when no series covers it", async () => {
+      const out = await askWells([at(1, 10, empty("GLD-leeg")), at(2, 500, NEW)], { reeksVanaf: "1950-01-01" });
+      expect(out.reeksen.map((r) => r.gld)).toEqual(["GLD-nu"]);
+      expect(out).toMatchObject({ gevonden: 2, metReeksVanaf: 0, zonderMeetdatum: 1 });
+      expect(out.opmerkingen?.join(" ")).not.toContain(UNDATED_NOTE);
+    });
   });
 
   test("limit cuts the rows, gevonden keeps the count", async () => {

@@ -35,6 +35,17 @@ const at = (dag: string, v: number, more: Partial<Reading> = {}): Reading => ({ 
 const TWO_YEARS = [at("2024-06-01", 0.5), at("2025-06-01", 1)];
 
 describe("groundwaterSeries", () => {
+  test("a series without values says whether BRO has measurement dates for it", async () => {
+    const undated: WellSpec = { ...WELL, tubes: [{ n: 1, top: 0, bottom: -1, series: [[ID, null, null]] }] };
+    const empty = await ask(lookupRoute(collections([undated]), "", ""));
+    expect(empty.rijen).toEqual([]);
+    expect(empty.opmerkingen[0]).toBe("BRO has no measurement dates and no usable values for this series, which usually means that it holds no measurements of it (yet).");
+    expect(empty.opmerkingen.join(" ")).not.toContain("any it holds are");
+    const dated = await ask(lookupRoute(collections([WELL]), "", ""));
+    expect(dated.opmerkingen[0]).toBe("BRO gives no usable values for this series: any it holds are rejected, undecided or control measurements.");
+    expect(dated.opmerkingen.join(" ")).not.toContain("no measurement dates");
+  });
+
   test("gives metadata, the data's own period and rows per year with depth below ground", async () => {
     const out = await ask(routeFor(TWO_YEARS), { per: undefined });
     expect(out).toMatchObject({
@@ -107,7 +118,7 @@ describe("groundwaterSeries", () => {
   test("a series with nothing but rejected and undecided values", async () => {
     const out = await ask(lookupRoute(collections([WELL]), "", csvOf([at("2024-06-01", 1)])));
     expect(out).toMatchObject({ reeksVan: null, rijen: [] });
-    expect(out.opmerkingen.join(" ")).toContain("no values");
+    expect(out.opmerkingen.join(" ")).toContain("no usable values");
   });
 
   test("refuses a CSV whose later columns changed", async () => {
@@ -265,7 +276,7 @@ describe("groundwaterSeries", () => {
   test("a series without a single value has no period", async () => {
     const out = await ask(routeFor([{ t: "2024-01-01T12:00:00+01:00", c: 1 }]));
     expect(out).toMatchObject({ reeksVan: null, reeksTot: null, rijen: [] });
-    expect(out.opmerkingen.join(" ")).toContain("no values");
+    expect(out.opmerkingen.join(" ")).toContain("no usable values");
   });
 
   test("notes a bound", async () => {
