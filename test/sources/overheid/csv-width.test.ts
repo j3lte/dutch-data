@@ -67,3 +67,9 @@ describe("rows shorter than the header", () => {
     expect(await runTest(effect, { route })).toEqual({ request: URL_F, totaal: 4, rijen: [] });
   });
 });
+
+test("a column named __proto__ is read like any other", async () => {
+  const { effect, route } = read("__proto__;b\nx;1\ny\n");
+  const r = await runTest(effect, { route });
+  expect(JSON.stringify(r.rijen)).toBe('[{"__proto__":"x","b":"1"},{"__proto__":"y","b":null}]');
+});

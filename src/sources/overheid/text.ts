@@ -39,11 +39,11 @@ export function fmt(uri?: string | null): string {
     .replace(/^unknown$/, "?");
 }
 
-const LICENSE_LABELS: Record<string, string> = {
+const LICENSE_LABELS: ReadonlyMap<string, string> = new Map(Object.entries({
   geslotenlicentie: "gesloten licentie",
   licentieonbekend: "onbekend",
   geogedeeld: "geo gedeeld",
-};
+}));
 
 /** License URI → short name (CC-BY-4.0, CC0-1.0, Public Domain Mark, gesloten licentie …) */
 export function licentie(uri?: string | null): string | undefined {
@@ -55,7 +55,7 @@ export function licentie(uri?: string | null): string | undefined {
     if (kind === "mark") return "Public Domain Mark";
     return `CC-${kind.toUpperCase()}-${version}`;
   }
-  return LICENSE_LABELS[label(uri) ?? ""] ?? uri;
+  return LICENSE_LABELS.get(label(uri) ?? "") ?? uri;
 }
 
 const STOP = new Set(

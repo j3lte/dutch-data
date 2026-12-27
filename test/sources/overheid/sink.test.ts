@@ -112,3 +112,49 @@ describe("sink keeps only what the answer needs", () => {
     ]);
   });
 });
+
+describe("a column named __proto__", () => {
+  // JSON.parse, because `{ __proto__: … }` as a literal sets the prototype
+  const parse = (json: string): Row[] => JSON.parse(json) as Row[];
+  const data = parse('[{"__proto__":{"x":1},"id":"a"},{"__proto__":{"x":1},"id":"b"},{"id":"c"}]');
+
+  test("project keeps it, null when a row lacks it", () => {
+    expect(JSON.stringify(data.map((r) => project(r, ["__proto__", "constructor"])))).toBe(
+      '[{"__proto__":{"x":1},"constructor":null},{"__proto__":{"x":1},"constructor":null},{"__proto__":null,"constructor":null}]',
+    );
+  });
+
+  test("grouping by it", () => {
+    expect(JSON.stringify(run(data, spec({ group: ["__proto__"] })).rijen)).toBe('[{"__proto__":{"x":1},"aantal":2},{"__proto__":null,"aantal":1}]');
+  });
+
+  test("grouping by `constructor`, which a later row lacks", () => {
+    expect(JSON.stringify(run(parse('[{"constructor":"a"},{}]'), spec({ group: ["constructor"] })).rijen)).toBe('[{"constructor":"a","aantal":1},{"constructor":null,"aantal":1}]');
+  });
+
+  // OGC API and WFS leave an empty field out of a feature
+  const features = parse('[{"n":1,"constructor":"Bouw A","__proto__":"x"},{"n":2},{"n":3,"constructor":"Alfa","__proto__":"zz"}]');
+  const ns = (s: Partial<Spec>, filters: string[] = []): unknown[] => run(features, spec(s), filters).rijen.map((r) => r.n);
+
+  test.each<[string, number[]]>([
+    ["constructor~object", []],
+    ["constructor>c", []],
+    ["constructor!=", [1, 3]],
+    ["constructor=", [2]],
+    ["__proto__~{", []],
+    ["__proto__=", [2]],
+    ["__proto__=zz", [3]],
+  ])("filter %s on a feature without the field", (filter, expected) => {
+    expect(ns({}, [filter])).toEqual(expected);
+  });
+
+  test("ordering puts a feature without the field first", () => {
+    expect(ns({ order: { veld: "constructor", desc: false } })).toEqual([2, 3, 1]);
+    expect(ns({ order: { veld: "__proto__", desc: false } })).toEqual([2, 1, 3]);
+  });
+
+  test("an aggregate skips a feature without the field", () => {
+    const r = run(parse('[{"constructor":4},{},{"constructor":2}]'), spec({ group: [], agg: { fn: "sum", veld: "constructor" } }));
+    expect(r).toEqual({ rijen: [{ sum_constructor: 6 }], totaal: 3 });
+  });
+});

@@ -159,3 +159,21 @@ describe("textWindow", () => {
     expect(textWindow(text, max, offset)).toEqual(want);
   });
 });
+
+describe("a key named __proto__", () => {
+  // JSON.parse, because `{ __proto__: … }` as a literal sets the prototype
+  const parse = (json: string): Record<string, unknown>[] => JSON.parse(json) as Record<string, unknown>[];
+
+  test("uniformRows keeps the column; a row without it, or without `constructor`, gets null", () => {
+    const out = uniformRows(parse('[{"__proto__":{"x":1},"constructor":"c"},{"a":2}]'));
+    expect(JSON.stringify(out)).toBe('[{"__proto__":{"x":1},"constructor":"c","a":null},{"__proto__":null,"constructor":null,"a":2}]');
+    for (const r of out) expect(Object.getPrototypeOf(r)).toBe(Object.prototype);
+  });
+
+  test("boundJson keeps it when the object around it is cut", () => {
+    const cuts: Cut[] = [];
+    const out = boundJson(JSON.parse(`{"__proto__":{"x":1},"lang":"${"y".repeat(1000)}"}`), 200, cuts);
+    expect(JSON.stringify(out)).toBe(`{"__proto__":{"x":1},"lang":"${"y".repeat(162)}…"}`);
+    expect(cuts).toEqual([{ pad: "result.lang", getoond: 162, totaal: 1000 }]);
+  });
+});

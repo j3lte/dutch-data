@@ -4,6 +4,7 @@
  * offset/limit, in one streaming pass (rows are fed one by one; grouping keeps running aggregates, not values).
  */
 import { inputError, type ToolInputError } from "../../core/errors.ts";
+import { ownKey, setKey } from "../../lib/keys.ts";
 import { sqlString } from "../../lib/sql.ts";
 
 export type Row = Record<string, unknown>;
@@ -312,7 +313,7 @@ function loneNotes(lone: Lone): string[] {
 function passes(r: Row, conds: readonly Compiled[], lone?: Lone): boolean {
   // conds: a handful of filters
   for (const c of conds) {
-    const v = r[c.veld];
+    const v = ownKey(r, c.veld);
     if (lone && c.num !== undefined && c.op !== "~") seeLone(lone, c.veld, v);
     if (!testCond(v, c)) return false;
   }
@@ -338,7 +339,7 @@ export function condFilter(cs: readonly Cond[], declared = false): (r: Row) => b
 /** One condition against one row (tests and one-off checks; the engine compiles conditions once). */
 export function matches(r: Row, c: Cond): boolean {
   assertKnown([c.veld], new Set(Object.keys(r)));
-  return testCond(r[c.veld], compile(c));
+  return testCond(ownKey(r, c.veld), compile(c));
 }
 
 function unknownField(veld: string, known: ReadonlySet<string>): ToolInputError {
@@ -407,12 +408,12 @@ export interface Sink {
 
 /** The running aggregate of a group (one per distinct key), created on its first row. */
 function groupOf(groups: Map<string, Group>, by: readonly string[], r: Row): Group {
-  const vals = by.map((g) => r[g] ?? null);
+  const vals = by.map((g) => ownKey(r, g) ?? null);
   const k = JSON.stringify(vals);
   let e = groups.get(k);
   if (!e) {
     const key: Row = {};
-    for (let i = 0; i < by.length; i++) key[by[i] as string] = vals[i];
+    for (let i = 0; i < by.length; i++) setKey(key, by[i] as string, vals[i]);
     const [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
     e = { key, n: 0, sum: 0, cnt: 0, min: low, max: high, comma: emptyPart(), dot: emptyPart() };
     groups.set(k, e);
@@ -510,7 +511,7 @@ function groupRows(groups: ReadonlyMap<string, Group>, agg: Agg, scale: Scale): 
 /** Only the keys asked for, null when a row lacks one. */
 export function project(r: Row, keys: readonly string[]): Row {
   const o: Row = {};
-  for (const k of keys) o[k] = r[k] ?? null;
+  for (const k of keys) setKey(o, k, ownKey(r, k) ?? null);
   return o;
 }
 
@@ -622,13 +623,14 @@ export function createSink(s: Spec, local: readonly Cond[], known?: ReadonlySet<
         const e = groupOf(groups, by, r);
         e.n++;
         // a count counts rows: what its column holds doesn't matter
-        if (agg.veld && agg.fn !== "count") accumulate(e, r[agg.veld], folded, agg.fn);
+        if (agg.veld && agg.fn !== "count") accumulate(e, ownKey(r, agg.veld), folded, agg.fn);
         return false;
       }
       if (counting) return false;
       if (top && s.order) {
-        seeLone(lone, s.order.veld, r[s.order.veld]);
-        top.offer(keyed(keep(r), r[s.order.veld], matched));
+        const v = ownKey(r, s.order.veld);
+        seeLone(lone, s.order.veld, v);
+        top.offer(keyed(keep(r), v, matched));
         return false;
       }
       kept.push(keep(r));

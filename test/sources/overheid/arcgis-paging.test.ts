@@ -147,3 +147,13 @@ test("ArcGIS: a page cap that would take over 100 requests is not paged, and say
   expect(r.meer).toBe(true);
   expect(r.let?.join(" ")).toContain("onvolledig");
 });
+
+test("ArcGIS: a field named __proto__ stays when the added object id is taken out", async () => {
+  const route: Route = (u) => {
+    if (!u.pathname.endsWith("/query")) return json({ name: "l", fields: [{ name: "OBJECTID", type: "esriFieldTypeOID" }, { name: "__proto__", type: "esriFieldTypeString" }], maxRecordCount: 1000 });
+    // JSON.parse, because `{ __proto__: … }` as a literal sets the prototype
+    return json({ features: [{ attributes: JSON.parse('{"__proto__":"x","OBJECTID":1}') as unknown }] });
+  };
+  const r = await runTest(arcgis(LAYER, { filters: [], limit: 5, select: ["__proto__"] }), { route });
+  expect(JSON.stringify(r.rijen)).toBe('[{"__proto__":"x"}]');
+});
