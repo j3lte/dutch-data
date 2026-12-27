@@ -44,6 +44,9 @@ describe("wellsNear", () => {
         laatsteMeting: "2026-12-01",
         loopt: true,
         kwaliteitsregime: "IMBRO",
+        // 100 m north of the point, at 111 195 m per degree of latitude
+        lat: expect.closeTo(PUNT.lat + 100 / 111_195, 9),
+        lon: PUNT.lon,
       },
     ]);
     expect(out).toMatchObject({ soortGegeven: "meting", gevonden: 1, getoond: 1, nietMeerLopend: 0, straalM: 1000 });

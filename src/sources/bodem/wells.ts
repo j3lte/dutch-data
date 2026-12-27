@@ -287,6 +287,8 @@ export interface WellRow extends Screen {
   laatsteMeting: string | null;
   loopt: boolean;
   kwaliteitsregime: string | null;
+  lat: number;
+  lon: number;
 }
 
 interface Near {
@@ -321,6 +323,8 @@ function wellRow({ s, afstand, loopt }: Near): WellRow {
     laatsteMeting: s.laatste,
     loopt,
     kwaliteitsregime: s.regime,
+    lat: s.lat,
+    lon: s.lon,
   };
 }
 

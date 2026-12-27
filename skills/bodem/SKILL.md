@@ -115,7 +115,7 @@ cannot be read from them.
   as the measurement. Compare the two in m NAP, not in depth below ground.
 
 **Drillings and CPTs nearby:** `bodem_nearby` with `soort` `sondering` or `boring`; report distance, final depth, date
-and id. `vanaf` keeps the recent ones.
+and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells included, has `lat` and `lon`.
 
 ## Interpreting results
 
