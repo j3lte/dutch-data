@@ -3,7 +3,7 @@ import { Effect, Exit } from "effect";
 import { TestClock } from "effect/testing";
 import { wellsNear, gmItems } from "../../../src/sources/bodem/wells.ts";
 import { runTest, runTestExit, testSession, world, type Route, json } from "../../support/effect.ts";
-import { areaRoute, collections, fixture, NOW, PUNT, type Feature, type WellSpec } from "./wells-helpers.ts";
+import { areaRoute, collections, fixture, NOW, PUNT, type Feature, type TubeSpec, type WellSpec } from "./wells-helpers.ts";
 
 type Query = Parameters<typeof wellsNear>[0];
 
@@ -95,7 +95,7 @@ describe("wellsNear", () => {
     expect(out.nietMeerLopend).toBe(1);
   });
 
-  test("a series runs when its last measurement is at most 365 days old", async () => {
+  test("a series runs when its last registered date is at most 365 days old", async () => {
     const out = await askWells([
       {
         pk: 1,
@@ -155,20 +155,21 @@ describe("wellsNear", () => {
 
   describe("the registered period", () => {
     const NOTE =
-      "eersteMeting, laatsteMeting and loopt follow the dates that BRO registers. Those also count control measurements and rejected values, which bodem_groundwater leaves out: its levels can start years later, end years earlier or be absent. Its reeksVan and reeksTot give the period with levels.";
+      "eersteMeting, laatsteMeting, loopt and reeksVanaf follow the dates that BRO registers. Those also count control measurements and rejected or undecided values, which bodem_groundwater leaves out: its levels can start years later, end years earlier or be absent. Its reeksVan and reeksTot give the first and last day with a level; there can be gaps in between.";
 
-    test.each([
+    test.each<[string, NonNullable<TubeSpec["series"]>]>([
       ["running", [NEW]],
       ["ended", [OLD]],
       ["running and ended", [NEW, OLD]],
+      ["ended and undated", [OLD, ["GLD-leeg", null, null]]],
     ])("is explained once with %s series shown", async (_, series) => {
       const out = await askWells([{ pk: 1, northM: 10, tubes: [{ n: 1, top: 0, series }] }]);
       expect(out.opmerkingen?.filter((n) => n === NOTE)).toHaveLength(1);
     });
 
-    test.each([20, 1])("is not mentioned when only series without dates are shown (limit %i)", async (limit) => {
-      const out = await askWells([{ pk: 1, northM: 10, tubes: [{ n: 1, top: 0, series: [["GLD-leeg-a", null, null], ["GLD-leeg-b", null, null]] }] }], { limit });
-      expect(out.getoond).toBeGreaterThan(0);
+    test("is not mentioned when only series without dates are shown", async () => {
+      const out = await askWells([{ pk: 1, northM: 10, tubes: [{ n: 1, top: 0, series: [["GLD-leeg", null, null]] }] }]);
+      expect(out.getoond).toBe(1);
       expect(out.opmerkingen).not.toContain(NOTE);
     });
 

@@ -66,8 +66,8 @@ export interface SeriesInfo {
   tubePk: number | null;
   gld: string;
   /**
-   * Registered dates, control measurements and rejected values included: PDOK has no other date (2026-12-27), and one
-   * running series held only control measurements (GLD000000144850).
+   * Registered dates, which also count control measurements and rejected or undecided values: PDOK has no other date
+   * (2026-12-27), and one running series held only control measurements (GLD000000144850).
    */
   eerste: string | null;
   laatste: string | null;
@@ -364,7 +364,7 @@ function notes(shown: readonly Near[], reeksVanaf: string | undefined, covering:
     out.push(rows.length > 0 ? `No series within straalM covers reeksVanaf ${reeksVanaf}: these are the nearest series that still run, eersteMeting gives the registered start of each one.` : `No series within straalM still runs, so none covers reeksVanaf ${reeksVanaf}.`);
   }
   if (rows.length === 0) return out;
-  if (rows.some((r) => !undated(r))) out.push("eersteMeting, laatsteMeting and loopt follow the dates that BRO registers. Those also count control measurements and rejected values, which bodem_groundwater leaves out: its levels can start years later, end years earlier or be absent. Its reeksVan and reeksTot give the period with levels.");
+  if (rows.some((r) => !undated(r))) out.push("eersteMeting, laatsteMeting, loopt and reeksVanaf follow the dates that BRO registers. Those also count control measurements and rejected or undecided values, which bodem_groundwater leaves out: its levels can start years later, end years earlier or be absent. Its reeksVan and reeksTot give the first and last day with a level; there can be gaps in between.");
   out.push("Tubes of one well measure at different depths and their levels can differ by metres.", "Pumping and tide near a well are not recorded here and can move its level.");
   if (rows.some((r) => r.maaiveldMNAP === null)) out.push("A row without maaiveldMNAP has no ground level in NAP, so no screen depth below ground.");
   const review = rows.filter((r) => r.inOnderzoek).map((r) => r.gld);
