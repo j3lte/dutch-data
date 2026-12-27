@@ -1,5 +1,17 @@
 # @j3lte/dutch-data
 
+## 0.13.2
+
+### Patch Changes
+
+- [#214](https://github.com/j3lte/dutch-data/pull/214) [`9e62eb5`](https://github.com/j3lte/dutch-data/commit/9e62eb5d8231bc7571760473521ae3638c571c0d) - `dso_text` finds an article or lid named with its number and heading, such as "art. 4.2 Bouwregels" or "Artikel 4 Centrum lid 2". "art.4" without a space works too.
+
+- [#212](https://github.com/j3lte/dutch-data/pull/212) [`adbf92f`](https://github.com/j3lte/dutch-data/commit/adbf92f361ff4f3654642d5fde66d089b8ed2437) - `bodem_nearby` now says that the dates of a groundwater well series (`eersteMeting`, `laatsteMeting`), and so `loopt` and `reeksVanaf`, also count control measurements and rejected or undecided values. The levels in `bodem_groundwater` can therefore start later, end earlier or be absent ([#209](https://github.com/j3lte/dutch-data/issues/209)).
+
+- [#215](https://github.com/j3lte/dutch-data/pull/215) [`2b07fca`](https://github.com/j3lte/dutch-data/commit/2b07fca7994183c9acb9fea96a4974f5b2bd19f8) - A field with the rare name `__proto__` in data from a source is no longer left out of a result. In TOON, the object around it could also show as null. `overheid_query` treats a row that lacks a field named `constructor` or `__proto__` as empty there when it filters, sorts or adds up.
+
+- [#211](https://github.com/j3lte/dutch-data/pull/211) [`2d351da`](https://github.com/j3lte/dutch-data/commit/2d351da26b1bde4a38863ff02859e5f00778c81a) - A result with half an emoji in it, for example where a long text was cut off, no longer fails with `Internal error while running the tool.` The broken character is shown as `�`.
+
 ## 0.13.1
 
 ### Patch Changes
