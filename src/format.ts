@@ -4,6 +4,7 @@
  * scripts that parse the text.
  */
 import { encode } from "@toon-format/toon";
+import { setKey } from "./lib/keys.ts";
 
 export type Format = "toon" | "json" | "pretty" | "ndjson";
 
@@ -41,7 +42,7 @@ function plainObject(value: object): Record<string, unknown> {
     if (!Object.hasOwn(value, k)) continue;
     const v = (value as Record<string, unknown>)[k];
     if (v === undefined || typeof v === "function" || typeof v === "symbol") continue;
-    out[k] = toPlain(v);
+    setKey(out, k, toPlain(v));
   }
   return out;
 }
@@ -95,7 +96,7 @@ function wellFormedKeys(obj: Record<string, unknown>): Record<string, unknown> {
       // obj holds the well-formed keys still to come, out the ones already placed
       while (Object.hasOwn(obj, name) || Object.hasOwn(out, name)) name = `${base} (${++n})`;
     }
-    out[name] = obj[k];
+    setKey(out, name, obj[k]);
   }
   return out;
 }

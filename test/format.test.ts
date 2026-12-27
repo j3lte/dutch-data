@@ -77,3 +77,38 @@ describe("formatResult TOON: unpaired surrogates", () => {
     expect(formatResult([row, "\ud83d"], "ndjson")).toBe(`${JSON.stringify(row)}\n${JSON.stringify("\ud83d")}`);
   });
 });
+
+describe("formatResult: a key named __proto__", () => {
+  // JSON.parse, because `{ __proto__: … }` as a literal sets the prototype
+  test.each<[string, string, string]>([
+    ["an object", '{"a":1,"__proto__":{"x":1},"b":2}', "a: 1\n__proto__:\n  x: 1\nb: 2"],
+    ["an array", '{"a":1,"__proto__":[1,2],"b":2}', "a: 1\n__proto__[2]: 1,2\nb: 2"],
+    ["a string", '{"a":1,"__proto__":"x","b":2}', "a: 1\n__proto__: x\nb: 2"],
+    ["null", '{"a":1,"__proto__":null,"b":2}', "a: 1\n__proto__: null\nb: 2"],
+    ["a table column", '{"rows":[{"id":1,"__proto__":"x"},{"id":2,"__proto__":"y"}]}', "rows[2]{id,__proto__}:\n  1,x\n  2,y"],
+    ["next to a broken key", '{"__proto__":{"x":1},"k\\ud83d":2}', '__proto__:\n  x: 1\n"k\ufffd": 2'],
+  ])("%s", (_, json, toon) => {
+    const value = JSON.parse(json) as unknown;
+    expect(formatResult(value, "toon")).toBe(toon);
+    expect(formatResult(value, "json")).toBe(json);
+    expect(formatResult(value, "pretty")).toBe(JSON.stringify(value, null, 2));
+    expect(formatResult(value, "ndjson")).toBe(json);
+    expect(formatResult([value], "ndjson")).toBe(json);
+  });
+
+  test("a long multi-line text under it moves below the structure", () => {
+    const tekst = `Paragraaf 1\n${"x".repeat(250)}`;
+    const value = JSON.parse(JSON.stringify({ a: 1 }).replace("}", `,"__proto__":${JSON.stringify(tekst)}}`)) as unknown;
+    expect(formatResult(value, "toon")).toBe(`a: 1\n__proto__: "<text below: __proto__>"\n\n--- __proto__ ---\n${tekst}`);
+  });
+
+  test("toPlain keeps it as an own key of a plain object", () => {
+    const out = toPlain(JSON.parse('{"a":1,"__proto__":{"x":1},"b":2}')) as object;
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect(Object.entries(out)).toEqual([
+      ["a", 1],
+      ["__proto__", { x: 1 }],
+      ["b", 2],
+    ]);
+  });
+});

@@ -10,6 +10,7 @@ import { fromPure, inputError, ToolInputError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { splitCsvLine } from "../../lib/csv.ts";
+import { setKey } from "../../lib/keys.ts";
 import { open, requestSpec } from "./http.ts";
 import { createSink, groupBy, notesOf, type Result, type Row, type Sink, type Spec } from "./spec.ts";
 
@@ -339,7 +340,7 @@ function csvReader(sink: Sink, decoder: Decoder, maxMissing: number): CsvReader 
       return true;
     }
     const row: Row = {};
-    for (let i = 0; i < header.length; i++) row[header[i] as string] = cells[i]?.trim() ?? null;
+    for (let i = 0; i < header.length; i++) setKey(row, header[i] as string, cells[i]?.trim() ?? null);
     return sink.add(row);
   }, () => (header ? d : undefined));
   const r: CsvReader = {

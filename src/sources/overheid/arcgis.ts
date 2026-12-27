@@ -10,6 +10,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
+import { setKey } from "../../lib/keys.ts";
 import { likeEscape, sqlString } from "../../lib/sql.ts";
 import { cachedFor, DAY, getJson, SOURCE } from "./http.ts";
 import { aggName, aggregateOnly, GROUPS_CUT, LIKE_WILDCARD, literal, notesOf, type Agg, type Cond, type Result, type Row, type Spec } from "./spec.ts";
@@ -374,7 +375,7 @@ function withoutField(rows: Row[], field: string | undefined): Row[] {
   if (!field) return rows;
   return rows.map((r) => {
     const o: Row = {};
-    for (const k in r) if (k !== field) o[k] = r[k];
+    for (const k in r) if (k !== field) setKey(o, k, r[k]);
     return o;
   });
 }

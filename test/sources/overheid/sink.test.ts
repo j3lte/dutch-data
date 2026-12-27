@@ -112,3 +112,23 @@ describe("sink keeps only what the answer needs", () => {
     ]);
   });
 });
+
+describe("a column named __proto__", () => {
+  // JSON.parse, because `{ __proto__: … }` as a literal sets the prototype
+  const parse = (json: string): Row[] => JSON.parse(json) as Row[];
+  const data = parse('[{"__proto__":{"x":1},"id":"a"},{"__proto__":{"x":1},"id":"b"},{"id":"c"}]');
+
+  test("project keeps it, null when a row lacks it", () => {
+    expect(JSON.stringify(data.map((r) => project(r, ["__proto__", "constructor"])))).toBe(
+      '[{"__proto__":{"x":1},"constructor":null},{"__proto__":{"x":1},"constructor":null},{"__proto__":null,"constructor":null}]',
+    );
+  });
+
+  test("grouping by it", () => {
+    expect(JSON.stringify(run(data, spec({ group: ["__proto__"] })).rijen)).toBe('[{"__proto__":{"x":1},"aantal":2},{"__proto__":null,"aantal":1}]');
+  });
+
+  test("grouping by `constructor`, which a later row lacks", () => {
+    expect(JSON.stringify(run(parse('[{"constructor":"a"},{}]'), spec({ group: ["constructor"] })).rijen)).toBe('[{"constructor":"a","aantal":1},{"constructor":null,"aantal":1}]');
+  });
+});

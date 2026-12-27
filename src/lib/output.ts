@@ -4,6 +4,8 @@
  * cut: each tool keeps its own text and keys.
  */
 
+import { ownKey, setKey } from "./keys.ts";
+
 /** Rough cap for one tool result (JSON characters; close enough to bytes for a cap). */
 export const MAX_OUTPUT_BYTES = 250_000;
 
@@ -44,9 +46,8 @@ export function uniformRows(rows: readonly object[]): Record<string, unknown>[] 
   if (!found || found.uniform) return rows as Record<string, unknown>[];
   const cols = [...found.keys];
   return rows.map((r) => {
-    const src = r as Record<string, unknown>;
     const o: Record<string, unknown> = {};
-    for (const k of cols) o[k] = src[k] ?? null;
+    for (const k of cols) setKey(o, k, ownKey(r, k) ?? null);
     return o;
   });
 }
@@ -162,7 +163,7 @@ function boundObject(o: Record<string, unknown>, maxBytes: number, cuts: Cut[], 
   }
   if (kept.size < keys.length) cuts.push({ pad, getoond: kept.size, totaal: keys.length });
   const out: Record<string, unknown> = {};
-  for (const k of keys) if (kept.has(k)) out[k] = kept.get(k);
+  for (const k of keys) if (kept.has(k)) setKey(out, k, kept.get(k));
   return out;
 }
 

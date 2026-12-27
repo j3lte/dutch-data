@@ -4,6 +4,7 @@
  * offset/limit, in one streaming pass (rows are fed one by one; grouping keeps running aggregates, not values).
  */
 import { inputError, type ToolInputError } from "../../core/errors.ts";
+import { ownKey, setKey } from "../../lib/keys.ts";
 import { sqlString } from "../../lib/sql.ts";
 
 export type Row = Record<string, unknown>;
@@ -407,12 +408,12 @@ export interface Sink {
 
 /** The running aggregate of a group (one per distinct key), created on its first row. */
 function groupOf(groups: Map<string, Group>, by: readonly string[], r: Row): Group {
-  const vals = by.map((g) => r[g] ?? null);
+  const vals = by.map((g) => ownKey(r, g) ?? null);
   const k = JSON.stringify(vals);
   let e = groups.get(k);
   if (!e) {
     const key: Row = {};
-    for (let i = 0; i < by.length; i++) key[by[i] as string] = vals[i];
+    for (let i = 0; i < by.length; i++) setKey(key, by[i] as string, vals[i]);
     const [low, high] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
     e = { key, n: 0, sum: 0, cnt: 0, min: low, max: high, comma: emptyPart(), dot: emptyPart() };
     groups.set(k, e);
@@ -510,7 +511,7 @@ function groupRows(groups: ReadonlyMap<string, Group>, agg: Agg, scale: Scale): 
 /** Only the keys asked for, null when a row lacks one. */
 export function project(r: Row, keys: readonly string[]): Row {
   const o: Row = {};
-  for (const k of keys) o[k] = r[k] ?? null;
+  for (const k of keys) setKey(o, k, ownKey(r, k) ?? null);
   return o;
 }
 
