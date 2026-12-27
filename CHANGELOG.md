@@ -1,5 +1,11 @@
 # @j3lte/dutch-data
 
+## 0.13.3
+
+### Patch Changes
+
+- [#216](https://github.com/j3lte/dutch-data/pull/216) [`030b2ce`](https://github.com/j3lte/dutch-data/commit/030b2ce749768f59bd238d99cafe98074aa31627) - Refuse data that is nested too deeply, and results that grow too large, with a clear message. Error messages no longer hold broken characters where a text was cut in the middle of an emoji.
+
 ## 0.13.2
 
 ### Patch Changes
