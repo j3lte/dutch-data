@@ -329,6 +329,20 @@ describe("Upstream body reads", () => {
     expect(calls()).toBe(1);
   });
 
+  const html = { route: () => text("<html>secret-key-123456</html>", 200, "text/html") };
+
+  test("`unreadable` words the refusal of a body that is no JSON, the secret masked", async () => {
+    const spec = { source: "t", secret: "secret-key-123456", unreadable: (body: string) => `said ${body} to secret-key-123456` };
+    const exit = await runTestExit(getJson(spec), html);
+    expect(failure(exit)).toMatchObject({ reason: "refused", status: 200, message: "said <html>***</html> to ***", url: URL_X });
+    expect(calls()).toBe(1);
+  });
+
+  test("`unreadable` without a text of its own leaves the usual message", async () => {
+    const exit = await runTestExit(getJson({ source: "t", unreadable: () => undefined }), html);
+    expect(failure(exit)).toMatchObject({ reason: "refused", status: 200, message: "invalid JSON from example.org" });
+  });
+
   test("interrupt mid-body cancels the stream and aborts the fetch", () => {
     const state = { cancelled: false };
     let signal: AbortSignal | undefined;

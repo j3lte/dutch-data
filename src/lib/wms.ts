@@ -84,7 +84,8 @@ const RAD = Math.PI / 180;
 
 // ---------------------------------------------------------------------------------------------------------- URLs
 
-const OGC_PARAMS = new Set("service version request layers query_layers styles crs srs bbox width height format transparent info_format i j x y feature_count exceptions buffer".split(" "));
+// maxfeatures: a preview's limit for its drawing, which GeoServer applies to GetFeatureInfo too; we set feature_count
+const OGC_PARAMS = new Set("service version request layers query_layers styles crs srs bbox width height format transparent info_format i j x y feature_count exceptions buffer maxfeatures".split(" "));
 /** Kept parameters that change what the server answers; `dim_*` too. */
 const ANSWER_PARAMS = new Set("time elevation cql_filter filter featureid viewparams sld sld_body env layerdefs propertyname featureversion".split(" "));
 
