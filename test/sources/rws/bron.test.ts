@@ -70,6 +70,11 @@ describe("WFS calls", () => {
     const e2 = await runDriven(Effect.flip(accidentHits("ongevallen_2024", "x = 1")), { route: () => text(EXCEPTION, 200, "application/xml") });
     expect((e2 as UpstreamError).message).toContain("Illegal property name");
   });
+  test("an ExceptionReport with another error status shows its text too", async () => {
+    const e = await runDriven(Effect.flip(accidentHits("ongevallen_2024", "x = 1")), { route: () => new Response(EXCEPTION, { status: 403, statusText: "Forbidden" }) });
+    expect(e).toMatchObject({ status: 403, reason: "status" });
+    expect((e as UpstreamError).message).toStartWith("403 Forbidden: Illegal property name");
+  });
   test("accidentFeatures: GeoJSON in EPSG:4326, count", async () => {
     const fc = { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [5.1, 52.1] }, properties: { jaar_ongeval: 2024 } }] };
     const f = await runDriven(accidentFeatures("ongevallen_2024", "gemeente = 'Utrecht'", 5), { route: () => json(fc) });

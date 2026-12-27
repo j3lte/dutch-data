@@ -55,6 +55,11 @@ describe("wmsService", () => {
       expect(world().calls).toHaveLength(2);
     });
   }
+  test("a report with an error status: the server's text after the status", async () => {
+    const report = '<ServiceExceptionReport><ServiceException code="LayerNotDefined">down</ServiceException></ServiceExceptionReport>';
+    const e = (await runTest(Effect.flip(wmsService(C, URL_)), { route: () => new Response(report, { status: 404, statusText: "Not Found" }) })) as UpstreamError;
+    expect(e).toMatchObject({ status: 404, reason: "status", message: "404 Not Found: LayerNotDefined: down" });
+  });
   test("over 4 MB after reducing is refused and not stored", async () => {
     const big = caps(Array.from({ length: 4000 }, (_, i) => `<Layer><Name>${"n".repeat(290)}${i}</Name><Title>${"t".repeat(300)}</Title><Abstract>${"a".repeat(600)}</Abstract></Layer>`).join(""));
     const errors = await runTest(Effect.all([Effect.flip(wmsService(C, URL_)), Effect.flip(wmsService(C, URL_))], { concurrency: 1 }), { route: route(VALUE, big) });

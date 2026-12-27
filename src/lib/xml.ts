@@ -44,6 +44,19 @@ export function decode(s: string, o: DecodeOptions = {}): string {
   return s.replace(ENTITY_RE, o.ignoreCase ? folded : exact);
 }
 
+/**
+ * `xml.replace(re, to)` for a pattern whose every match ends in `end`. What follows the last `end` cannot match and
+ * stays as it is.
+ */
+export function replaceClosed(xml: string, end: string, re: RegExp, to: string | ((match: string) => string)): string {
+  const last = xml.lastIndexOf(end);
+  if (last < 0) return xml;
+  const cut = last + end.length;
+  const head = xml.slice(0, cut);
+  // both arms are the same call: `replace` has one overload per type of `to`, none for the union
+  return (typeof to === "string" ? head.replace(re, to) : head.replace(re, to)) + xml.slice(cut);
+}
+
 /** Escape element text for XML (&, <, >); not enough for an attribute value (quotes stay). */
 export function escapeXml(s: string): string {
   return s.replace(AMP, "&amp;").replace(LT, "&lt;").replace(GT, "&gt;");

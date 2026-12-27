@@ -23,6 +23,10 @@ describe("htmlToText", () => {
   test("an ordered list can start at another number", () => {
     expect(htmlToText('<ol start="3"><li>c</li><li>d</li></ol>')).toBe("3. c\n4. d");
   });
+  test("a comment that is never closed stays as text", () => {
+    expect(htmlToText("a<!-- b --> c <!-- d")).toBe("a c <!-- d");
+    expect(htmlToText(`x${"<!-- ".repeat(200_000)}`)).toStartWith("x");
+  });
   test("a bare < is text, not a tag; comments go", () => {
     expect(htmlToText("<p>score <50 of leeftijd >18 telt</p>")).toBe("score <50 of leeftijd >18 telt");
     expect(htmlToText("a <b>vet</b> <!-- weg --> <a href='x'>link</a>")).toBe("a vet link");

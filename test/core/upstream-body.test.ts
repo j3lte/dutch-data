@@ -331,16 +331,44 @@ describe("Upstream body reads", () => {
 
   const html = { route: () => text("<html>secret-key-123456</html>", 200, "text/html") };
 
-  test("`unreadable` words the refusal of a body that is no JSON, the secret masked", async () => {
-    const spec = { source: "t", secret: "secret-key-123456", unreadable: (body: string) => `said ${body} to secret-key-123456` };
+  test("`report` words the refusal of a body that is no JSON, the secret masked", async () => {
+    const spec = { source: "t", secret: "secret-key-123456", report: (body: string) => `said ${body} to secret-key-123456` };
     const exit = await runTestExit(getJson(spec), html);
-    expect(failure(exit)).toMatchObject({ reason: "refused", status: 200, message: "said <html>***</html> to ***", url: URL_X });
+    expect(failure(exit)).toMatchObject({ reason: "refused", status: 200, message: "example.org: said <html>***</html> to ***", url: URL_X });
     expect(calls()).toBe(1);
   });
 
-  test("`unreadable` without a text of its own leaves the usual message", async () => {
-    const exit = await runTestExit(getJson({ source: "t", unreadable: () => undefined }), html);
+  test("`report` without a text of its own leaves the usual message", async () => {
+    const exit = await runTestExit(getJson({ source: "t", report: () => undefined }), html);
     expect(failure(exit)).toMatchObject({ reason: "refused", status: 200, message: "invalid JSON from example.org" });
+  });
+
+  test.each([
+    ["json", 400, 1],
+    ["text", 400, 1],
+    ["json", 503, 3],
+    ["text", 503, 3],
+  ] as const)("`report` words an error status too: %s, %i, the same tries", async (kind, status, tries) => {
+    const spec = { source: "t", retries: 2, secret: "secret-key-123456", report: (body: string) => `said ${body} to secret-key-123456` };
+    const route = () => new Response("<e>secret-key-123456</e>", { status, statusText: "Not Now" });
+    const ask: Effect.Effect<unknown, unknown, Upstream> = kind === "json" ? getJson(spec) : getText(spec);
+    const { exit } = await runTest(drive(ask), { ...T, route });
+    expect(failure(exit)).toMatchObject({ reason: "status", status, message: `${status} Not Now: said <e>***</e> to ***`, url: URL_X });
+    expect(calls()).toBe(tries);
+  });
+
+  test("an error status without a report keeps its message: the first 300 characters on one line", async () => {
+    const body = `<html>\n  ${"x".repeat(400)}`;
+    const route = () => new Response(body, { status: 400, statusText: "Bad Request" });
+    const want = `400 Bad Request: ${body.slice(0, 300).replace(/\s+/g, " ")}`;
+    for (const report of [undefined, () => undefined])
+      expect(failure(await runTestExit(getText({ source: "t", ...(report ? { report } : {}) }), { route }))).toMatchObject({ reason: "status", status: 400, message: want });
+  });
+
+  test("an error status without a body asks for no report", async () => {
+    const route = () => new Response(null, { status: 404, statusText: "Not Found" });
+    const exit = await runTestExit(getText({ source: "t", report: () => "never" }), { route });
+    expect(failure(exit)).toMatchObject({ status: 404, message: "404 Not Found" });
   });
 
   test("interrupt mid-body cancels the stream and aborts the fetch", () => {

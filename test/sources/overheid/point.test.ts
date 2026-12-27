@@ -708,6 +708,10 @@ describe("errors are results with isError", () => {
     expect(t).toContain("Java heap space");
     expect(t).toContain("no value was read");
   });
+  test("an exception report with an error status", async () => {
+    const t = await refusal(at(), { info: () => new Response('<ServiceExceptionReport><ServiceException code="x">Java heap space</ServiceException></ServiceExceptionReport>', { status: 400, statusText: "Bad Request" }) });
+    expect(t).toContain("400 Bad Request: x: Java heap space — no value was read");
+  });
   test("a private address is never fetched", async () => {
     for (const dataset of ["http://127.0.0.1/geo/wms", "https://intern.example.nl/geo/wms"]) {
       const t = await refusal({ dataset, point: RD });

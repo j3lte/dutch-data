@@ -13,4 +13,10 @@ describe("xmlToText", () => {
   ])("$name", ({ xml, want }) => {
     expect(xmlToText(xml)).toBe(want);
   });
+
+  test("what is never closed stays as text", () => {
+    expect(xmlToText("<al>a</al><metadata>b <x")).toBe("a\nb <x");
+    expect(xmlToText("<al>a</al><?xml b")).toBe("a\n<?xml b");
+    for (const open of ["<metadata>", "<?xml ", "<a "]) expect(xmlToText(`<al>x</al>${open.repeat(200_000)}`)).toStartWith("x");
+  });
 });

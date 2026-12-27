@@ -7,7 +7,7 @@
  * 550 KB search page or a large ruling stays linear. Namespaces differ per element: match on the qualified name the
  * service actually uses (`dcterms:creator`, `rdf:Description`).
  */
-import { decode, type DecodeOptions } from "./xml.ts";
+import { decode, replaceClosed, type DecodeOptions } from "./xml.ts";
 
 export interface XmlElement {
   /** The open tag's attribute text (`rdfs:label="…" resourceIdentifier="…"`), without `<name` and `>`/`/>`. */
@@ -18,7 +18,8 @@ export interface XmlElement {
 
 const TAG_RE = /<[^>]+>/g;
 const WS_RE = /\s+/g;
-const ATTR_RE = /([^\s=/>]+)\s*=\s*"([^"]*)"/g;
+// the value is optional so that a name without one is consumed at once
+const ATTR_RE = /([^\s=/>]+)(?:\s*=\s*"([^"]*)")?/g;
 
 /** Entity names are matched case-insensitively for this service (&AMP; decodes too). */
 export const ENTITY_CASE: DecodeOptions = { ignoreCase: true };
@@ -26,7 +27,7 @@ export const ENTITY_CASE: DecodeOptions = { ignoreCase: true };
 /** Value of attribute `name` (qualified, e.g. `psi:type`) in an open tag's attribute text, decoded. */
 export function attr(open: string, name: string): string | undefined {
   if (!open.includes(name)) return undefined;
-  for (const m of open.matchAll(ATTR_RE)) if (m[1] === name) return decode(m[2] ?? "", ENTITY_CASE);
+  for (const m of open.matchAll(ATTR_RE)) if (m[1] === name && m[2] !== undefined) return decode(m[2], ENTITY_CASE);
   return undefined;
 }
 
@@ -73,7 +74,7 @@ export function firstElement(xml: string, tag: string): XmlElement | undefined {
 
 /** Inner XML → text on one line: tags dropped, entities decoded, whitespace collapsed. */
 export function text(inner: string): string {
-  return decode(inner.replace(TAG_RE, ""), ENTITY_CASE).replace(WS_RE, " ").trim();
+  return decode(replaceClosed(inner, ">", TAG_RE, ""), ENTITY_CASE).replace(WS_RE, " ").trim();
 }
 
 /** Text of the first `<tag>`, or undefined when absent or empty. */
@@ -83,7 +84,7 @@ export function firstText(xml: string, tag: string): string | undefined {
   return text(e.inner) || undefined;
 }
 
-const BLOCK_SELF_CLOSING = /<(title|para|bridgehead|listitem|row|parablock|paragroup|section|footnote)\b[^>]*\/>/g;
+const BLOCK_START = /<(title|para|bridgehead|listitem|row|parablock|paragroup|section|footnote)\b[^>]*>/g;
 const BLOCK_END = /<\/(title|para|bridgehead|row|parablock)>/g;
 const LIST_START = /<(listitem|footnote)\b[^>]*>/g;
 const ENTRY_END = /<\/entry>/g;
@@ -92,18 +93,17 @@ const LINE_SPLIT = /\r?\n/;
 const INLINE_WS = /[ \t\u00a0]+/g;
 const BLANK_RUNS = /\n{3,}/g;
 
+function selfClosingToLine(tag: string): string {
+  return tag.endsWith("/>") ? "\n" : tag;
+}
+
 /** Rechtspraak schema text (a DocBook subset) → plain text with paragraph breaks. A fixed number of linear passes. */
 export function plainText(xml: string): string {
-  const flat = decode(
-    xml
-      .replace(BLOCK_SELF_CLOSING, "\n")
-      .replace(BLOCK_END, "\n")
-      .replace(LIST_START, "\n- ")
-      .replace(ENTRY_END, " | ")
-      .replace(NR_END, " ") // <title><nr>4</nr>Beslissing → "4 Beslissing"
-      .replace(TAG_RE, ""),
-    ENTITY_CASE,
-  );
+  const blocks = replaceClosed(xml, ">", BLOCK_START, selfClosingToLine).replace(BLOCK_END, "\n");
+  const cells = replaceClosed(blocks, ">", LIST_START, "\n- ")
+    .replace(ENTRY_END, " | ")
+    .replace(NR_END, " "); // <title><nr>4</nr>Beslissing → "4 Beslissing"
+  const flat = decode(replaceClosed(cells, ">", TAG_RE, ""), ENTITY_CASE);
   const lines = flat.split(LINE_SPLIT);
   for (let i = 0; i < lines.length; i++) lines[i] = (lines[i] as string).replace(INLINE_WS, " ").trim();
   return lines.join("\n").replace(BLANK_RUNS, "\n\n").trim();

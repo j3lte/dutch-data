@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { BREAKER } from "../../../src/core/breaker.ts";
 import { SourceUnavailable, UpstreamError } from "../../../src/core/errors.ts";
 import type { Spec } from "../../../src/sources/overheid/spec.ts";
-import { jsonFormat, wfs, wfsSchema } from "../../../src/sources/overheid/wfs.ts";
+import { jsonFormat, typeNames, wfs, wfsSchema } from "../../../src/sources/overheid/wfs.ts";
 import { json, runDriven, runTest, text, world, type Route, type TestServices } from "../../support/effect.ts";
 
 const WFS = "https://93.184.216.34/wfs";
@@ -53,6 +53,26 @@ function featureUrls(): string[] {
     .calls.map((c) => c.url)
     .filter((u) => u.includes("request=GetFeature"));
 }
+
+describe("typeNames", () => {
+  test.each<[string, string, string[]]>([
+    ["a wfs prefix", "<wfs:FeatureType><wfs:Name>a:b</wfs:Name><wfs:Title>T</wfs:Title></wfs:FeatureType>", ["a:b"]],
+    ["no prefix, spaces around the name", "<FeatureType>\n<Name> b </Name></FeatureType><FeatureType><Name>c</Name></FeatureType>", ["b", "c"]],
+    ["attributes on both, as deegree writes them", '<FeatureType xmlns:x="u"><Name xmlns:app="http://www.deegree.org/app">app:c</Name></FeatureType>', ["app:c"]],
+    ["only the first Name of a type", "<FeatureType><Title>t</Title><Name>a</Name><Name>b</Name></FeatureType>", ["a"]],
+    ["no Name outside a type", "<ServiceIdentification><Name>s</Name></ServiceIdentification><FeatureTypeList><Name>l</Name><FeatureType><Name>a</Name></FeatureType></FeatureTypeList>", ["a"]],
+    ["an empty Name is none", "<FeatureType><Name></Name></FeatureType><FeatureType><Name>b</Name></FeatureType>", ["b"]],
+    ["no types", "<WFS_Capabilities/>", []],
+  ])("%s", (_name, caps, want) => {
+    expect(typeNames(caps)).toEqual(want);
+  });
+
+  test("a large document: every name, and none where there is none", () => {
+    expect(typeNames("<FeatureType><Name>a</Name></FeatureType>".repeat(50_000))).toHaveLength(50_000);
+    expect(typeNames("<FeatureType>".repeat(200_000))).toEqual([]);
+    expect(typeNames(`<FeatureType>${"<Name ".repeat(200_000)}`)).toEqual([]);
+  });
+});
 
 describe("jsonFormat", () => {
   test.each<[string, string[], string]>([
@@ -178,6 +198,28 @@ describe("an XML report with HTTP 200", () => {
     const route: Route = (u) => (u.searchParams.get("request") === "GetCapabilities" ? xml(capabilities([])) : text("<html><body>Busy</body></html>", 200, "text/html"));
     const e = (await runTest(Effect.flip(wfsSchema(WFS)), { route })) as UpstreamError;
     expect(e).toMatchObject({ status: 200, reason: "refused", message: "invalid JSON from 93.184.216.34" });
+  });
+});
+
+describe("an XML report with an error status", () => {
+  // as MapServer sends it: its schema locations alone fill the first 300 characters
+  const LONG = REPORT.replace(
+    ' version="2.0.0"',
+    ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.0.0" xml:lang="en-US" xsi:schemaLocation="http://www.opengis.net/ows/1.1 http://schemas.opengis.net/ows/1.1.0/owsExceptionReport.xsd"',
+  );
+  function refuses(all: boolean): Route {
+    return (u) => (!all && u.searchParams.get("request") === "GetCapabilities" ? xml(capabilities([])) : new Response(LONG, { status: 400, statusText: "Bad Request" }));
+  }
+
+  test.each<[string, boolean, () => Effect.Effect<unknown, unknown, TestServices>]>([
+    ["the capabilities", true, () => wfs(WFS, spec({}))],
+    ["rows", false, () => wfs(WFS, spec({}))],
+    ["schema", false, () => wfsSchema(WFS)],
+    ["count", false, () => wfs(WFS, spec({ count: true }))],
+  ])("%s: the server's text after the status", async (_name, all, run) => {
+    const e = (await runTest(Effect.flip(run()), { route: refuses(all) })) as UpstreamError;
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(e).toMatchObject({ status: 400, reason: "status", message: "400 Bad Request: InvalidParameterValue: Unknown format" });
   });
 });
 

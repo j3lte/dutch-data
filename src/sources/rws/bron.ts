@@ -10,6 +10,7 @@ import { fromPure, inputError, type SourceUnavailable, type ToolInputError, Upst
 import { type RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { qs } from "../../lib/odata.ts";
 import { sqlString } from "../../lib/sql.ts";
+import { serviceException } from "../../lib/wms.ts";
 import { LOC } from "../shared/pdok.ts";
 import { normalise } from "./catalog.ts";
 
@@ -94,6 +95,7 @@ function wfsSpec(params: Record<string, string | number | undefined>): RequestSp
     throttle: { key: "rws-geo", perSecond: 2 },
     breakerKey: "rws-geo",
     allowStatus: [400],
+    report: serviceException,
   };
 }
 

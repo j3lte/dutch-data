@@ -18,8 +18,9 @@ import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson, getText, type OverheidHttpError } from "./http.ts";
 import { groupBy, needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
+// a FeatureType's open tag, or a Name with its text: neither may run on into the next tag, so no class matches a `<`.
 // deegree (haleconnect) puts namespace attributes on Name
-const FEATURE_TYPE = /<(?:wfs:)?FeatureType\b[\s\S]*?<(?:wfs:)?Name(?:\s[^>]*)?>([^<]+)<\/(?:wfs:)?Name>/g;
+const TYPE_OR_NAME = /<(?:wfs:)?FeatureType\b|<(?:wfs:)?Name(?:\s[^<>]*)?>([^<]+)<\/(?:wfs:)?Name>/g;
 const SPACE = /\s/;
 // `[\w.-]` never passes a `<`, so this search is linear on a capabilities document of MBs
 const OPERATIONS = /<(?:[\w.-]+:)?OperationsMetadata(?=[\s/>])/;
@@ -73,9 +74,14 @@ export function fesFilter(cs: readonly Cond[], bbox?: readonly number[]): string
 }
 
 /** FeatureType names from GetCapabilities (the capabilities document itself can be MBs: only what we use is cached). */
-function typeNames(caps: string): string[] {
+export function typeNames(caps: string): string[] {
   const out: string[] = [];
-  for (const m of caps.matchAll(FEATURE_TYPE)) out.push((m[1] as string).trim());
+  // the first Name after a FeatureType opens is the type's
+  let wanted = false;
+  for (const [, name] of caps.matchAll(TYPE_OR_NAME)) {
+    if (name !== undefined && wanted) out.push(name.trim());
+    wanted = name === undefined;
+  }
   return out;
 }
 
@@ -130,15 +136,9 @@ const capabilities = Effect.fn("overheid.wfsCapabilities")(function* (base: stri
   return { types: [...new Set(types)], format };
 });
 
-/** The message for a 200 that holds an XML exception report instead of an answer; undefined for another body. */
-function report(url: string, body: string): string | undefined {
-  const text = serviceException(body);
-  return text === undefined ? undefined : `${new URL(url).host}: ${text}`;
-}
-
-/** A GetFeature answer in GeoJSON; a server's XML report in its place is shown. */
+/** A GetFeature answer in GeoJSON. */
 function getFeatures<T>(url: string): Effect.Effect<T, OverheidHttpError, Upstream> {
-  return getJson<T>(url, { timeoutMs: TIMEOUT_MS, unreadable: (body) => report(url, body) });
+  return getJson<T>(url, { timeoutMs: TIMEOUT_MS });
 }
 
 function byLocalName(types: readonly string[]): Map<string, string[]> {
@@ -284,7 +284,9 @@ const wfsCount = Effect.fn("overheid.wfsCount")(function* (q: WfsQuery): Effect.
   const n = NUMBER_MATCHED.exec(t)?.[1];
   // a count may be "unknown", but a body that is no FeatureCollection answers nothing
   if (n === undefined && !FEATURE_COLLECTION.test(t)) {
-    const message = report(u, t) ?? `no WFS feature collection from ${new URL(u).host}`;
+    const { host } = new URL(u);
+    const report = serviceException(t);
+    const message = report === undefined ? `no WFS feature collection from ${host}` : `${host}: ${report}`;
     return yield* new UpstreamError({ source: "overheid", status: 200, reason: "refused", message, url: u });
   }
   return { request: u, ...(n !== undefined ? { totaal: Number(n) } : {}), rijen: [], laag: q.type, ...notesOf(q.notes) };
