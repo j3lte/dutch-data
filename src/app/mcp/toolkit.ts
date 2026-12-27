@@ -232,7 +232,8 @@ function decodeMessage(message: string, schema: unknown, payload: unknown, lists
   const ends = lines.flatMap((line, i) => (line.startsWith("  at ") ? [i] : []));
   const last = ends[MAX_ISSUES - 1];
   const kept = last === undefined || ends.length === MAX_ISSUES ? lines : [...lines.slice(0, last + 1), moreIssues(ends.length)];
-  return [...kept, ...inputHints(schema, payload, lists)].join("\n");
+  // the issues and hints quote the input, which may hold half an emoji
+  return [...kept, ...inputHints(schema, payload, lists)].join("\n").toWellFormed();
 }
 
 /**
@@ -299,6 +300,23 @@ function handlerFor(def: ToolDef, config: Config, services: Context.Context<Tool
     );
 }
 
+/**
+ * McpServer's "not found" quotes the client's tool name, and its own lookup cannot be wrapped: names with half an
+ * emoji (never a tool of ours) get a source of their own with the same error, its text repaired. The middleware fails,
+ * not `call`: only a middleware failure is a JSON-RPC error in every protocol version, like McpServer's own.
+ */
+const brokenNames = McpServer.toolSource({
+  owns: (name) => !name.isWellFormed(),
+  list: Effect.succeed([]),
+  call: () => Effect.succeed(new McpSchema.CallToolResult({ content: [] })),
+}).pipe(
+  Layer.provide(
+    McpServer.middleware((effect, { method, target }) =>
+      method === "tools/call" ? Effect.fail(new McpSchema.InvalidParams({ message: `Tool '${target.toWellFormed()}' not found` })) : effect,
+    ).layer,
+  ),
+);
+
 /** Every enabled tool registered on the McpServer, handled by the shared runner with the MCP deadline. */
 export function toolRegistrations(config: Config, list: readonly Source[] = sources): Layer.Layer<never, never, ToolServices | McpServer.McpServer> {
   const defs = enabledTools(config, list);
@@ -312,5 +330,5 @@ export function toolRegistrations(config: Config, list: readonly Source[] = sour
   );
   const mappers = Object.fromEntries(defs.map((d) => [d.name, content]));
   const lists = new Map(defs.map((d) => [d.name, commaLists(d.parameters)]));
-  return McpServer.toolkit(kit, { content: mappers } as never).pipe(Layer.provide(handlers), Layer.provide(leanToolServer(lists))) as Layer.Layer<never, never, ToolServices | McpServer.McpServer>;
+  return Layer.merge(McpServer.toolkit(kit, { content: mappers } as never).pipe(Layer.provide(handlers), Layer.provide(leanToolServer(lists))), brokenNames) as Layer.Layer<never, never, ToolServices | McpServer.McpServer>;
 }

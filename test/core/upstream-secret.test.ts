@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 import { CacheStore } from "../../src/core/cache/store.ts";
-import { UpstreamError } from "../../src/core/errors.ts";
+import { redact } from "../../src/app/http/server.ts";
+import { clientMessage, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream, type RequestSpec } from "../../src/core/http/upstream.ts";
 import { json, runDriven, runTest, text } from "../support/effect.ts";
 
@@ -38,6 +39,20 @@ describe("RequestSpec.secret", () => {
     const e = await failure(SPEC, () => text(`${"x".repeat(290)}${KEY}`, 403));
     expect(e.message).toContain("x***");
     expectNoKey(e.message);
+  });
+
+  test("an emoji on the 300-character cut: the client message is well-formed and still redacted", async () => {
+    // the key shrinks to ***, which leaves the first half of the emoji as character 300
+    // short words: a long run would be redacted as a download code
+    const filler = `${"word ".repeat(58)}words`;
+    const e = await failure(SPEC, () => text(`${KEY} ${filler}\ud83d\ude00 tail`, 403));
+    const { message } = clientMessage(Cause.fail(e), 0);
+    expect(message.isWellFormed()).toBe(true);
+    expect(message).toContain("*** word word");
+    expect(message).toEndWith("words\ufffd");
+    expectNoKey(message);
+    const logged = redact(`${message} Bearer abc`, { mcpPath: "/mcp-path", authToken: "tok" });
+    expect(logged).toBe(`${message} Bearer <redacted>`);
   });
 
   test("a key cut by the 4096-byte error read, moved into view by earlier replacements", async () => {

@@ -1,6 +1,7 @@
 // overheid_query `point`: one value of a WMS map layer at one place. Offline.
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { CacheStore } from "../../../src/core/cache/store.ts";
 import { HostResolver } from "../../../src/core/http/public-url.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
@@ -8,6 +9,7 @@ import type { ToolDef } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
 import { PDOK_INDEX_URL } from "../../../src/sources/overheid/pdok-index.ts";
 import { json, runTest, text, world, type Route } from "../../support/effect.ts";
+import { nested } from "../../support/nested.ts";
 import { INDEX_BODY } from "./pdok-fixture.ts";
 
 type Obj = Record<string, unknown>;
@@ -203,6 +205,27 @@ describe("the output", () => {
     expect(lets(r)).toContain("10 van 12");
     expect(lets(r)).toContain("eenheid");
     expect(r).not.toHaveProperty("waarde");
+  });
+  test("a very deeply nested map feature is refused", async () => {
+    const info = { features: [object({ a: nested("arrays", 100) })] };
+    expect(await refusal(at(), { info })).toContain("JSON nested very deeply (over 64 levels)");
+  });
+  test("a deep value already in the cache: a tool error", async () => {
+    const run = runTool(tool, at(), { decode: true, deadline: false, format: "json" });
+    const out = await runTest(
+      Effect.gen(function* () {
+        yield* run;
+        const store = yield* CacheStore;
+        const rows = (yield* store.query("overheid", "select key from entries where key like 'wmsfi3:%'")) as { key: string }[];
+        const row = yield* store.get("overheid", rows[0]!.key);
+        const value = { reading: { kind: "features", features: [{ a: nested("arrays", 100) }], total: 1, noData: [] }, cut: false };
+        yield* store.put("overheid", { ...row!, body: JSON.stringify(value) });
+        return yield* run;
+      }).pipe(Effect.provideService(HostResolver, async () => [{ address: PUBLIC_IP, family: 4 }])),
+      { route: routes({ info: { features: [object({ a: 1 })] } }) },
+    );
+    expect(out.text).toContain("the result is very deeply nested (over 64 levels)");
+    expect(out.isError).toBe(true);
   });
   test("objects at a coarse scale can lie further off", async () => {
     const layer = { name: "heat", extra: "<MinScaleDenominator>5000</MinScaleDenominator>" };

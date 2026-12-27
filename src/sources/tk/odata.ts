@@ -13,6 +13,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { followNextLinks, getJson, type ODataSpec } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import { MAX_DEPTH } from "../../lib/depth.ts";
 import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
 import { and, lit, qs } from "../../lib/odata.ts";
 
@@ -391,9 +392,11 @@ const NESTED_NEXT = "@odata.nextLink";
  */
 export function truncatedNavs(rows: readonly unknown[]): string[] {
   const found = new Set<string>();
-  function walk(x: unknown, path: string): void {
+  function walk(x: unknown, path: string, level: number): void {
+    // as in clean: deeper rows are refused by the format step
+    if (level > MAX_DEPTH) return;
     if (Array.isArray(x)) {
-      for (const v of x) walk(v, path);
+      for (const v of x) walk(v, path, level + 1);
       return;
     }
     if (!x || typeof x !== "object") return;
@@ -402,11 +405,11 @@ export function truncatedNavs(rows: readonly unknown[]): string[] {
       if (k.endsWith(NESTED_NEXT)) found.add(path + k.slice(0, -NESTED_NEXT.length));
       else {
         const v = (x as Record<string, unknown>)[k];
-        if (v && typeof v === "object") walk(v, `${path}${k}/`);
+        if (v && typeof v === "object") walk(v, `${path}${k}/`, level + 1);
       }
     }
   }
-  for (const r of rows) walk(r, "");
+  for (const r of rows) walk(r, "", 1);
   return [...found];
 }
 
@@ -429,11 +432,15 @@ export function trim(s?: string | null): string | null {
   return s ? s.trim() : null;
 }
 
-/** Drop OData annotations (`@odata.*`, `X@odata.nextLink`) and undefined values, recursively. O(n). */
-export function clean(x: unknown): unknown {
+/**
+ * Drop OData annotations (`@odata.*`, `X@odata.nextLink`) and undefined values, recursively. O(n). Stops past
+ * `MAX_DEPTH`: the rest is left as it is, and the format step refuses the result.
+ */
+export function clean(x: unknown, level = 1): unknown {
+  if (level > MAX_DEPTH) return x;
   if (Array.isArray(x)) {
     const out = new Array<unknown>(x.length);
-    for (let i = 0; i < x.length; i++) out[i] = clean(x[i]);
+    for (let i = 0; i < x.length; i++) out[i] = clean(x[i], level + 1);
     return out;
   }
   if (x && typeof x === "object") {
@@ -441,7 +448,7 @@ export function clean(x: unknown): unknown {
     for (const k in x) {
       if (!Object.hasOwn(x, k) || k.includes("@odata")) continue;
       const v = (x as Record<string, unknown>)[k];
-      if (v !== undefined) out[k] = clean(v);
+      if (v !== undefined) out[k] = clean(v, level + 1);
     }
     return out;
   }

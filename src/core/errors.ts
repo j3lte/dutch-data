@@ -73,21 +73,28 @@ export function fromPure<A>(f: () => A): Effect.Effect<A, ToolInputError | Upstr
 
 const GENERIC = { message: "Internal error while running the tool.", expected: false } as const;
 
+/** The message of an expected error; undefined for anything else. */
+function expectedMessage(err: unknown, now: number): string | undefined {
+  if (err instanceof ToolInputError) return err.hint ? `${err.message}\n${err.hint}` : err.message;
+  if (err instanceof UpstreamError) {
+    const status = err.status && !err.message.includes(`(HTTP ${err.status}`) ? ` (HTTP ${err.status})` : "";
+    return `${err.source} upstream error${status}: ${err.message}`;
+  }
+  if (err instanceof SourceUnavailable) {
+    const secs = Math.max(1, Math.ceil((err.until - now) / 1000));
+    return `${err.source} upstream unavailable: cut off after repeated failures, retry in ${secs} s`;
+  }
+  if (err instanceof ToolTimeout) return `${err.tool} did not finish within ${err.seconds} s`;
+  return undefined;
+}
+
 /** Message for a client: expected errors verbatim, everything else generic. */
 export function clientMessage(cause: Cause.Cause<unknown>, now: number): { message: string; expected: boolean } {
   for (const reason of cause.reasons) {
     if (!Cause.isFailReason(reason)) continue;
-    const err = reason.error;
-    if (err instanceof ToolInputError) return { message: err.hint ? `${err.message}\n${err.hint}` : err.message, expected: true };
-    if (err instanceof UpstreamError) {
-      const status = err.status && !err.message.includes(`(HTTP ${err.status}`) ? ` (HTTP ${err.status})` : "";
-      return { message: `${err.source} upstream error${status}: ${err.message}`, expected: true };
-    }
-    if (err instanceof SourceUnavailable) {
-      const secs = Math.max(1, Math.ceil((err.until - now) / 1000));
-      return { message: `${err.source} upstream unavailable: cut off after repeated failures, retry in ${secs} s`, expected: true };
-    }
-    if (err instanceof ToolTimeout) return { message: `${err.tool} did not finish within ${err.seconds} s`, expected: true };
+    const message = expectedMessage(reason.error, now);
+    // a cut through an emoji leaves half of it, which clients may refuse
+    if (message !== undefined) return { message: message.toWellFormed(), expected: true };
   }
   return { ...GENERIC };
 }

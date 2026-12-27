@@ -643,7 +643,7 @@ const readMap = Effect.fn("overheid.readMap")(function* (t: MapTarget, i: QueryI
   yield* fromPure(() => assertJson(t, dienst, service));
   const choice = yield* fromPure(() => chooseLayer(service, dienst, i.layer));
   const value = yield* wmsValue(CALLER, dienst.endpoint, choice.layer, { ...place.precise, given: place.given });
-  return pointOutput(t, dienst, service, value, place, i.point ?? "", choice);
+  return yield* fromPure(() => pointOutput(t, dienst, service, value, place, i.point ?? "", choice));
 });
 
 /** Refusals first, then the target, then the place, then the map service: nothing is geocoded for a refused call. */

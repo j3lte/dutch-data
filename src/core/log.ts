@@ -41,7 +41,8 @@ export function formatLogLine(level: LogLevel, message: string, fields: Record<s
     const v = fields[k];
     if (v !== undefined) line += ` ${k}=${fieldValue(v)}`;
   }
-  return line;
+  // repaired once, on the whole line: any part may hold half an emoji
+  return line.toWellFormed();
 }
 
 function lineLevel(l: EffectLogLevel): LogLevel {

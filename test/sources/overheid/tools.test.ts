@@ -17,6 +17,7 @@ import { SOURCE } from "../../../src/sources/overheid/http.ts";
 import { cutCount } from "../../../src/sources/overheid/handlers.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
 import { SOCRATA_TIMEOUT_MS } from "../../../src/sources/overheid/socrata.ts";
+import { nested } from "../../support/nested.ts";
 import { expectParity } from "../../support/parity.ts";
 import { json, runTest, text, world, type FetchCall, type Route, type TestOptions } from "../../support/effect.ts";
 
@@ -1103,5 +1104,66 @@ describe("overheid_get: binary content and overheid_ckan: bounded output, decode
     expect(res.count).toBe(1);
     expect(res.search_facets.tags.items.length).toBeLessThan(8000);
     expect((r.let as string[]).join(" ")).toContain("result.search_facets.tags.items");
+  });
+});
+
+const WFS_CAPS =
+  '<wfs:WFS_Capabilities><ows:OperationsMetadata><ows:Operation name="GetFeature"><ows:Parameter name="outputFormat"><ows:AllowedValues><ows:Value>application/json</ows:Value></ows:AllowedValues></ows:Parameter></ows:Operation></ows:OperationsMetadata><wfs:FeatureTypeList><wfs:FeatureType><wfs:Name>t</wfs:Name></wfs:FeatureType></wfs:FeatureTypeList></wfs:WFS_Capabilities>';
+
+describe("a very deeply nested conformance document", () => {
+  test("alone does not fail a query whose rows are fine", async () => {
+    const out = await outcome("overheid_query", { dataset: `${PUBLIC}/x/ogc/v1/collections/c`, type: "ogc-api" }, (u) =>
+      u.pathname.endsWith("/items") ? json({ features: [{ id: 1, properties: { a: 1 } }], links: [] }) : json({ conformsTo: nested("arrays", 100) }),
+    );
+    expect(out.text).toContain('"getoond":1');
+    expect(out.isError).toBe(false);
+  });
+});
+
+describe("a very deeply nested page past the stated total", () => {
+  test("wfs: the query fails, no count without that page", async () => {
+    const out = await outcome("overheid_query", { dataset: `${PUBLIC}/wfs`, type: "wfs", layer: "t", group: "a" }, (u) => {
+      if (u.searchParams.get("request") === "GetCapabilities") return text(WFS_CAPS, 200, "application/xml");
+      if (Number(u.searchParams.get("startIndex") ?? 0) > 0) return json({ features: [{ id: "z", properties: { a: nested("arrays", 100) } }], numberMatched: 1_000 });
+      return json({ features: Array.from({ length: 1_000 }, (_, i) => ({ id: `f${i}`, properties: { a: "x" } })), numberMatched: 1_000 });
+    });
+    expect(out.text).toContain("the reply is very deeply nested (over 64 levels) and cannot be read");
+    expect(out.isError).toBe(true);
+  });
+});
+
+describe("a deep value already in the cache", () => {
+  test("overheid_ckan answers with a tool error", async () => {
+    const t = tool("overheid_ckan");
+    const run = runTool(t, { action: "package_show", params: "id=x" }, { decode: true, deadline: false, format: "json" });
+    const out = await session(
+      () => json({ success: true, result: { name: "x" } }),
+      Effect.gen(function* () {
+        yield* run;
+        const url = calls()[0]!.url;
+        const store = yield* CacheStore;
+        const key = cacheKey("ckan-package_show", url);
+        const row = yield* store.get(SOURCE, key);
+        yield* store.put(SOURCE, { ...row!, body: JSON.stringify(nested("rows", 100)) });
+        return yield* run;
+      }),
+    );
+    expect(out.text).toContain("the result is very deeply nested (over 64 levels)");
+    expect(out.isError).toBe(true);
+  });
+});
+
+describe("very deeply nested replies", () => {
+  const value = nested("arrays", 100);
+  const arc = `${PUBLIC}/arcgis/rest/services/L/FeatureServer/0`;
+  test.each<[string, Obj, Route]>([
+    ["socrata: a cell", { dataset: "m9d7-ebf2" }, (u) => (u.pathname.startsWith("/resource/") ? json([{ a: value }]) : json({ columns: [] }))],
+    ["ogc: a property", { dataset: `${PUBLIC}/x/ogc/v1/collections/c`, type: "ogc-api" }, (u) => (u.pathname.endsWith("/items") ? json({ features: [{ id: 1, properties: { a: value } }], links: [] }) : json({ conformsTo: [] }))],
+    ["arcgis: an attribute", { dataset: arc, type: "arcgis" }, (u) => (u.pathname.endsWith("/query") ? json({ features: [{ attributes: { a: value } }] }) : json(fixtureJson("arcgis-layer.json")))],
+    ["wfs: a property", { dataset: `${PUBLIC}/wfs`, type: "wfs", layer: "t" }, (u) => (u.searchParams.get("request") === "GetCapabilities" ? text(WFS_CAPS, 200, "application/xml") : u.searchParams.get("resultType") === "hits" ? text('<wfs:FeatureCollection numberMatched="1"/>', 200, "application/xml") : json({ features: [{ properties: { a: value } }], numberMatched: 1 }))],
+  ])("%s", async (_, input, route) => {
+    const out = await outcome("overheid_query", input, route);
+    expect(out.text).toContain("overheid upstream error: the reply is very deeply nested (over 64 levels) and cannot be read");
+    expect(out.isError).toBe(true);
   });
 });

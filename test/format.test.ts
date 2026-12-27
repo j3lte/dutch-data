@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { formatResult, toPlain } from "../src/format.ts";
+import { encode } from "@toon-format/toon";
+import { ToolInputError } from "../src/core/errors.ts";
+import { formatResult, toPlain, type Format } from "../src/format.ts";
+import { nested, SHAPES } from "./support/nested.ts";
 
 describe("toPlain", () => {
   test.each<[string, unknown, unknown]>([
@@ -110,5 +113,127 @@ describe("formatResult: a key named __proto__", () => {
       ["__proto__", { x: 1 }],
       ["b", 2],
     ]);
+  });
+});
+
+describe("formatResult: depth limit", () => {
+  const FORMATS: Format[] = ["toon", "json", "pretty", "ndjson"];
+  const PLAIN: Record<Format, (v: unknown) => string> = {
+    toon: (v) => encode(v),
+    json: (v) => JSON.stringify(v),
+    pretty: (v) => JSON.stringify(v, null, 2),
+    ndjson: (v) => (Array.isArray(v) ? v.map((x) => JSON.stringify(x)).join("\n") : JSON.stringify(v)),
+  };
+
+  describe.each(SHAPES)("%s", (shape) => {
+    test.each(FORMATS)("%s: 64 levels are unchanged, 65 are refused", (format) => {
+      const ok = nested(shape, 64);
+      expect(formatResult(ok, format)).toBe(PLAIN[format](ok));
+      expect(() => formatResult(nested(shape, 65), format)).toThrow(ToolInputError);
+    });
+
+    test("a value nested far deeper gives the same error", () => {
+      expect(() => formatResult(nested(shape, 2_000), "json")).toThrow("very deeply nested (over 64 levels)");
+    });
+  });
+
+  test("a toJSON result counts at the level of the value it replaces", () => {
+    const wrap = (inner: unknown) => ({ toJSON: () => inner });
+    expect(toPlain(wrap(nested("arrays", 64)))).toEqual(nested("arrays", 64));
+    expect(() => toPlain(wrap(nested("arrays", 65)))).toThrow(ToolInputError);
+  });
+});
+
+/** `value` below `levels` objects. */
+function below(value: unknown, levels: number): unknown {
+  let v = value;
+  for (let i = 0; i < levels; i++) v = { a: v };
+  return v;
+}
+
+describe("formatResult: size of the layout", () => {
+  const TOO_LARGE = "the result is too large to show";
+  const list = Array.from({ length: 50_000 }, (_, i) => i % 10);
+  const deep = below(list, 60);
+
+  test.each<Format>(["toon", "pretty"])("%s: a wide list deep in objects is refused", (format) => {
+    expect(() => formatResult(deep, format)).toThrow(ToolInputError);
+    expect(() => formatResult(deep, format)).toThrow(TOO_LARGE);
+  });
+
+  test("json and ndjson write no layout and take it", () => {
+    expect(formatResult(deep, "json")).toBe(JSON.stringify(deep));
+    expect(formatResult(deep, "ndjson")).toBe(JSON.stringify(deep));
+  });
+
+  test("the same list at the root is unchanged", () => {
+    expect(formatResult(list, "toon")).toBe(encode(list));
+    expect(formatResult(list, "pretty")).toBe(JSON.stringify(list, null, 2));
+  });
+
+  test("toon: long texts below a long key count their paths", () => {
+    const value = { ["k".repeat(2_000)]: Array.from({ length: 1_100 }, () => `a\n${"x".repeat(200)}`) };
+    expect(() => formatResult(value, "toon")).toThrow(TOO_LARGE);
+    expect(formatResult(value, "pretty")).toBe(JSON.stringify(value, null, 2));
+  });
+
+  test("toon: a path counts as the marker writes it, escaped", () => {
+    // under the limit when the path counts twice as is, over it when the marker's escapes count too
+    const value = { ['"'.repeat(1_000)]: Array.from({ length: 1_500 }, () => `a\n${"x".repeat(200)}`) };
+    expect(() => formatResult(value, "toon")).toThrow(TOO_LARGE);
+  });
+
+  // a list of one-digit numbers at level L holds 5 characters an item and lays out 2 * L of them
+  function digits(length: number, level: number): unknown {
+    return below(Array.from({ length }, () => 7), level - 1);
+  }
+
+  test("pretty: over the floor, a layout under 8 times the data passes and one over it is refused", () => {
+    const ok = digits(120_000, 19);
+    expect(formatResult(ok, "pretty")).toBe(JSON.stringify(ok, null, 2));
+    expect(() => formatResult(digits(120_000, 21), "pretty")).toThrow(TOO_LARGE);
+  });
+
+  test("pretty: a layout just under 4 million passes whatever its growth, just over it does not", () => {
+    const ok = digits(49_900, 40);
+    expect(formatResult(ok, "pretty")).toBe(JSON.stringify(ok, null, 2));
+    expect(() => formatResult(digits(50_100, 40), "pretty")).toThrow(TOO_LARGE);
+  });
+
+  /** A search reply around GeoJSON, as a raw query gives it. */
+  function reply(geometry: (polygons: unknown) => unknown): unknown {
+    const ring = Array.from({ length: 1_000 }, (_, i) => [52.123456 + i / 1e6, 52.123456 - i / 1e6].map((n) => Number(n.toFixed(6))));
+    const feature = { type: "Feature", geometry: geometry([[ring]]), properties: {} };
+    const geojson = { type: "FeatureCollection", features: Array.from({ length: 60 }, () => feature) };
+    return { response: { result: { records: [{ geojson }] } } };
+  }
+  const multi = (coordinates: unknown): unknown => ({ type: "MultiPolygon", coordinates });
+
+  test.each<[string, unknown]>([
+    ["a MultiPolygon", reply(multi)],
+    ["a GeometryCollection", reply((c) => ({ type: "GeometryCollection", geometries: [multi(c)] }))],
+  ])("GeoJSON inside a reply is unchanged: %s", (_, value) => {
+    expect(formatResult(value, "toon")).toBe(encode(value));
+    expect(formatResult(value, "pretty")).toBe(JSON.stringify(value, null, 2));
+  });
+
+  test("toPlain has no size limit", () => {
+    expect(toPlain(deep)).toEqual(deep);
+  });
+
+  // below some objects, so the layout is over the floor and the growth rule decides
+  const table = below({ rows: Array.from({ length: 30_000 }, (_, id) => ({ id, naam: "x".repeat(40) })) }, 20);
+  const pairs = Array.from({ length: 1000 }, (_, i) => [4.5 + i / 1e5, 52 + i / 1e5]);
+  const map = {
+    type: "FeatureCollection",
+    features: Array.from({ length: 100 }, () => ({ type: "Feature", geometry: { type: "MultiPolygon", coordinates: [[pairs]] }, properties: {} })),
+  };
+
+  test.each<[string, unknown]>([
+    ["a large table below some objects", table],
+    ["a large MultiPolygon FeatureCollection", map],
+  ])("%s is unchanged", (_, value) => {
+    expect(formatResult(value, "toon")).toBe(encode(value));
+    expect(formatResult(value, "pretty")).toBe(JSON.stringify(value, null, 2));
   });
 });

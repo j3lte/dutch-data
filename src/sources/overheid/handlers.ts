@@ -591,7 +591,7 @@ export const ckanAction = Effect.fn("overheid.ckanAction")(function* (i: { actio
   const p = yield* fromPure(() => parseParams(i.params));
   const notes = rowsNotes(action, p);
   const raw = yield* ckan<unknown>(action, p, HOUR);
-  return boundedCkan(raw, notes);
+  return yield* fromPure(() => boundedCkan(raw, notes));
 });
 
 /** Caps `rows` in `p` (in place): 20 without `fl`, the server cap with it; the notes say so. */
