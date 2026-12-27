@@ -239,6 +239,12 @@ describe("catalog tools", () => {
     expect(e).toBeInstanceOf(ToolInputError);
     expect((e as ToolInputError).hint).toContain("overheid_search_datasets");
   });
+  test("overheid_catalog_overview: a facet may have any name", async () => {
+    const items = [{ name: "__proto__", count: 5 }, { name: "constructor", count: 3 }, { name: "cbs", count: 1 }];
+    const facets = { organization: { items }, license_id: { items } };
+    const r = (await call("overheid_catalog_overview", {}, () => json({ success: true, result: { count: 9, results: [], search_facets: facets } }))) as Record<string, unknown>;
+    for (const k of ["organisaties", "licenties"]) expect(JSON.stringify(r[k]), k).toBe('{"__proto__":5,"constructor":3,"cbs":1}');
+  });
   test("overheid_catalog_overview: facets as name → count", async () => {
     const r = await call("overheid_catalog_overview", {}, () =>
       json({

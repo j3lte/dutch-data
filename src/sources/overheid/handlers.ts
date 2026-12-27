@@ -217,12 +217,12 @@ export function catalogOverview(): Out {
 function overviewView(r: PackageSearch): unknown {
   function f(k: string, lab: (x: string) => string = (x) => x): Record<string, number> {
     const items = [...(r.search_facets?.[k]?.items ?? [])].sort((a, b) => b.count - a.count);
-    const out: Record<string, number> = {};
+    const out = new Map<string, number>();
     for (const it of items) {
       const name = lab(it.name);
-      out[name] = (out[name] ?? 0) + it.count;
+      out.set(name, (out.get(name) ?? 0) + it.count);
     }
-    return out;
+    return Object.fromEntries(out);
   }
   return {
     totaal: r.count,

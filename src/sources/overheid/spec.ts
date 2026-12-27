@@ -313,7 +313,7 @@ function loneNotes(lone: Lone): string[] {
 function passes(r: Row, conds: readonly Compiled[], lone?: Lone): boolean {
   // conds: a handful of filters
   for (const c of conds) {
-    const v = r[c.veld];
+    const v = ownKey(r, c.veld);
     if (lone && c.num !== undefined && c.op !== "~") seeLone(lone, c.veld, v);
     if (!testCond(v, c)) return false;
   }
@@ -339,7 +339,7 @@ export function condFilter(cs: readonly Cond[], declared = false): (r: Row) => b
 /** One condition against one row (tests and one-off checks; the engine compiles conditions once). */
 export function matches(r: Row, c: Cond): boolean {
   assertKnown([c.veld], new Set(Object.keys(r)));
-  return testCond(r[c.veld], compile(c));
+  return testCond(ownKey(r, c.veld), compile(c));
 }
 
 function unknownField(veld: string, known: ReadonlySet<string>): ToolInputError {
@@ -623,13 +623,14 @@ export function createSink(s: Spec, local: readonly Cond[], known?: ReadonlySet<
         const e = groupOf(groups, by, r);
         e.n++;
         // a count counts rows: what its column holds doesn't matter
-        if (agg.veld && agg.fn !== "count") accumulate(e, r[agg.veld], folded, agg.fn);
+        if (agg.veld && agg.fn !== "count") accumulate(e, ownKey(r, agg.veld), folded, agg.fn);
         return false;
       }
       if (counting) return false;
       if (top && s.order) {
-        seeLone(lone, s.order.veld, r[s.order.veld]);
-        top.offer(keyed(keep(r), r[s.order.veld], matched));
+        const v = ownKey(r, s.order.veld);
+        seeLone(lone, s.order.veld, v);
+        top.offer(keyed(keep(r), v, matched));
         return false;
       }
       kept.push(keep(r));
