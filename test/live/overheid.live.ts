@@ -297,6 +297,14 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // the record's preview link carries maxFeatures: the same service as its named link
+    name: "point: a record with a GetMap preview link",
+    async run() {
+      const r = obj(await callTool("overheid_query", { dataset: "39078-peilbesluiten", point: "Cortgene 2, Alblasserdam" }));
+      assert(r.type === "wms" && !String(r.endpoint).includes("maxFeatures"), `endpoint ${String(r.endpoint)}`);
+    },
+  },
+  {
     name: "query csv",
     async run() {
       const r = obj(

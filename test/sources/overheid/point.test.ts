@@ -387,6 +387,28 @@ describe("which WMS service", () => {
     const r = await answer(at(), { record: record([res("heat", "WMS", PLAIN)]) });
     expect(r.endpoint).toBe(PLAIN);
   });
+  const preview = (base: string, layer: string) => res("Preview", "WMS", `${base}?service=WMS&version=1.1.0&request=GetMap&layers=${layer}&maxFeatures=40000`);
+  test("a preview with a prefix and maxFeatures is the service of the named link", async () => {
+    const two = record([res("heat", "WMS", `${WORKSPACE}/wms?service=WMS&request=GetCapabilities`), preview(`${WORKSPACE}/wms`, "RUIMTE:heat")]);
+    const r = await answer(at(), { record: two });
+    expect(r).toMatchObject({ endpoint: `${WORKSPACE}/wms`, laag: "heat", waarde: 2.186876 });
+    expect(r.request).not.toContain("maxFeatures");
+    expect(lets(r)).not.toContain("meer WMS-diensten");
+    expect(r).toEqual(await answer(at({ layer: "heat" }), { record: two }));
+  });
+  test("one local name in two workspaces on one service is a choice", async () => {
+    const two = record([preview(WMS, "a:roads"), preview(WMS, "b:roads")]);
+    const t = await refusal(at(), { record: two, caps: { "maps.example.nl": caps([{ name: "a:roads" }, { name: "b:roads" }]) } });
+    expect(t).toContain("names several layers");
+  });
+  test.each([
+    ["two hosts", WMS, OTHER],
+    ["two workspaces", `${WORKSPACE}/wms`, "https://maps.example.nl/geoserver/GROEN/wms"],
+  ])("a prefixed and a bare layer name on %s is a choice", async (_what, first, second) => {
+    const two = record([preview(first, "RUIMTE:heat"), preview(second, "heat")]);
+    expect(await refusal(at(), { record: two })).toContain("several WMS maps");
+    expect(mapCalls()).toHaveLength(0);
+  });
   test("`layer` points to the service that has it", async () => {
     const f = { record: record([res("heat", "WMS", WMS), res("x", "WMS", OTHER)]), caps: { "other.example.nl": caps([{ name: "noise" }]) } };
     const r = await answer(at({ layer: "noise" }), f);

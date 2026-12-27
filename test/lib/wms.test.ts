@@ -74,6 +74,9 @@ describe("wmsBase and capabilitiesUrl", () => {
     ["https://x.example/wms?SERVICE=WMS&Request=GetCapabilities&VERSION=1.1.1#top", "https://x.example/wms"],
     ["https://x.example/wms?buffer=10&map=a&Time=2020", "https://x.example/wms?map=a&Time=2020"],
     ["https://x.example/cgi?map=/a/b.map&service=wms&layers=a&QUERY_LAYERS=a&bbox=1,2,3,4&info_format=x&i=1&J=2&X=1&y=2&feature_count=1&exceptions=x&styles=&crs=a&srs=b&width=1&height=1&format=x&transparent=true&key=v", "https://x.example/cgi?map=/a/b.map&key=v"],
+    // a GetMap preview's own limit for the drawing: GeoServer applies it to GetFeatureInfo too
+    ["https://x.example/geoserver/a/wms?service=WMS&request=GetMap&layers=a:b&maxFeatures=40000", "https://x.example/geoserver/a/wms"],
+    ["https://x.example/wms?map=a&MAXFEATURES=1", "https://x.example/wms?map=a"],
   ] as const) {
     test(from, () => expect(wmsBase(from)).toBe(to));
   }
