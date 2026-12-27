@@ -45,6 +45,44 @@ describe("uniformRows", () => {
     uniformRows(rows);
     expect(rows).toEqual([{ a: 1 }, { b: 2 }]);
   });
+
+  /** 1000 rows over `width` different fields, each row holding `held` of them; an empty cell takes `size` characters of JSON. */
+  const table = (width: number, held: number, size = 20): Record<string, number>[] =>
+    Array.from({ length: 1000 }, (_, i) => Object.fromEntries(Array.from({ length: held }, (_, j) => [`k${(i * held + j) % width}`.padEnd(size - 8, "_"), i])));
+
+  test.each([
+    { name: "4 million characters", rows: table(200, 1), width: 200 },
+    { name: "4 million characters, few fields with long names", rows: table(2, 1, 2000), width: 2 },
+    { name: "a larger table with just a quarter of its cells filled", rows: table(400, 100), width: 400 },
+  ])("$name: every row gets every field", ({ rows, width }) => {
+    const out = uniformRows(rows);
+    expect(out).not.toBe(rows);
+    expect(out.every((r) => Object.keys(r).length === width)).toBe(true);
+  });
+
+  test.each([
+    { name: "one field more than 4 million characters allow", rows: table(201, 1) },
+    { name: "five fields with long names, a fifth of the cells filled", rows: table(5, 1, 2000) },
+    { name: "a larger table with fewer cells filled", rows: table(400, 80) },
+    { name: "names that JSON writes with escapes", rows: Array.from({ length: 1000 }, (_, i) => (i < 2 ? { [`${i}${'"'.repeat(1500)}`]: i } : {})) },
+  ])("$name: the rows stay as they are", ({ rows }) => {
+    expect(uniformRows(rows)).toBe(rows);
+  });
+
+  test("rows with very many different fields are not read to the end", () => {
+    let reads = 0;
+    const rows = Array.from({ length: 1000 }, (_, i) =>
+      Object.defineProperty({}, `k${i}`, {
+        enumerable: true,
+        get: () => {
+          reads++;
+          return i;
+        },
+      }),
+    );
+    expect(uniformRows(rows)).toBe(rows as Record<string, unknown>[]);
+    expect(reads).toBeLessThan(500);
+  });
 });
 
 describe("fittingRows / boundRows", () => {
