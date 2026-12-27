@@ -302,10 +302,10 @@ function topOf(n: Near): number {
 }
 
 /**
- * BRO registers some series without any measurement date. They have no observations and their series CSV is empty
- * (checked live on 2026-12-27), so there is nothing to read in them yet.
+ * BRO registers some series without any measurement date. All 158 of a sample of 2026-12-27 had no observations, and
+ * the 21 series CSVs read of them were empty, so there is probably nothing to read in such a series yet.
  */
-function undated(s: SeriesInfo): boolean {
+export function undated(s: SeriesInfo): boolean {
   return s.eerste === null && s.laatste === null;
 }
 

@@ -12,7 +12,7 @@ import { round } from "../../lib/numbers.ts";
 import { BRO_BREAKER, BRON_BRO, DAY_S, HEAVY, SOURCE } from "./client.ts";
 import { assessedStamps, buckets, dailyLevels, mean, type DayLevel, type LevelRow, type Per } from "./series.ts";
 import type { BodemFn } from "./types.ts";
-import { BRON_PUT, gmItems, pointOf, screenOf, seriesOf, shallowest, SPOT_M, spots, tubeOf, wellOf, type Point, type Screen, type SeriesInfo, type Tube, type Well } from "./wells.ts";
+import { BRON_PUT, gmItems, pointOf, screenOf, seriesOf, shallowest, SPOT_M, spots, tubeOf, undated, wellOf, type Point, type Screen, type SeriesInfo, type Tube, type Well } from "./wells.ts";
 
 const CSV_API = "https://publiek.broservices.nl/gm/gld/v1/seriesAsCsv";
 /**
@@ -215,8 +215,10 @@ function notes(n: NoteInput): string[] {
   const last = n.days.at(-1)?.dag;
   const review = marked(n.meta, n.gld, "inOnderzoek");
   const removed = marked(n.meta, n.gld, "removed");
+  const unmeasured = n.meta.series !== undefined && undated(n.meta.series);
   const all: [boolean, string][] = [
-    [first === undefined, "This series has no values apart from rejected, undecided or control measurements."],
+    [first === undefined && unmeasured, "BRO has no measurement dates and no usable values for this series, which usually means that it holds no measurements of it (yet)."],
+    [first === undefined && !unmeasured, "This series has no values apart from rejected, undecided or control measurements."],
     [first !== undefined && n.shown.length === 0, `No values in this period; the series covers ${first} to ${last}.`],
     [n.shown.length > 0 && n.period.van !== undefined && first !== undefined && first > n.period.van, `The series starts on ${first}, after van.`],
     [n.rows.some((r) => r.onvolledig), "A row with onvolledig does not cover its whole period (months or many of the usual measuring days missing, more than 32 days without a value, cut by van or tot, not over yet, or the series starts or ends inside it): compare complete periods, or the same months of each year."],

@@ -35,6 +35,17 @@ const at = (dag: string, v: number, more: Partial<Reading> = {}): Reading => ({ 
 const TWO_YEARS = [at("2024-06-01", 0.5), at("2025-06-01", 1)];
 
 describe("groundwaterSeries", () => {
+  test("a series without values says whether BRO has measurement dates for it", async () => {
+    const undated: WellSpec = { ...WELL, tubes: [{ n: 1, top: 0, bottom: -1, series: [[ID, null, null]] }] };
+    const empty = await ask(lookupRoute(collections([undated]), "", ""));
+    expect(empty.rijen).toEqual([]);
+    expect(empty.opmerkingen[0]).toBe("BRO has no measurement dates and no usable values for this series, which usually means that it holds no measurements of it (yet).");
+    expect(empty.opmerkingen.join(" ")).not.toContain("no values apart from");
+    const dated = await ask(lookupRoute(collections([WELL]), "", ""));
+    expect(dated.opmerkingen[0]).toBe("This series has no values apart from rejected, undecided or control measurements.");
+    expect(dated.opmerkingen.join(" ")).not.toContain("no measurement dates");
+  });
+
   test("gives metadata, the data's own period and rows per year with depth below ground", async () => {
     const out = await ask(routeFor(TWO_YEARS), { per: undefined });
     expect(out).toMatchObject({

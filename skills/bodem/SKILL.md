@@ -56,7 +56,7 @@ Connect the server:
 | Need | Tool | Key arguments |
 |---|---|---|
 | Soil map, groundwater model and ground height at a point | `bodem_place` | `locatie` (address with number, or `lat,lon`) |
-| Investigations and wells nearby, nearest first | `bodem_nearby` | `locatie`, `soort` (`sondering`, `boring`, `put`), `straalM` (default 500, put 1000, max 3000), `minDiepteM`, `vanaf` (sondering, boring), `reeksVanaf` (put), `limit` |
+| Investigations and wells nearby, nearest first (wells: running series first, those without measurement dates last) | `bodem_nearby` | `locatie`, `soort` (`sondering`, `boring`, `put`), `straalM` (default 500, put 1000, max 3000), `minDiepteM`, `vanaf` (sondering, boring), `reeksVanaf` (put), `limit` |
 | Levels of one well series | `bodem_groundwater` | `gld`, `van`, `tot`, `per` (`jaar` default, `maand`, `dag`) |
 | Layers of one drilling | `bodem_drilling` | `bhr`, `register` (`BHR-GT`, `BHR-P`, `BHR-G`, as `bodem_nearby` gives it; optional) |
 | Modelled layers at a point (GeoTOP, experimental) | `bodem_geotop` | `locatie`, `diepteM` (default 30, max 160) |
@@ -140,8 +140,9 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
   `gemCmOnderMaaiveld` appears only for the shallowest tube with a mean level near its screen. Pumping and
   tide are not recorded.
 - **`eersteMeting`** in `bodem_nearby` is the registered start of a series. Values that can be used may start later:
-  `reeksVan` in `bodem_groundwater` gives the first of those. A series without dates has no measurements at BRO (yet):
-  it is listed last and counted in `zonderMeetdatum`, not in `nietMeerLopend`, so take the next row that has dates.
+  `reeksVan` in `bodem_groundwater` gives the first of those. A series without dates usually has no measurements at BRO
+  (yet): it is listed last and counted in `zonderMeetdatum`, not in `nietMeerLopend`. Take a row that has dates; when
+  there is none, raise `straalM`.
 - **voorlopig** values are unchecked and can hold sensor spikes. `grenswaarde` marks a value that is only a bound.
 - **IMBRO/A** means delivered under relaxed quality rules, meant for archive data (also seen on recent dates): details
   may be missing.
