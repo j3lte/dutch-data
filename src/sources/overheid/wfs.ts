@@ -97,7 +97,7 @@ function featureFormats(caps: string): string[] {
   return values.filter((v) => localName(v.name) === "Value").map((v) => v.text.trim());
 }
 
-/** A format as compared: lower case, no spaces around `;`, and no charset (Amsterdam lists one with every value). */
+/** A format as compared: lower case, no spaces around `;`, and no charset (Amsterdam lists its GeoJSON with one). */
 function formatKey(value: string): string {
   const parts = value.toLowerCase().split(";");
   return parts.map((p) => p.trim()).filter((p) => !p.startsWith("charset")).join(";");
@@ -106,9 +106,10 @@ function formatKey(value: string): string {
 /** The `outputFormat` that asks this server's GetFeature for GeoJSON, as its capabilities write it. */
 export function jsonFormat(caps: string): string {
   const values = featureFormats(caps);
-  // our own spelling when the server has it: the URL, a cache key, stays as it was
+  // our own spelling when the server has it: the URL stays as it was
   if (values.some((v) => v.toLowerCase() === JSON_FORMAT)) return JSON_FORMAT;
-  const listed = new Map(values.map((v) => [formatKey(v), v]));
+  // the shortest last, so that it stays: the one without a charset
+  const listed = new Map(values.toSorted((a, b) => b.length - a.length).map((v) => [formatKey(v), v]));
   const other = [JSON_FORMAT, ...GEOJSON_FORMATS].find((f) => listed.has(f));
   return (other && listed.get(other)) || JSON_FORMAT;
 }

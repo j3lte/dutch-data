@@ -69,6 +69,8 @@ describe("jsonFormat", () => {
     ["geo+json with a charset", ["text/xml", "application/geo+json; charset=utf-8"], "application/geo+json; charset=utf-8"],
     ["application/json with a charset, as listed", ["GEOJSON", "application/json; charset=utf-8"], "application/json; charset=utf-8"],
     ["the exact application/json before one with a charset", ["application/json; charset=utf-8", "application/json"], "application/json"],
+    ["the exact geo+json before one with a charset", ["application/geo+json", "application/geo+json; charset=utf-8"], "application/geo+json"],
+    ["the exact geo+json after one with a charset", ["application/geo+json; charset=utf-8", "application/geo+json"], "application/geo+json"],
   ])("%s", (_name, formats, expected) => {
     expect(jsonFormat(capabilities(formats))).toBe(expected);
   });
@@ -102,6 +104,8 @@ describe("jsonFormat", () => {
   test("an outputFormat of the whole service, outside GetFeature, is not read", () => {
     const service = '<Parameter name="outputFormat"><Value>application/geo+json</Value></Parameter>';
     expect(jsonFormat(metadata(`${operation("GetFeature", ["text/xml"])}${service}`))).toBe("application/json");
+    // as deegree writes it: GetFeature itself names no format at all
+    expect(jsonFormat(metadata(`<Operation name="GetFeature"><DCP/></Operation>${service}`))).toBe("application/json");
   });
 
   test.each<[string, string]>([

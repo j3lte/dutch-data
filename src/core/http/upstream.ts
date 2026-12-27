@@ -97,7 +97,8 @@ export interface RequestSpec {
   acceptBodyMessage?: string;
   /**
    * Only `Upstream.json` applies it: the message for a body that is no JSON, such as the text of an XML report;
-   * undefined keeps the usual one. The failure stays a refusal, so the breaker reads it as before.
+   * undefined keeps the usual one. It gets the whole body: it caps its own text, and must not throw. The failure stays a
+   * refusal, so the breaker reads it as before.
    */
   unreadable?: (body: string) => string | undefined;
 }
