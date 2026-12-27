@@ -11,12 +11,17 @@ export const MAX_OUTPUT_BYTES = 250_000;
 const MIN_SHRINK = 64;
 
 /**
- * Cells (rows × columns) `uniformRows` always fills. The widest tables seen hold 238 columns (CBS buurten), so this is
- * above what such a table reaches at the largest `limit` (1000 rows), however few of its cells are filled.
+ * Size up to which `uniformRows` always fills a table, in characters of JSON without the values: every row repeats
+ * every field name. 1000 rows (the largest `limit`) of RDW vehicles, about 90 columns, take 2.8 million (2026-12-27).
  */
-const MAX_CELLS = 250_000;
-/** A larger table is filled while at least one in this many cells holds a value (RDW vehicles: more than one in two). */
+const MAX_FILLED = 4_000_000;
+/**
+ * A larger table is filled while its rows already hold one in this many of those characters. Real ones hold far more:
+ * RDW vehicles more than half, CBS buurten (238 columns) all (2026-12-27).
+ */
 const MAX_SPARSE = 4;
+/** Characters around the name of an empty cell in JSON: `"":null,`. */
+const EMPTY_CELL = 8;
 
 /** JSON length of a value in characters (`undefined` counts as `null`). */
 export function jsonSize(v: unknown): number {
@@ -27,12 +32,12 @@ export function jsonSize(v: unknown): number {
  * Same key set for every row (first-seen order; missing and undefined values become null) so TOON prints one table.
  * Rows that are already uniform come back as the same array, and so do rows with very many different fields: those
  * would make a table of mostly nulls. Otherwise new row objects (the input is not mutated).
- * O(filled cells), with at most `MAX_SPARSE` cells written per filled one above `MAX_CELLS`.
+ * The table written is at most `MAX_FILLED` characters, or `MAX_SPARSE` times what the rows hold (values aside).
  */
 export function uniformRows(rows: readonly object[]): Record<string, unknown>[] {
-  let filled = 0;
-  for (const r of rows) filled += Object.keys(r).length;
-  const found = columnsOf(rows, Math.max(MAX_CELLS, MAX_SPARSE * filled) / rows.length);
+  let held = 0;
+  for (const r of rows) for (const k of Object.keys(r)) held += k.length + EMPTY_CELL;
+  const found = columnsOf(rows, Math.max(MAX_FILLED, MAX_SPARSE * held) / rows.length);
   if (!found || found.uniform) return rows as Record<string, unknown>[];
   const cols = [...found.keys];
   return rows.map((r) => {
@@ -43,20 +48,27 @@ export function uniformRows(rows: readonly object[]): Record<string, unknown>[] 
   });
 }
 
-/** The fields of the rows in first-seen order, and whether every row holds them all; undefined above `max` fields. */
+/**
+ * The fields of the rows in first-seen order, and whether every row holds them all; undefined when one row with every
+ * field takes more than `max` characters.
+ */
 function columnsOf(rows: readonly object[], max: number): { keys: Set<string>; uniform: boolean } | undefined {
   const keys = new Set<string>();
   let uniform = true;
   let first: number | undefined;
+  let size = 0;
   for (const r of rows) {
     let n = 0;
     for (const k in r) {
       if (!Object.hasOwn(r, k)) continue;
       n++;
-      keys.add(k);
+      if (!keys.has(k)) {
+        keys.add(k);
+        size += k.length + EMPTY_CELL;
+      }
       if ((r as Record<string, unknown>)[k] === undefined) uniform = false;
     }
-    if (keys.size > max) return undefined;
+    if (size > max) return undefined;
     first ??= n;
     if (n !== first) uniform = false;
   }
