@@ -18,8 +18,8 @@ import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson, getText, type OverheidHttpError } from "./http.ts";
 import { groupBy, needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
-// a FeatureType's open tag, or a Name with its text; each alternative stays within one tag and the text after it, so a
-// document is read in one pass. deegree (haleconnect) puts namespace attributes on Name
+// a FeatureType's open tag, or a Name with its text: neither may run on into the next tag, so no class matches a `<`.
+// deegree (haleconnect) puts namespace attributes on Name
 const TYPE_OR_NAME = /<(?:wfs:)?FeatureType\b|<(?:wfs:)?Name(?:\s[^<>]*)?>([^<]+)<\/(?:wfs:)?Name>/g;
 const SPACE = /\s/;
 // `[\w.-]` never passes a `<`, so this search is linear on a capabilities document of MBs

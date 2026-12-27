@@ -45,6 +45,9 @@ describe("filter / agg / order parsing", () => {
   });
   test("a filter without operator is a ToolInputError with a hint", () => {
     expect(() => parseCond("geenfilter")).toThrow(ToolInputError);
+    for (const s of ["=x", " =x", " ", `${" ".repeat(2000)}a`, "a=x\ny"]) expect(() => parseCond(s)).toThrow(ToolInputError);
+    expect(parseCond(" a b  >=  c d ")).toEqual({ veld: "a b", op: ">=", waarde: "c d " });
+    expect(parseCond("a= ")).toEqual({ veld: "a", op: "=", waarde: "" });
     try {
       parseCond("geenfilter");
     } catch (e) {
@@ -68,6 +71,9 @@ describe("filter / agg / order parsing", () => {
     expect(parseOrder("Aantal ontvangen in opvang desc")).toEqual({ veld: "Aantal ontvangen in opvang", desc: true });
     expect(parseOrder("naam")).toEqual({ veld: "naam", desc: false });
     expect(parseOrder("naam ASC")).toEqual({ veld: "naam", desc: false });
+    expect(parseOrder(" a  b \t desc ")).toEqual({ veld: "a  b", desc: true });
+    expect(parseOrder("desc")).toEqual({ veld: "desc", desc: false });
+    expect(parseOrder("a\nb desc")).toEqual({ veld: "a\nb", desc: true });
   });
   test.each<[string, string, Agg | undefined, string[] | undefined, Order | undefined]>([
     ["count with a count agg", "count", { fn: "count" }, ["kleur"], { veld: "aantal", desc: false }],

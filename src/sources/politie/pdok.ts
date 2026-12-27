@@ -78,7 +78,7 @@ function releaseExists(service: string, y: number): Effect.Effect<boolean, Polit
   return Effect.scoped(
     Effect.flatMap(Upstream, (up) =>
       Effect.map(
-        up.request({ source: SOURCE, url: `${WFS}/${service}/${y}/wfs/v1_0?request=GetCapabilities&service=WFS`, timeoutMs: 30_000, allowStatus: [404], breakerKey: PDOK_BREAKER }),
+        up.request({ source: SOURCE, url: `${WFS}/${service}/${y}/wfs/v1_0?request=GetCapabilities&service=WFS`, timeoutMs: 30_000, allowStatus: [404], breakerKey: PDOK_BREAKER, report: serviceException }),
         (res) => res.status >= 200 && res.status < 300,
       ),
     ),

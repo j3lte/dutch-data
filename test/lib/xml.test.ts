@@ -1,6 +1,6 @@
 /** XML text helpers (src/lib/xml.ts): a fixed entity table, no expansion. */
 import { describe, expect, test } from "bun:test";
-import { decode, escapeXml } from "../../src/lib/xml.ts";
+import { decode, escapeXml, replaceClosed } from "../../src/lib/xml.ts";
 
 describe("decode", () => {
   test.each([
@@ -23,6 +23,19 @@ describe("decode", () => {
     ["&#233;", "é"],
   ])("ignoreCase: %j → %j", (s, want) => {
     expect(decode(s, { ignoreCase: true })).toBe(want);
+  });
+});
+
+describe("replaceClosed", () => {
+  test.each<[string, string, string]>([
+    ["no end: nothing changes", "a <b", "a <b"],
+    ["the text after the last end stays", "a <b>c</b> <d", "a c <d"],
+    ["the end alone", ">", ">"],
+  ])("%s", (_name, xml, want) => {
+    expect(replaceClosed(xml, ">", /<[^>]+>/g, "")).toBe(want);
+  });
+  test("a function gives the text for each match", () => {
+    expect(replaceClosed("<a><b/> <c", ">", /<[^>]+>/g, (tag) => (tag.endsWith("/>") ? "-" : tag))).toBe("<a>- <c");
   });
 });
 

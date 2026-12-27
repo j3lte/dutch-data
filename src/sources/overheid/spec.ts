@@ -68,10 +68,11 @@ export function notesOf(notes: string[]): { let?: string[] } {
   return notes.length ? { let: notes } : {};
 }
 
-const COND = /^\s*([^=!<>~]+?)\s*(!=|>=|<=|=|>|<|~)\s*(.*)$/;
+// the field is trimmed in parseCond: spaces belong to one part of the pattern only
+const COND = /^([^=!<>~]+)(!=|>=|<=|=|>|<|~)\s*(\S.*)?$/;
 const HAS_OP = /[=<>~]/;
 export const NUM = /^-?\d+(\.\d+)?$/;
-const ORDER = /^(.*?)(?:\s+(asc|desc))?$/i;
+const DIRECTION = /\s(asc|desc)$/i;
 const AGG_FNS = new Set<string>(["count", "sum", "avg", "min", "max"]);
 
 const FILTER_HINT = "Use veld=waarde; operators: = != > >= < <= and ~ (contains), e.g. 'kenteken=AB123C' or 'naam~berg'.";
@@ -79,8 +80,9 @@ const FILTER_HINT = "Use veld=waarde; operators: = != > >= < <= and ~ (contains)
 /** "veld>=10", "naam~utrecht", "kenteken=AB12CD" → Cond */
 export function parseCond(s: string): Cond {
   const m = COND.exec(s);
-  if (!m) throw inputError(`filter '${s}' is not a condition`, FILTER_HINT);
-  return { veld: m[1] as string, op: m[2] as Op, waarde: m[3] as string };
+  const veld = m?.[1]?.trim();
+  if (!m || !veld) throw inputError(`filter '${s}' is not a condition`, FILTER_HINT);
+  return { veld, op: m[2] as Op, waarde: m[3] ?? "" };
 }
 
 /**
@@ -114,10 +116,11 @@ export function parseAgg(s?: string): Agg | undefined {
  */
 export function parseOrder(s?: string, agg?: Agg, group?: readonly string[]): Order | undefined {
   if (!s?.trim()) return undefined;
-  const m = ORDER.exec(s.trim()) as RegExpExecArray;
-  const veld = m[1] as string;
+  const text = s.trim();
+  const m = DIRECTION.exec(text);
+  const veld = m ? text.slice(0, m.index).trimEnd() : text;
   const countColumn = Boolean(group?.length) && (agg ?? { fn: "count" }).fn === "count" && !group?.includes("count");
-  return { veld: countColumn && veld.toLowerCase() === "count" ? "aantal" : veld, desc: /^desc$/i.test(m[2] ?? "") };
+  return { veld: countColumn && veld.toLowerCase() === "count" ? "aantal" : veld, desc: m?.[1]?.toLowerCase() === "desc" };
 }
 
 /** Output column of an aggregate: "aantal" for count, else "<fn>_<veld>". */
