@@ -16,6 +16,7 @@ import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { everyRequired, howToSetKey, keyInfos, keyState, keyUsable, shownTools, usableTools, type KeyInfo, type KeyState } from "../../core/keys.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
+import { serviceException } from "../../lib/wms.ts";
 import { LUCHT_THROTTLE } from "../lucht/client.ts";
 import { RAAD_THROTTLE } from "../raad/client.ts";
 import { KOOP_SRU_THROTTLE } from "../shared/koop-sru.ts";
@@ -37,8 +38,6 @@ export interface GetOptions {
   headers?: Record<string, string>;
   /** Statuses returned instead of failed (CKAN answers errors with a JSON body). */
   allowStatus?: readonly number[];
-  /** `getJson`: see `RequestSpec.unreadable`. */
-  unreadable?: RequestSpec["unreadable"];
 }
 
 /**
@@ -160,8 +159,9 @@ export function requestSpec(url: string, o: GetOptions = {}): RequestSpec {
     publicOnly: !o.trusted,
     timeoutMs: o.timeoutMs ?? 30_000,
     retries: o.retries ?? 2,
+    // WFS and WMS servers explain a refusal in XML; every other body keeps its message
+    report: serviceException,
     ...(o.allowStatus ? { allowStatus: o.allowStatus } : {}),
-    ...(o.unreadable ? { unreadable: o.unreadable } : {}),
     ...(hostThrottle(url) ? { throttle: hostThrottle(url) as ThrottleSpec } : {}),
     ...(o.trusted ? {} : { breakerKey: hostBreakerKey(url) }),
   };

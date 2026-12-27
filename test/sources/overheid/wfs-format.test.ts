@@ -181,6 +181,28 @@ describe("an XML report with HTTP 200", () => {
   });
 });
 
+describe("an XML report with an error status", () => {
+  // as MapServer sends it: its schema locations alone fill the first 300 characters
+  const LONG = REPORT.replace(
+    ' version="2.0.0"',
+    ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="2.0.0" xml:lang="en-US" xsi:schemaLocation="http://www.opengis.net/ows/1.1 http://schemas.opengis.net/ows/1.1.0/owsExceptionReport.xsd"',
+  );
+  function refuses(all: boolean): Route {
+    return (u) => (!all && u.searchParams.get("request") === "GetCapabilities" ? xml(capabilities([])) : new Response(LONG, { status: 400, statusText: "Bad Request" }));
+  }
+
+  test.each<[string, boolean, () => Effect.Effect<unknown, unknown, TestServices>]>([
+    ["the capabilities", true, () => wfs(WFS, spec({}))],
+    ["rows", false, () => wfs(WFS, spec({}))],
+    ["schema", false, () => wfsSchema(WFS)],
+    ["count", false, () => wfs(WFS, spec({ count: true }))],
+  ])("%s: the server's text after the status", async (_name, all, run) => {
+    const e = (await runTest(Effect.flip(run()), { route: refuses(all) })) as UpstreamError;
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(e).toMatchObject({ status: 400, reason: "status", message: "400 Bad Request: InvalidParameterValue: Unknown format" });
+  });
+});
+
 test("a report on a later page is the error", async () => {
   const route: Route = (u) => {
     if (u.searchParams.get("request") === "GetCapabilities") return xml(capabilities([]));

@@ -55,7 +55,7 @@ function refusal(c: WmsCaller, url: string, reason: string): UpstreamError {
 /** The body of one GET, at most 8 MB; `what` names it in the message when it is larger. */
 const get = Effect.fn("shared.wmsGet")(function* (c: WmsCaller, url: string, what: string): Effect.fn.Return<string, UpstreamError | SourceUnavailable, Upstream> {
   const upstream = yield* Upstream;
-  return yield* upstream.text({ ...c.spec(url), maxBytes: MAX_BYTES }).pipe(Effect.catchIf(isTooLarge, () => Effect.fail(refusal(c, url, `the ${what} is over 8 MB`))));
+  return yield* upstream.text({ ...c.spec(url), maxBytes: MAX_BYTES, report: serviceException }).pipe(Effect.catchIf(isTooLarge, () => Effect.fail(refusal(c, url, `the ${what} is over 8 MB`))));
 });
 
 /** Why the reduced capabilities are not kept. */

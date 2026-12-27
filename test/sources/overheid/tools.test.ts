@@ -359,6 +359,12 @@ describe("overheid_get: SSRF guard, no credentials", () => {
     expect(e).toBeInstanceOf(UpstreamError);
     expect(calls().map((c) => c.url)).toEqual([`${PUBLIC}/redirect`]);
   });
+  test("an error status: an OGC report shows its text, another XML body its start", async () => {
+    const answers = (body: string) => () => new Response(body, { status: 400, statusText: "Bad Request" });
+    const report = '<ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1"><ows:Exception><ows:ExceptionText>No such layer</ows:ExceptionText></ows:Exception></ows:ExceptionReport>';
+    expect((await fails("overheid_get", { url: `${PUBLIC}/wfs` }, answers(report))).message).toBe("400 Bad Request: No such layer");
+    expect((await fails("overheid_get", { url: `${PUBLIC}/feed` }, answers("<error>No\n such feed</error>"))).message).toBe("400 Bad Request: <error>No such feed</error>");
+  });
   test("GET only, no credentials; JSON rows made uniform", async () => {
     const r = await call("overheid_get", { url: `${PUBLIC}/api?x=1` }, () => json([{ a: "1" }, { b: "2" }]));
     expect(r).toEqual([

@@ -96,11 +96,12 @@ export interface RequestSpec {
   acceptBody?: (body: string) => boolean;
   acceptBodyMessage?: string;
   /**
-   * Only `Upstream.json` applies it: the message for a body that is no JSON, such as the text of an XML report;
-   * undefined keeps the usual one. It gets the whole body: it caps its own text, and must not throw. The failure stays a
-   * refusal, so the breaker reads it as before.
+   * The server's own error text in a body, such as an XML exception report; undefined for any other body, which keeps
+   * the usual message. Asked for an error status (it gets the first ERROR_BODY_BYTES) and by `Upstream.json` for a body
+   * that is no JSON (it gets the whole). It caps its own text, and must not throw. Only the message differs: retries,
+   * reason and breaker are those of the status or the refusal.
    */
-  unreadable?: (body: string) => string | undefined;
+  report?: (body: string) => string | undefined;
 }
 
 export type CacheOption<A> = Omit<CacheRoute<A>, "source">;
@@ -518,7 +519,10 @@ async function readErrorText(web: Response, signal: AbortSignal, secret: string 
   return d.over || d.error !== undefined ? redactCut(body, secret) : redact(body, secret);
 }
 
-/** `<status> <statusText>: <first 300 chars of the body>`; the body read is bounded by what the deadline leaves. */
+/**
+ * `<status> <statusText>: <the server's report, else the first 300 chars of the body>`; the body read is bounded by
+ * what the deadline leaves.
+ */
 const statusMessage = Effect.fn("core.statusMessage")(function* (x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.fn.Return<string> {
   const web = webOf(res);
   const head = `${res.status} ${web?.statusText ?? ""}`.trim();
@@ -526,7 +530,7 @@ const statusMessage = Effect.fn("core.statusMessage")(function* (x: Exchange, re
   if (!web || budget === undefined) return head;
   const read = Effect.promise((signal) => readErrorText(web, signal, x.spec.secret));
   const body = yield* read.pipe(Effect.timeoutOrElse({ duration: budget, orElse: () => Effect.succeed("") }));
-  return body ? `${head}: ${body.slice(0, 300).replace(/\s+/g, " ")}` : head;
+  return body ? `${head}: ${x.spec.report?.(body) ?? body.slice(0, 300).replace(/\s+/g, " ")}` : head;
 });
 
 /** The error a failed exchange ends with. */
@@ -720,7 +724,9 @@ function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
       // a route's JSON is the caller's A; validation is the route's job (CacheRoute.valid, Schema in the tool)
       return Effect.succeed<Read<A>>({ _tag: "value", value: JSON.parse(r.value) as A });
     } catch {
-      return fail(x.spec, "refused", x.spec.unreadable?.(r.value) ?? `${INVALID_JSON} ${new URL(x.spec.url).host}`, res.status);
+      const { host } = new URL(x.spec.url);
+      const report = x.spec.report?.(r.value);
+      return fail(x.spec, "refused", report === undefined ? `${INVALID_JSON} ${host}` : `${host}: ${report}`, res.status);
     }
   });
 }

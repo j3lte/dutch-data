@@ -130,15 +130,9 @@ const capabilities = Effect.fn("overheid.wfsCapabilities")(function* (base: stri
   return { types: [...new Set(types)], format };
 });
 
-/** The message for a 200 that holds an XML exception report instead of an answer; undefined for another body. */
-function report(url: string, body: string): string | undefined {
-  const text = serviceException(body);
-  return text === undefined ? undefined : `${new URL(url).host}: ${text}`;
-}
-
-/** A GetFeature answer in GeoJSON; a server's XML report in its place is shown. */
+/** A GetFeature answer in GeoJSON. */
 function getFeatures<T>(url: string): Effect.Effect<T, OverheidHttpError, Upstream> {
-  return getJson<T>(url, { timeoutMs: TIMEOUT_MS, unreadable: (body) => report(url, body) });
+  return getJson<T>(url, { timeoutMs: TIMEOUT_MS });
 }
 
 function byLocalName(types: readonly string[]): Map<string, string[]> {
@@ -284,7 +278,9 @@ const wfsCount = Effect.fn("overheid.wfsCount")(function* (q: WfsQuery): Effect.
   const n = NUMBER_MATCHED.exec(t)?.[1];
   // a count may be "unknown", but a body that is no FeatureCollection answers nothing
   if (n === undefined && !FEATURE_COLLECTION.test(t)) {
-    const message = report(u, t) ?? `no WFS feature collection from ${new URL(u).host}`;
+    const { host } = new URL(u);
+    const report = serviceException(t);
+    const message = report === undefined ? `no WFS feature collection from ${host}` : `${host}: ${report}`;
     return yield* new UpstreamError({ source: "overheid", status: 200, reason: "refused", message, url: u });
   }
   return { request: u, ...(n !== undefined ? { totaal: Number(n) } : {}), rijen: [], laag: q.type, ...notesOf(q.notes) };

@@ -10,6 +10,7 @@ import { DAY_S, PDOK_BREAKER, SOURCE, url, type Params, type Pol, type PolFn, ty
 import { simplifyGeometry, type Geometry } from "../../lib/geo.ts";
 import { locate as sharedLocate, type Loc } from "../shared/pdok.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
+import { serviceException } from "../../lib/wms.ts";
 import { escapeXml } from "../../lib/xml.ts";
 
 const WFS = "https://service.pdok.nl/cbs";
@@ -44,7 +45,7 @@ function wfs(path: string, typeName: string, propertyNames: string, decimals: nu
     p.filter = `<Filter><PropertyIsEqualTo><PropertyName>${escapeXml(filter[0])}</PropertyName><Literal>${escapeXml(filter[1])}</Literal></PropertyIsEqualTo></Filter>`;
   const u = url(`${WFS}/${path}/wfs/v1_0`, p, false);
   const fetch = Effect.flatMap(Upstream, (up) =>
-    Effect.map(up.json<FeatureCollection<WfsFeature>>({ source: SOURCE, url: u, timeoutMs: 60_000, breakerKey: PDOK_BREAKER }), (j) =>
+    Effect.map(up.json<FeatureCollection<WfsFeature>>({ source: SOURCE, url: u, timeoutMs: 60_000, breakerKey: PDOK_BREAKER, report: serviceException }), (j) =>
       (j.features ?? []).map((f) => ({ props: f.properties, geometry: f.geometry ? simplifyGeometry(f.geometry, decimals) : null })),
     ),
   );
