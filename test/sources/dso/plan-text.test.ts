@@ -224,6 +224,10 @@ describe("findPlanPart and what points inside a part", () => {
     ["artikel 4 lid a", artikel4],
     ["artikel 4 lid 5.1", artikel4],
     ["artikel 4 lid 99", artikel4],
+    ["artikel 4, laatste lid", artikel4],
+    ["artikel 4 1ste lid", artikel4],
+    ["artikel 4 2de lid", artikel4],
+    ["artikel 4 dertiende lid", artikel4],
     ["artikel 4.2.9", "4.2 Bouwregels"],
     ["artikel 4.2.9 onder a", "4.2 Bouwregels"],
   ])("%s gives the part above", (q, kop) => {
@@ -248,6 +252,7 @@ describe("findPlanPart: an article number with its heading", () => {
 
   test.each([
     ["artikel 4.2 Bouwregels", bouwregels],
+    ["artikel 4.2\nBouwregels", bouwregels],
     ["art.4.2 Bouwregels", bouwregels],
     ["Artikel 4.2. bouwregels.", bouwregels],
     ["Artikel 4 Centrum lid 2", bouwregels],
@@ -286,5 +291,31 @@ describe("findPlanPart: an article number with its heading", () => {
     ["art.4", ["Artikel 4 Centrum", "Art.4 Besluit"], "Art.4 Besluit"],
   ])("%s among %j", (q, titels, kop) => {
     expect(got(q, made(...titels))).toEqual({ hits: [kop], above: false });
+  });
+});
+
+describe("findPlanPart: what belongs to the article that was named", () => {
+  /** A plan whose parts lie under the article named second. */
+  function nested(...parts: [titel: string, above?: string][]) {
+    const teksten = parts.map(([titel, above], i) => ({ id: titel, titel, volgnummer: i + 2, kruimelpad: [{ id: "Regels", titel: "Regels" }, ...(above ? [{ id: above, titel: above }] : [])] }));
+    return reduceTexts([{ _embedded: { teksten }, _links: {} }]);
+  }
+  const twice = nested(["Artikel 4 Centrum"], ["4.1 Doel", "Artikel 4 Centrum"], ["Artikel 4 Wonen"], ["4.2 Bouwregels", "Artikel 4 Wonen"]);
+  const got = (q: string, index = twice) => {
+    const { hits, above } = findPlanPart(index, q);
+    return { hits: hits.map((d) => d.kop), above };
+  };
+
+  test("takes the lid of the article with that heading", () => {
+    expect(got("Artikel 4 Wonen lid 2")).toEqual({ hits: ["4.2 Bouwregels"], above: false });
+  });
+
+  test.each(["Artikel 4 Centrum lid 2", "Artikel 4 Centrum lid 99"])("%s does not take that of another article", (q) => {
+    expect(got(q)).toEqual({ hits: ["Artikel 4 Centrum"], above: true });
+  });
+
+  test("a heading that ends in a word on -de before the lid keeps that word", () => {
+    const plan = nested(["4.2 Bouwregels"], ["4.2.2 Bouwwerken, geen gebouwen zijnde", "4.2 Bouwregels"]);
+    expect(got("art. 4.2.2 Bouwwerken, geen gebouwen zijnde lid 2", plan)).toEqual({ hits: ["4.2.2 Bouwwerken, geen gebouwen zijnde"], above: true });
   });
 });

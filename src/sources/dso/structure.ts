@@ -272,8 +272,8 @@ interface Query {
 }
 
 /**
- * A bare "4" can be anything and is searched as text: a reference needs a kind, a lid or a dotted number. Words after
- * the number make it a search for those words too.
+ * A bare "4" can be anything and is searched as text: a reference needs a kind, a lid or a dotted number. With words
+ * after the number, all of it is searched as text.
  */
 function queryOf(zoek: string): Query {
   const ref = referenceOf(zoek);

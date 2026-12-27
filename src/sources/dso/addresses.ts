@@ -11,7 +11,7 @@ const END_DOTS = /\.+(?=$| #\d+$)/;
  * What points inside a part, from there to the end of a reference: "onder a", "sub b", "aanhef", "eerste lid". Only
  * with a letter or a number: "onder water" is a subject. A heading can end so too: try the full wording first.
  */
-export const ITEM = /[\s,]+(?:aanhef|(?:onder|onderdeel|sub)\s+(?:[a-z]|\d+)|(?:\w+(?:de|ste)|\d+e)\s+lid)\b.*$/i;
+export const ITEM = /[\s,]+(?:aanhef|(?:onder|onderdeel|sub)\s+(?:[a-z]|\d+)|(?:eerste|tweede|derde|vierde|vijfde|zesde|zevende|achtste|negende|elfde|twaalfde|\w*(?:tiende|twintigste|laatste)|\d+(?:e|de|ste))\s+lid)\b.*$/i;
 
 /** How often a reference is made shorter to find a part above it: each round goes through all parts. */
 export const MAX_SHORTER = 10;
