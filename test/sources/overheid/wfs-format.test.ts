@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { BREAKER } from "../../../src/core/breaker.ts";
 import { SourceUnavailable, UpstreamError } from "../../../src/core/errors.ts";
 import type { Spec } from "../../../src/sources/overheid/spec.ts";
-import { jsonFormat, wfs, wfsSchema } from "../../../src/sources/overheid/wfs.ts";
+import { jsonFormat, typeNames, wfs, wfsSchema } from "../../../src/sources/overheid/wfs.ts";
 import { json, runDriven, runTest, text, world, type Route, type TestServices } from "../../support/effect.ts";
 
 const WFS = "https://93.184.216.34/wfs";
@@ -53,6 +53,26 @@ function featureUrls(): string[] {
     .calls.map((c) => c.url)
     .filter((u) => u.includes("request=GetFeature"));
 }
+
+describe("typeNames", () => {
+  test.each<[string, string, string[]]>([
+    ["a wfs prefix", "<wfs:FeatureType><wfs:Name>a:b</wfs:Name><wfs:Title>T</wfs:Title></wfs:FeatureType>", ["a:b"]],
+    ["no prefix, spaces around the name", "<FeatureType>\n<Name> b </Name></FeatureType><FeatureType><Name>c</Name></FeatureType>", ["b", "c"]],
+    ["attributes on both, as deegree writes them", '<FeatureType xmlns:x="u"><Name xmlns:app="http://www.deegree.org/app">app:c</Name></FeatureType>', ["app:c"]],
+    ["only the first Name of a type", "<FeatureType><Title>t</Title><Name>a</Name><Name>b</Name></FeatureType>", ["a"]],
+    ["no Name outside a type", "<ServiceIdentification><Name>s</Name></ServiceIdentification><FeatureTypeList><Name>l</Name><FeatureType><Name>a</Name></FeatureType></FeatureTypeList>", ["a"]],
+    ["an empty Name is none", "<FeatureType><Name></Name></FeatureType><FeatureType><Name>b</Name></FeatureType>", ["b"]],
+    ["no types", "<WFS_Capabilities/>", []],
+  ])("%s", (_name, caps, want) => {
+    expect(typeNames(caps)).toEqual(want);
+  });
+
+  test("a large document: every name, and none where there is none", () => {
+    expect(typeNames("<FeatureType><Name>a</Name></FeatureType>".repeat(50_000))).toHaveLength(50_000);
+    expect(typeNames("<FeatureType>".repeat(200_000))).toEqual([]);
+    expect(typeNames(`<FeatureType>${"<Name ".repeat(200_000)}`)).toEqual([]);
+  });
+});
 
 describe("jsonFormat", () => {
   test.each<[string, string[], string]>([

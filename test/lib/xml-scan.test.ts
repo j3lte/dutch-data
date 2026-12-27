@@ -1,11 +1,28 @@
 /** Cursor-based XML helpers (src/lib/xml-scan.ts). */
 import { describe, expect, test } from "bun:test";
-import { attr, elements, firstText, plainText, rootElement } from "../../src/lib/xml-scan.ts";
+import { attr, elements, firstText, plainText, rootElement, text } from "../../src/lib/xml-scan.ts";
 
 describe("xml-scan", () => {
   test("plainText paragraphs, tables, numbered titles", () => {
     expect(plainText("<para>a</para><para/><para>b</para>")).toBe("a\n\nb");
     expect(plainText("<title><nr>4</nr>Beslissing</title><informaltable><row><entry>x</entry><entry>y</entry></row></informaltable>")).toBe("4 Beslissing\nx | y |");
+  });
+  test("plainText: block tags with attributes, closed and not", () => {
+    expect(plainText('a<para id="1"/>b<title x="y">c</title><listitem n="2">d')).toBe("a\nbc\n\n- d");
+    expect(plainText("<title <para/>a")).toBe("a");
+    expect(plainText("a <title b")).toBe("a <title b");
+    for (const open of ["<title ", "<listitem ", "<b "]) expect(plainText(`x${open.repeat(200_000)}`)).toStartWith("x");
+    expect(plainText(`x${"<title ".repeat(200_000)}>y`)).toBe("xy");
+  });
+  test("text: a tag that is never closed stays", () => {
+    expect(text("a <b>c</b> <d")).toBe("a c <d");
+    expect(text(`x${"<b ".repeat(200_000)}`)).toStartWith("x");
+  });
+  test("attr: single quotes, no value and a long name are no match", () => {
+    expect(attr(` a='1' b c="2"`, "a")).toBeUndefined();
+    expect(attr(` a='1' b c="2"`, "b")).toBeUndefined();
+    expect(attr(` a='1' b c = "2"`, "c")).toBe("2");
+    expect(attr(` ${"a".repeat(300_000)} id="1"`, "id")).toBe("1");
   });
   test("elements: name boundary, self-closing, attributes", () => {
     const xml = `<id>A</id><identifier>B</identifier><id x="1"/><id>C</id>`;

@@ -18,8 +18,9 @@ import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
 import { cachedFor, DAY, getJson, getText, type OverheidHttpError } from "./http.ts";
 import { groupBy, needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
-// deegree (haleconnect) puts namespace attributes on Name
-const FEATURE_TYPE = /<(?:wfs:)?FeatureType\b[\s\S]*?<(?:wfs:)?Name(?:\s[^>]*)?>([^<]+)<\/(?:wfs:)?Name>/g;
+// a FeatureType's open tag, or a Name with its text; each alternative stays within one tag and the text after it, so a
+// document is read in one pass. deegree (haleconnect) puts namespace attributes on Name
+const TYPE_OR_NAME = /<(?:wfs:)?FeatureType\b|<(?:wfs:)?Name(?:\s[^<>]*)?>([^<]+)<\/(?:wfs:)?Name>/g;
 const SPACE = /\s/;
 // `[\w.-]` never passes a `<`, so this search is linear on a capabilities document of MBs
 const OPERATIONS = /<(?:[\w.-]+:)?OperationsMetadata(?=[\s/>])/;
@@ -73,9 +74,14 @@ export function fesFilter(cs: readonly Cond[], bbox?: readonly number[]): string
 }
 
 /** FeatureType names from GetCapabilities (the capabilities document itself can be MBs: only what we use is cached). */
-function typeNames(caps: string): string[] {
+export function typeNames(caps: string): string[] {
   const out: string[] = [];
-  for (const m of caps.matchAll(FEATURE_TYPE)) out.push((m[1] as string).trim());
+  // the first Name after a FeatureType opens is the type's
+  let wanted = false;
+  for (const [, name] of caps.matchAll(TYPE_OR_NAME)) {
+    if (name !== undefined && wanted) out.push(name.trim());
+    wanted = name === undefined;
+  }
   return out;
 }
 

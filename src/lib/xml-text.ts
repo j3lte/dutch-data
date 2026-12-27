@@ -2,7 +2,7 @@
  * Generic XML → readable text, without an XML parser (regex passes, each O(n)): block elements (official-publication
  * schema, WordprocessingML paragraphs) become lines, table cells " | ".
  */
-import { decode } from "./xml.ts";
+import { decode, replaceClosed } from "./xml.ts";
 
 const METADATA = /<metadata>[\s\S]*?<\/metadata>/g;
 const XML_DECL = /<\?xml[^>]*>/g;
@@ -19,17 +19,14 @@ const TAG = /<[^>]+>/g;
 
 /** Generic XML → readable text: block elements become lines, table cells " | ". */
 export function xmlToText(xml: string): string {
-  return decode(
-    xml
-      .replace(METADATA, "")
-      .replace(XML_DECL, "")
-      .replace(WS, " ") // layout whitespace in XML is insignificant
-      .replace(BLOCK, "\n")
-      .replace(BR, "\n")
-      .replace(TAB, "\t")
-      .replace(CELL, " | ")
-      .replace(TAG, ""),
-  )
+  const body = replaceClosed(replaceClosed(xml, "</metadata>", METADATA, ""), ">", XML_DECL, "");
+  const lines = body
+    .replace(WS, " ") // layout whitespace in XML is insignificant
+    .replace(BLOCK, "\n")
+    .replace(BR, "\n")
+    .replace(TAB, "\t")
+    .replace(CELL, " | ");
+  return decode(replaceClosed(lines, ">", TAG, ""))
     .replace(HSPACE, " ")
     .replace(LINE_EDGES, "\n")
     .replace(BLANK_LINES, "\n\n")

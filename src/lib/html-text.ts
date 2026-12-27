@@ -4,6 +4,7 @@
  * containers it does not know, and list items get a "- " bullet or, in an <ol>, their number. A `<` that starts no HTML
  * tag is text ("score <50"), and stays.
  */
+import { replaceClosed } from "./xml.ts";
 import { xmlToText } from "./xml-text.ts";
 
 /** Zero-width characters that editors leave in text. */
@@ -39,6 +40,6 @@ function markItems(html: string): string {
 }
 
 export function htmlToText(html: string): string {
-  const clean = html.replace(ZERO_WIDTH, "").replace(COMMENT, "").replace(NOT_A_TAG, "&lt;");
+  const clean = replaceClosed(html.replace(ZERO_WIDTH, ""), "-->", COMMENT, "").replace(NOT_A_TAG, "&lt;");
   return xmlToText(markItems(clean).replace(CONTAINER_END, "</p>"));
 }
