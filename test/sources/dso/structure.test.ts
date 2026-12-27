@@ -1,6 +1,6 @@
 /** dso's index of a documentstructuur reply: numbers, plain text, lookup, search and table of contents. */
 import { describe, expect, test } from "bun:test";
-import { contents, findPart, partText, reduceStructure, searchParts, type Found, type Part, type Structure } from "../../../src/sources/dso/structure.ts";
+import { contents, findPart, partNames, partText, reduceStructure, searchParts, type Found, type Part, type Structure } from "../../../src/sources/dso/structure.ts";
 import { fixture } from "./fixtures.ts";
 
 const utrecht = reduceStructure(fixture("structure-utrecht"));
@@ -108,6 +108,22 @@ describe("findPart", () => {
     };
     expect(hits("3")).toEqual(["a", "p"]);
     expect(hits("artikel 1")).toEqual(["b", "c"]);
+  });
+});
+
+describe("partNames", () => {
+  const twice = made(["ARTIKEL", "a", "1.1", "", [["LID", "l1", "1."], ["LID", "l2", "1."]]], ["ARTIKEL", "b", "1.1", "", [["LID", "l3", "1."]]]);
+
+  test("names a lid by its article, one for each", () => {
+    expect([...partNames(twice).values()]).toEqual(["artikel 1.1 #1", "artikel 1.1 #2", "artikel 1.1 #1 lid 1 #1", "artikel 1.1 #1 lid 1 #2", "artikel 1.1 #2 lid 1"]);
+  });
+
+  test.each([
+    ["Utrecht", utrecht],
+    ["Giethoorn", giethoorn],
+    ["repeated numbers", twice],
+  ])("every name finds that very part (%s)", (_label, s) => {
+    for (const [part, name] of partNames(s)) expect([name, findPart(s, name)]).toEqual([name, { deel: part }]);
   });
 });
 

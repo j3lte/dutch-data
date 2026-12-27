@@ -7,6 +7,14 @@ import { norm } from "../../lib/text.ts";
 const SPACES = /\s+/g;
 /** Also before the `#2` of a name that several parts have. */
 const END_DOTS = /\.+(?=$| #\d+$)/;
+/**
+ * What points inside a part, from there to the end of a reference: "onder a", "sub b", "aanhef", "eerste lid". Only
+ * with a letter or a number: "onder water" is a subject. A heading can end so too: try the full wording first.
+ */
+export const ITEM = /[\s,]+(?:aanhef|(?:onder|onderdeel|sub)\s+(?:[a-z]|\d+)|(?:\w+(?:de|ste)|\d+e)\s+lid)\b.*$/i;
+
+/** How often a reference is made shorter to find a part above it: each round goes through all parts. */
+export const MAX_SHORTER = 10;
 
 /** Two ways of writing that name the same part have one key. */
 export function addressKey(text: string): string {

@@ -6,7 +6,7 @@
 import { htmlToText } from "../../lib/html-text.ts";
 import { items } from "../../lib/items.ts";
 import { norm } from "../../lib/text.ts";
-import { addressesOf, addressKey } from "./addresses.ts";
+import { addressesOf, addressKey, ITEM, MAX_SHORTER } from "./addresses.ts";
 import { str } from "./json.ts";
 import { usableLink } from "./links.ts";
 
@@ -56,9 +56,17 @@ const ROOT = /_ROOT$/;
 const ARTICLE = /^artikel\s+(\d\w*(?:[.:-]\d\w*)*)(.*)$/i;
 const SUB_PART = /^(\d+(?:[.:]\d+)+)[.:]?(?:\s+(.*))?$/;
 const SEPARATORS = /^[\s:.\-–]+/;
-const PREFIX = /^\s*artikel\s+/i;
+const PREFIX = /^\s*(?:artikel|art\.?)\s+/i;
+/** Only what an answer writes before a number: a heading can start with "Art". */
+const ARTICLE_WORD = /^\s*artikel\s+/i;
 const END_DOTS = /\.+$/;
 const LAST_NUMBER = /[.:-][^.:-]*$/;
+/** "4 lid 2", "4 lid a" and "lid 4.2": the article, if given, and what the lid is called. */
+const LID_FORM = /^(?:(\d\w*(?:[.:-]\d\w*)*)[\s,]*)?\blid\s+(\w+(?:[.:-]\w+)*)$/i;
+const NUMBERED = /^\d/;
+const DOTTED = /[.:-]/;
+/** Named by the start of the heading, also when something inside it is pointed at. */
+const CONTAINER = /^\s*(?:hoofdstuk|bijlage|paragraaf|afdeling)\b/i;
 /** `dso_zoning` gives the number as the plan's objects have it: "09" for artikel 9. */
 const LEADING_ZEROS = /(^|[.:-])0+(?=\d)/g;
 /** Plans write their own list numbers in a span; an <ol> would number the items a second time. */
@@ -140,19 +148,40 @@ export function reduceTexts(pages: readonly unknown[]): PlanText {
   return { delen, compleet: complete(replies), geenRegels: rules.size === 0, overgeslagen };
 }
 
+function numberKey(nummer: string): string {
+  return nummer.toLowerCase().replace(LEADING_ZEROS, "$1");
+}
+
+/** The number a reference means; `inside`: it asks for something inside the part with that number. */
+function meant(reference: string): { nummer: string; inside?: true } {
+  const plain = reference.replace(PREFIX, "").trim().replace(END_DOTS, "");
+  const [, article, lid] = LID_FORM.exec(plain) ?? [];
+  if (lid === undefined) return { nummer: plain };
+  const whole = NUMBERED.test(lid) && DOTTED.test(lid);
+  if (article === undefined) return { nummer: whole ? lid : plain };
+  // plans number their leden as parts: "artikel 4 lid 2" is 4.2
+  if (NUMBERED.test(lid) && !whole) return { nummer: `${article}.${lid}` };
+  // a whole number of another article, or a letter, is not guessed at
+  return whole && numberKey(lid).startsWith(`${numberKey(article)}.`) ? { nummer: lid } : { nummer: article, inside: true };
+}
+
+function numbered({ delen }: PlanText, wanted: string): TextPart[] {
+  const key = numberKey(wanted);
+  return delen.filter((d) => d.nummer !== "" && numberKey(d.nummer) === key);
+}
+
 /**
  * All parts with that number: a plan can repeat one. When there is none, `bovenliggend` holds the nearest part above it
  * that there is, whose text then has what is asked for, if the plan has it at all.
  */
-export function findArticle({ delen }: PlanText, nummer: string): { gevonden: TextPart[]; bovenliggend?: TextPart[] } {
-  const key = (n: string): string => n.toLowerCase().replace(LEADING_ZEROS, "$1");
-  let wanted = key(nummer.replace(PREFIX, "").trim().replace(END_DOTS, ""));
-  const numbered = (): TextPart[] => delen.filter((d) => d.nummer !== "" && key(d.nummer) === wanted);
-  const gevonden = numbered();
-  if (gevonden.length > 0) return { gevonden };
-  while (LAST_NUMBER.test(wanted)) {
+export function findArticle(text: PlanText, nummer: string): { gevonden: TextPart[]; bovenliggend?: TextPart[] } {
+  const full = meant(nummer);
+  const gevonden = numbered(text, full.nummer);
+  if (gevonden.length > 0) return full.inside ? { gevonden: [], bovenliggend: gevonden } : { gevonden };
+  let wanted = full.nummer;
+  for (let round = 0; round < MAX_SHORTER && LAST_NUMBER.test(wanted); round++) {
     wanted = wanted.replace(LAST_NUMBER, "");
-    const bovenliggend = numbered();
+    const bovenliggend = numbered(text, wanted);
     if (bovenliggend.length > 0) return { gevonden, bovenliggend };
   }
   return { gevonden };
@@ -179,18 +208,36 @@ function byHeading({ delen }: PlanText, onderdeel: string): TextPart[] {
 /** The part an answer named: by its name, or an article by its number alone. */
 function addressed(text: PlanText, onderdeel: string): TextPart[] {
   const wanted = addressKey(onderdeel);
-  for (const [part, address] of planAddresses(text)) if (addressKey(address) === wanted || addressKey(address.replace(PREFIX, "")) === wanted) return [part];
+  for (const [part, address] of planAddresses(text)) if (addressKey(address) === wanted || addressKey(address.replace(ARTICLE_WORD, "")) === wanted) return [part];
   return [];
 }
 
-/** `above`: none of the hits is `onderdeel` itself, they are the part above it. */
+/** The parts that a reference names itself; `byStart`: also by the start of a heading. */
+function lookup(text: PlanText, reference: string, byStart: boolean): TextPart[] {
+  const exact = addressed(text, reference);
+  if (exact.length) return exact;
+  const key = addressKey(reference);
+  const headings = text.delen.filter((d) => addressKey(d.kop) === key);
+  const asWritten = numbered(text, reference.replace(ARTICLE_WORD, "").trim().replace(END_DOTS, ""));
+  // a heading that starts so goes before what the reference can also mean: "lid 4.2" as 4.2
+  const found = [headings, asWritten, byStart ? byHeading(text, reference) : []].find((list) => list.length);
+  return found ?? findArticle(text, reference).gevonden;
+}
+
+/**
+ * `above`: none of the hits is `onderdeel` itself, they are the part above it: `onderdeel` points inside that part, or
+ * no part has its number.
+ */
 export function findPlanPart(text: PlanText, onderdeel: string): { hits: TextPart[]; above: boolean } {
-  const exact = addressed(text, onderdeel);
+  const exact = lookup(text, onderdeel, true);
   if (exact.length) return { hits: exact, above: false };
-  const headings = text.delen.filter((d) => addressKey(d.kop) === addressKey(onderdeel));
-  const { gevonden, bovenliggend } = findArticle(text, onderdeel);
-  const found = [headings, gevonden, byHeading(text, onderdeel)].find((list) => list.length);
-  return found ? { hits: found, above: false } : { hits: bovenliggend ?? [], above: bovenliggend !== undefined };
+  const outer = onderdeel.replace(ITEM, "");
+  if (outer !== onderdeel) {
+    const hits = lookup(text, outer, CONTAINER.test(outer));
+    if (hits.length) return { hits, above: true };
+  }
+  const { bovenliggend = [] } = findArticle(text, outer);
+  return { hits: bovenliggend, above: bovenliggend.length > 0 };
 }
 
 /** The heading of a part, or its name where another part has the same heading: what an answer says it shows. */
