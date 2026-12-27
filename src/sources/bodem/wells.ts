@@ -22,7 +22,7 @@ const PAGE = 1000;
 const MAX_BYTES = 8 * 1024 * 1024;
 /** Tubes this close are at the same spot: a shallower one is often registered as a well of its own. */
 export const SPOT_M = 5;
-/** A series runs when its last measurement is at most this many days old. */
+/** A series runs when its last registered date is at most this many days old. */
 const RUNNING_DAYS = 365;
 
 export type Collection = "gm_gld" | "gm_gmw_monitoringtube" | "gm_gmw";
@@ -65,6 +65,10 @@ export interface Well {
 export interface SeriesInfo {
   tubePk: number | null;
   gld: string;
+  /**
+   * Registered dates, control measurements and rejected values included: PDOK has no other date (2026-12-27), and one
+   * running series held only control measurements (GLD000000144850).
+   */
   eerste: string | null;
   laatste: string | null;
   regime: string | null;
@@ -357,9 +361,10 @@ function notes(shown: readonly Near[], reeksVanaf: string | undefined, covering:
   const out: string[] = [];
   const rows = shown.map((n) => n.s);
   if (covering === 0) {
-    out.push(rows.length > 0 ? `No series within straalM covers reeksVanaf ${reeksVanaf}: these are the nearest series that still run, eersteMeting says from when each one starts.` : `No series within straalM still runs, so none covers reeksVanaf ${reeksVanaf}.`);
+    out.push(rows.length > 0 ? `No series within straalM covers reeksVanaf ${reeksVanaf}: these are the nearest series that still run, eersteMeting gives the registered start of each one.` : `No series within straalM still runs, so none covers reeksVanaf ${reeksVanaf}.`);
   }
   if (rows.length === 0) return out;
+  if (rows.some((r) => !undated(r))) out.push("eersteMeting, laatsteMeting and loopt follow the dates that BRO registers. Those also count control measurements and rejected values, which bodem_groundwater leaves out: its levels can start years later, end years earlier or be absent. Its reeksVan and reeksTot give the period with levels.");
   out.push("Tubes of one well measure at different depths and their levels can differ by metres.", "Pumping and tide near a well are not recorded here and can move its level.");
   if (rows.some((r) => r.maaiveldMNAP === null)) out.push("A row without maaiveldMNAP has no ground level in NAP, so no screen depth below ground.");
   const review = rows.filter((r) => r.inOnderzoek).map((r) => r.gld);

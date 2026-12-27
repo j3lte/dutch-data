@@ -153,6 +153,32 @@ describe("wellsNear", () => {
     });
   });
 
+  describe("the registered period", () => {
+    const NOTE =
+      "eersteMeting, laatsteMeting and loopt follow the dates that BRO registers. Those also count control measurements and rejected values, which bodem_groundwater leaves out: its levels can start years later, end years earlier or be absent. Its reeksVan and reeksTot give the period with levels.";
+
+    test.each([
+      ["running", [NEW]],
+      ["ended", [OLD]],
+      ["running and ended", [NEW, OLD]],
+    ])("is explained once with %s series shown", async (_, series) => {
+      const out = await askWells([{ pk: 1, northM: 10, tubes: [{ n: 1, top: 0, series }] }]);
+      expect(out.opmerkingen?.filter((n) => n === NOTE)).toHaveLength(1);
+    });
+
+    test.each([20, 1])("is not mentioned when only series without dates are shown (limit %i)", async (limit) => {
+      const out = await askWells([{ pk: 1, northM: 10, tubes: [{ n: 1, top: 0, series: [["GLD-leeg-a", null, null], ["GLD-leeg-b", null, null]] }] }], { limit });
+      expect(out.getoond).toBeGreaterThan(0);
+      expect(out.opmerkingen).not.toContain(NOTE);
+    });
+
+    test("is given with a reeksVanaf that no series covers, after the note that names the registered start", async () => {
+      const out = await askWells([{ pk: 1, northM: 10, tubes: [{ n: 1, top: 0, series: [NEW] }] }], { reeksVanaf: "1950-01-01" });
+      expect(out.opmerkingen?.[0]).toContain("eersteMeting gives the registered start of each one");
+      expect(out.opmerkingen?.[1]).toBe(NOTE);
+    });
+  });
+
   test("limit cuts the rows, gevonden keeps the count", async () => {
     const out = await askWells([{ pk: 1, northM: 10, tubes: [{ n: 1, top: 0, series: [NEW, OLD] }] }], { limit: 1 });
     expect(out).toMatchObject({ gevonden: 2, getoond: 1 });

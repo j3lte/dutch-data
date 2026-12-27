@@ -104,8 +104,8 @@ values, `bodem_nearby` with `soort` `put`, then `bodem_groundwater`. Report map 
 **How groundwater changed at the nearest well since 2020:** `bodem_nearby` with `soort` `put` and
 `reeksVanaf` `2020-01-01`, then `bodem_groundwater` with `van` `2020`. Prefer a row with `ondiepste` true for the
 water table. Compare complete years (`onvolledig` false) or the same months only. If no series reaches back, the answer
-lists the nearest running ones with their start dates: say from when each starts and that the change since 2020
-cannot be read from them.
+lists the nearest running ones with their registered start dates: say from when the levels of each start (`reeksVan`)
+and that the change since 2020 cannot be read from them.
 
 **What is in the ground to 30 m:** two answers, and say which one you give.
 - Measured, nearby: `bodem_nearby` with `soort` `boring` and `minDiepteM` 30, then `bodem_drilling`. Say it is a
@@ -139,8 +139,10 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
   metres. `ondiepste` compares all tubes within 5 m.
   `gemCmOnderMaaiveld` appears only for the shallowest tube with a mean level near its screen. Pumping and
   tide are not recorded.
-- **`eersteMeting`** in `bodem_nearby` is the registered start of a series. Values that can be used may start later:
-  `reeksVan` in `bodem_groundwater` gives the first of those. A series without dates usually has no measurements at BRO
+- **`eersteMeting`, `laatsteMeting`, `loopt`** in `bodem_nearby` (and so `reeksVanaf`) follow the registered dates of a
+  series, which also count control measurements and rejected values. Levels can start years later, end years earlier or
+  be absent. `reeksVan` and `reeksTot` of `bodem_groundwater` give the period with levels: check them before promising a
+  period. A series without dates usually has no measurements at BRO
   (yet): it is listed last and counted in `zonderMeetdatum`, not in `nietMeerLopend`. Take a row that has dates; when
   there is none, raise `straalM`.
 - **voorlopig** values are unchecked and can hold sensor spikes. `grenswaarde` marks a value that is only a bound.
