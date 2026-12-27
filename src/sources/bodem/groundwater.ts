@@ -218,7 +218,7 @@ function notes(n: NoteInput): string[] {
   const unmeasured = n.meta.series !== undefined && undated(n.meta.series);
   const all: [boolean, string][] = [
     [first === undefined && unmeasured, "BRO has no measurement dates and no usable values for this series, which usually means that it holds no measurements of it (yet)."],
-    [first === undefined && !unmeasured, "This series has no values apart from rejected, undecided or control measurements."],
+    [first === undefined && !unmeasured, "BRO gives no usable values for this series: any it holds are rejected, undecided or control measurements."],
     [first !== undefined && n.shown.length === 0, `No values in this period; the series covers ${first} to ${last}.`],
     [n.shown.length > 0 && n.period.van !== undefined && first !== undefined && first > n.period.van, `The series starts on ${first}, after van.`],
     [n.rows.some((r) => r.onvolledig), "A row with onvolledig does not cover its whole period (months or many of the usual measuring days missing, more than 32 days without a value, cut by van or tot, not over yet, or the series starts or ends inside it): compare complete periods, or the same months of each year."],
