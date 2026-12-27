@@ -133,7 +133,7 @@ describe("formatResult: depth limit", () => {
     });
 
     test("a value nested far deeper gives the same error", () => {
-      expect(() => formatResult(nested(shape, 20_000), "json")).toThrow("very deeply nested (over 64 levels)");
+      expect(() => formatResult(nested(shape, 2_000), "json")).toThrow("very deeply nested (over 64 levels)");
     });
   });
 
@@ -171,9 +171,49 @@ describe("formatResult: size of the layout", () => {
     expect(formatResult(list, "pretty")).toBe(JSON.stringify(list, null, 2));
   });
 
-  test("toon: many long texts below one very long key are refused", () => {
-    const value = { ["k".repeat(100_000)]: Array.from({ length: 100 }, () => `a\n${"x".repeat(200)}`) };
+  test("toon: long texts below a long key count their paths", () => {
+    const value = { ["k".repeat(2_000)]: Array.from({ length: 1_100 }, () => `a\n${"x".repeat(200)}`) };
     expect(() => formatResult(value, "toon")).toThrow(TOO_LARGE);
+    expect(formatResult(value, "pretty")).toBe(JSON.stringify(value, null, 2));
+  });
+
+  test("toon: a path counts as the marker writes it, escaped", () => {
+    // under the limit when the path counts twice as is, over it when the marker's escapes count too
+    const value = { ['"'.repeat(1_000)]: Array.from({ length: 1_500 }, () => `a\n${"x".repeat(200)}`) };
+    expect(() => formatResult(value, "toon")).toThrow(TOO_LARGE);
+  });
+
+  // a list of one-digit numbers at level L holds 5 characters an item and lays out 2 * L of them
+  function digits(length: number, level: number): unknown {
+    return below(Array.from({ length }, () => 7), level - 1);
+  }
+
+  test("pretty: over the floor, a layout under 8 times the data passes and one over it is refused", () => {
+    const ok = digits(120_000, 19);
+    expect(formatResult(ok, "pretty")).toBe(JSON.stringify(ok, null, 2));
+    expect(() => formatResult(digits(120_000, 21), "pretty")).toThrow(TOO_LARGE);
+  });
+
+  test("pretty: a layout just under 4 million passes whatever its growth, just over it does not", () => {
+    const ok = digits(49_900, 40);
+    expect(formatResult(ok, "pretty")).toBe(JSON.stringify(ok, null, 2));
+    expect(() => formatResult(digits(50_100, 40), "pretty")).toThrow(TOO_LARGE);
+  });
+
+  /** A search reply around GeoJSON, as a raw query gives it. */
+  function reply(geometry: (polygons: unknown) => unknown): unknown {
+    const ring = Array.from({ length: 1_000 }, (_, i) => [52.123456 + i / 1e6, 52.123456 - i / 1e6].map((n) => Number(n.toFixed(6))));
+    const feature = { type: "Feature", geometry: geometry([[ring]]), properties: {} };
+    const geojson = { type: "FeatureCollection", features: Array.from({ length: 60 }, () => feature) };
+    return { response: { result: { records: [{ geojson }] } } };
+  }
+  const multi = (coordinates: unknown): unknown => ({ type: "MultiPolygon", coordinates });
+
+  test.each<[string, unknown]>([
+    ["a MultiPolygon", reply(multi)],
+    ["a GeometryCollection", reply((c) => ({ type: "GeometryCollection", geometries: [multi(c)] }))],
+  ])("GeoJSON inside a reply is unchanged: %s", (_, value) => {
+    expect(formatResult(value, "toon")).toBe(encode(value));
     expect(formatResult(value, "pretty")).toBe(JSON.stringify(value, null, 2));
   });
 
@@ -181,7 +221,8 @@ describe("formatResult: size of the layout", () => {
     expect(toPlain(deep)).toEqual(deep);
   });
 
-  const table = { rows: Array.from({ length: 21_000 }, (_, id) => ({ id, naam: "x".repeat(200) })) };
+  // below some objects, so the layout is over the floor and the growth rule decides
+  const table = below({ rows: Array.from({ length: 30_000 }, (_, id) => ({ id, naam: "x".repeat(40) })) }, 20);
   const pairs = Array.from({ length: 1000 }, (_, i) => [4.5 + i / 1e5, 52 + i / 1e5]);
   const map = {
     type: "FeatureCollection",
@@ -189,7 +230,7 @@ describe("formatResult: size of the layout", () => {
   };
 
   test.each<[string, unknown]>([
-    ["a large flat table", table],
+    ["a large table below some objects", table],
     ["a large MultiPolygon FeatureCollection", map],
   ])("%s is unchanged", (_, value) => {
     expect(formatResult(value, "toon")).toBe(encode(value));

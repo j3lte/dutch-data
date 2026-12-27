@@ -300,6 +300,16 @@ function handlerFor(def: ToolDef, config: Config, services: Context.Context<Tool
     );
 }
 
+/**
+ * McpServer's "not found" quotes the client's tool name, and its own lookup cannot be wrapped: names with half an
+ * emoji (never a tool of ours) get a source of their own with the same text, repaired, as a tool error.
+ */
+const brokenNames = McpServer.toolSource({
+  owns: (name) => !name.isWellFormed(),
+  list: Effect.succeed([]),
+  call: (name) => Effect.fail(new McpSchema.InvalidParams({ message: `Tool '${name.toWellFormed()}' not found` })),
+});
+
 /** Every enabled tool registered on the McpServer, handled by the shared runner with the MCP deadline. */
 export function toolRegistrations(config: Config, list: readonly Source[] = sources): Layer.Layer<never, never, ToolServices | McpServer.McpServer> {
   const defs = enabledTools(config, list);
@@ -313,5 +323,5 @@ export function toolRegistrations(config: Config, list: readonly Source[] = sour
   );
   const mappers = Object.fromEntries(defs.map((d) => [d.name, content]));
   const lists = new Map(defs.map((d) => [d.name, commaLists(d.parameters)]));
-  return McpServer.toolkit(kit, { content: mappers } as never).pipe(Layer.provide(handlers), Layer.provide(leanToolServer(lists))) as Layer.Layer<never, never, ToolServices | McpServer.McpServer>;
+  return Layer.merge(McpServer.toolkit(kit, { content: mappers } as never).pipe(Layer.provide(handlers), Layer.provide(leanToolServer(lists))), brokenNames) as Layer.Layer<never, never, ToolServices | McpServer.McpServer>;
 }

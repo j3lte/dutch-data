@@ -188,7 +188,7 @@ export const getJson = Effect.fn("overheid.getJson")(
     const reply = yield* upstream.json<T>(requestSpec(url, o));
     // any publisher's JSON: the engines stringify cells and features before the result is formatted
     if (tooDeep(reply))
-      return yield* new UpstreamError({ source: SOURCE, status: 0, url, reason: "refused", message: `the reply is very deeply nested (over ${MAX_DEPTH} levels) and cannot be read` });
+      return yield* new UpstreamError({ source: SOURCE, status: 200, url, reason: "refused", message: `the reply is very deeply nested (over ${MAX_DEPTH} levels) and cannot be read` });
     return reply;
   },
   (effect, url: string, _o?: GetOptions) => Effect.catch(effect, (e) => failHinted(url, e)),

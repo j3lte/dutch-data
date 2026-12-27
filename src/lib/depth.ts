@@ -17,6 +17,16 @@ export function depthError(): ToolInputError {
 export function tooDeep(value: unknown, level = 1): boolean {
   if (value === null || typeof value !== "object") return false;
   if (level > MAX_DEPTH) return true;
-  for (const child of Object.values(value)) if (tooDeep(child, level + 1)) return true;
+  return Array.isArray(value) ? anyItemTooDeep(value, level + 1) : anyMemberTooDeep(value, level + 1);
+}
+
+// plain loops: a values array per node costs much on long lists
+function anyItemTooDeep(items: readonly unknown[], level: number): boolean {
+  for (let i = 0; i < items.length; i++) if (tooDeep(items[i], level)) return true;
+  return false;
+}
+
+function anyMemberTooDeep(o: object, level: number): boolean {
+  for (const k in o) if (Object.hasOwn(o, k) && tooDeep((o as Record<string, unknown>)[k], level)) return true;
   return false;
 }

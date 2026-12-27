@@ -12,8 +12,8 @@ export type Format = "toon" | "json" | "pretty" | "ndjson";
 
 /**
  * TOON and pretty JSON indent, so their text can grow far beyond the data. A layout up to `MAX_LAYOUT` characters, or
- * up to `MAX_GROWTH` times what the data holds, is allowed. GeoJSON coordinate lists take the most of the real results,
- * about 6 times (2026-12-27).
+ * up to `MAX_GROWTH` times what the data holds, is allowed. The highest of 43 real results was 4.2; six-decimal GeoJSON
+ * takes 4.9, in a GeometryCollection 5.7 (2026-12-27).
  */
 const MAX_LAYOUT = 4_000_000;
 const MAX_GROWTH = 8;
@@ -45,7 +45,7 @@ export function toPlain(value: unknown): unknown {
 /** `level` is what `value` has if it is an array or object. */
 function plainAt(value: unknown, level: number, w: Weight): unknown {
   if (value === null || typeof value !== "object") {
-    w.held += typeof value === "string" ? value.length + 2 : 4;
+    w.held += scalarSize(value);
     return plainScalar(value);
   }
   const withJson = value as { toJSON?: () => unknown };
@@ -53,6 +53,12 @@ function plainAt(value: unknown, level: number, w: Weight): unknown {
   if (typeof withJson.toJSON === "function") return plainAt(withJson.toJSON(), level, w);
   if (level > MAX_DEPTH) throw depthError();
   return Array.isArray(value) ? plainArray(value, level, w) : plainObject(value, level, w);
+}
+
+/** About what a scalar takes as text; long numbers (coordinates) count in full. */
+function scalarSize(value: unknown): number {
+  if (typeof value === "string") return value.length + 2;
+  return typeof value === "number" ? Math.max(4, String(value).length) : 4;
 }
 
 function plainScalar(value: unknown): unknown {
@@ -112,8 +118,8 @@ function extractTexts(value: unknown, path: string, out: Extraction): unknown {
   if (typeof value === "string") {
     const text = value.toWellFormed();
     if (text.length >= LONG_TEXT && text.includes("\n")) {
-      // the path is written twice: in the marker and in the header
-      out.weight.layout += 2 * path.length;
+      // the path is written twice: in the header and, escaped, in the marker
+      out.weight.layout += path.length + JSON.stringify(path).length;
       assertLayout(out.weight);
       out.texts.push({ path, text });
       return `<text below: ${path}>`;

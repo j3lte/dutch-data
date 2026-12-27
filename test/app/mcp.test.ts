@@ -389,6 +389,15 @@ describe("MCP toolkit", () => {
           }),
         ));
 
+      test("half an emoji in an unknown tool name comes back repaired", () =>
+        runTest(
+          Effect.gen(function* () {
+            const r = yield* (yield* client(protocols)).callTool({ name: "no_such\ud83d", arguments: {} });
+            expect(r.isError).toBe(true);
+            expect(texts(r.content)).toEqual(["Tool 'no_such\ufffd' not found"]);
+          }),
+        ));
+
       test("an overlong argument: an invalid-input tool error naming the argument and the limit, before the handler", () =>
         runTest(
           Effect.gen(function* () {

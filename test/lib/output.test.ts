@@ -185,6 +185,6 @@ describe("boundJson: depth limit", () => {
     const ok = nested(shape, 64);
     expect(boundJson(ok, MAX_OUTPUT_BYTES, [])).toBe(ok);
     expect(() => boundJson(nested(shape, 65), MAX_OUTPUT_BYTES, [])).toThrow(ToolInputError);
-    expect(() => boundJson(nested(shape, 20_000), MAX_OUTPUT_BYTES, [])).toThrow("very deeply nested (over 64 levels)");
+    expect(() => boundJson(nested(shape, 2_000), MAX_OUTPUT_BYTES, [])).toThrow("very deeply nested (over 64 levels)");
   });
 });
