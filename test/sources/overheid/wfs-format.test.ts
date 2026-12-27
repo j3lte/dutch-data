@@ -155,6 +155,26 @@ test("a server that lists application/json gets the same URL as before", async (
   expect(featureUrls()).toEqual([`${WFS}?service=WFS&version=2.0.0&request=GetFeature&typeNames=t&outputFormat=application%2Fjson&count=25&startIndex=0`]);
 });
 
+describe("an XML report with HTTP 400", () => {
+  const refused: Route = (u) => (u.searchParams.get("request") === "GetCapabilities" ? xml(capabilities([])) : text(REPORT, 400, "application/xml"));
+
+  test.each<[string, () => Effect.Effect<unknown, unknown, TestServices>]>([
+    ["rows", () => wfs(WFS, spec({}))],
+    ["schema", () => wfsSchema(WFS)],
+    ["count", () => wfs(WFS, spec({ count: true }))],
+  ])("%s: the server's text", async (_name, run) => {
+    const e = (await runTest(Effect.flip(run()), { route: refused })) as UpstreamError;
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(e).toMatchObject({ status: 400, reason: "status", message: "400: 93.184.216.34: InvalidParameterValue: Unknown format" });
+  });
+
+  test("a body that is no report keeps the raw error body as before", async () => {
+    const route: Route = (u) => (u.searchParams.get("request") === "GetCapabilities" ? xml(capabilities([])) : text("<html>Busy</html>", 400, "text/html"));
+    const e = (await runTest(Effect.flip(wfsSchema(WFS)), { route })) as UpstreamError;
+    expect(e).toMatchObject({ status: 400, reason: "status", message: "400: <html>Busy</html>" });
+  });
+});
+
 describe("an XML report with HTTP 200", () => {
   const refused: Route = (u) => (u.searchParams.get("request") === "GetCapabilities" ? xml(capabilities([])) : xml(REPORT));
 

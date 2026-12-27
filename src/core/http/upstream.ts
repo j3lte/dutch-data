@@ -96,9 +96,10 @@ export interface RequestSpec {
   acceptBody?: (body: string) => boolean;
   acceptBodyMessage?: string;
   /**
-   * Only `Upstream.json` applies it: the message for a body that is no JSON, such as the text of an XML report;
-   * undefined keeps the usual one. It gets the whole body: it caps its own text, and must not throw. The failure stays a
-   * refusal, so the breaker reads it as before.
+   * The message for a body the caller cannot read, such as the text of an XML report; undefined keeps the usual one.
+   * `Upstream.json` applies it to a 2xx body that is no JSON (the whole body), and a non-2xx status message applies it
+   * to the first bytes of the error body. It caps its own text and must not throw. The failure stays a refusal, so the
+   * breaker reads it as before.
    */
   unreadable?: (body: string) => string | undefined;
 }
@@ -526,7 +527,8 @@ const statusMessage = Effect.fn("core.statusMessage")(function* (x: Exchange, re
   if (!web || budget === undefined) return head;
   const read = Effect.promise((signal) => readErrorText(web, signal, x.spec.secret));
   const body = yield* read.pipe(Effect.timeoutOrElse({ duration: budget, orElse: () => Effect.succeed("") }));
-  return body ? `${head}: ${body.slice(0, 300).replace(/\s+/g, " ")}` : head;
+  const detail = body ? x.spec.unreadable?.(body) ?? body : "";
+  return detail ? `${head}: ${detail.slice(0, 300).replace(/\s+/g, " ")}` : head;
 });
 
 /** The error a failed exchange ends with. */

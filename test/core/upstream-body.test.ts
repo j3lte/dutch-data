@@ -343,6 +343,22 @@ describe("Upstream body reads", () => {
     expect(failure(exit)).toMatchObject({ reason: "refused", status: 200, message: "invalid JSON from example.org" });
   });
 
+  test("`unreadable` words a non-2xx status with the server's own text, the secret masked", async () => {
+    const spec = {
+      source: "t",
+      secret: "secret-key-123456",
+      retries: 0,
+      unreadable: (body: string) => body.startsWith("<Report>") ? `server said ${body} with secret-key-123456` : undefined,
+    };
+    const exit = await runTestExit(getJson(spec), { route: () => text("<Report>secret-key-123456</Report>", 400, "application/xml") });
+    expect(failure(exit)).toMatchObject({ reason: "status", status: 400, message: "400: server said <Report>***</Report> with ***", url: URL_X });
+  });
+
+  test("`unreadable` without a text of its own keeps the status body as before", async () => {
+    const exit = await runTestExit(getJson({ source: "t", retries: 0, unreadable: () => undefined }), { route: () => text("bad request", 400) });
+    expect(failure(exit)).toMatchObject({ reason: "status", status: 400, message: "400: bad request", url: URL_X });
+  });
+
   test("interrupt mid-body cancels the stream and aborts the fetch", () => {
     const state = { cancelled: false };
     let signal: AbortSignal | undefined;

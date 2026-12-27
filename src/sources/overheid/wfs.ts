@@ -130,7 +130,7 @@ const capabilities = Effect.fn("overheid.wfsCapabilities")(function* (base: stri
   return { types: [...new Set(types)], format };
 });
 
-/** The message for a 200 that holds an XML exception report instead of an answer; undefined for another body. */
+/** The message for an XML exception report instead of an answer, on a 200 or an HTTP refusal; undefined for another body. */
 function report(url: string, body: string): string | undefined {
   const text = serviceException(body);
   return text === undefined ? undefined : `${new URL(url).host}: ${text}`;
@@ -280,7 +280,7 @@ function wfsQuery(base: string, { type, format }: { type: string; format: string
 
 const wfsCount = Effect.fn("overheid.wfsCount")(function* (q: WfsQuery): Effect.fn.Return<Result, ToolFailure, Upstream> {
   const u = `${q.base}?${new URLSearchParams({ ...q.common, resultType: "hits" })}`;
-  const t = yield* getText(u, { timeoutMs: TIMEOUT_MS });
+  const t = yield* getText(u, { timeoutMs: TIMEOUT_MS, unreadable: (body) => report(u, body) });
   const n = NUMBER_MATCHED.exec(t)?.[1];
   // a count may be "unknown", but a body that is no FeatureCollection answers nothing
   if (n === undefined && !FEATURE_COLLECTION.test(t)) {
