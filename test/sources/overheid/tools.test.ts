@@ -1120,6 +1120,18 @@ describe("a very deeply nested conformance document", () => {
   });
 });
 
+describe("a very deeply nested page past the stated total", () => {
+  test("wfs: the query fails, no count without that page", async () => {
+    const out = await outcome("overheid_query", { dataset: `${PUBLIC}/wfs`, type: "wfs", layer: "t", group: "a" }, (u) => {
+      if (u.searchParams.get("request") === "GetCapabilities") return text(WFS_CAPS, 200, "application/xml");
+      if (Number(u.searchParams.get("startIndex") ?? 0) > 0) return json({ features: [{ id: "z", properties: { a: nested("arrays", 100) } }], numberMatched: 1_000 });
+      return json({ features: Array.from({ length: 1_000 }, (_, i) => ({ id: `f${i}`, properties: { a: "x" } })), numberMatched: 1_000 });
+    });
+    expect(out.text).toContain("the reply is very deeply nested (over 64 levels) and cannot be read");
+    expect(out.isError).toBe(true);
+  });
+});
+
 describe("a deep value already in the cache", () => {
   test("overheid_ckan answers with a tool error", async () => {
     const t = tool("overheid_ckan");
@@ -1151,8 +1163,7 @@ describe("very deeply nested replies", () => {
     ["wfs: a property", { dataset: `${PUBLIC}/wfs`, type: "wfs", layer: "t" }, (u) => (u.searchParams.get("request") === "GetCapabilities" ? text(WFS_CAPS, 200, "application/xml") : u.searchParams.get("resultType") === "hits" ? text('<wfs:FeatureCollection numberMatched="1"/>', 200, "application/xml") : json({ features: [{ properties: { a: value } }], numberMatched: 1 }))],
   ])("%s", async (_, input, route) => {
     const out = await outcome("overheid_query", input, route);
-    expect(out.text).toContain("overheid upstream error (HTTP 200)");
-    expect(out.text).toContain("the reply is very deeply nested (over 64 levels) and cannot be read");
+    expect(out.text).toContain("overheid upstream error: the reply is very deeply nested (over 64 levels) and cannot be read");
     expect(out.isError).toBe(true);
   });
 });

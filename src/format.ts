@@ -13,7 +13,7 @@ export type Format = "toon" | "json" | "pretty" | "ndjson";
 /**
  * TOON and pretty JSON indent, so their text can grow far beyond the data. A layout up to `MAX_LAYOUT` characters, or
  * up to `MAX_GROWTH` times what the data holds, is allowed. The highest of 43 real results was 4.2; six-decimal GeoJSON
- * takes 4.9, in a GeometryCollection 5.7 (2026-12-27).
+ * inside a search reply takes 4.9, in a GeometryCollection 5.7, and shorter numbers take more (2026-12-27).
  */
 const MAX_LAYOUT = 4_000_000;
 const MAX_GROWTH = 8;

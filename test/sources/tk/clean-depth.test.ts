@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { runTool } from "../../../src/core/runner.ts";
 import type { ToolDef } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/tk/index.ts";
-import { clean } from "../../../src/sources/tk/odata.ts";
+import { clean, truncatedNavs } from "../../../src/sources/tk/odata.ts";
 import { json, runTest } from "../../support/effect.ts";
 import { nested } from "../../support/nested.ts";
 
@@ -14,6 +14,24 @@ describe("very deeply nested data", () => {
     let out = clean(below);
     for (let i = 0; i < 64; i++) out = (out as unknown[])[0];
     expect(out).toEqual({ "a@odata.type": "x" });
+  });
+
+  test("clean drops an annotation on the last level that is shown", () => {
+    let value: unknown = { a: 1, "a@odata.type": "x" };
+    for (let i = 1; i < 64; i++) value = [value];
+    let out = clean(value);
+    for (let i = 1; i < 64; i++) out = (out as unknown[])[0];
+    expect(out).toEqual({ a: 1 });
+  });
+
+  test("truncatedNavs reads down to the same level", () => {
+    const at = (level: number) => {
+      let value: unknown = { "Stemming@odata.nextLink": "x" };
+      for (let i = 1; i < level; i++) value = [value];
+      return truncatedNavs([value]);
+    };
+    expect(at(64)).toEqual(["Stemming"]);
+    expect(at(65)).toEqual([]);
   });
 
   test.each([["Zaak"], ["Zaak(00000000-0000-0000-0000-000000000000)"]])("tk_raw %s: a tool error", async (path) => {

@@ -20,7 +20,7 @@ export function tooDeep(value: unknown, level = 1): boolean {
   return Array.isArray(value) ? anyItemTooDeep(value, level + 1) : anyMemberTooDeep(value, level + 1);
 }
 
-// plain loops: a values array per node costs much on long lists
+// plain loops: no copy of the values per node
 function anyItemTooDeep(items: readonly unknown[], level: number): boolean {
   for (let i = 0; i < items.length; i++) if (tooDeep(items[i], level)) return true;
   return false;

@@ -302,13 +302,20 @@ function handlerFor(def: ToolDef, config: Config, services: Context.Context<Tool
 
 /**
  * McpServer's "not found" quotes the client's tool name, and its own lookup cannot be wrapped: names with half an
- * emoji (never a tool of ours) get a source of their own with the same text, repaired, as a tool error.
+ * emoji (never a tool of ours) get a source of their own with the same error, its text repaired. The middleware fails,
+ * not `call`: only a middleware failure is a JSON-RPC error in every protocol version, like McpServer's own.
  */
 const brokenNames = McpServer.toolSource({
   owns: (name) => !name.isWellFormed(),
   list: Effect.succeed([]),
-  call: (name) => Effect.fail(new McpSchema.InvalidParams({ message: `Tool '${name.toWellFormed()}' not found` })),
-});
+  call: () => Effect.succeed(new McpSchema.CallToolResult({ content: [] })),
+}).pipe(
+  Layer.provide(
+    McpServer.middleware((effect, { method, target }) =>
+      method === "tools/call" ? Effect.fail(new McpSchema.InvalidParams({ message: `Tool '${target.toWellFormed()}' not found` })) : effect,
+    ).layer,
+  ),
+);
 
 /** Every enabled tool registered on the McpServer, handled by the shared runner with the MCP deadline. */
 export function toolRegistrations(config: Config, list: readonly Source[] = sources): Layer.Layer<never, never, ToolServices | McpServer.McpServer> {

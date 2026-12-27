@@ -14,7 +14,7 @@ import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
-import { cachedFor, DAY, getJson } from "./http.ts";
+import { cachedFor, DAY, getJson, isDeepReply } from "./http.ts";
 import { aggregateOnly, condFilter, literal, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const OGC_BASE = /^(.*\/ogc\/v\d[^/]*)(?:\/collections\/([^/?#]+))?/;
@@ -112,10 +112,11 @@ export interface Caps {
 }
 
 /**
- * A 4xx, or a 200 that isn't JSON, is a real answer ("not supported here") and may be cached as absent. 5xx, 429 and
+ * A 4xx, or a 200 that isn't usable JSON, is a real answer ("not supported here") and may be cached as absent. 5xx, 429 and
  * network errors are transient: they throw, so a 24 h cache entry never records a passing outage as "no filter".
  */
 function absent(err: unknown): boolean {
+  if (isDeepReply(err)) return true;
   if (!(err instanceof UpstreamError) || err.status === 429) return false;
   return (err.status >= 400 && err.status < 500) || (err.status >= 200 && err.status < 300);
 }

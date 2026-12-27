@@ -392,9 +392,11 @@ describe("MCP toolkit", () => {
       test("half an emoji in an unknown tool name comes back repaired", () =>
         runTest(
           Effect.gen(function* () {
-            const r = yield* (yield* client(protocols)).callTool({ name: "no_such\ud83d", arguments: {} });
-            expect(r.isError).toBe(true);
-            expect(texts(r.content)).toEqual(["Tool 'no_such\ufffd' not found"]);
+            const c = yield* client(protocols);
+            const known = yield* Effect.flip(c.callTool({ name: "no_such", arguments: {} }));
+            const broken = yield* Effect.flip(c.callTool({ name: "no_such\ud83d", arguments: {} }));
+            expect(known).toMatchObject({ code: -32602, message: "Tool 'no_such' not found" });
+            expect(broken).toMatchObject({ code: -32602, message: "Tool 'no_such\ufffd' not found" });
           }),
         ));
 
