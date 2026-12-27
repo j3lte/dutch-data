@@ -52,7 +52,8 @@ measurement. Source: RIVM, https://data.overheid.nl/dataset/30398-stedelijk-hitt
   layer. Other formats and APIs are not queried this way.
 - A WMS map gives the value at one address or point: no rows, counts or averages of a street or buurt. Some services
   only draw pictures and give no value. The service does not state the unit or year; no value is not 0.
-- Large answers are cut: about 250 KB of rows, 50 MB for a CSV download, and 10,000 features for some counts.
+- Large answers are cut: about 250 KB of rows, 50 MB for a CSV download, and 10,000 features for some counts. A CSV
+  file with more than 16,384 columns is refused.
 - APIs that need a personal key get none from the raw `overheid_get` call.
 
 <!-- reference:start -->

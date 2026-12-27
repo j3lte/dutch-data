@@ -136,3 +136,16 @@ describe("closedElements", () => {
     expect(replaceElements("no rows", ROW, () => "x")).toBe("no rows");
   });
 });
+
+test("replaceClosed gives the pattern nothing after the last end", () => {
+  const seen: string[] = [];
+  class Seen extends RegExp {
+    override [Symbol.replace](s: string, to: never): string {
+      seen.push(s);
+      return super[Symbol.replace](s, to);
+    }
+  }
+  expect(replaceClosed(`a<b>c${"<".repeat(1_000)}`, ">", new Seen("<[^>]+>", "g"), "")).toBe(`ac${"<".repeat(1_000)}`);
+  expect(replaceClosed("<".repeat(1_000), ">", new Seen("<[^>]+>", "g"), "")).toBe("<".repeat(1_000));
+  expect(seen).toEqual(["a<b>"]);
+});

@@ -31,7 +31,7 @@ export const MAX_COLUMNS = 16_384;
  * Empty fields that short rows may be filled up with, in the whole file. A complete row has a separator per column, so
  * it never holds more fields than characters; a row shorter than the header does. Past this, reading stops.
  */
-export const MAX_MISSING_FIELDS = MAX_CSV_BYTES;
+export const MAX_MISSING_FIELDS = 2 * MAX_CSV_BYTES;
 
 function separators(line: string, d: string): number {
   let n = 0;
@@ -312,9 +312,10 @@ interface CsvReader {
 }
 
 function readHeader(line: string, d: string): string[] {
-  if (separators(line, d) >= MAX_COLUMNS)
+  const header = splitCsvLine(line, d, MAX_COLUMNS + 1);
+  if (header.length > MAX_COLUMNS)
     throw inputError(`the first line of this file has more than ${MAX_COLUMNS} columns`, "This is no table that can be queried here. Pick another resource or access type of the dataset (see overheid_dataset).");
-  return splitCsvLine(line, d).map((x) => x.trim());
+  return header.map((x) => x.trim());
 }
 
 function csvReader(sink: Sink, decoder: Decoder, maxMissing: number): CsvReader {

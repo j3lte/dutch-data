@@ -158,8 +158,9 @@ a bare name that fits several layers is an error that lists their full names.
   OGC API without `geo`: a query whose filters the server can't run (not in the schema, e.g. `code` on BRK gebieden),
   or a group/order without filter, keeps the collection's attribute rows 15 min, so the next costs no download (not
   for a plain `count`, nor for a collection whose rows are over 4 million characters).
-- Output is capped at ~250 KB of rows (`let` says when it was cut); CSV downloads stop at 50 MB, and an unterminated
-  quoted field at 4 MB (the rows so far come back with a note). `overheid_ckan`
+- Output is capped at ~250 KB of rows (`let` says when it was cut); CSV downloads stop at 50 MB, at an unterminated
+  quoted field of 4 MB, and at very many rows shorter than the header (the rows so far come back with a note); a CSV
+  with more than 16 384 columns is refused. `overheid_ckan`
   output is capped the same way (`let` names what was cut: narrow with rows/fl, facet.limit, or limit/offset for
   package_list and organization_list). `overheid_get` refuses binary files (PDF, images, zip, Office); an
   `application/octet-stream` answer is read and refused only when its body is binary (JSON and text files are often

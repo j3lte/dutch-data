@@ -22,6 +22,12 @@ describe("a wide CSV", () => {
     expect(await runTest(effect, { route })).toMatchObject({ totaal: 1, rijen: [{ k0: "1", [`k${MAX_COLUMNS - 1}`]: "2" }] });
   });
 
+  test("separators inside a quoted name are no columns", async () => {
+    const name = "x;".repeat(MAX_COLUMNS);
+    const { effect, route } = read(`"${name}";b\n1;2\n`);
+    expect(await runTest(effect, { route })).toMatchObject({ totaal: 1, rijen: [{ [name]: "1", b: "2" }] });
+  });
+
   test.each([
     ["with rows", "\n1;2\n"],
     ["alone, without a line end", ""],
