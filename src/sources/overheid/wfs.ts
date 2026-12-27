@@ -5,27 +5,25 @@
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
-import { INVALID_JSON, type Upstream } from "../../core/http/upstream.ts";
+import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { closest } from "../../lib/closest.ts";
 import { serviceException } from "../../lib/wms.ts";
 import { localName } from "../../lib/xml-name.ts";
+import { attributes, parseXml, type XmlNode } from "../../lib/xml-tree.ts";
 import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
 import type { WfsNames } from "./access.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
-import { cachedFor, DAY, getText, type OverheidHttpError } from "./http.ts";
+import { cachedFor, DAY, getJson, getText, type OverheidHttpError } from "./http.ts";
 import { groupBy, needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 // deegree (haleconnect) puts namespace attributes on Name
 const FEATURE_TYPE = /<(?:wfs:)?FeatureType\b[\s\S]*?<(?:wfs:)?Name(?:\s[^>]*)?>([^<]+)<\/(?:wfs:)?Name>/g;
 const SPACE = /\s/;
-// `[^<>]` keeps a match inside one tag: linear on a capabilities document of MBs
-const GET_FEATURE = /<(?:[\w.-]+:)?Operation\s[^<>]*?\bname\s*=\s*(["'])GetFeature\1[^<>]*>/;
-const END_OPERATION = /<\/(?:[\w.-]+:)?Operation\s*>/;
-const OUTPUT_FORMAT = /<(?:[\w.-]+:)?Parameter\s[^<>]*?\bname\s*=\s*(["'])outputFormat\1[^<>]*>/;
-const END_PARAMETER = /<\/(?:[\w.-]+:)?Parameter\s*>/;
-const VALUE = /<(?:[\w.-]+:)?Value(?:\s[^<>]*)?>([^<]*)</g;
+// `[\w.-]` never passes a `<`, so this search is linear on a capabilities document of MBs
+const OPERATIONS = /<(?:[\w.-]+:)?OperationsMetadata(?=[\s/>])/;
+const FEATURE_COLLECTION = /<(?:[\w.-]+:)?FeatureCollection(?=[\s/>])/;
 const JSON_FORMAT = "application/json";
 /** Other names of GeoJSON (ArcGIS knows only `GEOJSON`), best first; whole values, so never ESRIGEOJSON or GEOJSON+ZIP. */
 const GEOJSON_FORMATS = ["application/geo+json", "application/vnd.geo+json", "geojson", "json", "application/json;subtype=geojson"];
@@ -81,24 +79,37 @@ function typeNames(caps: string): string[] {
   return out;
 }
 
-/** What the first element `open` matches holds; "" without one, or when it is empty. */
-function inside(xml: string, open: RegExp, close: RegExp): string {
-  const tag = open.exec(xml);
-  if (!tag || tag[0].endsWith("/>")) return "";
-  const rest = xml.slice(tag.index + tag[0].length);
-  return rest.slice(0, close.exec(rest)?.index ?? 0);
+/** The child with this local name and, when given, this `name` attribute. */
+function child(node: XmlNode | undefined, local: string, name?: string): XmlNode | undefined {
+  return node?.children.find((c) => localName(c.name) === local && (name === undefined || attributes(c.open).get("name") === name));
+}
+
+/**
+ * The `outputFormat` values of the GetFeature operation. Only that one: a service-wide `outputFormat` next to it may
+ * differ (deegree names geo+json there, takes application/json and answers other rows for each).
+ */
+function featureFormats(caps: string): string[] {
+  const at = OPERATIONS.exec(caps)?.index;
+  // the parser stops where this element closes; one that is not well nested gives nothing
+  const metadata = at === undefined ? undefined : parseXml(caps.slice(at));
+  const parameter = child(child(metadata, "Operation", "GetFeature"), "Parameter", "outputFormat");
+  const values = parameter?.children.flatMap((c) => (localName(c.name) === "AllowedValues" ? c.children : [c])) ?? [];
+  return values.filter((v) => localName(v.name) === "Value").map((v) => v.text.trim());
+}
+
+/** A format as compared: lower case, no spaces around `;`, and no charset (Amsterdam lists one with every value). */
+function formatKey(value: string): string {
+  const parts = value.toLowerCase().split(";");
+  return parts.map((p) => p.trim()).filter((p) => !p.startsWith("charset")).join(";");
 }
 
 /** The `outputFormat` that asks this server's GetFeature for GeoJSON, as its capabilities write it. */
 export function jsonFormat(caps: string): string {
-  const listed = new Map<string, string>();
-  for (const m of inside(inside(caps, GET_FEATURE, END_OPERATION), OUTPUT_FORMAT, END_PARAMETER).matchAll(VALUE)) {
-    const value = (m[1] as string).trim();
-    listed.set(value.toLowerCase().split(";").map((p) => p.trim()).join(";"), value);
-  }
+  const values = featureFormats(caps);
   // our own spelling when the server has it: the URL, a cache key, stays as it was
-  if (listed.has(JSON_FORMAT)) return JSON_FORMAT;
-  const other = GEOJSON_FORMATS.find((f) => listed.has(f));
+  if (values.some((v) => v.toLowerCase() === JSON_FORMAT)) return JSON_FORMAT;
+  const listed = new Map(values.map((v) => [formatKey(v), v]));
+  const other = [JSON_FORMAT, ...GEOJSON_FORMATS].find((f) => listed.has(f));
   return (other && listed.get(other)) || JSON_FORMAT;
 }
 
@@ -118,23 +129,16 @@ const capabilities = Effect.fn("overheid.wfsCapabilities")(function* (base: stri
   return { types: [...new Set(types)], format };
 });
 
-/** The error for a 200 that holds an XML exception report instead of an answer; undefined for another body. */
-function refusal(url: string, body: string): UpstreamError | undefined {
-  const report = serviceException(body);
-  if (report === undefined) return undefined;
-  return new UpstreamError({ source: "overheid", status: 200, reason: "refused", message: `${new URL(url).host}: ${report}`, url });
+/** The message for a 200 that holds an XML exception report instead of an answer; undefined for another body. */
+function report(url: string, body: string): string | undefined {
+  const text = serviceException(body);
+  return text === undefined ? undefined : `${new URL(url).host}: ${text}`;
 }
 
-/** A GetFeature answer in GeoJSON. Read as text, so that a server's XML report can be shown. */
-const getFeatures = Effect.fn("overheid.wfsGetFeatures")(function* <T>(url: string): Effect.fn.Return<T, OverheidHttpError, Upstream> {
-  const body = yield* getText(url, { timeoutMs: TIMEOUT_MS, headers: { accept: "application/json" } });
-  try {
-    return JSON.parse(body) as T;
-  } catch {
-    const invalid = new UpstreamError({ source: "overheid", status: 200, reason: "refused", message: `${INVALID_JSON} ${new URL(url).host}`, url });
-    return yield* Effect.fail(refusal(url, body) ?? invalid);
-  }
-});
+/** A GetFeature answer in GeoJSON; a server's XML report in its place is shown. */
+function getFeatures<T>(url: string): Effect.Effect<T, OverheidHttpError, Upstream> {
+  return getJson<T>(url, { timeoutMs: TIMEOUT_MS, unreadable: (body) => report(url, body) });
+}
 
 function byLocalName(types: readonly string[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -260,7 +264,7 @@ interface Paged {
   repeated: boolean;
 }
 
-// two of the three ArcGIS hosts in the catalog ignore matchCase="false"
+// two of the three ArcGIS hosts tested (2026-12-27) ignore matchCase="false"
 const ARCGIS_WFS = /\/WFSServer\/?$/i;
 const CASE_NOTE = "deze WFS-server (ArcGIS) let bij `~` mogelijk op hoofdletters: probeer zo nodig een andere schrijfwijze";
 
@@ -277,9 +281,10 @@ const wfsCount = Effect.fn("overheid.wfsCount")(function* (q: WfsQuery): Effect.
   const u = `${q.base}?${new URLSearchParams({ ...q.common, resultType: "hits" })}`;
   const t = yield* getText(u, { timeoutMs: TIMEOUT_MS });
   const n = NUMBER_MATCHED.exec(t)?.[1];
-  if (n === undefined) {
-    const refused = refusal(u, t);
-    if (refused) return yield* Effect.fail(refused);
+  // a count may be "unknown", but a body that is no FeatureCollection answers nothing
+  if (n === undefined && !FEATURE_COLLECTION.test(t)) {
+    const message = report(u, t) ?? `no WFS feature collection from ${new URL(u).host}`;
+    return yield* new UpstreamError({ source: "overheid", status: 200, reason: "refused", message, url: u });
   }
   return { request: u, ...(n !== undefined ? { totaal: Number(n) } : {}), rijen: [], laag: q.type, ...notesOf(q.notes) };
 });

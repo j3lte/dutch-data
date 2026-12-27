@@ -37,6 +37,8 @@ export interface GetOptions {
   headers?: Record<string, string>;
   /** Statuses returned instead of failed (CKAN answers errors with a JSON body). */
   allowStatus?: readonly number[];
+  /** `getJson`: see `RequestSpec.unreadable`. */
+  unreadable?: RequestSpec["unreadable"];
 }
 
 /**
@@ -159,6 +161,7 @@ export function requestSpec(url: string, o: GetOptions = {}): RequestSpec {
     timeoutMs: o.timeoutMs ?? 30_000,
     retries: o.retries ?? 2,
     ...(o.allowStatus ? { allowStatus: o.allowStatus } : {}),
+    ...(o.unreadable ? { unreadable: o.unreadable } : {}),
     ...(hostThrottle(url) ? { throttle: hostThrottle(url) as ThrottleSpec } : {}),
     ...(o.trusted ? {} : { breakerKey: hostBreakerKey(url) }),
   };

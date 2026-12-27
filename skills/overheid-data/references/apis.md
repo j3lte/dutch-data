@@ -16,7 +16,7 @@ No key. Find the dataset's exact endpoint with `overheid_search_datasets` query 
 - BAG: `https://api.pdok.nl/kadaster/bag/ogc/v2` · BGT/BRT/BRK similar. Location API: `https://api.pdok.nl/kadaster/location-api/v1`.
 - Geocoding (Locatieserver): `https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=Damrak 1 Amsterdam&fq=type:adres&rows=1&fl=weergavenaam,centroide_ll,gemeentecode,buurtcode`
   (the politie_* tools wrap this for address → buurtcode).
-- WFS 2.0: `<wfs>?service=WFS&version=2.0.0&request=GetFeature&typeNames=<layer>&outputFormat=application/json&count=1000`.
+- WFS 2.0: `<wfs>?service=WFS&version=2.0.0&request=GetFeature&typeNames=<layer>&outputFormat=application/json&count=1000` (ArcGIS servers take `GEOJSON`).
 
 ## WMS — value at one place (GetFeatureInfo) ✅
 `overheid_query` with `point` does this. By hand:

@@ -2,10 +2,11 @@
 // an XML report with HTTP 200 is shown with its text.
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { UpstreamError } from "../../../src/core/errors.ts";
+import { BREAKER } from "../../../src/core/breaker.ts";
+import { SourceUnavailable, UpstreamError } from "../../../src/core/errors.ts";
 import type { Spec } from "../../../src/sources/overheid/spec.ts";
 import { jsonFormat, wfs, wfsSchema } from "../../../src/sources/overheid/wfs.ts";
-import { json, runTest, text, world, type Route, type TestServices } from "../../support/effect.ts";
+import { json, runDriven, runTest, text, world, type Route, type TestServices } from "../../support/effect.ts";
 
 const WFS = "https://93.184.216.34/wfs";
 const ARCGIS = "https://93.184.216.34/arcgis/services/x/MapServer/WFSServer";
@@ -21,6 +22,10 @@ function spec(x: Partial<Spec>): Spec {
 function operation(name: string, formats: readonly string[]): string {
   const values = formats.map((f) => `<ows:Value>${f}</ows:Value>`).join("");
   return `<ows:Operation name="${name}"><ows:DCP/><ows:Parameter name="resultType"><ows:AllowedValues><ows:Value>results</ows:Value></ows:AllowedValues></ows:Parameter><ows:Parameter name="outputFormat"><ows:AllowedValues>${values}</ows:AllowedValues></ows:Parameter></ows:Operation>`;
+}
+
+function metadata(content: string): string {
+  return `<OperationsMetadata>${content}</OperationsMetadata>`;
 }
 
 function capabilities(formats: readonly string[]): string {
@@ -60,20 +65,48 @@ describe("jsonFormat", () => {
     ["a subtype, spaces around ; ignored", ["application/json;  subtype=geojson"], "application/json;  subtype=geojson"],
     ["look-alikes only", ["ESRIGEOJSON", "GEOJSON+ZIP", "jsonp", "application/fg+json"], "application/json"],
     ["nothing listed", [], "application/json"],
+    ["Amsterdam: a charset is not compared", ["application/json; subtype=geojson; charset=utf-8"], "application/json; subtype=geojson; charset=utf-8"],
+    ["geo+json with a charset", ["text/xml", "application/geo+json; charset=utf-8"], "application/geo+json; charset=utf-8"],
+    ["application/json with a charset, as listed", ["GEOJSON", "application/json; charset=utf-8"], "application/json; charset=utf-8"],
+    ["the exact application/json before one with a charset", ["application/json; charset=utf-8", "application/json"], "application/json"],
   ])("%s", (_name, formats, expected) => {
     expect(jsonFormat(capabilities(formats))).toBe(expected);
   });
 
   test.each<[string, string]>([
-    ["no prefix, single quotes, no AllowedValues", "<Operation name='GetFeature'><Parameter name='outputFormat'><Value>GEOJSON</Value></Parameter></Operation>"],
-    ["another prefix", '<o:Operation name="GetFeature"><o:Parameter name="outputFormat"><o:AllowedValues><o:Value>GEOJSON</o:Value></o:AllowedValues></o:Parameter></o:Operation>'],
+    ["no prefix, single quotes, no AllowedValues", metadata("<Operation name='GetFeature'><Parameter name='outputFormat'><Value>GEOJSON</Value></Parameter></Operation>")],
+    ["another prefix", '<o:OperationsMetadata><o:Operation name="GetFeature"><o:Parameter name="outputFormat"><o:AllowedValues><o:Value>GEOJSON</o:Value></o:AllowedValues></o:Parameter></o:Operation></o:OperationsMetadata>'],
   ])("%s", (_name, caps) => {
     expect(jsonFormat(caps)).toBe("GEOJSON");
   });
 
+  test("comments, CDATA and entities are read as XML", () => {
+    const formats = "<!-- <Value>json</Value> --><Value><![CDATA[GEOJSON]]></Value>";
+    expect(jsonFormat(metadata(`<Operation name="GetFeature"><Parameter name="outputFormat">${formats}</Parameter></Operation>`))).toBe("GEOJSON");
+    const entity = `<Operation name="GetFeature"><Parameter name="outputFormat"><Value>application/geo&#x2B;json</Value></Parameter></Operation>`;
+    expect(jsonFormat(metadata(entity))).toBe("application/geo+json");
+    const commented = `<!-- </OperationsMetadata> --><Operation name="GetFeature"><Parameter name="outputFormat"><Value>GEOJSON</Value></Parameter></Operation>`;
+    expect(jsonFormat(metadata(commented))).toBe("GEOJSON");
+  });
+
   test.each<[string, string]>([
-    ["another operation", operation("DescribeFeatureType", ["GEOJSON"]) + operation("GetFeature", ["text/xml"])],
-    ["GetFeature without outputFormat, the next operation with one", `<ows:Operation name="GetFeature"></ows:Operation>${operation("GetGmlObject", ["GEOJSON"])}`],
+    ["never closed", '<OperationsMetadata><Operation name="GetFeature"><Parameter name="outputFormat"><Value>GEOJSON</Value>'],
+    ["not well nested", metadata('<Operation name="GetFeature"><Parameter name="outputFormat"><Value>GEOJSON</Parameter></Value></Operation>')],
+    ["many open tags", "<OperationsMetadata>".repeat(100_000)],
+    ["one long tag", `<OperationsMetadata><Operation ${"name=".repeat(100_000)}`],
+  ])("a part that is %s gives application/json", (_name, caps) => {
+    expect(jsonFormat(caps)).toBe("application/json");
+  });
+
+  // deegree (haleconnect) names geo+json for the whole service, but takes application/json, which answers other rows
+  test("an outputFormat of the whole service, outside GetFeature, is not read", () => {
+    const service = '<Parameter name="outputFormat"><Value>application/geo+json</Value></Parameter>';
+    expect(jsonFormat(metadata(`${operation("GetFeature", ["text/xml"])}${service}`))).toBe("application/json");
+  });
+
+  test.each<[string, string]>([
+    ["another operation", metadata(operation("DescribeFeatureType", ["GEOJSON"]) + operation("GetFeature", ["text/xml"]))],
+    ["GetFeature without outputFormat, the next operation with one", metadata(`<Operation name="GetFeature"></Operation>${operation("GetGmlObject", ["GEOJSON"])}`)],
     ["no capabilities", "<html>error</html>"],
   ])("%s is not read", (_name, caps) => {
     expect(jsonFormat(caps)).toBe("application/json");
@@ -103,6 +136,7 @@ describe("WFS of a server that names GeoJSON GEOJSON", () => {
   test("count", async () => {
     const r = await runTest(wfs(ARCGIS, spec({ count: true })), { route });
     expect(r.totaal).toBe(7);
+    expect(featureUrls().map((u) => new URL(u).searchParams.has("outputFormat"))).toEqual([false]);
   });
 
   test("geo", async () => {
@@ -141,6 +175,56 @@ describe("an XML report with HTTP 200", () => {
     const e = (await runTest(Effect.flip(wfsSchema(WFS)), { route })) as UpstreamError;
     expect(e).toMatchObject({ status: 200, reason: "refused", message: "invalid JSON from 93.184.216.34" });
   });
+});
+
+test("a report on a later page is the error", async () => {
+  const route: Route = (u) => {
+    if (u.searchParams.get("request") === "GetCapabilities") return xml(capabilities([]));
+    if (u.searchParams.get("startIndex") !== "0") return xml(REPORT);
+    return json({ features: Array.from({ length: 1000 }, (_, id) => ({ id, properties: { n: 1 } })), numberMatched: 1500 });
+  };
+  const e = (await runTest(Effect.flip(wfs(WFS, spec({ agg: { fn: "sum", veld: "n" } }))), { route })) as UpstreamError;
+  expect(e.message).toBe("93.184.216.34: InvalidParameterValue: Unknown format");
+});
+
+describe("a count answer", () => {
+  function hits(body: string): Route {
+    return server("application/json", { hits: body });
+  }
+
+  test("an unknown numberMatched stays a count without a total", async () => {
+    const r = await runTest(wfs(WFS, spec({ count: true })), { route: hits('<wfs:FeatureCollection numberMatched="unknown"/>') });
+    expect(r.totaal).toBeUndefined();
+    expect(r.rijen).toEqual([]);
+  });
+
+  test.each(["<html><body>Busy</body></html>", ""])("%p is no count", async (body) => {
+    const e = (await runTest(Effect.flip(wfs(WFS, spec({ count: true }))), { route: hits(body) })) as UpstreamError;
+    expect(e).toBeInstanceOf(UpstreamError);
+    expect(e.message).toBe("no WFS feature collection from 93.184.216.34");
+  });
+});
+
+test("an unreadable 200 does not clear the failures of a host that also answers 500", async () => {
+  let down = false;
+  const route: Route = (u) => {
+    if (u.searchParams.get("request") === "GetCapabilities") return xml(capabilities([]));
+    return down ? text("down", 500) : text("<html><body>Busy</body></html>", 200, "text/html");
+  };
+  const e = await runDriven(
+    Effect.gen(function* () {
+      for (let i = 0; i < BREAKER.failures; i++) {
+        down = true;
+        yield* Effect.flip(wfsSchema(WFS));
+        down = false;
+        // the last round finds the cutoff open
+        if (i < BREAKER.failures - 1) yield* Effect.flip(wfsSchema(WFS));
+      }
+      return yield* Effect.flip(wfsSchema(WFS));
+    }),
+    { route },
+  );
+  expect(e).toBeInstanceOf(SourceUnavailable);
 });
 
 describe("`~` and case", () => {

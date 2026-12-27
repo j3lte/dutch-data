@@ -95,6 +95,11 @@ export interface RequestSpec {
    */
   acceptBody?: (body: string) => boolean;
   acceptBodyMessage?: string;
+  /**
+   * Only `Upstream.json` applies it: the message for a body that is no JSON, such as the text of an XML report;
+   * undefined keeps the usual one. The failure stays a refusal, so the breaker reads it as before.
+   */
+  unreadable?: (body: string) => string | undefined;
 }
 
 export type CacheOption<A> = Omit<CacheRoute<A>, "source">;
@@ -714,7 +719,7 @@ function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
       // a route's JSON is the caller's A; validation is the route's job (CacheRoute.valid, Schema in the tool)
       return Effect.succeed<Read<A>>({ _tag: "value", value: JSON.parse(r.value) as A });
     } catch {
-      return fail(x.spec, "refused", `${INVALID_JSON} ${new URL(x.spec.url).host}`, res.status);
+      return fail(x.spec, "refused", x.spec.unreadable?.(r.value) ?? `${INVALID_JSON} ${new URL(x.spec.url).host}`, res.status);
     }
   });
 }
