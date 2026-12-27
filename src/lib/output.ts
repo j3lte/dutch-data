@@ -4,6 +4,7 @@
  * cut: each tool keeps its own text and keys.
  */
 
+import { depthError, tooDeep } from "./depth.ts";
 import { ownKey, setKey } from "./keys.ts";
 
 /** Rough cap for one tool result (JSON characters; close enough to bytes for a cap). */
@@ -121,7 +122,7 @@ function boundArray(v: readonly unknown[], maxBytes: number, cuts: Cut[], pad: s
     const size = jsonSize(v[i]) + 1;
     if (used + size > maxBytes) {
       // one element alone too big (a package with many resources): keep a shrunk first element
-      if (out.length === 0 && maxBytes - used > MIN_SHRINK) out.push(boundJson(v[i], maxBytes - used, cuts, `${pad}[0]`));
+      if (out.length === 0 && maxBytes - used > MIN_SHRINK) out.push(shrink(v[i], maxBytes - used, cuts, `${pad}[0]`));
       break;
     }
     used += size;
@@ -152,7 +153,7 @@ function boundObject(o: Record<string, unknown>, maxBytes: number, cuts: Cut[], 
       kept.set(k, child);
       room -= size;
     } else if (shrinkable(child) && share - k.length - 4 > MIN_SHRINK) {
-      const b = boundJson(child, Math.floor(share - k.length - 4), cuts, `${pad}.${k}`);
+      const b = shrink(child, Math.floor(share - k.length - 4), cuts, `${pad}.${k}`);
       kept.set(k, b);
       room -= jsonSize(b) + k.length + 4;
     } else if (size <= room) {
@@ -170,9 +171,16 @@ function boundObject(o: Record<string, unknown>, maxBytes: number, cuts: Cut[], 
 /**
  * Fit any JSON value into about `maxBytes` of JSON: arrays and objects are cut from the end, long strings shortened,
  * and every cut is pushed to `cuts` (`pad` names the value's root). Small members of an object stay whole; the large
- * ones share what is left. Each level stringifies its children once: O(size × depth).
+ * ones share what is left. Each level stringifies its children once: O(size × depth). Throws `depthError` for a value
+ * nested past `MAX_DEPTH`.
  */
 export function boundJson(v: unknown, maxBytes: number, cuts: Cut[], pad = "result"): unknown {
+  // checked on the whole value, before anything is cut
+  if (tooDeep(v)) throw depthError();
+  return shrink(v, maxBytes, cuts, pad);
+}
+
+function shrink(v: unknown, maxBytes: number, cuts: Cut[], pad: string): unknown {
   if (jsonSize(v) <= maxBytes) return v;
   if (typeof v === "string") return boundString(v, maxBytes, cuts, pad);
   if (Array.isArray(v)) return boundArray(v, maxBytes, cuts, pad);

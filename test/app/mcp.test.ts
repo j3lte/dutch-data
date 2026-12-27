@@ -380,6 +380,15 @@ describe("MCP toolkit", () => {
           }),
         ));
 
+      test("half an emoji echoed by a failed decode goes out well-formed", () =>
+        runTest(
+          Effect.gen(function* () {
+            const r = yield* (yield* client(protocols)).callTool({ name: "fake_echo", arguments: { name: "a", "x\ud83d": 1, level: "gemeente\ud83d" } });
+            expect(r.isError).toBe(true);
+            expect(texts(r.content).join("\n").isWellFormed()).toBe(true);
+          }),
+        ));
+
       test("an overlong argument: an invalid-input tool error naming the argument and the limit, before the handler", () =>
         runTest(
           Effect.gen(function* () {

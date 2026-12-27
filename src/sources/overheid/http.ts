@@ -15,6 +15,7 @@ import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 import type { ThrottleSpec } from "../../core/http/throttle.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { everyRequired, howToSetKey, keyInfos, keyState, keyUsable, shownTools, usableTools, type KeyInfo, type KeyState } from "../../core/keys.ts";
+import { MAX_DEPTH, tooDeep } from "../../lib/depth.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
 import { serviceException } from "../../lib/wms.ts";
 import { LUCHT_THROTTLE } from "../lucht/client.ts";
@@ -184,7 +185,11 @@ const failHinted = Effect.fn("overheid.failHinted")(function* (url: string, e: O
 export const getJson = Effect.fn("overheid.getJson")(
   function* <T>(url: string, o: GetOptions = {}): Effect.fn.Return<T, OverheidHttpError, Upstream> {
     const upstream = yield* Upstream;
-    return yield* upstream.json<T>(requestSpec(url, o));
+    const reply = yield* upstream.json<T>(requestSpec(url, o));
+    // any publisher's JSON: the engines stringify cells and features before the result is formatted
+    if (tooDeep(reply))
+      return yield* new UpstreamError({ source: SOURCE, status: 0, url, reason: "refused", message: `the reply is very deeply nested (over ${MAX_DEPTH} levels) and cannot be read` });
+    return reply;
   },
   (effect, url: string, _o?: GetOptions) => Effect.catch(effect, (e) => failHinted(url, e)),
 );

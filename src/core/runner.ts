@@ -18,7 +18,7 @@ import { StaleNotes, staleLine, type StaleNote } from "./cache/stale.ts";
 import { withDeadline } from "./deadline.ts";
 import { argLengthError } from "./arg-length.ts";
 import { enumHints } from "./enum-hint.ts";
-import { clientMessage, ToolInputError } from "./errors.ts";
+import { clientMessage, fromPure, ToolInputError } from "./errors.ts";
 import { normalizeArgs, paramHints } from "./param-alias.ts";
 import { commaLists, inputJsonSchema } from "./schema.ts";
 import type { ToolDef, ToolServices } from "./tool.ts";
@@ -106,7 +106,8 @@ function execute(tool: ToolDef, input: unknown, o: RunOptions) {
       return o.deadline ? run.pipe(withDeadline(tool.name, deadlineOf(tool, decoded))) : run;
     }),
   );
-  return handled.pipe(Effect.map((data) => formatResult(data, resultFormat(tool, o.format))));
+  // formatting refuses some values (nesting, size): an expected failure, not a defect
+  return handled.pipe(Effect.flatMap((data) => fromPure(() => formatResult(data, resultFormat(tool, o.format)))));
 }
 
 /** One line per source: the oldest value it served decides the line. */

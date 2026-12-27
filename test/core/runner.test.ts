@@ -12,6 +12,7 @@ import { defineTool, type ToolDef } from "../../src/core/tool.ts";
 import { formatResult } from "../../src/format.ts";
 import { boundText } from "../../src/lib/output.ts";
 import { json, runTest, world } from "../support/effect.ts";
+import { nested } from "../support/nested.ts";
 
 const T = { clock: "test" } as const;
 const START = Date.parse("2026-12-17T12:00:00Z");
@@ -88,6 +89,11 @@ describe("runTool", () => {
     const { value, lines } = await runTest(withLogs(runTool(tool, {}, MCP)));
     expect(value).toEqual({ text: "msg\nhint", stale: [], isError: true });
     expect(lines.some((l) => l.includes(" INFO tool error tool=fake_tool error="))).toBe(true);
+  });
+
+  test("a result nested too deeply is a tool error, not an internal one", async () => {
+    const out = await runTest(runTool(fake({ handler: () => Effect.succeed(nested("rows", 65)) }), {}, MCP));
+    expect(out).toEqual({ text: "the result is very deeply nested (over 64 levels) and cannot be shown\nAsk for a smaller part of the data, or open the source's own URL.", stale: [], isError: true });
   });
 
   test("UpstreamError: today's client message", async () => {

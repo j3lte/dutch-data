@@ -232,7 +232,8 @@ function decodeMessage(message: string, schema: unknown, payload: unknown, lists
   const ends = lines.flatMap((line, i) => (line.startsWith("  at ") ? [i] : []));
   const last = ends[MAX_ISSUES - 1];
   const kept = last === undefined || ends.length === MAX_ISSUES ? lines : [...lines.slice(0, last + 1), moreIssues(ends.length)];
-  return [...kept, ...inputHints(schema, payload, lists)].join("\n");
+  // the issues and hints quote the input, which may hold half an emoji
+  return [...kept, ...inputHints(schema, payload, lists)].join("\n").toWellFormed();
 }
 
 /**

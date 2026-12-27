@@ -8,6 +8,7 @@ import type { ToolDef } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
 import { PDOK_INDEX_URL } from "../../../src/sources/overheid/pdok-index.ts";
 import { json, runTest, text, world, type Route } from "../../support/effect.ts";
+import { nested } from "../../support/nested.ts";
 import { INDEX_BODY } from "./pdok-fixture.ts";
 
 type Obj = Record<string, unknown>;
@@ -203,6 +204,10 @@ describe("the output", () => {
     expect(lets(r)).toContain("10 van 12");
     expect(lets(r)).toContain("eenheid");
     expect(r).not.toHaveProperty("waarde");
+  });
+  test("a very deeply nested map feature is refused", async () => {
+    const info = { features: [object({ a: nested("arrays", 100) })] };
+    expect(await refusal(at(), { info })).toContain("JSON nested very deeply (over 64 levels)");
   });
   test("objects at a coarse scale can lie further off", async () => {
     const layer = { name: "heat", extra: "<MinScaleDenominator>5000</MinScaleDenominator>" };

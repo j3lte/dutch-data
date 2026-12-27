@@ -19,6 +19,12 @@ describe("clientMessage", () => {
     const error = new UpstreamError({ source: "x", status: 401, message: "the API refused the key (HTTP 401)", reason: "refused" });
     expect(msg(error).message).toBe("x upstream error: the API refused the key (HTTP 401)");
   });
+  test("half an emoji in an expected message becomes U+FFFD; a whole one stays", () => {
+    const cut = "ab\ud83d";
+    expect(msg(new ToolInputError({ message: cut, hint: "\ude00cd" })).message).toBe("ab\ufffd\n\ufffdcd");
+    expect(msg(new UpstreamError({ source: "tk", status: 0, message: cut, reason: "network" })).message).toBe("tk upstream error: ab\ufffd");
+    expect(msg(new ToolInputError({ message: "ok \ud83d\ude00" })).message).toBe("ok \ud83d\ude00");
+  });
   test("SourceUnavailable and ToolTimeout", () => {
     expect(msg(new SourceUnavailable({ source: "tk", until: now + 30_000 })).message).toBe("tk upstream unavailable: cut off after repeated failures, retry in 30 s");
     expect(msg(new ToolTimeout({ tool: "cbs_query", seconds: 180 })).message).toBe("cbs_query did not finish within 180 s");

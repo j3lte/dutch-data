@@ -1,5 +1,7 @@
 /** Output shaping (src/lib/output.ts): uniform rows for TOON, byte caps with a record of what was cut. */
 import { describe, expect, test } from "bun:test";
+import { ToolInputError } from "../../src/core/errors.ts";
+import { nested, SHAPES } from "../support/nested.ts";
 import { boundJson, boundRows, boundText, fittingRows, jsonSize, MAX_OUTPUT_BYTES, textWindow, uniformRows, type Cut } from "../../src/lib/output.ts";
 
 describe("jsonSize", () => {
@@ -175,5 +177,14 @@ describe("a key named __proto__", () => {
     const out = boundJson(JSON.parse(`{"__proto__":{"x":1},"lang":"${"y".repeat(1000)}"}`), 200, cuts);
     expect(JSON.stringify(out)).toBe(`{"__proto__":{"x":1},"lang":"${"y".repeat(162)}…"}`);
     expect(cuts).toEqual([{ pad: "result.lang", getoond: 162, totaal: 1000 }]);
+  });
+});
+
+describe("boundJson: depth limit", () => {
+  test.each(SHAPES)("%s: 64 levels pass, deeper is refused", (shape) => {
+    const ok = nested(shape, 64);
+    expect(boundJson(ok, MAX_OUTPUT_BYTES, [])).toBe(ok);
+    expect(() => boundJson(nested(shape, 65), MAX_OUTPUT_BYTES, [])).toThrow(ToolInputError);
+    expect(() => boundJson(nested(shape, 20_000), MAX_OUTPUT_BYTES, [])).toThrow("very deeply nested (over 64 levels)");
   });
 });

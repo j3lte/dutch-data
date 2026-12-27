@@ -17,6 +17,7 @@ import { SOURCE } from "../../../src/sources/overheid/http.ts";
 import { cutCount } from "../../../src/sources/overheid/handlers.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
 import { SOCRATA_TIMEOUT_MS } from "../../../src/sources/overheid/socrata.ts";
+import { nested } from "../../support/nested.ts";
 import { expectParity } from "../../support/parity.ts";
 import { json, runTest, text, world, type FetchCall, type Route, type TestOptions } from "../../support/effect.ts";
 
@@ -1103,5 +1104,19 @@ describe("overheid_get: binary content and overheid_ckan: bounded output, decode
     expect(res.count).toBe(1);
     expect(res.search_facets.tags.items.length).toBeLessThan(8000);
     expect((r.let as string[]).join(" ")).toContain("result.search_facets.tags.items");
+  });
+});
+
+describe("very deeply nested replies", () => {
+  const value = nested("arrays", 100);
+  const arc = `${PUBLIC}/arcgis/rest/services/L/FeatureServer/0`;
+  test.each<[string, Obj, Route]>([
+    ["socrata: a cell", { dataset: "m9d7-ebf2" }, (u) => (u.pathname.startsWith("/resource/") ? json([{ a: value }]) : json({ columns: [] }))],
+    ["ogc: a property", { dataset: `${PUBLIC}/x/ogc/v1/collections/c`, type: "ogc-api" }, (u) => (u.pathname.endsWith("/items") ? json({ features: [{ id: 1, properties: { a: value } }], links: [] }) : json({ conformsTo: [] }))],
+    ["arcgis: an attribute", { dataset: arc, type: "arcgis" }, (u) => (u.pathname.endsWith("/query") ? json({ features: [{ attributes: { a: value } }] }) : json(fixtureJson("arcgis-layer.json")))],
+  ])("%s", async (_, input, route) => {
+    const out = await outcome("overheid_query", input, route);
+    expect(out.text).toContain("the reply is very deeply nested (over 64 levels) and cannot be read");
+    expect(out.isError).toBe(true);
   });
 });

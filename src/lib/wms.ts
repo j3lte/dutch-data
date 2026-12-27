@@ -3,6 +3,7 @@
  * GetFeatureInfo request and the reading of its JSON answer (MapServer and GeoServer). No hosts here: callers pass
  * their endpoint. The rule for a doubtful case is that no value is better than a wrong one.
  */
+import { MAX_DEPTH, tooDeep } from "./depth.ts";
 import { decode } from "./xml.ts";
 import { localName } from "./xml-name.ts";
 import { attributes, parseXml, type XmlNode } from "./xml-tree.ts";
@@ -759,6 +760,8 @@ function featureList(body: string): unknown[] | string {
   } catch {
     return notJson(body);
   }
+  // attributes are stringified before the result is formatted
+  if (tooDeep(json)) return `JSON nested very deeply (over ${MAX_DEPTH} levels)`;
   if (!isObject(json)) return "JSON without features";
   return serverError(json) ?? (Array.isArray(json.features) ? json.features : "JSON without features");
 }

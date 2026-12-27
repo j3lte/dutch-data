@@ -37,6 +37,11 @@ describe("formatLogLine", () => {
     expect(out).not.toContain("gone=");
   });
 
+  test("half an emoji in the message or an unquoted field becomes U+FFFD", () => {
+    const out = formatLogLine("info", "cut\ud83d", { q: "ab\ude00", whole: "\ud83d\ude00" }, NOW);
+    expect(out).toBe("2026-12-17T10:00:00.000Z INFO cut\ufffd q=ab\ufffd whole=\ud83d\ude00");
+  });
+
   test("control characters in the message are escaped too", () => {
     const out = formatLogLine("debug", "sdk said\nERROR fake", {}, NOW);
     expect(out).not.toContain("\n");
