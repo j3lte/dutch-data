@@ -104,8 +104,8 @@ values, `bodem_nearby` with `soort` `put`, then `bodem_groundwater`. Report map 
 **How groundwater changed at the nearest well since 2020:** `bodem_nearby` with `soort` `put` and
 `reeksVanaf` `2020-01-01`, then `bodem_groundwater` with `van` `2020`. Prefer a row with `ondiepste` true for the
 water table. Compare complete years (`onvolledig` false) or the same months only. If no series reaches back, the answer
-lists the nearest running ones with their start dates: say from when each starts and that the change since 2020
-cannot be read from them.
+lists the nearest running ones with their registered start dates: for the one or two you name, say from when the levels
+start (`reeksVan` of `bodem_groundwater`), and that the change since 2020 cannot be read from them.
 
 **What is in the ground to 30 m:** two answers, and say which one you give.
 - Measured, nearby: `bodem_nearby` with `soort` `boring` and `minDiepteM` 30, then `bodem_drilling`. Say it is a
@@ -139,10 +139,12 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
   metres. `ondiepste` compares all tubes within 5 m.
   `gemCmOnderMaaiveld` appears only for the shallowest tube with a mean level near its screen. Pumping and
   tide are not recorded.
-- **`eersteMeting`** in `bodem_nearby` is the registered start of a series. Values that can be used may start later:
-  `reeksVan` in `bodem_groundwater` gives the first of those. A series without dates usually has no measurements at BRO
-  (yet): it is listed last and counted in `zonderMeetdatum`, not in `nietMeerLopend`. Take a row that has dates; when
-  there is none, raise `straalM`.
+- **`eersteMeting`, `laatsteMeting`, `loopt`** in `bodem_nearby` (and so `reeksVanaf`) follow the registered dates of a
+  series, which also count control measurements and rejected or undecided values. Levels can start years later, end years
+  earlier or be absent. `reeksVan` and `reeksTot` of `bodem_groundwater` give the first and last day with a level, with
+  possible gaps in between: check them and the rows before promising a period. A series without dates usually has no
+  measurements at BRO (yet): it is listed last and counted in `zonderMeetdatum`, not in `nietMeerLopend`. Take a row that
+  has dates; when there is none, raise `straalM`.
 - **voorlopig** values are unchecked and can hold sensor spikes. `grenswaarde` marks a value that is only a bound.
 - **IMBRO/A** means delivered under relaxed quality rules, meant for archive data (also seen on recent dates): details
   may be missing.
@@ -178,7 +180,7 @@ loam, 5 fine, 6 medium, 7 coarse sand, 8 gravel, 9 shells, -127 no data.
 | One drilling object | `https://publiek.broservices.nl/sr/bhrgt/v2/objects/BHR000000378640` |
 | Levels of one groundwater series (CSV; also do the next request) | `https://publiek.broservices.nl/gm/gld/v1/seriesAsCsv/GLD000000013726?asISO8601=JA&filterOnStatusQualityControl=goedgekeurd,nogNietBeoordeeld,onbekend` |
 | The rejected and undecided values of that series, to drop from it | `https://publiek.broservices.nl/gm/gld/v1/seriesAsCsv/GLD000000013726?asISO8601=JA&filterOnStatusQualityControl=onbeslist,afgekeurd` |
-| One series with its dates and tube (GeoJSON) | `https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gld/items?f=json&bro_id=GLD000000013726` |
+| One series with its registered dates and tube (GeoJSON) | `https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gld/items?f=json&bro_id=GLD000000013726` |
 | Soil map at RD 140000.25,455000.25 (gives Rn44C) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=soilarea&query_layers=soilarea&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 | GeoTOP column at RD 121400,487300 (mind TNO's terms; index = (x - 13600) / 100 and (y - 338500) / 100, rounded down; from -50 m NAP up, 0.5 m a step) | `https://www.dinodata.nl/opendap/GeoTOP/geotop.nc.ascii?x%5B1078%5D,y%5B1488%5D,strat.strat%5B1078%5D%5B1488%5D%5B0:1:312%5D,lithok.lithok%5B1078%5D%5B1488%5D%5B0:1:312%5D` |
 | Ground height at the same point (m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=dtm_05m&query_layers=dtm_05m&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |

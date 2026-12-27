@@ -86,6 +86,8 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 - The BRO holds what was delivered to it. No hit does not mean that nobody ever investigated the place.
 - Drillings, CPTs and wells are measurements at a stated distance, not the ground under the address.
 - A search circle with more than 2000 objects is refused. Use a smaller radius.
+- The start and end that `bodem_nearby` gives for a well series are registered dates. They also count control
+  measurements and rejected or undecided values, so the levels can cover a shorter period or be absent.
 - A year or month of groundwater levels with gaps is marked `onvolledig`: do not compare it with a complete one.
 - The curves of cone penetration tests are not read. Soil pits are not covered.
 - `grondwaterInProfiel` of a drilling (GHG and GLG) was estimated from the soil by the person who described it. It is
