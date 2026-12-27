@@ -168,7 +168,7 @@ export function partText(s: Structure, wId: string): string {
   return out.join("\n");
 }
 
-const REFERENCE = /^(?:(hoofdstuk|afdeling|paragraaf|subparagraaf|subsubparagraaf|divisietekst|divisie|artikel|art\.|art|bijlage|§)\s*)?(\S+?)(?:,?\s+lid\s+(\S+))?$/;
+const REFERENCE = /^(?:(hoofdstuk|afdeling|paragraaf|subparagraaf|subsubparagraaf|divisietekst|divisie|artikel|art\.|art|bijlage|§)\s*)?(\S+?)(?:\s+(.+?))??(?:,?\s+lid\s+(\S+))?$/;
 /** "4", "22.158", "3:4", a roman number or one letter; a trailing dot is allowed. */
 const PART_NUMBER = /^(?:\d[\w.:-]*|[ivxlcdm]+|[a-z])\.*$/;
 const END_DOTS = /\.+$/;
@@ -183,16 +183,18 @@ function numberKey(s: string): string {
 interface Reference {
   kinds?: readonly string[];
   nummer: string;
+  /** The heading written after the number, as `addressKey` gives it. */
+  titel?: string;
   lid?: string;
 }
 
-/** "22.158", "artikel 22.158 lid 2", "hoofdstuk 4", "§ 5.1", "bijlage I"; undefined when the words are no such thing. */
+/** "22.158", "artikel 22.158 Slot lid 2", "hoofdstuk 4", "§ 5.1", "bijlage I"; undefined when the words are no such thing. */
 function referenceOf(text: string): Reference | undefined {
-  const [, word, number = "", lid] = REFERENCE.exec(norm(text)) ?? [];
+  const [, word, number = "", titel, lid] = REFERENCE.exec(norm(text)) ?? [];
   if (!PART_NUMBER.test(number)) return undefined;
   if (lid !== undefined && word !== undefined && !word.startsWith("art")) return undefined;
   const kinds = word === undefined ? undefined : (KINDS[word] ?? [word]);
-  return { ...(kinds ? { kinds } : {}), nummer: numberKey(number), ...(lid === undefined ? {} : { lid: numberKey(lid) }) };
+  return { ...(kinds ? { kinds } : {}), nummer: numberKey(number), ...(titel === undefined ? {} : { titel: addressKey(titel) }), ...(lid === undefined ? {} : { lid: numberKey(lid) }) };
 }
 
 function lidOf(s: Structure, articles: readonly Part[], lid: string): Part[] {
@@ -246,8 +248,10 @@ function namesakes(s: Structure, onderdeel: string): Part[] {
  * returned, unless one of them is the only article with it. Leden repeat their numbers per article: only found through
  * "lid".
  */
-function numbered(s: Structure, { kinds, nummer, lid }: Reference): Part[] {
-  const named = s.delen.filter((d) => d.soort !== "lid" && (!kinds || kinds.includes(d.soort)) && numberKey(d.nummer) === nummer);
+function numbered(s: Structure, { kinds, nummer, titel, lid }: Reference): Part[] {
+  const named = s.delen.filter(
+    (d) => d.soort !== "lid" && (!kinds || kinds.includes(d.soort)) && numberKey(d.nummer) === nummer && (titel === undefined || addressKey(d.titel) === titel),
+  );
   return lid === undefined ? named : lidOf(s, named, lid);
 }
 
@@ -267,10 +271,13 @@ interface Query {
   words: string[];
 }
 
-/** A bare "4" can be anything and is searched as text: a reference needs a kind, a lid or a dotted number. */
+/**
+ * A bare "4" can be anything and is searched as text: a reference needs a kind, a lid or a dotted number. Words after
+ * the number make it a search for those words too.
+ */
 function queryOf(zoek: string): Query {
   const ref = referenceOf(zoek);
-  const meant = ref && (ref.kinds || ref.lid !== undefined || /[.:]/.test(ref.nummer));
+  const meant = ref && ref.titel === undefined && (ref.kinds || ref.lid !== undefined || /[.:]/.test(ref.nummer));
   return { ...(meant ? { ref } : {}), words: queryWords(zoek) };
 }
 

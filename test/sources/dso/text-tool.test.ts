@@ -75,6 +75,14 @@ describe("dso_text of a document", () => {
     expect(e.hint).toContain("leave onderdeel out");
   });
 
+  test("an article named with its heading: a lid that is not there shows it, another heading is refused", async () => {
+    const out = await call("dso_text", { document: UTRECHT_PLAN, onderdeel: "artikel 6.77 Wonen lid 99" });
+    expect(out.onderdeel).toStartWith("artikel 6.77 Wonen");
+    expect(notes(out)).toContain("No part that was read is called artikel 6.77 Wonen lid 99: shown is the part above it.");
+    const e = await fails("dso_text", { document: UTRECHT_PLAN, onderdeel: "artikel 6.77 Slopen" });
+    expect(e.message).toContain("No part that is read here is called artikel 6.77 Slopen.");
+  });
+
   test("zoek lists the parts with the words", async () => {
     const out = await call("dso_text", { document: UTRECHT_PLAN, zoek: "voorrangsbepaling" });
     expect(out.treffers.map((t: Obj) => t.onderdeel)).toEqual(["artikel 22.1"]);
@@ -147,6 +155,12 @@ describe("dso_text of an old plan", () => {
     const out = await call("dso_text", { document: WRO, onderdeel: "artikel 4.2.9" });
     expect(out.onderdeel).toStartWith("4.2");
     expect(notes(out)).toContain("No part that was read is called artikel 4.2.9: shown is the part above it.");
+  });
+
+  test("an article with another heading shows the article above it", async () => {
+    const out = await call("dso_text", { document: WRO, onderdeel: "artikel 4.2 Gebruiksregels" });
+    expect(out.onderdeel).toBe("Artikel 4 Centrum");
+    expect(notes(out)).toContain("No part that was read is called artikel 4.2 Gebruiksregels: shown is the part above it.");
   });
 
   test("a chapter is found by its heading; an article without text says so", async () => {

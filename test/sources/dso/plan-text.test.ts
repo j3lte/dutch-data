@@ -233,7 +233,58 @@ describe("findPlanPart and what points inside a part", () => {
     expect(found.hits[0]).toStartWith(kop);
   });
 
-  test.each(["bouwen onder water", "lid 2 van artikel 4", "artikel 4 lid 2 en 3", "Artikel 4 Centrum lid 2"])("%s has no hit", (q) => {
+  test.each(["bouwen onder water", "lid 2 van artikel 4", "artikel 4 lid 2 en 3"])("%s has no hit", (q) => {
     expect(got(q)).toEqual({ hits: [], above: false });
+  });
+});
+
+describe("findPlanPart: an article number with its heading", () => {
+  const got = (q: string, index = plan) => {
+    const { hits, above } = findPlanPart(index, q);
+    return { hits: hits.map((d) => d.kop), above };
+  };
+  const artikel4 = "Artikel 4 Centrum";
+  const bouwregels = "4.2 Bouwregels";
+
+  test.each([
+    ["artikel 4.2 Bouwregels", bouwregels],
+    ["art.4.2 Bouwregels", bouwregels],
+    ["Artikel 4.2. bouwregels.", bouwregels],
+    ["Artikel 4 Centrum lid 2", bouwregels],
+    ["Artikel 4 Centrum, lid 4.2", bouwregels],
+    ["4 Centrum lid 2", bouwregels],
+    ["art.4.2", bouwregels],
+    ["art.4 lid 2", bouwregels],
+    ["art.4", artikel4],
+    ["art4", artikel4],
+    ["art. 4 Centrum", artikel4],
+    ["4 Centrum", artikel4],
+    ["artikel 4.2 Bouwregels lid 1", "4.2.1 Gebouwen"],
+  ])("%s is that part", (q, kop) => {
+    expect(got(q)).toEqual({ hits: [expect.stringMatching(new RegExp(`^${kop}`))], above: false });
+  });
+
+  test.each([
+    ["Artikel 4 Centrum lid 99", artikel4],
+    ["Artikel 4 Centrum lid a", artikel4],
+    ["Artikel 4 Centrum lid 2 onder a", bouwregels],
+    ["artikel 4.2 Bouwregels onder a", bouwregels],
+    ["artikel 4.2 Gebruiksregels", artikel4],
+  ])("%s gives the part above", (q, kop) => {
+    expect(got(q)).toEqual({ hits: [kop], above: true });
+  });
+
+  test.each(["Artikel 4 Verkeer", "art.4 Verkeer", "Artikel 4 Verkeer lid 2", "Artikel 4 Centrum en omgeving"])("%s has no hit: another heading", (q) => {
+    expect(got(q)).toEqual({ hits: [], above: false });
+  });
+
+  const made = (...titels: string[]) => reduceTexts([page(titels.map((t) => [t, "Regels"]))]);
+
+  test.each<[string, string[], string]>([
+    ["art. 2 B", ["Artikel 2 A", "Artikel 2 B"], "Artikel 2 B"],
+    ["artikel 4.2 Uitzondering lid 3", ["4.2 Uitzondering lid 3", "4.2.3 X"], "4.2 Uitzondering lid 3"],
+    ["art.4", ["Artikel 4 Centrum", "Art.4 Besluit"], "Art.4 Besluit"],
+  ])("%s among %j", (q, titels, kop) => {
+    expect(got(q, made(...titels))).toEqual({ hits: [kop], above: false });
   });
 });
