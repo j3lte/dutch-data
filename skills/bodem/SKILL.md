@@ -140,7 +140,8 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
   `gemCmOnderMaaiveld` appears only for the shallowest tube with a mean level near its screen. Pumping and
   tide are not recorded.
 - **`eersteMeting`** in `bodem_nearby` is the registered start of a series. Values that can be used may start later:
-  `reeksVan` in `bodem_groundwater` gives the first of those.
+  `reeksVan` in `bodem_groundwater` gives the first of those. A series without dates has no measurements at BRO (yet):
+  it is listed last and counted in `zonderMeetdatum`, not in `nietMeerLopend`, so take the next row that has dates.
 - **voorlopig** values are unchecked and can hold sensor spikes. `grenswaarde` marks a value that is only a bound.
 - **IMBRO/A** means delivered under relaxed quality rules, meant for archive data (also seen on recent dates): details
   may be missing.

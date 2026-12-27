@@ -301,9 +301,20 @@ function topOf(n: Near): number {
   return n.s.top ?? -Number.MAX_VALUE;
 }
 
-/** Running first, then nearest, then per well the shallowest screen first. */
+/**
+ * BRO registers some series without any measurement date. They have no observations and their series CSV is empty
+ * (checked live on 2026-12-27), so there is nothing to read in them yet.
+ */
+function undated(s: SeriesInfo): boolean {
+  return s.eerste === null && s.laatste === null;
+}
+
+/**
+ * Running first, then dated before undated (an empty series must not come before one with measurements), then
+ * nearest, then per well the shallowest screen first.
+ */
 function order(a: Near, b: Near): number {
-  return Number(b.loopt) - Number(a.loopt) || a.afstand - b.afstand || (a.s.gmw ?? "").localeCompare(b.s.gmw ?? "") || topOf(b) - topOf(a) || a.s.gld.localeCompare(b.s.gld);
+  return Number(b.loopt) - Number(a.loopt) || Number(undated(a.s)) - Number(undated(b.s)) || a.afstand - b.afstand || (a.s.gmw ?? "").localeCompare(b.s.gmw ?? "") || topOf(b) - topOf(a) || a.s.gld.localeCompare(b.s.gld);
 }
 
 function wellRow({ s, afstand, loopt }: Near): WellRow {
@@ -353,6 +364,8 @@ function notes(shown: readonly Near[], reeksVanaf: string | undefined, covering:
   if (rows.some((r) => r.maaiveldMNAP === null)) out.push("A row without maaiveldMNAP has no ground level in NAP, so no screen depth below ground.");
   const review = rows.filter((r) => r.inOnderzoek).map((r) => r.gld);
   if (review.length > 0) out.push(`The registration of these series or their wells is under review (in onderzoek) at BRO: ${review.join(", ")}.`);
+  const empty = rows.filter(undated).map((r) => r.gld);
+  if (empty.length > 0) out.push(`BRO has no measurement dates for these series, which usually means that it holds no measurements of them (yet): ${empty.join(", ")}.`);
   return out;
 }
 
@@ -363,6 +376,8 @@ export interface WellsAnswer {
   reeksVanaf?: string;
   gevonden: number;
   nietMeerLopend: number;
+  /** Series in the circle without any measurement date; absent when there are none. */
+  zonderMeetdatum?: number;
   metReeksVanaf?: number;
   getoond: number;
   reeksen: WellRow[];
@@ -389,13 +404,15 @@ export const wellsNear = Effect.fn("bodem.wellsNear")(function* (q: WellsQuery):
   const shown = rows.slice(0, q.limit);
   const reeksen = shown.map(wellRow);
   const opmerkingen = notes(shown, reeksVanaf, covering);
+  const zonderMeetdatum = near.filter((n) => undated(n.s)).length;
   return {
     soortGegeven: "meting",
     punt: { lat: q.punt.lat, lon: q.punt.lon },
     straalM: q.straalM,
     ...(reeksVanaf === undefined ? {} : { reeksVanaf }),
     gevonden: near.length,
-    nietMeerLopend: near.filter((n) => !n.loopt).length,
+    nietMeerLopend: near.filter((n) => !n.loopt && !undated(n.s)).length,
+    ...(zonderMeetdatum > 0 ? { zonderMeetdatum } : {}),
     ...(covering === undefined ? {} : { metReeksVanaf: covering }),
     getoond: reeksen.length,
     reeksen,
