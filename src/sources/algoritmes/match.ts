@@ -7,6 +7,7 @@
  * of upstream's, so a rare word can be judged wrongly ("SyRI" passes on "Syrië"): the skill says to read the rows.
  */
 import { words } from "../../lib/prefix-pick.ts";
+import { replaceClosed } from "../../lib/xml.ts";
 
 const TAGS = /<[^>]*>/g;
 const DOUBLED = /([a-z])\1+/g;
@@ -57,7 +58,7 @@ export function isFuzzy(zoek: string | undefined, records: readonly unknown[]): 
   if (!need.length || !records.length) return false;
   let hits = 0;
   for (const r of records) {
-    const plain = ` ${words(texts(r).join(" ").replace(TAGS, " "))} `;
+    const plain = ` ${words(replaceClosed(texts(r).join(" "), ">", TAGS, " "))} `;
     if (need.every((n) => plain.includes(` ${n.word} `))) return false;
     const folded = fold(plain);
     if (need.every((n) => (n.stem === undefined ? plain.includes(` ${n.word}`) : folded.includes(n.stem)))) hits++;

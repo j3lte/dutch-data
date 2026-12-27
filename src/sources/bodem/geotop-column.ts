@@ -31,9 +31,9 @@ const TITLE = /String title "([^"]*)"/;
 const VERSION = /v(\d+)r(\d+)(?:s(\d+))?/;
 /** `actual_range` gives the outer edges of the grid, not the first and last coordinate. */
 const RANGE = {
-  x: /^\s*x \{[^}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
-  y: /^\s*y \{[^}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
-  z: /^\s*z \{[^}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
+  x: /^[^\S\n]*x \{[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
+  y: /^[^\S\n]*y \{[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
+  z: /^[^\S\n]*z \{[^{}]*?String actual_range "([^"\s]+) ([^"\s]+)"/m,
 } as const;
 
 /** Lower edge and number of cells: the edges must lie on whole cells of `step`. */

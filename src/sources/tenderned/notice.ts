@@ -10,7 +10,7 @@
  * still turn up elsewhere are masked. Organisation names stay.
  */
 import { fold } from "../../lib/closest.ts";
-import { decode } from "../../lib/xml.ts";
+import { closedPart, decode } from "../../lib/xml.ts";
 import { attr, elements, text as plain } from "../../lib/xml-scan.ts";
 
 export interface Amount {
@@ -76,7 +76,7 @@ function flatten(source: string): string {
   const html = source.replace(SOURCE_BREAKS, " ");
   const parts: string[] = [];
   let pos = 0;
-  for (const m of html.matchAll(TAG)) {
+  for (const m of closedPart(html, ">").matchAll(TAG)) {
     parts.push(html.slice(pos, m.index));
     pos = m.index + m[0].length;
     const name = (m[2] ?? "").toLowerCase();

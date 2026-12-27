@@ -15,6 +15,7 @@ import { CacheStore } from "../../core/cache/store.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { BASE, cachedFor, DOC_STALE_S, DOC_TTL, getXml, isNotFound, SOURCE, type RechtspraakError } from "./client.ts";
+import { closedPart } from "../../lib/xml.ts";
 import { attr, elements, firstElement, firstText, plainText, rootElement, text, type XmlElement } from "../../lib/xml-scan.ts";
 
 export interface Relatie {
@@ -114,8 +115,9 @@ const SECTION_TAG = /<(\/?)section\b[^>]*?(\/?)>/g;
  */
 export function sectionsByRole(body: string): Partial<Record<Deel, string>> {
   const out: Partial<Record<Deel, string>> = {};
+  const tags = closedPart(body, ">");
   SECTION_OPEN.lastIndex = 0; // module-level sticky state; this function is synchronous
-  for (let m = SECTION_OPEN.exec(body); m; m = SECTION_OPEN.exec(body)) {
+  for (let m = SECTION_OPEN.exec(tags); m; m = SECTION_OPEN.exec(tags)) {
     const open = m[1] ?? "";
     if (open.endsWith("/")) continue; // <section …/>
     const role = attr(open, "role");
@@ -123,7 +125,7 @@ export function sectionsByRole(body: string): Partial<Record<Deel, string>> {
     SECTION_TAG.lastIndex = SECTION_OPEN.lastIndex;
     let depth = 1;
     let end = body.length;
-    for (let t = SECTION_TAG.exec(body); t; t = SECTION_TAG.exec(body)) {
+    for (let t = SECTION_TAG.exec(tags); t; t = SECTION_TAG.exec(tags)) {
       if (t[2]) continue; // <section/>
       depth += t[1] ? -1 : 1;
       if (depth === 0) {

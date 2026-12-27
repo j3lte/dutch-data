@@ -69,3 +69,8 @@ describe("isFuzzy", () => {
     expect(isFuzzy("fraude", [])).toBe(false);
   });
 });
+
+test("a text full of < is read", () => {
+  expect(isFuzzy("parkeren", [rec(`parkeren ${"<".repeat(300_000)}`)])).toBe(false);
+  expect(isFuzzy("parkeren", [rec(`<p title="parkeren">x</p> ${"<".repeat(300_000)}`)])).toBe(true);
+});

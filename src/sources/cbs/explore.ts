@@ -5,6 +5,7 @@ import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { getJson } from "../../core/http/odata.ts";
 import { norm } from "../../lib/text.ts";
+import { replaceClosed } from "../../lib/xml.ts";
 import { catalog, catalogById, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
 import { CBS, V3_CBS, V3_DERDEN, V4 } from "./http.ts";
 import { getCodes, getDescription, getMeta, gewijzigdOf, type MetaError, type MetaServices } from "./meta.ts";
@@ -284,7 +285,9 @@ function dimCodes(meta: Meta, d: Dim, cl: CodeList, o: { group: string | undefin
   };
 }
 
-const LINK = /<a [^>]*href=['"]([^'"]*)['"][^>]*>([^<]*)<\/a>/g;
+const LINK = /<a ([^<>]*)>([^<]*)<\/a>/g;
+/** The last one, as in `data-href="…" href="…"`. */
+const HREF = /^.*href=['"]([^'"]*)['"]/s;
 const TAG = /<[^>]+>/g;
 const ENTITIES: Readonly<Record<string, string>> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&apos;": "'", "&nbsp;": " " };
 const ENTITY = /&(amp|lt|gt|quot|#39|apos|nbsp);/g;
@@ -310,12 +313,19 @@ export const methodology = Effect.fn("cbs.methodology")(function* (table: string
   return methodologyOf(meta, html, section);
 });
 
-function methodologyOf(meta: Meta, html: string, section: string | undefined): MethodologyResult {
-  const text = html
-    .replace(LINK, "$2 ($1)")
-    .replace(TAG, "")
+/** A table's description as plain text; a link becomes `text (url)`. */
+export function descriptionText(html: string): string {
+  const linked = html.replace(LINK, (link, attrs: string, text: string) => {
+    const href = HREF.exec(attrs)?.[1];
+    return href === undefined ? link : `${text} (${href})`;
+  });
+  return replaceClosed(linked, ">", TAG, "")
     .replace(ENTITY, (e) => ENTITIES[e] ?? e)
     .replace(/\r/g, "");
+}
+
+function methodologyOf(meta: Meta, html: string, section: string | undefined): MethodologyResult {
+  const text = descriptionText(html);
   const parts = text.split(SECTION_SPLIT);
   const secties: string[] = [];
   for (const p of parts) {

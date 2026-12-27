@@ -48,6 +48,12 @@ describe("parseMeta", () => {
   });
 });
 
+test("parseMeta: line breaks before a block, and a block without a range", () => {
+  expect(parseMeta(das().replace("    y {", "\r\n\n\t y {"))).toEqual({ value: META });
+  expect(parseMeta(`x {\n}\n${das()}`)).toEqual({ value: META });
+  for (const part of ["\n", "\nx {"]) expect(parseMeta(`String title "t"${part.repeat(200_000)}`)).toHaveProperty("problem");
+});
+
 describe("cellOf: coordinates are the south-west corner of a cell", () => {
   test.each<[string, number, number, { ix: number; iy: number; xVan: number; yVan: number } | undefined]>([
     ["on a line: the cell east and north of it", 121400, 487300, { ix: 1078, iy: 1488, xVan: 121400, yVan: 487300 }],

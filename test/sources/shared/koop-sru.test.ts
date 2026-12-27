@@ -62,6 +62,12 @@ describe("sruDiagnostic", () => {
   });
 });
 
+test("sruDiagnostic: the first message after a diagnostic", () => {
+  expect(sruDiagnostic("<message>a</message><diagnostic><uri>x</uri></diagnostic><diagnostic><d:message>b</d:message></diagnostic>")).toBe("b");
+  expect(sruDiagnostic("<message>a</message><diagnostic>")).toBeNull();
+  expect(sruDiagnostic("<diagnostic>".repeat(200_000))).toBeNull();
+});
+
 describe("response splitting", () => {
   const xml = "<sru:numberOfRecords>42</sru:numberOfRecords><sru:record>a</sru:record><sru:record>b</sru:record>";
   test("numberOfRecords and splitRecords", () => {
@@ -77,6 +83,11 @@ describe("response splitting", () => {
     expect(r.first(x, "dcterms:title")).toBe("A & B");
     expect(r.first(x, "dcterms:creator")).toBeNull();
   });
+  test("tagReader: tags that are never closed give no text", () => {
+    const r = tagReader(["dcterms:title"] as const);
+    expect(r.all("<dcterms:title>a</dcterms:title><dcterms:title x><dcterms:title>b", "dcterms:title")).toEqual(["a"]);
+    for (const open of ["<dcterms:title>", "<dcterms:title "]) expect(r.all(`${open.repeat(200_000)}>`, "dcterms:title")).toEqual([]);
+  });
 });
 
 describe("parseFacets", () => {
@@ -91,6 +102,12 @@ describe("parseFacets", () => {
     const xml = "<f:facet><f:index>x</f:index><f:terms><f:term><f:actualTerm>a</f:actualTerm><f:count>1</f:count></f:term></f:terms></f:facet><f:facet><f:index>y</f:index><f:terms></f:terms></f:facet>";
     expect(parseFacets(xml)).toEqual([{ index: "x", terms: [{ term: "a", count: 1 }] }, { index: "y", terms: [] }]);
     expect(parseFacets("<sru:numberOfRecords>1</sru:numberOfRecords>")).toEqual([]);
+  });
+  test("facets and terms that are never closed", () => {
+    const first = facetXml("x", [["a", 1]]);
+    expect(parseFacets(`${first}<facet:facet><facet:index>y</facet:index>`)).toEqual([{ index: "x", terms: [{ term: "a", count: 1 }] }]);
+    expect(parseFacets(`${first}${"<facet:facet>".repeat(200_000)}`)).toHaveLength(1);
+    expect(parseFacets(`<facet><index>x</index>${"<term>".repeat(200_000)}</facet>`)).toEqual([{ index: "x", terms: [] }]);
   });
 });
 

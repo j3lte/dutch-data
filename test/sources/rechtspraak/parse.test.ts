@@ -225,6 +225,12 @@ describe("XML helpers", () => {
     const s = sectionsByRole(`<section role="beslissing"/><section role="x"><para>no</para></section><section role="beslissing"><para>a</para></section><section role="beslissing"><para>b</para></section>`);
     expect(s).toEqual({ beslissing: "a\n\nb" });
   });
+  test("sectionsByRole: a section that is never closed runs to the end, an open tag without > is none", () => {
+    expect(sectionsByRole('<section role="beslissing"><para>a</para> b <section')).toEqual({ beslissing: "a\nb <section" });
+    for (const open of ["<section ", "</section "]) {
+      expect(sectionsByRole(`<section role="beslissing"><para>a</para></section>${open.repeat(200_000)}`)).toEqual({ beslissing: "a" });
+    }
+  });
   test("large input stays fast (linear scans)", () => {
     const entry = `<entry><id>ECLI:NL:HR:2024:1</id><title type="text">ECLI:NL:HR:2024:1, Hoge Raad, 01-01-2024, 1</title><summary>s</summary><updated>u</updated></entry>`;
     const feed = `<feed><subtitle>Aantal gevonden ECLI's: 20000</subtitle>${entry.repeat(20_000)}</feed>`;
