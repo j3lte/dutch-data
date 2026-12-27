@@ -9,8 +9,9 @@
  * A bijlage can hold its content outside any `<artikel>` (the lists of the Opiumwet), so every bijlage is a unit of its
  * own too, numbered by its label, after the artikelen: its own text, with a line for each artikel in it.
  */
+import { pushTo } from "../../lib/multimap.ts";
 import { attr, ENTITY_CASE, elements, firstElement, firstText, text } from "../../lib/xml-scan.ts";
-import { decode } from "../../lib/xml.ts";
+import { closedElements, decode, replaceClosed, replaceElements, type ElementPattern } from "../../lib/xml.ts";
 import { BIJLAGE_REF, parseArtikelRef, type ArtikelRef } from "./refs.ts";
 
 export type ArtikelStatus = "geldend" | "vervallen" | "nog niet in werking";
@@ -40,18 +41,19 @@ export interface Toestand {
 }
 
 const TOESTAND_ROOT = /<toestand[\s>]/;
-const LIDNR = /<lidnr\b[^>]*>[\s\S]*?<\/lidnr>/g;
+const LIDNR: ElementPattern = { start: /<lidnr\b/g, close: /<\/lidnr>/g };
 // bron publications and dates (`<meta-data><brondata>…`) inside citeertitel, artikel and lid: never part of the text
 const META = /<meta-data\b[\s\S]*?<\/meta-data>/g;
+const META_END = "</meta-data>";
 // entry/row/br separate too: bare `<entry>a</entry><entry>b</entry>` must not read "ab"
 const BLOCK_OPEN = /<(?:li|al|lijst|entry|row|br)(?=[\s>/])[^>]*>/g;
 const BLOCK_CLOSE = /<\/(?:al|li|lijst|entry|row|kop)>/g;
 // the li number and the al after it stay on one line: "a. text"
 const LI_NR_END = /<\/li\.nr>\s*(?:<al(?=[\s>])[^>]*>)?/g;
 const TAG = /<[^>]+>/g;
-const ROW = /<row(?=[\s>])[^>]*>([\s\S]*?)<\/row>/g;
-const ENTRY = /<entry(?=[\s>/])([^>]*?)(?:\/>|>([\s\S]*?)<\/entry>)/g;
-const TGROUP = /<tgroup(?=[\s>])[^>]*>[\s\S]*?<\/tgroup>/g;
+const ROW: ElementPattern = { start: /<row(?=[\s>])/g, close: /<\/row>/g };
+const ENTRY: ElementPattern = { start: /<entry(?=[\s>/])/g, close: /<\/entry>/g, selfClosing: true };
+const TGROUP: ElementPattern = { start: /<tgroup(?=[\s>])/g, close: /<\/tgroup>/g };
 const COLSPEC = /<colspec(?=[\s/>])[^>]*>/g;
 const WS = /\s+/g;
 const NEWLINES = /\r?\n/;
@@ -62,10 +64,10 @@ const NUMERIC = /^\d+$/;
 const NR_SPLIT = /^(\d+)([a-z]*)$/i;
 const NR_SEPARATOR = /[.:](?=[^.:]*$)/;
 // an artikel never nests in an artikel
-const ARTIKEL_ELEMENT = /<artikel(?=[\s>/])[^>]*?(?:\/>|>[\s\S]*?<\/artikel>)/g;
+const ARTIKEL_ELEMENT: ElementPattern = { start: /<artikel(?=[\s>/])/g, close: /<\/artikel>/g, selfClosing: true };
 /** A bijlage's own kop is its first element; a kop further down heads a part of it. */
 const OWN_KOP = /^\s*<kop(?=[\s>])[^>]*>[\s\S]*?<\/kop>/;
-const KOP_ELEMENT = /<kop(?=[\s>])[^>]*>[\s\S]*?<\/kop>/g;
+const KOP_ELEMENT: ElementPattern = { start: /<kop(?=[\s>])/g, close: /<\/kop>/g };
 const PICTURE = /<(?:plaatje|illustratie)(?=[\s>/])/;
 const ONLY_PICTURES = "(alleen afbeeldingen: zie de link)";
 const NO_TEXT = "(geen tekst in deze versie)";
@@ -89,8 +91,12 @@ export function parseToestand(xml: string, peildatum: string): Toestand {
   const artikelen = elements(xml, "artikel").map((e) => inUnit(parseArtikel(e.open, e.inner, peildatum), owners.get(e.open + e.inner)?.shift()));
   for (const unit of units) artikelen.push(unit);
   const citeEl = firstElement(xml, "citeertitel");
-  const citeertitel = citeEl ? text(citeEl.inner.replace(META, "")) : undefined;
+  const citeertitel = citeEl ? text(withoutMeta(citeEl.inner)) : undefined;
   return citeertitel ? { citeertitel, artikelen } : { artikelen };
+}
+
+function withoutMeta(xml: string): string {
+  return replaceClosed(xml, META_END, META, "");
 }
 
 /** Which bijlage each artikel element stands in: the label of its unit, in document order for equal elements. */
@@ -99,7 +105,7 @@ function ownersOf(bijlagen: readonly { inner: string }[], units: readonly Artike
   bijlagen.forEach((b, i) => {
     for (const e of elements(b.inner, "artikel")) {
       const key = e.open + e.inner;
-      out.set(key, [...(out.get(key) ?? []), units[i]?.label ?? ""]);
+      pushTo(out, key, units[i]?.label ?? "");
     }
   });
   return out;
@@ -157,14 +163,14 @@ function artikelLine(element: string): string {
 
 /** The lines of a bijlage below its own kop; headings on one line each. */
 function bijlageText(body: string): string {
-  const listed = body.replace(ARTIKEL_ELEMENT, artikelLine).replace(KOP_ELEMENT, (kop) => kop.replace(WS, " "));
+  const listed = replaceElements(replaceElements(body, ARTIKEL_ELEMENT, (e) => artikelLine(e.outer)), KOP_ELEMENT, (e) => e.outer.replace(WS, " "));
   const tekst = flatten(listed).join("\n");
   if (tekst) return tekst;
   return PICTURE.test(body) ? ONLY_PICTURES : NO_TEXT;
 }
 
 function parseBijlage(open: string, inner: string, peildatum: string): Artikel {
-  const own = inner.replace(META, "");
+  const own = withoutMeta(inner);
   const kopXml = OWN_KOP.exec(own)?.[0] ?? "";
   const kopNr = firstText(kopXml, "nr");
   const label = attr(open, "label") ?? (kopNr ? `Bijlage ${kopNr}` : "Bijlage");
@@ -230,15 +236,19 @@ function spaceSegment(seg: string): string {
   return m?.[1] && m[2] ? `${m[1]} ${m[2]}` : seg;
 }
 
+/** Columns that a table keeps in place. The widest table in a sample of large laws (2026-12) has 44. */
+const MAX_TABLE_COLUMNS = 256;
+
 /**
  * Where each named column of a table stands, from 0. Real laws repeat a `colnum` for different columns (1, 2, 2): one
- * that does not go up is ignored for the next column.
+ * that does not go up is ignored for the next column, and so is one above the maximum.
  */
 function columnsOf(tgroup: string): Map<string, number> {
   const columns = new Map<string, number>();
   let next = 0;
   for (const [spec] of tgroup.matchAll(COLSPEC)) {
-    const at = Math.max(next, Number(attr(spec, "colnum") ?? 0) - 1 || 0);
+    const colnum = Number(attr(spec, "colnum") ?? 0);
+    const at = Math.min(MAX_TABLE_COLUMNS - 1, Math.max(next, colnum <= MAX_TABLE_COLUMNS ? colnum - 1 : 0));
     const name = attr(spec, "colname");
     if (name) columns.set(name, at);
     next = at + 1;
@@ -248,12 +258,12 @@ function columnsOf(tgroup: string): Map<string, number> {
 
 interface Table {
   columns: ReadonlyMap<string, number>;
-  /** Per column: how many more rows a cell from above covers. */
+  /** Per column, up to the maximum: how many more rows a cell from above covers. */
   held: number[];
 }
 
 function cellText(inner: string): string {
-  return inner.replace(BLOCK_OPEN, " ").replace(BLOCK_CLOSE, " ").replace(WS, " ").trim();
+  return replaceClosed(inner, ">", BLOCK_OPEN, " ").replace(BLOCK_CLOSE, " ").replace(WS, " ").trim();
 }
 
 /**
@@ -273,12 +283,11 @@ function rowLine(cells: string, table: Table): string {
   const line: string[] = [];
   const below: [number, number][] = [];
   let next = 0;
-  for (const m of cells.matchAll(ENTRY)) {
-    const attrs = m[1] ?? "";
+  for (const { attrs, inner } of closedElements(cells, ENTRY)) {
     const [start, end] = spanOf(attrs, table, next);
-    line[start] = cellText(m[2] ?? "");
+    line[start] = cellText(inner);
     const rows = Number(attr(attrs, "morerows") ?? 0);
-    if (rows > 0) for (let c = start; c <= end; c++) below.push([c, rows]);
+    if (rows > 0) for (let c = start; c <= Math.min(end, MAX_TABLE_COLUMNS - 1); c++) below.push([c, rows]);
     next = end + 1;
   }
   table.held.forEach((rows, c) => {
@@ -290,21 +299,16 @@ function rowLine(cells: string, table: Table): string {
 
 function tableLines(xml: string, columns: ReadonlyMap<string, number>): string {
   const table: Table = { columns, held: [] };
-  return xml.replace(ROW, (_, cells: string) => rowLine(cells, table));
+  return replaceElements(xml, ROW, (row) => rowLine(row.inner, table));
 }
 
 /** Inner XML of a lid or artikel → one line per `<al>`/`<li>`, a li's number kept in front ("a. text"). */
 function flatten(inner: string): string[] {
-  const flat = inner
-    .replace(META, "")
-    .replace(LIDNR, "")
-    .replace(LI_NR_END, " ")
-    .replace(TGROUP, (tgroup) => tableLines(tgroup, columnsOf(tgroup)))
-    // rows that stand in no tgroup
-    .replace(ROW, (_, cells: string) => rowLine(cells, { columns: new Map(), held: [] }))
-    .replace(BLOCK_OPEN, "\n")
-    .replace(BLOCK_CLOSE, "\n")
-    .replace(TAG, "");
+  const own = replaceElements(withoutMeta(inner), LIDNR, () => "").replace(LI_NR_END, " ");
+  const tables = replaceElements(own, TGROUP, (tgroup) => tableLines(tgroup.outer, columnsOf(tgroup.outer)));
+  // rows that stand in no tgroup
+  const rows = replaceElements(tables, ROW, (row) => rowLine(row.inner, { columns: new Map(), held: [] }));
+  const flat = replaceClosed(replaceClosed(rows, ">", BLOCK_OPEN, "\n").replace(BLOCK_CLOSE, "\n"), ">", TAG, "");
   const lines: string[] = [];
   for (const raw of decode(flat, ENTITY_CASE).split(NEWLINES)) {
     const line = raw.replace(WS, " ").trim();

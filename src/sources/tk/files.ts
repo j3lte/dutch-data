@@ -17,6 +17,7 @@ import { inputError, isTooLarge, ToolInputError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { NoPdfTextError, PdfText, type PdfResult } from "../../core/pdf-text.ts";
 import { SOURCE_ID, type TkError } from "./odata.ts";
+import { tidyLines } from "../../lib/text.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
 import { readZipEntry, type ZipError } from "../../lib/zip.ts";
 
@@ -24,8 +25,6 @@ import { readZipEntry, type ZipError } from "../../lib/zip.ts";
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
 /** word/document.xml of a long Kamer report is a few MB; anything this large is not a document to read here. */
 export const MAX_DOCX_ENTRY_BYTES = 32 * 1024 * 1024;
-const TRAILING_SPACE = /[ \t]+\n/g;
-const BLANK_LINES = /\n{3,}/g;
 
 export type FileKind = "pdf" | "docx" | "doc" | null;
 
@@ -45,10 +44,6 @@ function pdfResult(text: string, url: string): Effect.Effect<PdfResult, ToolInpu
 function unreadable(what: string, url: string, err: unknown): ToolInputError {
   const why = err instanceof Error ? err.message : String(err);
   return inputError(`could not read the ${what}'s text: ${why}`.slice(0, 300), `Open the file: ${url}`);
-}
-
-function normalise(text: string): string {
-  return text.replace(TRAILING_SPACE, "\n").replace(BLANK_LINES, "\n\n").trim();
 }
 
 // Build-time constant: the bundle sets it to "./pdf.js" (dist/pdf.js, next to dist/dutch-data.js)
@@ -120,7 +115,7 @@ const pdftotextText = Effect.fn("tk.pdftotextText")(
     );
     const path = join(dir, "document.pdf");
     yield* Effect.tryPromise({ try: () => writeFile(path, bytes), catch: asError });
-    return normalise(yield* runPdftotext(command, path));
+    return tidyLines(yield* runPdftotext(command, path));
   },
   Effect.scoped,
 );

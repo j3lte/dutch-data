@@ -4,9 +4,7 @@
  * and server start-up stay small. Runs in-process: ~1 s for a 500-page document.
  */
 import { extractText, getResolvedPDFJS, type getDocumentProxy } from "unpdf";
-
-const TRAILING_SPACE = /[ \t]+\n/g;
-const BLANK_LINES = /\n{3,}/g;
+import { tidyLines } from "../../lib/text.ts";
 
 type PdfDocument = Awaited<ReturnType<typeof getDocumentProxy>>;
 
@@ -45,7 +43,7 @@ export async function readPdf(open: OpenPdf, bytes: Uint8Array, signal?: AbortSi
   try {
     const pdf = await Promise.race([task.promise, aborted]);
     const { text } = await Promise.race([extractText(pdf, { mergePages: true }), aborted]);
-    return text.replace(TRAILING_SPACE, "\n").replace(BLANK_LINES, "\n\n").trim();
+    return tidyLines(text);
   } finally {
     if (stop) signal?.removeEventListener("abort", stop);
     // after an abort stop() has destroyed the task already: don't wait on a teardown the time limit is meant to cut

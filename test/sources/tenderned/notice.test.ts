@@ -117,3 +117,8 @@ describe("parseAmount", () => {
     expect(parseAmount(s)).toBeNull();
   });
 });
+
+test("a tag that is never closed stays as text", () => {
+  expect(noticeText("<p>a</p><b>b</b> <i c")).toBe("a\nb <i c");
+  for (const open of ["<b ", "<b", "</td "]) expect(noticeText(`<p>a</p>${open.repeat(200_000)}`)).toStartWith("a\n");
+});

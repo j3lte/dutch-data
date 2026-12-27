@@ -24,13 +24,14 @@ import {
   type Level,
 } from "./regions.ts";
 import { resolveCategories } from "./selection.ts";
+import { splitSections } from "./text.ts";
 import { base, norm } from "../../lib/text.ts";
+import { replaceClosed } from "../../lib/xml.ts";
 
 const NEXT_UPDATE = /Wanneer komen er nieuwe cijfers\?\s*\n([^\n]+)/;
 const TAGS = /<[^>]+>/g;
 const CR = /\r/g;
 const SECTION_HEAD = /^\d\.\s+[A-Z][A-Z ]+$/;
-const SECTION_SPLIT = /\n\s*(?=\d\.\s+[A-Z][A-Z ]+\n)/;
 const SOORT_CODE = /^\d+(\.\d+)*\s+/;
 const ENTITY = /^[A-Za-z]\w*$/;
 
@@ -88,14 +89,14 @@ function infoOf(t: string, ti: TableInfo, ps: readonly Prop[], dims: readonly Di
 /** Methodology text (TableInfos Description), optionally one numbered section (1 toelichting … 5 meer informatie). */
 export const methodology = Effect.fn("politie.methodology")(function* (table: string, section?: number): PolFn<Record<string, unknown>> {
   const t = yield* politieTable(table);
-  const d = (yield* tableInfo(t)).Description.replace(CR, "").replace(TAGS, "");
+  const d = replaceClosed((yield* tableInfo(t)).Description.replace(CR, ""), ">", TAGS, "");
   return yield* fromPure(() => methodologyOf(t, d, section));
 });
 
 function methodologyOf(t: string, text: string, section: number | undefined): Record<string, unknown> {
   let d = text;
   if (section !== undefined) {
-    const parts = d.split(SECTION_SPLIT);
+    const parts = splitSections(d);
     const hit = parts.find((p) => p.trim().startsWith(`${section}.`) && SECTION_HEAD.test((p.trim().split("\n")[0] ?? "").trim()));
     if (!hit) throw inputError(`${t} has no section ${section}`, "Sections are numbered 1–5; leave section empty for the whole text.");
     d = hit;

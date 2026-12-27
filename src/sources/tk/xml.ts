@@ -4,7 +4,8 @@
  * - WordprocessingML (word/document.xml inside a DOCX)
  * - VLOS stenogram XML (<activiteit> with <parlisid> = Activiteit.Nummer → <woordvoerder>/<interrumpant>)
  */
-import { decode } from "../../lib/xml.ts";
+import { pushTo } from "../../lib/multimap.ts";
+import { closedElements, closedPart, decode, replaceClosed, type ElementPattern } from "../../lib/xml.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
 import { ACTIVITEIT_NR_XML } from "./numbers.ts";
 import type { Verslag, Vergadering } from "./model.ts";
@@ -32,10 +33,10 @@ const AL = /<al>([\s\S]*?)<\/al>/g;
 /** Names in the last <al-groep> of publication XML: a motie's signatories. */
 export function signatories(xml: string): string[] {
   let last: string | undefined;
-  for (const m of xml.matchAll(AL_GROEP)) last = m[1];
+  for (const m of closedPart(xml, "</al-groep>").matchAll(AL_GROEP)) last = m[1];
   if (!last) return [];
   const out: string[] = [];
-  for (const m of last.matchAll(AL)) out.push(decode((m[1] ?? "").replace(TAG, "")).trim());
+  for (const m of closedPart(last, "</al>").matchAll(AL)) out.push(decode(replaceClosed(m[1] ?? "", ">", TAG, "")).trim());
   return out;
 }
 
@@ -192,22 +193,23 @@ export interface Vlos {
   speeches: Speech[];
 }
 
-const tagRes = new Map<string, RegExp>();
+const tagPatterns = new Map<string, ElementPattern>();
 
-/** First <tag>…</tag> content; one compiled RegExp per tag name. */
+/** First <tag>…</tag> content; one compiled pattern per tag name. */
 function tagText(s: string, tag: string): string | undefined {
-  let re = tagRes.get(tag);
-  if (!re) {
-    re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`);
-    tagRes.set(tag, re);
+  let p = tagPatterns.get(tag);
+  if (!p) {
+    p = { start: new RegExp(`<${tag}(?=[\\s>])`, "g"), close: new RegExp(`</${tag}>`, "g") };
+    tagPatterns.set(tag, p);
   }
-  return re.exec(s)?.[1];
+  for (const e of closedElements(s, p)) return e.inner;
+  return undefined;
 }
 
 const PARLISID = /<parlisid>([^<]+)<\/parlisid>/g;
 const ACTIVITEIT_SPLIT = /(?=<activiteit )/;
 const SPEECH_OPEN = /<(woordvoerder|interrumpant)\b[^>]*>/g;
-const SPREKER_ID = /<spreker\b[^>]*\bobjectid="([^"]+)"/;
+const SPREKER_ID = /<spreker\b[^<>]*\bobjectid="([^"]+)"/;
 const SPEAKER_HEADER = /^[^\n]{0,120}:(?:\n|$)/;
 
 /** Activiteit numbers in a VLOS document. */
@@ -242,26 +244,22 @@ function splitActiviteiten(xml: string): ActiviteitPart[] {
 }
 
 /**
- * Indices of every <activiteit> part of one activiteit, in order: a debate resumed after the Regeling van
- * werkzaamheden or a schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A number that is
- * no part's own falls back to the parts that mention it.
+ * A lookup from an activiteit number to the indices of its <activiteit> parts, in order: a debate resumed after the
+ * Regeling van werkzaamheden or a schorsing is a second part with the same number (APB 2025A05180 on 2025-09-17). A
+ * number that is no part's own falls back to the parts that mention it.
  */
-function activiteitPartIndexes(parts: readonly ActiviteitPart[], parlisid: string): number[] {
-  const own: number[] = [];
+function activiteitPartIndexes(parts: readonly ActiviteitPart[]): (parlisid: string) => number[] {
+  const own = new Map<string, number[]>();
+  const mentioned = new Map<string, number[]>();
   parts.forEach((p, i) => {
-    if (p.own === parlisid) own.push(i);
+    if (p.own) pushTo(own, p.own, i);
+    for (const nr of new Set(Array.from(p.body.matchAll(PARLISID), (m) => m[1] ?? ""))) pushTo(mentioned, nr, i);
   });
-  if (own.length) return own;
-  const needle = `<parlisid>${parlisid}</parlisid>`;
-  const mentioned: number[] = [];
-  parts.forEach((p, i) => {
-    if (p.body.includes(needle)) mentioned.push(i);
-  });
-  return mentioned;
+  return (parlisid) => own.get(parlisid) ?? mentioned.get(parlisid) ?? [];
 }
 
 function activiteitParts(parts: readonly ActiviteitPart[], parlisid: string): string[] {
-  return activiteitPartIndexes(parts, parlisid).map((i) => (parts[i] as ActiviteitPart).body);
+  return activiteitPartIndexes(parts)(parlisid).map((i) => (parts[i] as ActiviteitPart).body);
 }
 
 /** One speech segment (from its tag to the next speech tag); null when it has no text. */
@@ -291,7 +289,7 @@ function parseSpeech(seg: string): Speech | null {
 /** Speeches in a piece of VLOS XML, in document order. */
 function speechesIn(body: string): Speech[] {
   const starts: number[] = [];
-  for (const m of body.matchAll(SPEECH_OPEN)) starts.push(m.index);
+  for (const m of closedPart(body, ">").matchAll(SPEECH_OPEN)) starts.push(m.index);
   const speeches: Speech[] = [];
   for (let i = 0; i < starts.length; i++) {
     // a segment runs to the next speech tag: an <interrumpant> nested in a <woordvoerder> ends the latter's text
@@ -357,6 +355,10 @@ function speakerWords(speeches: readonly Speech[]): SpeakerWords[] {
 /** A motion read out (Motietekst) and the chair's note on it ("Zij krijgt nr. …", Motieinfo): not counted as speech. */
 const MOTIE_GROUP = /<alineagroep type="Motie(?:tekst|info)">[\s\S]*?<\/alineagroep>/g;
 
+function withoutMoties(xml: string): string {
+  return replaceClosed(xml, "</alineagroep>", MOTIE_GROUP, "");
+}
+
 /**
  * Words per speaker for every activiteit (2026A…) in a VLOS document, summed over all its own <activiteit> parts (a
  * resumed debate has several); a part counts only for its own number, never for one it merely mentions. An
@@ -364,7 +366,7 @@ const MOTIE_GROUP = /<alineagroep type="Motie(?:tekst|info)">[\s\S]*?<\/alineagr
  */
 export function wordsPerActiviteit(xml: string): Record<string, SpeakerWords[]> {
   const parts = splitActiviteiten(xml);
-  return partWords(parts, (p) => speechesIn(p.body.replace(MOTIE_GROUP, "")));
+  return partWords(parts, (p) => speechesIn(withoutMoties(p.body)));
 }
 
 /** `wordsPerActiviteit` over split parts; `spoken` gives a part's speeches without the motion texts. */
@@ -401,11 +403,12 @@ export function parseVerslag(xml: string): VerslagParse {
   const parts = splitActiviteiten(xml);
   const head = vlosHeader(xml);
   const index: Record<string, number[]> = {};
-  for (const nr of head.activiteiten) index[nr] = activiteitPartIndexes(parts, nr);
+  const indexes = activiteitPartIndexes(parts);
+  for (const nr of head.activiteiten) index[nr] = indexes(nr);
   const speeches = parts.map((p) => speechesIn(p.body));
   // a part without motion text reads the same for the word count: only the others are parsed a second time
   const words = partWords(parts, (p, i) => {
-    const spoken = p.body.replace(MOTIE_GROUP, "");
+    const spoken = withoutMoties(p.body);
     return spoken === p.body ? (speeches[i] as Speech[]) : speechesIn(spoken);
   });
   return { ...head, parts: speeches, index, words };

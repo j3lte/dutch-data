@@ -6,7 +6,7 @@ import { radius } from "../../../src/sources/politie/live.ts";
 import { label, matchCategories, oneCategory, periodFilter, periodGroups } from "../../../src/sources/politie/selection.ts";
 import { pctChange } from "../../../src/lib/numbers.ts";
 import { base, slug, splitList } from "../../../src/lib/text.ts";
-import { cut, pad, strip } from "../../../src/sources/politie/text.ts";
+import { cut, pad, splitSections, strip } from "../../../src/sources/politie/text.ts";
 
 function months(y: number, from: number, to: number): string[] {
   const out: string[] = [];
@@ -90,6 +90,17 @@ describe("OData helpers", () => {
     expect(base("Hengelo (O.)")).toBe("hengelo");
     expect(base("Den Haag")).toBe("'s-gravenhage");
     expect(splitList("Utrecht (PV), Amsterdam,GM0599")).toEqual(["Utrecht (PV)", "Amsterdam", "GM0599"]);
+  });
+
+  test("strip: a tag that is never closed stays", () => {
+    expect(strip("<p>a</p> b <c")).toBe("a b <c");
+    expect(strip(`<p>a</p>${"<".repeat(300_000)}`)).toStartWith("a <<");
+  });
+
+  test("splitSections: before each numbered heading, after its white space", () => {
+    expect(splitSections("Inhoud\n1. TOELICHTING\na\n \n\n 2. DEFINITIES EN\nb\n3. geen kop\nc")).toEqual(["Inhoud", "1. TOELICHTING\na", "2. DEFINITIES EN\nb\n3. geen kop\nc"]);
+    expect(splitSections("a  \n1. KOP\n")).toEqual(["a  ", "1. KOP\n"]);
+    for (const gap of ["\n", "\n ", " "]) expect(splitSections(`a${gap.repeat(100_000)}b\n1. KOP\nc`)).toHaveLength(2);
   });
 
   test("strip, cut, pctChange", () => {

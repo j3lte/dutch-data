@@ -1,5 +1,7 @@
 /** Politie-specific string helpers (no I/O). Shared name, OData and number helpers live in src/lib/. */
 
+import { replaceClosed } from "../../lib/xml.ts";
+
 const SPACES = /\s+/g;
 const TAGS = /<[^>]+>/g;
 const NBSP = /&nbsp;/g;
@@ -13,7 +15,15 @@ export function pad(geoKey: string, code: string): string {
 /** HTML → plain text (api.politie.nl content blocks and opening hours). */
 export function strip(h?: string | null): string | null {
   if (!h) return null;
-  return h.replace(TAGS, " ").replace(NBSP, " ").replace(AMP, "&").replace(SPACES, " ").trim();
+  return replaceClosed(h, ">", TAGS, " ").replace(NBSP, " ").replace(AMP, "&").replace(SPACES, " ").trim();
+}
+
+// a run of white space is tried from its first line break only
+const SECTION_SPLIT = /(?<!\n[^\S\n]*)\n\s*(?=\d\.\s+[A-Z][A-Z ]+\n)/;
+
+/** A table's description, cut before each numbered heading ("2. DEFINITIES"). */
+export function splitSections(text: string): string[] {
+  return text.split(SECTION_SPLIT);
 }
 
 /** Shorten long texts with an ellipsis. */

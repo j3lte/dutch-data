@@ -79,3 +79,12 @@ export function splitList(s: string): string[] {
   if (last) out.push(last);
   return out;
 }
+
+// the lookbehind keeps this linear: a run of spaces is tried from its start only
+const TRAILING_SPACE = /(?<![ \t])[ \t]+\n/g;
+const BLANK_LINES = /\n{3,}/g;
+
+/** Plain text without spaces at line ends and with at most one blank line in a row. */
+export function tidyLines(s: string): string {
+  return s.replace(TRAILING_SPACE, "\n").replace(BLANK_LINES, "\n\n").trim();
+}

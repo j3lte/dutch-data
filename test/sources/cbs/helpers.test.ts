@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { searchTerms } from "../../../src/sources/cbs/catalog.ts";
 import { ageStats, bandShares, pyramidSpec, rankBands, sexSel } from "../../../src/sources/cbs/demography.ts";
-import { rawPage, rawRequest, rawUrl } from "../../../src/sources/cbs/explore.ts";
+import { descriptionText, rawPage, rawRequest, rawUrl } from "../../../src/sources/cbs/explore.ts";
 import { measureOf, v3Properties, type V3DataProperty } from "../../../src/sources/cbs/meta.ts";
 import { pushTo } from "../../../src/lib/multimap.ts";
 import { mergeColumns } from "../../../src/sources/cbs/neighbourhood.ts";
@@ -487,5 +487,24 @@ describe("valued / withoutKeys / codeOf", () => {
     expect(codeOf({ g: "GM1" }, "g", {})).toBe("GM1");
     expect(codeOf({}, "g", { g: "Amsterdam (GM0363)" })).toBe("GM0363");
     expect(codeOf({}, undefined, {})).toBeUndefined();
+  });
+});
+
+describe("descriptionText", () => {
+  test.each([
+    ['a <a href="https://x.nl/y">link</a>.', "a link (https://x.nl/y)."],
+    ["<a class='c' href='u' target='_blank'>t</a>", "t (u)"],
+    ['<a data-href="v" href="u">t</a> <a href="u" data-href="v">t</a>', "t (u) t (v)"],
+    ['<a name="top">t</a> <a href="u"><b>t</b></a>', "t t"],
+    ["<a href=u>t</a>", "t"],
+    ['<a href="u?q=a>b" title="x">t</a> <a>t</a>', "t (u?q=a>b) t"],
+    ["<p>1 &lt; 2 &amp;&nbsp;3</p>\r\n", "1 < 2 & 3\n"],
+    ["a <b>b</b> <i", "a b <i"],
+  ])("%j → %j", (html, want) => {
+    expect(descriptionText(html)).toBe(want);
+  });
+  test("a large text with tags that are never closed", () => {
+    for (const open of ['<a href="', '<a href="u">', "<a ", "<"]) expect(descriptionText(`begin <b>b</b> ${open.repeat(100_000)}`)).toStartWith("begin b ");
+    expect(descriptionText(`<a ${'href="'.repeat(100_001)}>t</a>`)).toBe("t (href=)");
   });
 });

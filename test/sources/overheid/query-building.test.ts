@@ -208,6 +208,7 @@ describe("CSV parsing", () => {
     expect(splitCsvLine("", ",")).toEqual([""]);
     expect(splitCsvLine("a,", ",")).toEqual(["a", ""]);
     expect(splitCsvLine('"open,quote', ",")).toEqual(["open,quote"]);
+    expect(splitCsvLine('a,"b,c",d,e', ",", 2)).toEqual(["a", "b,c"]);
     expect(splitCsvLine('"x"y,z', ",")).toEqual(["xy", "z"]);
   });
   test("line splitter: chunk boundaries, CRLF, quoted newlines, early stop", () => {

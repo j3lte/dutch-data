@@ -11,7 +11,7 @@
 import { Effect } from "effect";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
-import { decode } from "../../lib/xml.ts";
+import { closedElements, decode, type ElementPattern } from "../../lib/xml.ts";
 
 /** Which source asks: its cache file and stats, the breaker key SRU failures count against, and how it names itself. */
 export interface KoopSruCaller {
@@ -33,10 +33,11 @@ const DQUOTE = /"/g;
 const TOKENS = /"([^"]+)"|(\S+)/g;
 const RECORD_SPLIT = /<(?:\w+:)?record>/;
 const NUMBER_OF_RECORDS = /<(?:\w+:)?numberOfRecords>(\d+)</;
-const DIAGNOSTIC = /<(?:\w+:)?diagnostic>[\s\S]*?<(?:\w+:)?message>([^<]*)</;
-const FACET = /<(?:\w+:)?facet>([\s\S]*?)<\/(?:\w+:)?facet>/g;
+const DIAGNOSTIC = /<(?:\w+:)?diagnostic>/;
+const MESSAGE = /<(?:\w+:)?message>([^<]*)</;
+const FACET: ElementPattern = { start: /<(?:\w+:)?facet(?=>)/g, close: /<\/(?:\w+:)?facet>/g };
 const FACET_INDEX = /<(?:\w+:)?index>([^<]*)</;
-const FACET_TERM = /<(?:\w+:)?term>([\s\S]*?)<\/(?:\w+:)?term>/g;
+const FACET_TERM: ElementPattern = { start: /<(?:\w+:)?term(?=>)/g, close: /<\/(?:\w+:)?term>/g };
 const FACET_ACTUAL = /<(?:\w+:)?actualTerm>([^<]*)</;
 const FACET_COUNT = /<(?:\w+:)?count>(\d+)</;
 
@@ -60,7 +61,8 @@ export function termTokens(term: string): string[] {
 
 /** Diagnostic message of an SRU response, if any. */
 export function sruDiagnostic(xml: string): string | null {
-  const m = DIAGNOSTIC.exec(xml);
+  const at = xml.search(DIAGNOSTIC);
+  const m = at < 0 ? null : MESSAGE.exec(xml.slice(at));
   return m ? decode(m[1] ?? "") : null;
 }
 
@@ -82,7 +84,7 @@ export interface TagReader<T extends string> {
 
 /** Readers for a fixed tag list: one regexp per tag, built once. */
 export function tagReader<T extends string>(tags: readonly T[]): TagReader<T> {
-  const res = new Map<T, RegExp>(tags.map((t) => [t, new RegExp(`<${t}(?:\\s[^>]*)?>([^<]*)</${t}>`, "g")]));
+  const res = new Map<T, RegExp>(tags.map((t) => [t, new RegExp(`<${t}(?:\\s[^<>]*)?>([^<]*)</${t}>`, "g")]));
   const all = (x: string, tag: T): string[] => {
     const re = res.get(tag) as RegExp;
     const out: string[] = [];
@@ -105,14 +107,13 @@ export interface Facet {
 /** Facet counts of a response requested with `facetLimit` (namespace prefixes vary like the diagnostic's). */
 export function parseFacets(xml: string): Facet[] {
   const out: Facet[] = [];
-  for (const f of xml.matchAll(FACET)) {
-    const body = f[1] ?? "";
+  for (const { inner: body } of closedElements(xml, FACET)) {
     const index = FACET_INDEX.exec(body)?.[1];
     if (!index) continue;
     const terms: FacetTerm[] = [];
-    for (const t of body.matchAll(FACET_TERM)) {
-      const term = FACET_ACTUAL.exec(t[1] ?? "")?.[1];
-      const count = FACET_COUNT.exec(t[1] ?? "")?.[1];
+    for (const { inner } of closedElements(body, FACET_TERM)) {
+      const term = FACET_ACTUAL.exec(inner)?.[1];
+      const count = FACET_COUNT.exec(inner)?.[1];
       if (term !== undefined && count !== undefined) terms.push({ term: decode(term), count: Number(count) });
     }
     out.push({ index: decode(index), terms });

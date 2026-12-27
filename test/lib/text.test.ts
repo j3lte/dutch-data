@@ -1,6 +1,6 @@
 /** Source-agnostic name/string helpers (src/lib/text.ts). */
 import { describe, expect, test } from "bun:test";
-import { aliasPhrases, base, escapeRegExp, norm, normQuotes, placeAlias, slug, splitList } from "../../src/lib/text.ts";
+import { aliasPhrases, base, escapeRegExp, norm, normQuotes, placeAlias, slug, splitList, tidyLines } from "../../src/lib/text.ts";
 
 describe("norm", () => {
   test.each([
@@ -110,5 +110,22 @@ describe("aliasPhrases", () => {
     ["frieslandlaan", "frieslandlaan"],
   ])("%s", (input, want) => {
     expect(aliasPhrases(input)).toBe(want);
+  });
+});
+
+describe("tidyLines", () => {
+  test.each([
+    ["a  \t\nb", "a\nb"],
+    ["a\n\n\n\nb", "a\n\nb"],
+    ["a\n  \n \t\n\nb", "a\n\nb"],
+    ["  a b  c \n", "a b  c"],
+    ["a \r\nb", "a \r\nb"],
+    ["", ""],
+  ])("%j → %j", (s, want) => {
+    expect(tidyLines(s)).toBe(want);
+  });
+  test("a long run of spaces inside a line stays", () => {
+    const line = `a${" ".repeat(300_000)}b`;
+    expect(tidyLines(`${line}  \n`)).toBe(line);
   });
 });

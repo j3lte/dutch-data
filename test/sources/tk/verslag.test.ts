@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { parsedVerslag, verslagWords } from "../../../src/sources/tk/documents.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { parseVerslag, parseVlos, verslagSpeeches, wordsPerActiviteit } from "../../../src/sources/tk/xml.ts";
+import { parseVerslag, parseVlos, signatories, verslagSpeeches, wordsPerActiviteit } from "../../../src/sources/tk/xml.ts";
 import { json, text } from "../../support/effect.ts";
 import { Effect } from "effect";
 import { call, mock, run, useSession } from "./harness.ts";
@@ -205,5 +205,26 @@ describe("the cached parse keeps every speech once", () => {
     }
     // the preamble and three activiteit parts, plus the one with the motion
     expect(splits).toBe(5);
+  });
+});
+
+describe("a verslag with elements that are never closed", () => {
+  const SPEECH = '<woordvoerder><spreker a="1" objectid="p1"><verslagnaam>X</verslagnaam></spreker><tekst><alinea>a b</alinea></tekst></woordvoerder>';
+  const HEAD = "<activiteit a><parlisid>2026A00001</parlisid>";
+  test.each(["<woordvoerder ", "<spreker>", "<spreker ", "<tekst>", "<titel ", "<fractie>", '<alineagroep type="Motietekst">', "<"])("the speech before many %j is read", (open) => {
+    const v = parseVerslag(`${HEAD}${SPEECH}<x>${open.repeat(100_000)}`);
+    expect(v.parts.flat()[0]).toMatchObject({ spreker: "X", persoon: "p1", tekst: "a b" });
+    expect(v.words["2026A00001"]).toMatchObject([{ naam: "X", woorden: 2 }]);
+  });
+  test("signatories come from the last closed al-groep", () => {
+    expect(signatories("<al-groep><al>A</al></al-groep><al-groep><al>B <b>C</b></al><al>D</al><al>E</al-groep><al-groep><al>F</al>")).toEqual(["B C", "D"]);
+    for (const open of ["<al-groep>", "<al>", "<b"]) expect(signatories(`<al-groep><al>A</al>${open.repeat(100_000)}</al-groep>`)).toEqual(["A"]);
+  });
+  test("the index: a part's own number first, else the parts that mention it", () => {
+    const v = parseVerslag(
+      "<activiteit a><parlisid>2026A00001</parlisid><parlisid>2026A00002</parlisid><parlisid>2026A00003</parlisid><parlisid>2026A00003</parlisid></activiteit>" +
+        "<activiteit b><parlisid>2026A00002</parlisid><parlisid>2026A00003</parlisid></activiteit><activiteit c><parlisid>2026A00001</parlisid></activiteit>",
+    );
+    expect(v.index).toEqual({ "2026A00001": [0, 2], "2026A00002": [1], "2026A00003": [0, 1] });
   });
 });

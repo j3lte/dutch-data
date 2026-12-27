@@ -291,3 +291,49 @@ describe("a table with odd column names keeps every cell", () => {
     expect(table(specs, cells)).toBe("a | b | c");
   });
 });
+
+describe("elements that are never closed", () => {
+  function law(body: string): string {
+    return `<toestand><artikel><kop><nr>1</nr></kop><al>begin</al>${body}</artikel></toestand>`;
+  }
+  test.each([
+    ["row", "<row><entry>a</entry>", "begin\na"],
+    ["entry", "<row><entry>a</entry><entry>b</row>", "begin\na"],
+    ["lidnr", "<lidnr>1</lidnr><lidnr>2<al>a</al>", "begin\n2\na"],
+    ["meta-data", "<meta-data>x</meta-data>a<meta-data>b", "begin\nab"],
+    ["a tag", "a<al b", "begin\na<al b"],
+  ])("%s", (_name, body, want) => {
+    expect(parseToestand(law(body), PEIL).artikelen[0]?.tekst).toBe(want);
+  });
+
+  test.each(["<row>", "<row ", "<entry>", "<entry ", "<tgroup>", "<lidnr>", "<meta-data>", "<al ", "<"])("a large document of %j is read", (open) => {
+    for (const body of [open.repeat(200_000), `<row>${open.repeat(200_000)}</row>`]) {
+      expect(parseToestand(law(body), PEIL).artikelen[0]?.tekst).toStartWith("begin");
+      expect(parseToestand(`<toestand><bijlage><al>begin</al>${body}</bijlage></toestand>`, PEIL).artikelen[0]?.tekst).toStartWith("begin");
+    }
+  });
+  test.each(["<kop>", "<kop ", "<artikel>", "<artikel "])("a large bijlage of %j is read", (open) => {
+    expect(parseToestand(`<toestand><bijlage><al>begin</al>${open.repeat(200_000)}</bijlage></toestand>`, PEIL).artikelen.at(-1)?.tekst).toStartWith("begin");
+  });
+  test("a table's columns go by its cells, however high it numbers them", () => {
+    function table(specs: string, rows: string): string {
+      return parseToestand(law(`<tgroup>${specs}${rows}</tgroup>`), PEIL).artikelen[0]?.tekst ?? "";
+    }
+    const high = '<colspec colname="a" colnum="900000000"/><colspec colname="b" colnum="1e400"/><colspec colname="c"/>';
+    expect(table(high, '<row><entry colname="a">x</entry><entry colname="c">y</entry></row>')).toBe("begin\nx | | y");
+    expect(table(high, '<row><entry namest="a" nameend="c" morerows="900000000">x</entry></row><row><entry>y</entry></row>')).toBe("begin\nx\n| | | y");
+    const n = 2_000;
+    const specs = Array.from({ length: n }, (_, i) => `<colspec colname="k${i}"/>`).join("");
+    const last = table(specs, `<row><entry colname="k${n - 1}">x</entry></row>`.repeat(n)).split("\n");
+    expect(last).toHaveLength(n + 1);
+    expect(last[n]?.length).toBeLessThan(1_000);
+    const wide = table("", `<row>${'<entry morerows="9">x</entry>'.repeat(n)}</row><row><entry>y</entry></row>`).split("\n");
+    expect(wide[1]?.split(" | ")).toEqual(Array(n).fill("x"));
+    expect(wide[2]?.length).toBeLessThan(1_000);
+  });
+  test("equal artikelen in several bijlagen each keep their own", () => {
+    const same = "<artikel><kop><nr>1</nr></kop><al>a</al></artikel>";
+    const t = parseToestand(`<toestand><bijlage label="Bijlage A">${same}${same}</bijlage><bijlage label="Bijlage B">${same}</bijlage></toestand>`, PEIL);
+    expect(t.artikelen.filter((a) => a.nr === "1").map((a) => a.pad)).toEqual(["Bijlage A", "Bijlage A", "Bijlage B"]);
+  });
+});

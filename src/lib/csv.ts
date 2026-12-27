@@ -1,11 +1,14 @@
 /** CSV line splitting, shared by the sources that read downloads. */
 
-/** Split one logical CSV line (RFC 4180 quoting: "" inside quotes is a quote). Slices, no per-character concat. */
-export function splitCsvLine(line: string, d: string): string[] {
+/**
+ * Split one logical CSV line (RFC 4180 quoting: "" inside quotes is a quote), its first `max` fields. Slices, no
+ * per-character concat.
+ */
+export function splitCsvLine(line: string, d: string, max = Number.POSITIVE_INFINITY): string[] {
   const out: string[] = [];
   const n = line.length;
   let i = 0;
-  for (;;) {
+  while (out.length < max) {
     if (line.charCodeAt(i) === 34 /* " */) {
       const parts: string[] = [];
       let j = i + 1;
@@ -43,4 +46,5 @@ export function splitCsvLine(line: string, d: string): string[] {
       i = next + 1;
     }
   }
+  return out;
 }
