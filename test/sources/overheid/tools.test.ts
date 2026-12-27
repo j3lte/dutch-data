@@ -245,6 +245,11 @@ describe("catalog tools", () => {
     const r = (await call("overheid_catalog_overview", {}, () => json({ success: true, result: { count: 9, results: [], search_facets: facets } }))) as Record<string, unknown>;
     for (const k of ["organisaties", "licenties"]) expect(JSON.stringify(r[k]), k).toBe('{"__proto__":5,"constructor":3,"cbs":1}');
   });
+  test("overheid_catalog_overview: facets with the same label are added up", async () => {
+    const items = [{ name: "http://publications.europa.eu/resource/authority/file-type/WFS_SRVC", count: 7 }, { name: "CSV", count: 4 }, { name: "WFS", count: 2 }];
+    const r = (await call("overheid_catalog_overview", {}, () => json({ success: true, result: { count: 13, results: [], search_facets: { res_format: { items } } } }))) as Record<string, unknown>;
+    expect(r.formaten).toEqual({ WFS: 9, CSV: 4 });
+  });
   test("overheid_catalog_overview: facets as name → count", async () => {
     const r = await call("overheid_catalog_overview", {}, () =>
       json({
