@@ -367,7 +367,7 @@ describe("bodemPlace", () => {
     test("the ground around lies higher, as beside a dike: below 0 is explained", async () => {
       const partly = await at(RN, { ...RN_LAYERS, dtm_05m: ground({ N: "0.65", S: "6.64" }), dsm_05m: raster("5.92") });
       expect(partly.oppervlak).toMatchObject({ bovenMaaiveldMinM: -0.72, bovenMaaiveldMaxM: 5.27 });
-      expect(all(partly.oppervlak)).toContain("Below 0: the ground that was subtracted is higher");
+      expect(all(partly.oppervlak)).toContain("bovenMaaiveldMinM is below 0: the highest ground around the point is above this surface");
       const own = await at(RN, { ...RN_LAYERS, dtm_05m: raster("3.5"), dsm_05m: raster("3.1") });
       expect(own.oppervlak.bovenMaaiveldM).toBe(-0.4);
       expect(all(own.oppervlak)).toContain("Below 0");

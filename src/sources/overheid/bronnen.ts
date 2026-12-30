@@ -259,18 +259,38 @@ const PIPES = ["kabel", "kabels", "leidingen", "cables"];
 function phrases(asks: readonly string[], which: readonly string[], things: readonly string[]): string[] {
   return asks.flatMap((a) => which.flatMap((w) => things.map((t) => `${a} ${w} ${t}`)));
 }
+const WHICH = ["het", "dit", "dat", "een", "mijn", "ons", "de", "die", "deze", "onze"];
+const WHICH_EN = ["the", "this", "that", "a", "my", "our"];
+const OBJECTS = ["gebouw", "pand", "huis", "woning", "flat", "flatgebouw", "kantoorgebouw", "toren", "kerk", "kerktoren", "monument", "boom"];
+const OBJECTS_EN = ["building", "house", "flat", "tower", "church", "tree"];
 /** How high something stands at a place, from the surface model of the AHN: the BAG has no heights. */
 const OBJECT_HEIGHT = [
-  ...phrases(["hoe hoog is", "hoogte van"], ["het", "dit", "een", "mijn", "de", "die", "deze"], ["gebouw", "pand", "huis", "woning", "flat", "toren", "boom"]),
-  ...phrases(["how tall is", "how high is", "height of"], ["the", "this", "a", "my"], ["building", "house", "tower", "tree"]),
+  // without "is" for the word order of "weet je hoe hoog dit gebouw is"
+  ...phrases(["hoe hoog is", "hoe hoog", "hoogte van"], WHICH, OBJECTS),
+  ...phrases(["hoe hoog zijn", "hoe hoog", "hoogte van"], ["de", "die", "deze"], ["gebouwen", "panden", "huizen", "woningen", "flats", "torens", "bomen"]),
+  ...phrases(["how tall is", "how high is", "how tall", "how high", "height of"], WHICH_EN, OBJECTS_EN),
   "hoogte gebouw", "steekt het gebouw", "tree height", "ahn surface model", "digital surface model", "actueel hoogtebestand",
 ];
-const OBJECT_HEIGHT_WORDS = ["gebouwhoogte", "gebouwhoogtes", "boomhoogte", "boomhoogtes", "dsm"];
-/** Beside a height these ask for a rule, a paper, an amount of money or an average, not for the height at one point. */
+const OBJECT_HEIGHT_WORDS = ["gebouwhoogte", "gebouwhoogtes", "boomhoogte", "boomhoogtes"];
+/** The most a plan allows. */
+const ALLOWED_HEIGHT = [
+  ...phrases(["maximale hoogte van", "max hoogte van", "toegestane hoogte van"], WHICH, OBJECTS),
+  ...phrases(["maximum height of", "max height of", "permitted height of", "allowed height of"], WHICH_EN, OBJECTS_EN),
+];
+const RULINGS_AND_LAWS = [
+  "rechtspraak", "volgens de rechter", "zegt de rechter", "rechtbank", "uitspraak", "uitspraken", "vonnis", "arrest", "jurisprudentie", "court ruling", "court rulings", "case law",
+  "wet", "wettelijk", "wettelijke", "wetboek", "burenrecht", "law",
+];
+/**
+ * Beside a height these ask for a rule, a paper, an amount of money or an average, not for the height at one point.
+ * No bare word that is also in a street name (Max Euweplein) or beside a real height ("het huis dat ik huur").
+ */
 const NOT_MEASURED = [
-  "max", "maximaal", "maximale", "maximum", "toegestaan", "toegestane", "allowed", "permitted", "legal", "mag", "regels", "rules", "bouwbesluit", "wet", "wettelijk", "wettelijke", "law", "erfgrens", "kapvergunning",
-  "rechtspraak", "rechter", "uitspraak", "uitspraken", "vonnis", "court", "motie", "moties", "raadsvoorstel", "raadsvoorstellen", "gemeenteraad", "raadsvragen", "kamervragen", "bezwaar", "monument", "rijksmonument",
-  "woz", "gewaardeerd", "getaxeerd", "belast", "verzekerd", "hypotheek", "huur", "tax", "taxed", "rent", "mortgage",
+  "max hoogte", "max height", "maximaal", "maximale", "maximum", "toegestaan", "toegestane", "allowed", "permitted", "legal", "mag bouwen", "mag ik bouwen", "mag zijn", "mag worden",
+  "regels", "rules", "regulations", "zoning", "bouwbesluit", "erfgrens", "kapvergunning", ...RULINGS_AND_LAWS,
+  "motie", "moties", "debat", "raadsvoorstel", "raadsvoorstellen", "raadsbesluit", "gemeenteraad", "raadsvragen", "kamervragen", "bezwaar", "besluit", "besluiten", "bekendmaking", "bekendmakingen", "verordening", "apv", "aanbesteding", "aanbestedingen",
+  ...PRICE, "geprijsd", "waarde", "value", "woz", "gewaardeerd", "getaxeerd", "belast", "verzekerd", "verzekering", "hypotheek", "de huur", "huur van", "huurprijs", "kosten", "servicekosten", "energierekening", "toeslag",
+  "tax", "taxed", "the rent", "mortgage", "cost", "costs", "insurance", "bill",
   "gemiddeld", "gemiddelde", "average", "gemeenten", "municipalities", "per gemeente", "per wijk", "per buurt", "per provincie", "per municipality",
 ];
 /** What a plan or permit allows is a rule. */
@@ -412,9 +432,12 @@ export const BRONNEN: readonly Bron[] = [
     naam: "Omgevingswet (DSO) en Ruimtelijke plannen",
     beheerder: "Kadaster (DSO-LV)",
     wat: "Welke bouw- en omgevingsregels op een plek gelden: omgevingsplan, omgevings- en waterschapsverordening, omgevingsvisies, ontwerpen ter inzage en de oude bestemmingsplannen met bestemming, bouwvlak en maximale hoogtes. Geen juridisch advies.",
-    trefwoorden: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "bestemmingsplan", "bestemmingsplannen", "bestemming", "omgevingsverordening", "waterschapsverordening", "omgevingsvisie", "bouwregels", "bouwvlak", "bouwhoogte", "goothoogte", "maximale hoogte van het gebouw", "maximale hoogte van een gebouw", "toegestane hoogte van het gebouw", "toegestane hoogte van een gebouw", "ruimtelijke plannen", "vergunning voor de bouw", "omgevingsloket", "dso"],
+    trefwoorden: ["omgevingswet", "omgevingsplan", "omgevingsplannen", "bestemmingsplan", "bestemmingsplannen", "bestemming", "omgevingsverordening", "waterschapsverordening", "omgevingsvisie", "bouwregels", "bouwvlak", "bouwhoogte", "goothoogte", ...ALLOWED_HEIGHT, "ruimtelijke plannen", "vergunning voor de bouw", "omgevingsloket", "dso"],
     heleWoorden: ["zoning", "zoning plan", "zoning plans", "building height", "building rules", "environment and planning act", "environmental plan", "environmental plans", "land use plan", "land use plans"],
-    tellenNiet: [{ trefwoorden: ["vergunning voor de bouw"], bij: OTHER_SUBJECT }],
+    tellenNiet: [
+      { trefwoorden: ["vergunning voor de bouw"], bij: OTHER_SUBJECT },
+      { trefwoorden: ALLOWED_HEIGHT, bij: RULINGS_AND_LAWS },
+    ],
     api: {
       type: "REST (JSON), twee API's",
       basis: "https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8 · https://ruimte.omgevingswet.overheid.nl/ruimtelijke-plannen/api/opvragen/v4",

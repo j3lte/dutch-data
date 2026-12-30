@@ -481,6 +481,9 @@ describe("routing to the BRO (bodem)", () => {
     "maximale bouwhoogte boven maaiveld",
     "maximale hoogte van het gebouw",
     "toegestane hoogte van een gebouw",
+    "maximale hoogte van dit gebouw",
+    "max hoogte van het gebouw",
+    "maximum height of a building",
     "maaiveldhoogte in het omgevingsplan",
     "bouwhoogte ten opzichte van het maaiveld volgens het bestemmingsplan",
   ])("a height in a plan is dso's: %s", (q) => {
@@ -512,6 +515,18 @@ describe("routing to the BRO (bodem)", () => {
     "Hoeveel meter steekt het gebouw aan Leuvehaven 80 in Rotterdam boven de grond uit?",
     "tree height",
     "how high is my house",
+    "Hoe hoog is het gebouw aan het Max Euweplein 1 in Amsterdam?",
+    "hoogte van het gebouw monument Domtoren",
+    "hoe hoog is dit monument",
+    "hoe hoog is het huis dat ik huur",
+    "hoe hoog is het gebouw aan de Rechter Rottekade 1",
+    "Mag ik weten: hoe hoog is dit gebouw?",
+    "weet je hoe hoog dit gebouw is",
+    "can you tell me how tall this building is",
+    "How tall is that building?",
+    "hoe hoog zijn de gebouwen rond Dam 1",
+    "hoogte van de bomen in mijn straat",
+    "hoe hoog is de kerktoren",
     "AHN surface model",
   ])("the height of what stands at a place is bodem's, not the BAG's: %s", (q) => {
     expect(route(q)[0]?.bron.id).toBe("bodem");
@@ -526,13 +541,34 @@ describe("routing to the BRO (bodem)", () => {
     "motie over de hoogte van het gebouw",
     "raadsvoorstel hoogte van het gebouw",
     "hoe hoog is mijn huis gewaardeerd WOZ",
-    "hoogte van het gebouw monument Domtoren",
+    "how high is the house price in Utrecht",
+    "height of the house price index",
+    "how high is my house insurance",
+    "hoe hoog is mijn huis in waarde",
+    "hoe hoog is de woning huurprijs",
+    "uitstoot DSM Geleen",
+    "DSM-5 diagnose adhd",
+    "jurisprudentie hoogte van een boom",
+    "arrest over de hoogte van een gebouw",
+    "debat over de hoogte van het gebouw",
+    "raadsbesluit hoogte van het gebouw",
+    "welke verordening regelt de hoogte van een boom",
+    "aanbesteding hoogte van het gebouw",
+    "height of a building zoning",
+    "hoogte van een gebouw die ik mag bouwen",
     "kapvergunning hoogte van de boom",
     "permitted height of a building",
     "hoogte van een gebouw in het Bouwbesluit",
     "surface model of precipitation",
   ])("not a height at one place: %s", (q) => {
     expect(route(q).map((m) => m.bron.id)).not.toContain("bodem");
+  });
+  test.each([
+    ["rechtspraak maximale hoogte van een gebouw", "rechtspraak"],
+    ["wet maximale hoogte van een gebouw", "wetten"],
+    ["how high is the house price in Utrecht", "cbs"],
+  ])("a ruling, a law or a price about a height: %s is for %s", (q, id) => {
+    expect(route(q)[0]?.bron.id).toBe(id);
   });
   test("a dataset on publiek.broservices.nl names the bodem tools", () => {
     const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000013726"] };

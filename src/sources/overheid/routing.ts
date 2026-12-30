@@ -259,7 +259,7 @@ function compareMatches(a: Routed, b: Routed): number {
 
 /**
  * Score registry sources against the question's words. Multi-word keywords match as phrases.
- * Nested loops over sources × keywords × question words: all three are small constants (~35 sources, a few dozen keywords,
+ * Nested loops over sources × keywords × question words: all three are small constants (~35 sources, a few dozen to some hundreds of keywords,
  * a sentence's words), independent of data size. So are the hits of one source: at most the words of the sentence.
  */
 export function route(q: string, ws: readonly string[] = terms(q)): Routed[] {

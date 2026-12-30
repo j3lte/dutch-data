@@ -46,6 +46,7 @@ const SURFACE_GAP = "no height at this point: the AHN surface model has none on 
 // the version and years are those of the WMS (its capabilities); a live test fails when PDOK moves to a newer AHN
 const NOTE_SURFACE = "The height of one cell of 0.5 m, with buildings, trees and bridges: not the highest point of the building or tree. The model does not say what stands there. AHN4, flown in 2020-2022: what was built later is missing, what was demolished later is still in it.";
 const NOTE_BELOW = "Below 0: the ground that was subtracted is higher than this surface, so this is not the height of what stands here.";
+const NOTE_MIN_BELOW = "bovenMaaiveldMinM is below 0: the highest ground around the point is above this surface, so neither bound is a reliable height of what stands here.";
 const NEXT_STEP = "bodem_place at a point in the street beside it gives a maaiveld.mNAP to subtract from mNAP.";
 const NO_ABOVE = "No height above ground:";
 const RING_TEXT = "Ground at 25 m north, east, south and west: around the point, not at it.";
@@ -420,7 +421,7 @@ function aboveGround(surface: number, ground: GroundBlock): { above: Above; note
   if (near?.minMNAP !== undefined && near.maxMNAP !== undefined) {
     const min = round(surface - near.maxMNAP, 2);
     const max = round(surface - near.minMNAP, 2);
-    return { above: { bovenMaaiveldMinM: min, bovenMaaiveldMaxM: max, maaiveldVan: "omgeving" }, notes: [aroundNote(near), ...(min < 0 ? [NOTE_BELOW] : [])] };
+    return { above: { bovenMaaiveldMinM: min, bovenMaaiveldMaxM: max, maaiveldVan: "omgeving" }, notes: [aroundNote(near), ...(min < 0 ? [NOTE_MIN_BELOW] : [])] };
   }
   const why = ground.fout || near?.fout ? "the ground height could not be read." : `there is no ground height at the point or ${RING_M} m around it. ${NEXT_STEP}`;
   return { above: {}, notes: [`${NO_ABOVE} ${why}`] };

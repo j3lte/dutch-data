@@ -142,8 +142,8 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
 - **254 cm** is the highest value the model raster gives: report it as "254 cm or deeper".
 - **Grondwatertrap** is a class from Ia (groundwater close to the surface all year) to VIIId (deep), from the same model.
 - **No value:** the groundwater model covers the unpaved, unbuilt land: built-up area, roads, open water, deep
-  groundwater, verges or landfill give no value. "Bebouwd gebied" and "Water" come from the soil map. The AHN ground model has no
-  value under buildings, bridges and dense trees, or on water; a nearby range is shown apart.
+  groundwater, verges or landfill give no value. "Bebouwd gebied" and "Water" come from the soil map. The AHN
+  ground model has no value under buildings, bridges and dense trees, or on water; a nearby range is shown apart.
 - **`oppervlak`** is one cell of the AHN surface model: a plant room, a lower roof or a tree over the point changes it,
   and the model does not say what stands there. A cell mixes the laser hits in it, so an open tree crown can read lower.
   It is AHN4, flown in 2020-2022: what was built later is missing (0 m above ground can be a newer building), and what

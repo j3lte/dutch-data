@@ -58,8 +58,8 @@ dutch-data bodem place "Domplein 29, Utrecht"
 Answer on 2026-12-30: the soil map has no soil here, because it is built-up area ("Bebouwd gebied"), and the
 groundwater depth model has no value either. The height model (AHN) has no ground height at the address point, which
 is in a building. Ground around it, at 25 m, lies between 4.75 and 5.55 m NAP (2 of 4 points had a value). The
-surface model has 21.63 m NAP at the address point, so the building is 16.08 to 16.88 m above that ground there. Sources:
-Wageningen Environmental Research (2025), Bodemkaart van Nederland and Model Grondwaterspiegeldiepte, CC BY 4.0; AHN,
+surface model has 21.63 m NAP at the address point, so the building is 16.08 to 16.88 m above that ground there.
+Sources: Wageningen Environmental Research (2025), Bodemkaart van Nederland and Model Grondwaterspiegeldiepte, CC BY 4.0; AHN,
 CC0; all via PDOK.
 
 The maps say nothing about the soil under a built-up address, so look for drillings nearby (`dutch-data bodem nearby
