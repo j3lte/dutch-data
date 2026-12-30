@@ -4,12 +4,12 @@
 
 # BRO (ondergrond) (`bodem`)
 
-BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP.
+BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), drillings with layers, groundwater levels, TNO's 3D model GeoTOP, and download links of the AHN point cloud.
 
 - Official site: <https://www.broloket.nl>
-- Licence: [CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
+- Licence: [CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
 - API key: no
-- Tools: 5
+- Tools: 6
 - Skill: [bodem](https://github.com/j3lte/dutch-data/blob/main/skills/bodem/SKILL.md)
 - [All sources](README.md)
 
@@ -17,7 +17,9 @@ BRO subsurface: soil map, groundwater depth and the height of the ground, a buil
 
 The licence link above is that of CC0. The soil map and the groundwater depth model are
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.nl): name "Wageningen Environmental Research (2025)" when
-you use them, as the `bron` of the answer does.
+you use them, as the `bron` of the answer does. The heights come from AHN4, which is CC0. The point cloud files of AHN5
+and AHN6 are CC BY 4.0 and those of AHN2 to AHN4 are CC0, as the
+[tile viewer of the AHN](https://basisdata.nl/hwh-ahn/AUX/bladwijzer/index.html) states (read on 2026-12-30).
 
 ### Terms of GeoTOP
 
@@ -45,7 +47,8 @@ Geologische Dienst Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart;
 - Which soil drillings were done near Domplein 29 in Utrecht, and what layers were found in drilling BHR000000378640?
   (`bodem_nearby`, `bodem_drilling`)
 - How high was the groundwater in series GLD000000013726 in 2022? (`bodem_groundwater`)
-- Which layers of clay, peat and sand does TNO's model give under Dam 1 in Amsterdam, down to 30 m? (`bodem_geotop`)
+- Which layers of clay, peat and sand does TNO's model give under Dam 1 in Amsterdam, down to 30 m, and where can I
+  download the AHN laser points of that spot? (`bodem_geotop`, `bodem_pointcloud`)
 
 ## Sample answers
 
@@ -93,6 +96,9 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 - Under a building the ground is not measured. The height above ground is then a range, against the ground at up to four
   points 25 m around it: the answer says how many had a value. On a slope or beside a quay that ground can differ from
   the ground at the building, and the result can even be below 0. In the middle of a large block there may be none.
+- `bodem_pointcloud` gives links and never reads the points. The files are on the download server that
+  [ahn.nl](https://www.ahn.nl/dataroom) links to. AHN6 comes out in parts: the files of 2025 and 2026 are there, those of
+  2027 are not yet, and their names are not known.
 - The BRO holds what was delivered to it. No hit does not mean that nobody ever investigated the place.
 - Drillings, CPTs and wells are measurements at a stated distance, not the ground under the address.
 - A search circle with more than 2000 objects is refused. Use a smaller radius.
@@ -128,6 +134,7 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 | [`bodem_groundwater`](#bodem_groundwater) | Groundwater levels of one well (BRO) |
 | [`bodem_drilling`](#bodem_drilling) | Soil layers of one drilling (BRO) |
 | [`bodem_geotop`](#bodem_geotop) | Soil layers expected under a point (GeoTOP model) |
+| [`bodem_pointcloud`](#bodem_pointcloud) | Download links of the AHN laser points (LAZ) at a point |
 
 ### `bodem_place`
 
@@ -199,5 +206,17 @@ dutch-data bodem geotop <locatie> [flags]
 |---|---|---|---|---|
 | `locatie` | `--locatie` | string | required | Address with number, or 'lat,lon'. |
 | `diepteM` | `--diepte-m` | integer, 1–160 | `30` | Depth in m below the top of the model. |
+
+### `bodem_pointcloud`
+
+AHN puntenwolk (point cloud, lidar, LAZ/COPC): official download link, size, flight years and licence per AHN version for the square km of one address or point. Links only, never the points. One height of the ground or a building: bodem_place.
+
+```text
+dutch-data bodem pointcloud <locatie> [flags]
+```
+
+| Parameter | CLI flag | Type | Default | Description |
+|---|---|---|---|---|
+| `locatie` | `--locatie` | string | required | Address with number, or 'lat,lon'. |
 
 <!-- reference:end -->

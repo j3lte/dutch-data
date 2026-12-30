@@ -1,6 +1,6 @@
 ---
 name: bodem
-description: "Soil, groundwater, subsurface and heights at a place in the Netherlands, from the BRO (Basisregistratie Ondergrond) and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, measured levels of monitoring wells (peilbuis), drillings with their layers, nearby CPTs (sonderingen), and TNO's 3D model GeoTOP (clay, peat, sand). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"wat zit er in de grond tot 30 meter\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution data (overheid-data), or foundation and building advice."
+description: "Soil, groundwater, subsurface and heights at a place in the Netherlands, from the BRO (Basisregistratie Ondergrond) and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, measured levels of monitoring wells (peilbuis), drillings with their layers, nearby CPTs (sonderingen), TNO's 3D model GeoTOP (clay, peat, sand), and download links of the AHN point cloud (LAZ). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution data (overheid-data), or foundation and building advice."
 ---
 
 # BRO (soil, groundwater, subsurface)
@@ -8,7 +8,8 @@ description: "Soil, groundwater, subsurface and heights at a place in the Nether
 Source: the Basisregistratie Ondergrond (BRO): drillings, cone penetration tests (CPTs) and groundwater wells that
 government bodies delivered, plus the soil map 1:50,000, the groundwater depth model and the height models of the ground and the surface (AHN)
 published through PDOK. No key. Attribution: repeat the `bron` of the block you use. The soil map and the groundwater
-model are CC BY 4.0 and name "Wageningen Environmental Research (2025)"; the AHN is CC0; drillings, CPTs and wells are
+model are CC BY 4.0 and name "Wageningen Environmental Research (2025)"; the AHN heights are CC0, the AHN point cloud has a
+`licentie` per file; drillings, CPTs and wells are
 BRO (CC0).
 
 GeoTOP (`bodem_geotop`) has two statements about its use. The [national register](https://www.nationaalgeoregister.nl/geonetwork/srv/dut/catalog.search#/metadata/7D35598D-DFBF-C64D-0F1A-92A80A45EB14)
@@ -49,6 +50,7 @@ Connect the server:
 - Measured groundwater levels over time of one well → `bodem_groundwater`
 - The layers of one drilling → `bodem_drilling`
 - Clay, peat and sand per layer under the spot itself, as TNO models it (GeoTOP) → `bodem_geotop`
+- The laser points of the AHN themselves (puntenwolk, LAZ), to download → `bodem_pointcloud`
 - Not this source: river, lake and sea levels → `rws`; bouwjaar, size, parcel → `pdok`; how high one may build → `omgevingswet`; soil pollution → not in the
   `bodem_*` tools, look for a dataset with `overheid-data`; foundation or building advice → no source gives that, say so
 
@@ -61,6 +63,7 @@ Connect the server:
 | Levels of one well series | `bodem_groundwater` | `gld`, `van`, `tot`, `per` (`jaar` default, `maand`, `dag`) |
 | Layers of one drilling | `bodem_drilling` | `bhr`, `register` (`BHR-GT`, `BHR-P`, `BHR-G`, as `bodem_nearby` gives it; optional) |
 | Modelled layers at a point (GeoTOP, experimental) | `bodem_geotop` | `locatie`, `diepteM` (default 30, max 160) |
+| Download links of the AHN laser points | `bodem_pointcloud` | `locatie` |
 
 There is no raw tool: use `overheid_get` for anything else.
 
@@ -94,6 +97,17 @@ One column of a 3D model with cells of 100 x 100 x 0.5 m, from the top down.
 | `reden` | Why there is no column: outside the grid, or not modelled here |
 | `voorwaarden`, `bron` | Terms and citation: repeat them; TNO's own form ends with "geraadpleegd op dd-mm-jjjj" |
 
+## What `bodem_pointcloud` answers
+
+Links to the official files of the square kilometre around the point, never the points themselves.
+
+| Key | Meaning |
+|---|---|
+| `tegel` | The square in RD metres: `naam` (its south-west corner), `xVan`, `xTot`, `yVan`, `yTot` |
+| `bestanden` | Newest first: `versie` (AHN6 to AHN2), `gevlogen` (years of the flights), `grootteMB`, `licentie`, `link` |
+| `nietGevonden` | Versions that have no file here |
+| `fout` | Files that could not be checked: not the same as absent |
+
 ## Workflow
 
 **Soil type under an address:** `bodem_place`. Quote the code and name of the soil map, and say it is a map unit at
@@ -106,6 +120,13 @@ height of one cell of 0.5 m, and which ground was subtracted (`maaiveldVan`; for
   spot itself, and try a few points when the top matters.
 - No height above ground, as in the middle of a large block: call `bodem_place` at a point in the street beside it and
   subtract that `maaiveld.mNAP`. Say so in the answer.
+
+**The point cloud of a place:** `bodem_pointcloud`. Give the link of the version that fits (the newest, unless the user
+compares years), its size, flight years and licence: AHN5 and AHN6 are CC BY 4.0 and need the name of the AHN.
+- The files are COPC (a LAZ file that can be read in parts). With PDAL, `readers.copc` takes the link as `filename` and
+  a box in RD as `bounds`, for example `([92700, 92800], [436400, 436500])`, and fetches only that part.
+- Points show what one height per cell cannot, such as a narrow tower under a wide roof. For one height, use
+  `bodem_place`: it reads AHN4, so a newer version of the points can differ from it.
 
 **How high does the groundwater get:** `bodem_place` for GHG, GLG, GVG and grondwatertrap (model). For measured
 values, `bodem_nearby` with `soort` `put`, then `bodem_groundwater`. Report map or model and measurement apart.
@@ -198,6 +219,7 @@ loam, 5 fine, 6 medium, 7 coarse sand, 8 gravel, 9 shells, -127 no data.
 | GeoTOP column at RD 121400,487300 (mind TNO's terms; index = (x - 13600) / 100 and (y - 338500) / 100, rounded down; from -50 m NAP up, 0.5 m a step) | `https://www.dinodata.nl/opendap/GeoTOP/geotop.nc.ascii?x%5B1078%5D,y%5B1488%5D,strat.strat%5B1078%5D%5B1488%5D%5B0:1:312%5D,lithok.lithok%5B1078%5D%5B1488%5D%5B0:1:312%5D` |
 | Ground height at the same point (m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=dtm_05m&query_layers=dtm_05m&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 | Surface with buildings and trees at the same point (m NAP; minus the ground height is the height above ground) | the same request with `dsm_05m` in `layers` and `query_layers` |
+| Size of one AHN point cloud file (HEAD; name = south-west corner of the square kilometre in RD; 403 means no such file) | `https://basisdata.nl/hwh-ahn/AHN5_KM/01_LAZ/AHN5_C_092000_436000.COPC.LAZ` |
 | GHG at the same point (cm below ground) | `https://service.pdok.nl/tno/bro-model-grondwaterspiegeldiepte/wms/v2_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=bro-grondwaterspiegeldieptemetingen-GHG&query_layers=bro-grondwaterspiegeldieptemetingen-GHG&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 
 - Other registers: `sr/cpt/v1`, `sr/bhrg/v3`, `sr/bhrp/v2`. More than 2000 hits is a 400 with a `rejectionReason`; an

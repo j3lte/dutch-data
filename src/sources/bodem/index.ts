@@ -7,7 +7,8 @@
  * grondwatermonitoring (https://data.overheid.nl/data/api/3/action/package_search?q=title:BRO, and the licence link of
  * https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1, both checked 2026-12-25).
  * The soil map and the groundwater depth model are CC BY 4.0: their records in the national register ask for
- * attribution (checked 2026-12-25; the WMS capabilities say CC0, the stricter one is followed). AHN: CC0.
+ * attribution (checked 2026-12-25; the WMS capabilities say CC0, the stricter one is followed). AHN: CC0 up to AHN4, which
+ * the heights are; AHN5 and AHN6 are CC BY 4.0 (the AHN tile viewer, checked 2026-12-30), which bodem_pointcloud says per file.
  *
  * GeoTOP (bodem_geotop): the national register lists it as CC0 without restrictions, but the file on TNO's server refers
  * to www.dinoloket.nl, whose disclaimer allows personal, non-commercial use, otherwise permission of TNO (both read
@@ -23,9 +24,9 @@ export const source: Source = {
   id: "bodem",
   name: "BRO (ondergrond)",
   homepage: "https://www.broloket.nl",
-  licence: "CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO",
+  licence: "CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO",
   licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.nl",
-  description: "BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP",
+  description: "BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), drillings with layers, groundwater levels, TNO's 3D model GeoTOP, and download links of the AHN point cloud",
   defaultTtlSeconds: 86_400,
   cacheMaxMb: 50,
   tools,

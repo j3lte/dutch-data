@@ -467,7 +467,7 @@ export const BRONNEN: readonly Bron[] = [
       "hoe diep is het grondwater", "hoe diep zit het grondwater", "hoe hoog staat het grondwater", "hoe hoog komt het grondwater", "how deep is the groundwater", "groundwater level", "groundwater levels",
       "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn", "elevation of my house", "elevation of my home", "elevation of my street", "elevation of my address",
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
-      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT,
+      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT, "puntenwolk", "puntenwolken", "point cloud", "point clouds", "pointcloud", "laserpunten", "laser points", "laz bestand", "laz bestanden", "laz file", "laz files", "laz tile",
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
       "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
       ...[...LAYERS, ...GROUND_MODEL].filter((w) => w.includes(" ")),
@@ -478,7 +478,7 @@ export const BRONNEN: readonly Bron[] = [
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
       // as written only: loose, "gebouwhoogte" would match every "gebouw"
-      ...OBJECT_HEIGHT_WORDS,
+      ...OBJECT_HEIGHT_WORDS, "laz", "copc", "lidar",
       "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
     ],
     // KLIC, the constitution and a floor of a building
@@ -539,7 +539,7 @@ export const BRONNEN: readonly Bron[] = [
     ],
     api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc (GeoTOP, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
     geverifieerd: "live",
-    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag"] },
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"] },
   },
   {
     id: "bag-brk",

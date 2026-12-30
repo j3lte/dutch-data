@@ -88,5 +88,11 @@
     "vraag": "Hoe hoog mag er volgens het bestemmingsplan gebouwd worden op Stadsplateau 1 in Utrecht?",
     "verwacht": "omgevingswet",
     "soort": "bijna"
+  },
+  {
+    "id": "bod-raak-11",
+    "vraag": "Ik zoek de laserpunten van het AHN (LAZ-bestand) voor het gebied rond Domplein 29 in Utrecht, waar download ik die?",
+    "verwacht": "bodem",
+    "soort": "raak"
   }
 ]

@@ -13,6 +13,8 @@ export const BRO_BREAKER = "bodem-bro";
 export const WELLS_BREAKER = "bodem-wells";
 /** The PDOK WMS maps (soil, groundwater model, AHN): their outage does not stop the BRO tools. */
 export const MAPS_BREAKER = "bodem-kaart";
+/** The download server of the AHN (basisdata.nl). */
+export const AHN_FILES_BREAKER = "bodem-ahn-files";
 /** TNO's OPeNDAP server of GeoTOP (www.dinodata.nl): a server of its own, with no service level. */
 export const GEOTOP_BREAKER = "bodem-geotop";
 /** Its .das alone: on one key, each .das that answers would wipe the failures of the columns after it. */

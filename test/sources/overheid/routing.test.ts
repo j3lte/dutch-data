@@ -563,6 +563,10 @@ describe("routing to the BRO (bodem)", () => {
   ])("not a height at one place: %s", (q) => {
     expect(route(q).map((m) => m.bron.id)).not.toContain("bodem");
   });
+  test.each(["AHN puntenwolk", "waar download ik de LAZ van het AHN voor dit adres", "AHN point cloud download", "lidar data Rotterdam", "laserpunten van het AHN"])("the AHN point cloud is bodem's: %s", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("bodem");
+  });
+
   test.each([
     ["rechtspraak maximale hoogte van een gebouw", "rechtspraak"],
     ["wet maximale hoogte van een gebouw", "wetten"],
