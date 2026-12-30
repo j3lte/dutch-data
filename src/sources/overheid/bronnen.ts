@@ -302,11 +302,11 @@ const POINT_WORDS = ["puntenwolk", "puntenwolken", "pointcloud", "laserpunten", 
 const AHN_VERSIONS = ["ahn2", "ahn3", "ahn4", "ahn5", "ahn6"];
 /** "lidar" alone is a device (police, cars, weather, phones); beside one of these it is the data. "data" itself is a stop word, hence the phrases. */
 const LIDAR_DATA = [
-  ...POINTS, ...POINT_WORDS, ...AHN_VERSIONS, "ahn", "lidar data", "lidardata", "lidar dataset", "lidar download", "download lidar", "download the lidar", "lidar downloaden", "lidar scan", "hoogtekaart", "tegel", "tegels", "tile", "tiles", "lidar points", "bestand", "bestanden", "file", "files", "hoogtedata", "hoogtegegevens",
+  ...POINTS, ...POINT_WORDS, ...AHN_VERSIONS, "ahn", "lidar data", "lidardata", "lidar dataset", "lidar download", "download lidar", "download the lidar", "lidar downloaden", "punten downloaden", "lidar scan", "hoogtekaart", "tegel", "tegels", "tile", "tiles", "lidar points", "bestand", "bestanden", "file", "files", "hoogtedata", "hoogtegegevens",
 ];
 /** Beside these the question is about a purchase or a paper. No bare word that is also a street or a village. */
 const BOUGHT_OR_WRITTEN = [
-  ...PAPERS, "tender", "tenders", "tenderned", "procurement", "inkoop", "contract", "contracts", "octrooi", "octrooien", "patent", "patents", "patenten", "patentaanvraag", "kamerbrief", "kamerbrieven", "kamerstuk", "kamerstukken", "parliament", "rapport", "rapporten", "report", "reports",
+  ...PAPERS, "tender", "tenders", "tenderned", "procurement", "inkoop", "contract", "contracts", "octrooi", "octrooien", "patent", "patents", "patenten", "patentaanvraag", "kamerbrief", "kamerbrieven", "kamerstuk", "kamerstukken", "parliament",
   "woo", "algoritme", "algoritmes", "algoritmeregister", "algorithm", "algorithms", "subsidie", "subsidies",
 ];
 /** What a plan or permit allows is a rule. */
@@ -531,7 +531,7 @@ export const BRONNEN: readonly Bron[] = [
       },
       { trefwoorden: [...OBJECT_HEIGHT, ...OBJECT_HEIGHT_WORDS], bij: [...PLAN, ...NOT_MEASURED] },
       { trefwoorden: [...POINTS, ...POINT_WORDS, "lidar"], bij: [...PLAN, ...RULINGS_AND_LAWS, ...BOUGHT_OR_WRITTEN] },
-      { trefwoorden: ["lidar"], zonder: LIDAR_DATA },
+      { trefwoorden: ["lidar"], zonder: LIDAR_DATA, bij: ["rapport", "rapporten", "report", "reports"] },
       { trefwoorden: ["elevation"], bij: ["wave", "waves", "sea", "water", "tide", "tides", "tidal", "river", "rivers", "lake", "flood", "bridge", "bridges", "lock", "locks", "dike", "dikes", "dyke", "dykes", "building", "buildings", "roof", "tower"] },
       // heights of water and of works on it are for the water sources
       {

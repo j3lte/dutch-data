@@ -563,7 +563,7 @@ describe("routing to the BRO (bodem)", () => {
   ])("not a height at one place: %s", (q) => {
     expect(route(q).map((m) => m.bron.id)).not.toContain("bodem");
   });
-  test.each(["AHN puntenwolk", "waar download ik de LAZ van het AHN voor dit adres", "AHN point cloud download", "lidar data Rotterdam", "lidardata Utrecht", "Can I download lidar for Dam 1 Amsterdam?", "lidar downloaden Zwolle", "lidar scan Domplein 29 Utrecht", "lidar hoogtekaart Utrecht", "laserpunten van het AHN", "puntenwolk van mijn huis", "LAZ-bestand voor Dam 1 Amsterdam", "puntenwolk van Wind 12 Groningen", "puntenwolk Dorpsstraat 1 Waarde", "import lidar tiles for Domplein 29 into Blender", "AHN5 download", "AHN6 Rotterdam"])("the AHN point cloud is bodem's: %s", (q) => {
+  test.each(["AHN puntenwolk", "waar download ik de LAZ van het AHN voor dit adres", "AHN point cloud download", "lidar data Rotterdam", "lidardata Utrecht", "Can I download lidar for Dam 1 Amsterdam?", "lidar downloaden Zwolle", "lidar scan Domplein 29 Utrecht", "lidar punten downloaden Dam 1", "puntenwolk Dam 1 nodig voor mijn rapport", "point cloud of Dam 1 for a report", "lidar hoogtekaart Utrecht", "laserpunten van het AHN", "puntenwolk van mijn huis", "LAZ-bestand voor Dam 1 Amsterdam", "puntenwolk van Wind 12 Groningen", "puntenwolk Dorpsstraat 1 Waarde", "import lidar tiles for Domplein 29 into Blender", "AHN5 download", "AHN6 Rotterdam"])("the AHN point cloud is bodem's: %s", (q) => {
     expect(route(q)[0]?.bron.id).toBe("bodem");
   });
 
