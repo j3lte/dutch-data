@@ -1,5 +1,13 @@
 # @j3lte/dutch-data
 
+## 0.14.0
+
+### Minor Changes
+
+- [#223](https://github.com/j3lte/dutch-data/pull/223) [`6bedab7`](https://github.com/j3lte/dutch-data/commit/6bedab72ef086fb0d86fc01b54d756e92f75fe6e) - New tool `bodem_pointcloud`: the official download links of the AHN laser points (LAZ) for an address or point, per AHN version (AHN2 to AHN6), with size, flight years and licence. It gives links only and never downloads a file. `overheid_route` sends questions about the AHN point cloud there.
+
+- [#221](https://github.com/j3lte/dutch-data/pull/221) [`093346f`](https://github.com/j3lte/dutch-data/commit/093346fe92adc5b66062e1a7df1e05daaf34f3dc) - `bodem_place` now also tells how high a building or tree is at a point: the new block `oppervlak` gives the surface in m NAP and the height above ground (AHN surface model, one cell of 0.5 m). `overheid_route` sends such questions there.
+
 ## 0.13.3
 
 ### Patch Changes
