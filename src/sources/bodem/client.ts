@@ -31,6 +31,13 @@ export const DAY_S = 86_400;
 /** The whole BRO answers heavy searches and long series in 4 to 6 s: one longer try and one retry fit the deadline. */
 export const HEAVY = { timeoutMs: 25_000, retries: 1 } as const;
 
+/**
+ * A HEAD of an AHN file takes well under a second; one that hangs must not hold up the links of the others. The server
+ * stopped answering an address after some 230 requests at 3 a second (2026-12-30), so a caller with many places goes
+ * slowly.
+ */
+export const AHN_FILES = { timeoutMs: 8_000, retries: 1, throttle: { key: "bodem:ahn-files", perSecond: 4 } } as const;
+
 /** A GeoTOP column is about 20 kB and comes in under a second. */
 export const GEOTOP = { timeoutMs: 15_000, retries: 1, maxBytes: 200_000 } as const;
 

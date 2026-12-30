@@ -99,6 +99,8 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 - `bodem_pointcloud` gives links and never reads the points. The files are on the download server that
   [ahn.nl](https://www.ahn.nl/dataroom) links to. AHN6 comes out in parts: the files of 2025 and 2026 are there, those of
   2027 are not yet, and their names are not known.
+- That server gives no service level. It answers "refused" for a file that does not exist, so the tool first checks that a
+  file that does exist is not refused. When it is, the answer is an error and not "no files".
 - The BRO holds what was delivered to it. No hit does not mean that nobody ever investigated the place.
 - Drillings, CPTs and wells are measurements at a stated distance, not the ground under the address.
 - A search circle with more than 2000 objects is refused. Use a smaller radius.

@@ -1,22 +1,25 @@
 /**
  * Where to download the laser points of the AHN for a point: links to the official files of one square kilometre, never
- * the files themselves (60 to 400 MB each).
+ * the files themselves (up to about 500 MB each).
  *
  * The files are on basisdata.nl, the download server that https://www.ahn.nl/dataroom links to. Their names follow from
  * the south-west corner of the square, as in the AHN's own tile viewer
  * (https://basisdata.nl/hwh-ahn/AUX/bladwijzer/index.html), which finds what exists with HEAD requests too. That viewer
- * also gives the licences. All read 2026-12-30.
+ * also gives the licences. The years of AHN5 are those of its strips (AUX/omhullen/AHN5_omhullen_clip.gpkg: 2022-12-13 to
+ * 2024-04-23). All read 2026-12-30.
  */
 import { Effect, Result } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import type { SourceUnavailable, UpstreamError } from "../../core/errors.ts";
-import { Upstream } from "../../core/http/upstream.ts";
+import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
+import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { round } from "../../lib/numbers.ts";
 import type { Punt } from "../shared/point.ts";
-import { AHN_FILES_BREAKER, DAY_S, placeIn, SOURCE } from "./client.ts";
+import { AHN_FILES, AHN_FILES_BREAKER, DAY_S, placeIn, SOURCE } from "./client.ts";
 import type { BodemFn } from "./types.ts";
 
 const FILES = "https://basisdata.nl/hwh-ahn";
+/** A file that exists (Rotterdam): the control for the answer "not there". */
+const KNOWN = "AHN5_KM/01_LAZ/AHN5_C_092000_436000.COPC.LAZ";
 const TILE_M = 1000;
 /** Closer to the edge of the square than this, a building can continue in the next one. */
 const NEAR_EDGE_M = 50;
@@ -70,15 +73,44 @@ interface Head {
   bytes?: number;
 }
 
-/** The server redirects to its object storage, which answers 403 for a file that does not exist. */
+const spec = (path: string, allowStatus: readonly number[] = []): RequestSpec => ({
+  source: SOURCE,
+  url: `${FILES}/${path}`,
+  method: "HEAD",
+  headers: { "accept-encoding": "identity" },
+  allowStatus,
+  breakerKey: AHN_FILES_BREAKER,
+  ...AHN_FILES,
+});
+
+const REFUSES = "the AHN download server (basisdata.nl) refuses a file that exists, so it cannot say which files there are: try again later";
+
+/**
+ * The server redirects to its object storage, which answers 403 for a file that does not exist. A block or a rate limit
+ * is a 403 too, so "not there" only counts when a file that does exist was not refused in the last minute.
+ */
+const answersForReal = Effect.fn("bodem.ahnControl")(function* (): Effect.fn.Return<boolean, Failure, Upstream | Cache> {
+  const up = yield* Upstream;
+  const cache = yield* Cache;
+  const url = `${FILES}/${KNOWN}`;
+  const ask = Effect.scoped(up.request(spec(KNOWN, [403, 404]))).pipe(
+    Effect.flatMap((res) => (res.status === 200 ? Effect.succeed(true) : Effect.fail(new UpstreamError({ source: SOURCE, status: res.status, message: REFUSES, url, reason: "refused" })))),
+  );
+  return yield* cache.cached({ source: SOURCE, key: "ahn:control", ttlSeconds: 60, staleSeconds: 60 }, ask);
+});
+
 const requestHead = Effect.fn("bodem.requestAhnHead")(function* (path: string) {
   const up = yield* Upstream;
-  const res = yield* up.request({ source: SOURCE, url: `${FILES}/${path}`, method: "HEAD", headers: { "accept-encoding": "identity" }, allowStatus: [403, 404], breakerKey: AHN_FILES_BREAKER });
-  if (res.status === 403 || res.status === 404) return { bestaat: false } satisfies Head;
+  const res = yield* up.request(spec(path, [403, 404]));
+  if (res.status === 403 || res.status === 404) {
+    yield* answersForReal();
+    return { bestaat: false } satisfies Head;
+  }
   const bytes = Number(res.headers["content-length"]);
   return (Number.isFinite(bytes) && bytes > 0 ? { bestaat: true, bytes } : { bestaat: true }) satisfies Head;
 });
 
+/** Cached for a day, an absent file too; a failure is not. */
 const head = Effect.fn("bodem.ahnHead")(function* (path: string): Effect.fn.Return<Head, Failure, Upstream | Cache> {
   const cache = yield* Cache;
   return yield* cache.cached({ source: SOURCE, key: `ahn:head:${path}`, ttlSeconds: DAY_S }, Effect.scoped(requestHead(path)));

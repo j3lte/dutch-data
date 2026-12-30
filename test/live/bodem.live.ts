@@ -223,7 +223,8 @@ export const cases: LiveCase[] = [
     async run() {
       const names = ["AHN6_2027_C_070000_380000", "AHN6_2027_C_70000_380000", "AHN6_2027_C_187000_326000"];
       const status = await Promise.all(names.map((n) => fetch(`https://basisdata.nl/hwh-ahn/AHN6/01_LAZ/${n}.COPC.LAZ`, { method: "HEAD", signal: AbortSignal.timeout(30_000) }).then((x) => x.status)));
-      assert(status.every((s) => s === 403), `status ${status.join()}: the files are there, so give pointcloud.ts their names`);
+      assert(!status.includes(200), `status ${status.join()}: the files are there, so give pointcloud.ts their names`);
+      assert(status.every((s) => s === 403), `the server answers ${status.join()}`);
     },
   },
 ];

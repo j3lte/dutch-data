@@ -296,6 +296,15 @@ const NOT_MEASURED = [
   "tax", "taxed", "the rent", "mortgage", "cost", "costs", "insurance", "bill",
   "gemiddeld", "gemiddelde", "average", "gemeenten", "municipalities", "per gemeente", "per wijk", "per buurt", "per provincie", "per municipality",
 ];
+/** The laser points of the AHN. */
+const POINTS = ["point cloud", "point clouds", "ahn laser points", "laz bestand", "laz bestanden", "laz file", "laz files", "laz tile"];
+const POINT_WORDS = ["puntenwolk", "puntenwolken", "pointcloud", "laserpunten", "laz", "copc", "lidar"];
+/** Beside "lidar" or "point cloud" these ask about the device, a purchase, a paper or the weather. */
+const NOT_POINTS = [
+  "tender", "tenders", "tenderned", "inkoop", "vergunning", "vergunningen", "omgevingsvergunning", "permit", "permits", "octrooi", "octrooien", "patent", "patents", "patenten", "kamerbrief", "kamerstuk", "kamerstukken", "woo", "algoritme", "algoritmes", "algorithm", "algorithms",
+  "politie", "police", "snelheidscontrole", "speed camera", "flitspaal", "boete", "boetes", "crowd", "auto", "autos", "car", "cars", "voertuig", "voertuigen", "vehicle", "vehicles", "scanauto", "rijhulpsystemen", "parkeren", "rdw",
+  "regen", "rain", "wind", "wolken", "wolkenhoogte", "clouds height", "weer", "weather", "aerosol", "knmi", "export", "import", "cbs",
+];
 /** What a plan or permit allows is a rule. */
 const PLAN = [
   "omgevingswet", "omgevingsplan", "omgevingsplannen", "omgevingsverordening", "bestemmingsplan", "bestemmingsplannen", "bouwhoogte", "goothoogte", "zoning plan", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "permit", "permits",
@@ -467,7 +476,7 @@ export const BRONNEN: readonly Bron[] = [
       "hoe diep is het grondwater", "hoe diep zit het grondwater", "hoe hoog staat het grondwater", "hoe hoog komt het grondwater", "how deep is the groundwater", "groundwater level", "groundwater levels",
       "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn", "elevation of my house", "elevation of my home", "elevation of my street", "elevation of my address",
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
-      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT, "puntenwolk", "puntenwolken", "point cloud", "point clouds", "pointcloud", "laserpunten", "laser points", "laz bestand", "laz bestanden", "laz file", "laz files", "laz tile",
+      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT, ...POINTS,
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
       "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
       ...[...LAYERS, ...GROUND_MODEL].filter((w) => w.includes(" ")),
@@ -478,7 +487,7 @@ export const BRONNEN: readonly Bron[] = [
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
       // as written only: loose, "gebouwhoogte" would match every "gebouw"
-      ...OBJECT_HEIGHT_WORDS, "laz", "copc", "lidar",
+      ...OBJECT_HEIGHT_WORDS, ...POINT_WORDS,
       "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
     ],
     // KLIC, the constitution and a floor of a building
@@ -517,6 +526,7 @@ export const BRONNEN: readonly Bron[] = [
         bij: PLAN,
       },
       { trefwoorden: [...OBJECT_HEIGHT, ...OBJECT_HEIGHT_WORDS], bij: [...PLAN, ...NOT_MEASURED] },
+      { trefwoorden: [...POINTS, ...POINT_WORDS], bij: [...PLAN, ...NOT_MEASURED, ...NOT_POINTS] },
       { trefwoorden: ["elevation"], bij: ["wave", "waves", "sea", "water", "tide", "tides", "tidal", "river", "rivers", "lake", "flood", "bridge", "bridges", "lock", "locks", "dike", "dikes", "dyke", "dykes", "building", "buildings", "roof", "tower"] },
       // heights of water and of works on it are for the water sources
       {
