@@ -278,8 +278,11 @@ const ALLOWED_HEIGHT = [
   ...phrases(["maximum height of", "max height of", "permitted height of", "allowed height of"], WHICH_EN, OBJECTS_EN),
 ];
 const RULINGS_AND_LAWS = [
-  "rechtspraak", "volgens de rechter", "zegt de rechter", "rechtbank", "uitspraak", "uitspraken", "vonnis", "arrest", "jurisprudentie", "court ruling", "court rulings", "case law",
+  "rechtspraak", "volgens de rechter", "zegt de rechter", "zei de rechter", "van de rechter", "rechtbank", "uitspraak", "uitspraken", "vonnis", "arrest", "jurisprudentie", "court ruling", "court rulings", "court case", "court say", "case law",
   "wet", "wettelijk", "wettelijke", "wetboek", "burenrecht", "law",
+];
+const PAPERS = [
+  "motie", "moties", "amendement", "amendementen", "debat", "raadsvoorstel", "raadsvoorstellen", "raadsbesluit", "gemeenteraad", "raadsvragen", "kamervragen", "bezwaar", "besluit", "besluiten", "bekendmaking", "bekendmakingen", "verordening", "apv", "aanbesteding", "aanbestedingen",
 ];
 /**
  * Beside a height these ask for a rule, a paper, an amount of money or an average, not for the height at one point.
@@ -288,7 +291,7 @@ const RULINGS_AND_LAWS = [
 const NOT_MEASURED = [
   "max hoogte", "max height", "maximaal", "maximale", "maximum", "toegestaan", "toegestane", "allowed", "permitted", "legal", "mag bouwen", "mag ik bouwen", "mag zijn", "mag worden",
   "regels", "rules", "regulations", "zoning", "bouwbesluit", "erfgrens", "kapvergunning", ...RULINGS_AND_LAWS,
-  "motie", "moties", "debat", "raadsvoorstel", "raadsvoorstellen", "raadsbesluit", "gemeenteraad", "raadsvragen", "kamervragen", "bezwaar", "besluit", "besluiten", "bekendmaking", "bekendmakingen", "verordening", "apv", "aanbesteding", "aanbestedingen",
+  ...PAPERS, "subsidie", "subsidies",
   ...PRICE, "geprijsd", "waarde", "value", "woz", "gewaardeerd", "getaxeerd", "belast", "verzekerd", "verzekering", "hypotheek", "de huur", "huur van", "huurprijs", "kosten", "servicekosten", "energierekening", "toeslag",
   "tax", "taxed", "the rent", "mortgage", "cost", "costs", "insurance", "bill",
   "gemiddeld", "gemiddelde", "average", "gemeenten", "municipalities", "per gemeente", "per wijk", "per buurt", "per provincie", "per municipality",
@@ -436,7 +439,7 @@ export const BRONNEN: readonly Bron[] = [
     heleWoorden: ["zoning", "zoning plan", "zoning plans", "building height", "building rules", "environment and planning act", "environmental plan", "environmental plans", "land use plan", "land use plans"],
     tellenNiet: [
       { trefwoorden: ["vergunning voor de bouw"], bij: OTHER_SUBJECT },
-      { trefwoorden: ALLOWED_HEIGHT, bij: RULINGS_AND_LAWS },
+      { trefwoorden: ALLOWED_HEIGHT, bij: [...RULINGS_AND_LAWS, ...PAPERS] },
     ],
     api: {
       type: "REST (JSON), twee API's",

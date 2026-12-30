@@ -179,9 +179,14 @@ function evalQuestions(): string[] {
 }
 
 describe("the eval questions against the full index", () => {
-  test("only the allowlisted ones get a PDOK API", () => {
-    const questions = [...new Set(evalQuestions())];
-    expect(questions.length).toBeGreaterThan(100);
+  const all = [...new Set(evalQuestions())];
+  // in batches: all of them in one test took 0.7 s, and more than the test's 5 s on a busy machine
+  const BATCH = 100;
+  const batches = Array.from({ length: Math.ceil(all.length / BATCH) }, (_, i): [number, string[]] => [i + 1, all.slice(i * BATCH, (i + 1) * BATCH)]);
+  test("there are questions to check", () => {
+    expect(all.length).toBeGreaterThan(100);
+  });
+  test.each(batches)("only the allowlisted ones get a PDOK API: batch %i", (_n, questions) => {
     const hits = questions.filter((q) => paths(q).length);
     const unexpected = hits.filter((q) => !EVAL_HITS.has(q)).map((q) => `${q} -> ${paths(q).join(", ")}`);
     expect(unexpected, "add the question to EVAL_HITS when the hit is right, else fix the matcher").toEqual([]);

@@ -566,8 +566,17 @@ describe("routing to the BRO (bodem)", () => {
   test.each([
     ["rechtspraak maximale hoogte van een gebouw", "rechtspraak"],
     ["wet maximale hoogte van een gebouw", "wetten"],
+    ["motie over de maximale hoogte van het gebouw", "tweede-kamer"],
+    ["raadsvoorstel maximale hoogte van het gebouw", "ori"],
+    ["bekendmaking maximale hoogte van het gebouw", "officiele-publicaties"],
+    ["aanbesteding maximale hoogte van het gebouw", "tenderned"],
+    ["wat zei de rechter over de hoogte van het gebouw", "rechtspraak"],
+    ["what did the court say about the height of the building", "rechtspraak"],
+    ["court case height of a building", "rechtspraak"],
+    ["amendement hoogte van het gebouw", "tweede-kamer"],
+    ["subsidie hoogte van een monument", "rijksfinancien"],
     ["how high is the house price in Utrecht", "cbs"],
-  ])("a ruling, a law or a price about a height: %s is for %s", (q, id) => {
+  ])("a ruling, a law, a paper or an amount about a height: %s is for %s", (q, id) => {
     expect(route(q)[0]?.bron.id).toBe(id);
   });
   test("a dataset on publiek.broservices.nl names the bodem tools", () => {
