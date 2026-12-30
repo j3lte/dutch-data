@@ -85,25 +85,35 @@ const spec = (path: string, allowStatus: readonly number[] = []): RequestSpec =>
 
 const REFUSES = "the AHN download server (basisdata.nl) refuses a file that exists, so it cannot say which files there are: try again later";
 
+/** Marks that the server refused the file that exists: for a minute no process asks it anything. */
+const REFUSED = { source: SOURCE, key: "ahn:refused", ttlSeconds: 60, staleSeconds: 60 };
+
+// "overloaded": a stored answer may stand in, and the wait is ours
+const refusal = (status: number) => new UpstreamError({ source: SOURCE, status, message: REFUSES, url: `${FILES}/${KNOWN}`, reason: "overloaded" });
+
 /**
  * The server redirects to its object storage, which answers 403 for a file that does not exist. A block or a rate limit
- * is a 403 too, so "not there" only counts when a file that does exist was not refused in the last minute.
+ * can be a 403 too, so "not there" only counts when a file that does exist is not refused right after it. `fresh`: an
+ * earlier good answer says nothing about a refusal that began since; calls at the same time share one request.
  */
-const answersForReal = Effect.fn("bodem.ahnControl")(function* (): Effect.fn.Return<boolean, Failure, Upstream | Cache> {
+const checkNotRefused = Effect.fn("bodem.ahnControl")(function* (): Effect.fn.Return<void, Failure, Upstream | Cache> {
   const up = yield* Upstream;
   const cache = yield* Cache;
-  const url = `${FILES}/${KNOWN}`;
-  const ask = Effect.scoped(up.request(spec(KNOWN, [403, 404]))).pipe(
-    Effect.flatMap((res) => (res.status === 200 ? Effect.succeed(true) : Effect.fail(new UpstreamError({ source: SOURCE, status: res.status, message: REFUSES, url, reason: "refused" })))),
-  );
-  return yield* cache.cached({ source: SOURCE, key: "ahn:control", ttlSeconds: 60, staleSeconds: 60 }, ask);
+  const ask = Effect.scoped(Effect.map(up.request(spec(KNOWN, [403, 404])), (res) => res.status));
+  const status = yield* cache.cached({ source: SOURCE, key: "ahn:control", ttlSeconds: 60, staleSeconds: 0, fresh: true }, ask);
+  if (status === 200) return;
+  yield* cache.cached(REFUSED, Effect.succeed(status));
+  return yield* refusal(status);
 });
 
 const requestHead = Effect.fn("bodem.requestAhnHead")(function* (path: string) {
   const up = yield* Upstream;
+  const cache = yield* Cache;
+  const refused = yield* cache.peek<number>(REFUSED);
+  if (refused !== undefined) return yield* refusal(refused);
   const res = yield* up.request(spec(path, [403, 404]));
   if (res.status === 403 || res.status === 404) {
-    yield* answersForReal();
+    yield* checkNotRefused();
     return { bestaat: false } satisfies Head;
   }
   const bytes = Number(res.headers["content-length"]);

@@ -116,7 +116,7 @@ describe("bodem_pointcloud", () => {
 
     test("everything refused, also the file that exists: an error that says so", async () => {
       const e = await runTest(Effect.flip(ask("55500,435500")), { route: refuse, clock: "test" });
-      expect(e).toMatchObject({ _tag: "UpstreamError", reason: "refused", status: 403 });
+      expect(e).toMatchObject({ _tag: "UpstreamError", reason: "overloaded", status: 403 });
       expect(e.message).toContain("basisdata.nl) refuses a file that exists");
     });
 
@@ -126,7 +126,37 @@ describe("bodem_pointcloud", () => {
       try {
         await session.run(Effect.flip(ask(POINT)));
         blocked = false;
+        await session.run(drive(Effect.sleep(61_000)));
         expect((await session.run(ask(POINT))).bestanden).toHaveLength(5);
+      } finally {
+        await session.dispose();
+      }
+    });
+
+    test("a refusal that begins right after a good answer: an error, and nothing of it is kept", async () => {
+      let blocked = false;
+      const other = { ...ALL, "AHN5_KM/01_LAZ/AHN5_C_093000_436000.COPC.LAZ": 1_000_000 };
+      const session = testSession({ route: (u, c) => (blocked ? refuse(u, c) : server(other)(u, c)), clock: "test" });
+      try {
+        await session.run(ask(POINT));
+        blocked = true;
+        expect(await session.run(Effect.flip(ask("93500,436500")))).toMatchObject({ status: 403 });
+        blocked = false;
+        await session.run(drive(Effect.sleep(61_000)));
+        expect((await session.run(ask("93500,436500"))).bestanden.map((b) => b.versie)).toEqual(["AHN5"]);
+      } finally {
+        await session.dispose();
+      }
+    });
+
+    test("after a refusal the server is left alone for a minute", async () => {
+      const session = testSession({ route: refuse, clock: "test" });
+      try {
+        await session.run(Effect.flip(ask(POINT)));
+        const before = session.world.calls.length;
+        expect(before).toBeLessThanOrEqual(7);
+        await session.run(Effect.flip(ask("55500,435500")));
+        expect(session.world.calls.length).toBe(before);
       } finally {
         await session.dispose();
       }
@@ -146,6 +176,21 @@ describe("bodem_pointcloud", () => {
       const again = await session.run(ask("92100,436100"));
       expect(again.bestanden).toHaveLength(5);
       expect(session.world.calls.length).toBe(before);
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  test("many places in a row: at most 60 requests in 5 minutes, then an error that says when", async () => {
+    const session = testSession({ route: server(ALL), clock: "test" });
+    try {
+      const run = (i: number) => session.run(Effect.result(ask(`${100_500 + i * 1000},436500`)));
+      const results = [];
+      for (let i = 0; i < 12; i++) results.push(await run(i));
+      const asked = session.world.calls.filter((c) => new URL(c.url).hostname === "basisdata.nl");
+      expect(asked).toHaveLength(60);
+      const last = results.at(-1);
+      expect(last?._tag === "Failure" ? last.failure.message : "answered").toContain("try again later");
     } finally {
       await session.dispose();
     }

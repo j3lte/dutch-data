@@ -297,13 +297,17 @@ const NOT_MEASURED = [
   "gemiddeld", "gemiddelde", "average", "gemeenten", "municipalities", "per gemeente", "per wijk", "per buurt", "per provincie", "per municipality",
 ];
 /** The laser points of the AHN. */
-const POINTS = ["point cloud", "point clouds", "ahn laser points", "laz bestand", "laz bestanden", "laz file", "laz files", "laz tile"];
-const POINT_WORDS = ["puntenwolk", "puntenwolken", "pointcloud", "laserpunten", "laz", "copc", "lidar"];
-/** Beside "lidar" or "point cloud" these ask about the device, a purchase, a paper or the weather. */
-const NOT_POINTS = [
-  "tender", "tenders", "tenderned", "inkoop", "vergunning", "vergunningen", "omgevingsvergunning", "permit", "permits", "octrooi", "octrooien", "patent", "patents", "patenten", "kamerbrief", "kamerstuk", "kamerstukken", "woo", "algoritme", "algoritmes", "algorithm", "algorithms",
-  "politie", "police", "snelheidscontrole", "speed camera", "flitspaal", "boete", "boetes", "crowd", "auto", "autos", "car", "cars", "voertuig", "voertuigen", "vehicle", "vehicles", "scanauto", "rijhulpsystemen", "parkeren", "rdw",
-  "regen", "rain", "wind", "wolken", "wolkenhoogte", "clouds height", "weer", "weather", "aerosol", "knmi", "export", "import", "cbs",
+const POINTS = ["point cloud", "point clouds", "laz bestand", "laz bestanden", "laz file", "laz files", "laz tile", "laz tiles"];
+const POINT_WORDS = ["puntenwolk", "puntenwolken", "pointcloud", "laserpunten", "laz", "copc", "lidardata"];
+const AHN_VERSIONS = ["ahn2", "ahn3", "ahn4", "ahn5", "ahn6"];
+/** "lidar" alone is a device (police, cars, weather, phones); beside one of these it is the data. "data" itself is a stop word, hence the phrases. */
+const LIDAR_DATA = [
+  ...POINTS, ...POINT_WORDS, ...AHN_VERSIONS, "ahn", "lidar data", "lidardata", "lidar dataset", "lidar download", "download lidar", "download the lidar", "lidar downloaden", "download", "tegel", "tegels", "tile", "tiles", "points", "punten", "bestand", "bestanden", "file", "files", "hoogtedata", "hoogtegegevens",
+];
+/** Beside these the question is about a purchase or a paper. No bare word that is also a street or a village. */
+const BOUGHT_OR_WRITTEN = [
+  ...PAPERS, "tender", "tenders", "tenderned", "procurement", "inkoop", "contract", "contracts", "octrooi", "octrooien", "patent", "patents", "patenten", "patentaanvraag", "kamerbrief", "kamerbrieven", "kamerstuk", "kamerstukken", "parliament",
+  "woo", "algoritme", "algoritmes", "algoritmeregister", "algorithm", "algorithms", "subsidie", "subsidies",
 ];
 /** What a plan or permit allows is a rule. */
 const PLAN = [
@@ -487,7 +491,7 @@ export const BRONNEN: readonly Bron[] = [
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
       // as written only: loose, "gebouwhoogte" would match every "gebouw"
-      ...OBJECT_HEIGHT_WORDS, ...POINT_WORDS,
+      ...OBJECT_HEIGHT_WORDS, ...POINT_WORDS, ...AHN_VERSIONS, "lidar",
       "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
     ],
     // KLIC, the constitution and a floor of a building
@@ -526,7 +530,8 @@ export const BRONNEN: readonly Bron[] = [
         bij: PLAN,
       },
       { trefwoorden: [...OBJECT_HEIGHT, ...OBJECT_HEIGHT_WORDS], bij: [...PLAN, ...NOT_MEASURED] },
-      { trefwoorden: [...POINTS, ...POINT_WORDS], bij: [...PLAN, ...NOT_MEASURED, ...NOT_POINTS] },
+      { trefwoorden: [...POINTS, ...POINT_WORDS, "lidar"], bij: [...PLAN, ...RULINGS_AND_LAWS, ...BOUGHT_OR_WRITTEN] },
+      { trefwoorden: ["lidar"], zonder: LIDAR_DATA },
       { trefwoorden: ["elevation"], bij: ["wave", "waves", "sea", "water", "tide", "tides", "tidal", "river", "rivers", "lake", "flood", "bridge", "bridges", "lock", "locks", "dike", "dikes", "dyke", "dykes", "building", "buildings", "roof", "tower"] },
       // heights of water and of works on it are for the water sources
       {

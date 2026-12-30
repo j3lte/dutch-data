@@ -127,6 +127,9 @@ compares years), its size, flight years and licence: AHN5 and AHN6 are CC BY 4.0
   a box in RD as `bounds`, for example `([92700, 92800], [436400, 436500])`, and fetches only that part.
 - Points show what one height per cell cannot, such as a narrow tower under a wide roof. For one height, use
   `bodem_place`: it reads AHN4, so a newer version of the points can differ from it.
+- Only for one or a few places: the server stops answering an address that asks too much. The tool therefore allows about
+  8 new places in 5 minutes and then says "try again later". Do not get round that with the CLI or with own requests. For
+  a whole area, work out the names of the files from the squares: the size of one file is not needed for that.
 
 **How high does the groundwater get:** `bodem_place` for GHG, GLG, GVG and grondwatertrap (model). For measured
 values, `bodem_nearby` with `soort` `put`, then `bodem_groundwater`. Report map or model and measurement apart.

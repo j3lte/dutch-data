@@ -33,10 +33,11 @@ export const HEAVY = { timeoutMs: 25_000, retries: 1 } as const;
 
 /**
  * A HEAD of an AHN file takes well under a second; one that hangs must not hold up the links of the others. The server
- * stopped answering an address after some 230 requests at 3 a second (2026-12-30), so a caller with many places goes
- * slowly.
+ * stopped answering an address after some 230 requests at 3 a second (2026-12-30). Its limit is not published, so this
+ * stays far below that: a place takes 6 to 8 requests, so about 8 new places in 5 minutes. Per process; the cache
+ * (a day) is shared.
  */
-export const AHN_FILES = { timeoutMs: 8_000, retries: 1, throttle: { key: "bodem:ahn-files", perSecond: 4 } } as const;
+export const AHN_FILES = { timeoutMs: 8_000, retries: 1, throttle: { key: "bodem:ahn-files", perSecond: 2, window: { max: 60, ms: 300_000 } } } as const;
 
 /** A GeoTOP column is about 20 kB and comes in under a second. */
 export const GEOTOP = { timeoutMs: 15_000, retries: 1, maxBytes: 200_000 } as const;
