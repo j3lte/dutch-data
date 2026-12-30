@@ -44,9 +44,9 @@ function mcp(calls: readonly { name: string; input: Record<string, unknown> }[],
 const textOf = (r: { content: readonly unknown[] }) => (r.content as { text: string }[]).map((c) => c.text).join("\n");
 
 describe("bodem tools", () => {
-  test("is registered before overheid, with five read-only tools, bodem_place first and every parameter described", () => {
+  test("is registered before overheid, with six read-only tools, bodem_place first and every parameter described", () => {
     expect(sources.map((s) => s.id).slice(-3)).toEqual(["dso", "bodem", "overheid"]);
-    expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_geotop"]);
+    expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_geotop", "bodem_pointcloud"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       const properties = Object.values(inputJsonSchema(t.parameters).properties as Record<string, { description?: string }>);
@@ -65,6 +65,7 @@ describe("bodem tools", () => {
     ["bodem_place", { locatie: "140000.25,455000.25" }],
     ["bodem_place", { locatie: "Domplein 29, Utrecht" }],
     ["bodem_geotop", { locatie: "121400,487300" }],
+    ["bodem_pointcloud", { locatie: "92769.9,436407.3" }],
     ["bodem_geotop", { locatie: "Dam 1, Amsterdam", diepteM: 160 }],
   ])("%s takes the documented %o", (name, input) => expect(decodes(name, input)).toBe(true));
 
@@ -118,7 +119,7 @@ describe("bodem tools", () => {
 
   test("over MCP: lists the tools and answers", async () => {
     const { names, results } = await mcp([{ name: "bodem_nearby", input: near }], found);
-    expect(names).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_geotop"]);
+    expect(names).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_geotop", "bodem_pointcloud"]);
     expect(results[0]?.isError).toBeFalsy();
     expect(textOf(results[0] as never)).toContain("CPT000000000001");
   });

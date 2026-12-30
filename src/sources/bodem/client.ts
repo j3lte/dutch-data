@@ -13,6 +13,8 @@ export const BRO_BREAKER = "bodem-bro";
 export const WELLS_BREAKER = "bodem-wells";
 /** The PDOK WMS maps (soil, groundwater model, AHN): their outage does not stop the BRO tools. */
 export const MAPS_BREAKER = "bodem-kaart";
+/** The download server of the AHN (basisdata.nl). */
+export const AHN_FILES_BREAKER = "bodem-ahn-files";
 /** TNO's OPeNDAP server of GeoTOP (www.dinodata.nl): a server of its own, with no service level. */
 export const GEOTOP_BREAKER = "bodem-geotop";
 /** Its .das alone: on one key, each .das that answers would wipe the failures of the columns after it. */
@@ -28,6 +30,14 @@ export const placeIn = Effect.fn("bodem.placeIn")(function* (locatie: string): B
 export const DAY_S = 86_400;
 /** The whole BRO answers heavy searches and long series in 4 to 6 s: one longer try and one retry fit the deadline. */
 export const HEAVY = { timeoutMs: 25_000, retries: 1 } as const;
+
+/**
+ * A HEAD of an AHN file takes well under a second; one that hangs must not hold up the links of the others. The server
+ * stopped answering an address after some 230 requests at 3 a second (2026-12-30). Its limit is not published, so this
+ * stays far below that: a place takes 6 to 8 requests, so about 8 new places in 5 minutes. Per process; the cache
+ * (a day) is shared.
+ */
+export const AHN_FILES = { timeoutMs: 8_000, retries: 1, throttle: { key: "bodem:ahn-files", perSecond: 2, window: { max: 60, ms: 300_000 } } } as const;
 
 /** A GeoTOP column is about 20 kB and comes in under a second. */
 export const GEOTOP = { timeoutMs: 15_000, retries: 1, maxBytes: 200_000 } as const;

@@ -192,4 +192,39 @@ export const cases: LiveCase[] = [
       assert(off + 5 < nextOff, `AHN ${ground.toFixed(2)}: own cell ${own.bovenkantMNAP}, the cell east ${east.bovenkantMNAP}`);
     },
   },
+  {
+    name: "the AHN point cloud: links that exist, and a square that holds the point",
+    async run() {
+      const r = await call("bodem_pointcloud", { locatie: "92769.9,436407.3" });
+      const versions = r.bestanden.map((b: Json) => b.versie).join();
+      assert(versions === "AHN6,AHN5,AHN4,AHN3,AHN2", `versions: ${versions}, ${JSON.stringify(r.fout ?? "")}`);
+      assert(r.bestanden.every((b: Json) => b.grootteMB > 20), JSON.stringify(r.bestanden));
+      const res = await fetch(r.bestanden[0].link, { headers: { range: "bytes=0-588" }, signal: AbortSignal.timeout(30_000) });
+      assert(res.status === 206, `no partial reading: ${res.status}`);
+      const b = new DataView(await res.arrayBuffer());
+      const [maxX, minX, maxY, minY] = [179, 187, 195, 203].map((at) => b.getFloat64(at, true)) as [number, number, number, number];
+      const { xVan, xTot, yVan, yTot } = r.tegel;
+      assert(minX >= xVan - 1 && maxX <= xTot + 1 && minY >= yVan - 1 && maxY <= yTot + 1, `the file covers ${minX}-${maxX}, ${minY}-${maxY}`);
+      assert(minX < 92770 && maxX > 92769 && minY < 436408 && maxY > 436407, "the point is not in the file");
+      assert(String.fromCharCode(...[377, 378, 379, 380].map((at) => b.getUint8(at))) === "copc", "no COPC file");
+    },
+  },
+  {
+    // the north-east was flown in 2025, whose files have another name than those of 2026
+    name: "the AHN6 files of 2025",
+    async run() {
+      const r = await call("bodem_pointcloud", { locatie: "233500,581500" });
+      assert(r.bestanden[0]?.versie === "AHN6" && r.bestanden[0]?.gevlogen === "2025", JSON.stringify(r.bestanden[0]));
+    },
+  },
+  {
+    // two squares of the 2027 part of the AHN6 index; a failure means: add the names of 2027 to pointcloud.ts
+    name: "the AHN6 files of 2027 are not published yet",
+    async run() {
+      const names = ["AHN6_2027_C_070000_380000", "AHN6_2027_C_70000_380000", "AHN6_2027_C_187000_326000"];
+      const status = await Promise.all(names.map((n) => fetch(`https://basisdata.nl/hwh-ahn/AHN6/01_LAZ/${n}.COPC.LAZ`, { method: "HEAD", signal: AbortSignal.timeout(30_000) }).then((x) => x.status)));
+      assert(!status.includes(200), `status ${status.join()}: the files are there, so give pointcloud.ts their names`);
+      assert(status.every((s) => s === 403), `the server answers ${status.join()}`);
+    },
+  },
 ];

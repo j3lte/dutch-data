@@ -76,7 +76,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   dso: 3_000, // 2 682
   // bodem_nearby has 7 parameters for three kinds of objects
   // raised 2026-12-25: bodem_geotop, whose description has to say "model" and TNO's terms before the call
-  bodem: 4_700, // 4 240
+  // raised 2026-12-30: bodem_pointcloud, the download links of the AHN laser points (#220)
+  bodem: 5_500, // 5 009
 };
 
 export interface ToolSize {

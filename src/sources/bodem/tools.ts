@@ -7,6 +7,7 @@ import { geotopProfile } from "./geotop.ts";
 import { groundwaterSeries } from "./groundwater.ts";
 import { nearbyInvestigations } from "./nearby.ts";
 import { bodemPlace } from "./place.ts";
+import { pointCloud } from "./pointcloud.ts";
 
 const placeTool = defineTool({
   name: "bodem_place",
@@ -92,4 +93,18 @@ const geotopTool = defineTool({
   handler: (input) => geotopProfile(input),
 });
 
-export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, geotopTool];
+const pointCloudTool = defineTool({
+  name: "bodem_pointcloud",
+  title: "Download links of the AHN laser points (LAZ) at a point",
+  description:
+    "AHN puntenwolk (point cloud, lidar, LAZ/COPC): official download link, size, flight years and licence per AHN version for the square km " +
+    "of one address or point. Links only, never the points. One height of the ground or a building: bodem_place.",
+  parameters: Schema.Struct({
+    locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
+  }),
+  positional: ["locatie"],
+  readOnly: true,
+  handler: (input) => pointCloud(input),
+});
+
+export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, geotopTool, pointCloudTool];

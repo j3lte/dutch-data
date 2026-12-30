@@ -2652,5 +2652,25 @@
     "eerste_tool": [
       "bodem_place"
     ]
+  },
+  {
+    "id": "route-257",
+    "vraag": "Waar kan ik de AHN-puntenwolk (LAZ) downloaden voor Leuvehaven 80 in Rotterdam?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_pointcloud"
+    ]
+  },
+  {
+    "id": "route-258",
+    "vraag": "Give me a download link for the lidar point cloud around 52.0907,5.1214.",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_pointcloud"
+    ]
   }
 ]

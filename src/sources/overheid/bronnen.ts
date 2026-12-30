@@ -296,6 +296,19 @@ const NOT_MEASURED = [
   "tax", "taxed", "the rent", "mortgage", "cost", "costs", "insurance", "bill",
   "gemiddeld", "gemiddelde", "average", "gemeenten", "municipalities", "per gemeente", "per wijk", "per buurt", "per provincie", "per municipality",
 ];
+/** The laser points of the AHN. */
+const POINTS = ["point cloud", "point clouds", "laz bestand", "laz bestanden", "laz file", "laz files", "laz tile", "laz tiles"];
+const POINT_WORDS = ["puntenwolk", "puntenwolken", "pointcloud", "laserpunten", "laz", "copc", "lidardata"];
+const AHN_VERSIONS = ["ahn2", "ahn3", "ahn4", "ahn5", "ahn6"];
+/** "lidar" alone is a device (police, cars, weather, phones); beside one of these it is the data. "data" itself is a stop word, hence the phrases. */
+const LIDAR_DATA = [
+  ...POINTS, ...POINT_WORDS, ...AHN_VERSIONS, "ahn", "lidar data", "lidardata", "lidar dataset", "lidar download", "download lidar", "download the lidar", "lidar downloaden", "punten downloaden", "lidar scan", "hoogtekaart", "tegel", "tegels", "tile", "tiles", "lidar points", "bestand", "bestanden", "file", "files", "hoogtedata", "hoogtegegevens",
+];
+/** Beside these the question is about a purchase or a paper. No bare word that is also a street or a village. */
+const BOUGHT_OR_WRITTEN = [
+  ...PAPERS, "tender", "tenders", "tenderned", "procurement", "inkoop", "contract", "contracts", "octrooi", "octrooien", "patent", "patents", "patenten", "patentaanvraag", "kamerbrief", "kamerbrieven", "kamerstuk", "kamerstukken", "parliament",
+  "woo", "algoritme", "algoritmes", "algoritmeregister", "algorithm", "algorithms", "subsidie", "subsidies",
+];
 /** What a plan or permit allows is a rule. */
 const PLAN = [
   "omgevingswet", "omgevingsplan", "omgevingsplannen", "omgevingsverordening", "bestemmingsplan", "bestemmingsplannen", "bouwhoogte", "goothoogte", "zoning plan", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "permit", "permits",
@@ -467,7 +480,7 @@ export const BRONNEN: readonly Bron[] = [
       "hoe diep is het grondwater", "hoe diep zit het grondwater", "hoe hoog staat het grondwater", "hoe hoog komt het grondwater", "how deep is the groundwater", "groundwater level", "groundwater levels",
       "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn", "elevation of my house", "elevation of my home", "elevation of my street", "elevation of my address",
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
-      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT,
+      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT, ...POINTS,
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
       "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
       ...[...LAYERS, ...GROUND_MODEL].filter((w) => w.includes(" ")),
@@ -478,7 +491,7 @@ export const BRONNEN: readonly Bron[] = [
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
       // as written only: loose, "gebouwhoogte" would match every "gebouw"
-      ...OBJECT_HEIGHT_WORDS,
+      ...OBJECT_HEIGHT_WORDS, ...POINT_WORDS, ...AHN_VERSIONS, "lidar",
       "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
     ],
     // KLIC, the constitution and a floor of a building
@@ -517,6 +530,8 @@ export const BRONNEN: readonly Bron[] = [
         bij: PLAN,
       },
       { trefwoorden: [...OBJECT_HEIGHT, ...OBJECT_HEIGHT_WORDS], bij: [...PLAN, ...NOT_MEASURED] },
+      { trefwoorden: [...POINTS, ...POINT_WORDS, "lidar"], bij: [...PLAN, ...RULINGS_AND_LAWS, ...BOUGHT_OR_WRITTEN] },
+      { trefwoorden: ["lidar"], zonder: LIDAR_DATA, bij: ["rapport", "rapporten", "report", "reports"] },
       { trefwoorden: ["elevation"], bij: ["wave", "waves", "sea", "water", "tide", "tides", "tidal", "river", "rivers", "lake", "flood", "bridge", "bridges", "lock", "locks", "dike", "dikes", "dyke", "dykes", "building", "buildings", "roof", "tower"] },
       // heights of water and of works on it are for the water sources
       {
@@ -539,7 +554,7 @@ export const BRONNEN: readonly Bron[] = [
     ],
     api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc (GeoTOP, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
     geverifieerd: "live",
-    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag"] },
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"] },
   },
   {
     id: "bag-brk",
