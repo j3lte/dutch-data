@@ -1,12 +1,12 @@
 ---
 name: bodem
-description: "Soil, groundwater and subsurface at a place in the Netherlands, from the BRO (Basisregistratie Ondergrond) and its soil and groundwater maps (bodem_* tools): soil type from the soil map, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP (AHN), measured levels of monitoring wells (peilbuis) over the years, drillings with their layers, nearby CPTs (sonderingen), and TNO's 3D model GeoTOP (clay, peat, sand per layer). Use whenever the user asks what is in the ground or how high the groundwater is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"wat zit er in de grond tot 30 meter\", \"maaiveldhoogte t.o.v. NAP\", \"what soil type is under this address\", \"how high does the groundwater get\"). Not for river or sea levels (rws), buildings and parcels (pdok), soil pollution data (overheid-data), or foundation and building advice."
+description: "Soil, groundwater, subsurface and heights at a place in the Netherlands, from the BRO (Basisregistratie Ondergrond) and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, measured levels of monitoring wells (peilbuis), drillings with their layers, nearby CPTs (sonderingen), and TNO's 3D model GeoTOP (clay, peat, sand). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"wat zit er in de grond tot 30 meter\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution data (overheid-data), or foundation and building advice."
 ---
 
 # BRO (soil, groundwater, subsurface)
 
 Source: the Basisregistratie Ondergrond (BRO): drillings, cone penetration tests (CPTs) and groundwater wells that
-government bodies delivered, plus the soil map 1:50,000, the groundwater depth model and the ground height model (AHN)
+government bodies delivered, plus the soil map 1:50,000, the groundwater depth model and the height models of the ground and the surface (AHN)
 published through PDOK. No key. Attribution: repeat the `bron` of the block you use. The soil map and the groundwater
 model are CC BY 4.0 and name "Wageningen Environmental Research (2025)"; the AHN is CC0; drillings, CPTs and wells are
 BRO (CC0).
@@ -44,18 +44,19 @@ Connect the server:
 ## When to use
 
 - Soil type, groundwater depth class or ground height at one address or point → `bodem_place`
+- How high the building or tree at a point is → `bodem_place` (`oppervlak`)
 - Which drillings, CPTs or monitoring wells lie near a place → `bodem_nearby`
 - Measured groundwater levels over time of one well → `bodem_groundwater`
 - The layers of one drilling → `bodem_drilling`
 - Clay, peat and sand per layer under the spot itself, as TNO models it (GeoTOP) → `bodem_geotop`
-- Not this source: river, lake and sea levels → `rws`; bouwjaar, size, parcel → `pdok`; soil pollution → not in the
+- Not this source: river, lake and sea levels → `rws`; bouwjaar, size, parcel → `pdok`; how high one may build → `omgevingswet`; soil pollution → not in the
   `bodem_*` tools, look for a dataset with `overheid-data`; foundation or building advice → no source gives that, say so
 
 ## Tools
 
 | Need | Tool | Key arguments |
 |---|---|---|
-| Soil map, groundwater model and ground height at a point | `bodem_place` | `locatie` (address with number, or `lat,lon`) |
+| Soil map, groundwater model, ground height and the height of a building or tree at a point | `bodem_place` | `locatie` (address with number, or `lat,lon`) |
 | Investigations and wells nearby, nearest first (wells: running series first, those without measurement dates last) | `bodem_nearby` | `locatie`, `soort` (`sondering`, `boring`, `put`), `straalM` (default 500, put 1000, max 3000), `minDiepteM`, `vanaf` (sondering, boring), `reeksVanaf` (put), `limit` |
 | Levels of one well series | `bodem_groundwater` | `gld`, `van`, `tot`, `per` (`jaar` default, `maand`, `dag`) |
 | Layers of one drilling | `bodem_drilling` | `bhr`, `register` (`BHR-GT`, `BHR-P`, `BHR-G`, as `bodem_nearby` gives it; optional) |
@@ -65,13 +66,14 @@ There is no raw tool: use `overheid_get` for anything else.
 
 ## What `bodem_place` answers
 
-`locatie`, `punt`, then three blocks, each with its own `soortGegeven`, `bron`, and the WMS that was read (`dienst`, `lagen`):
+`locatie`, `punt`, then four blocks, each with its own `soortGegeven`, `bron`, and the WMS that was read (`dienst`, `lagen`):
 
 | Block | Keys |
 |---|---|
 | `bodem` (`kaart`) | `schaal`, `dieptebereikM`, `waarde` (rows of `code`, `naam`; `profiel` when it says more than `naam`; `profielCode` when that profile belongs to another code; `naamHoortBijCode` when the name covers only that part of the code), or `waarde` null with `reden` |
 | `grondwater` (`model`) | `celM`, `ghgCmOnderMaaiveld`, `glgCmOnderMaaiveld`, `gvgCmOnderMaaiveld`, `grondwatertrap`, `gtCode`, `ofDieper`, `reden` |
 | `maaiveld` (`meting`) | `mNAP`, `reden`, and `omgeving` (`afstandM`, `minMNAP`, `maxMNAP`, and `metWaarde` of `gevraagd` points with a height) when there is no height at the point |
+| `oppervlak` (`meting`) | The surface with buildings, trees and bridges: `mNAP`, or null with `reden`. Height above ground: `bovenMaaiveldM` with `maaiveldVan` `punt` (ground at the point itself), or `bovenMaaiveldMinM` and `bovenMaaiveldMaxM` with `maaiveldVan` `omgeving` (the ground at 25 m around it, as under a building) |
 
 A block with `fout` could not be read: that is not "no data". A layer that failed within `grondwater` has no key at all.
 `melding` appears when every map is empty (outside the Netherlands or at sea). Keys in `ofDieper` hold the cap: that
@@ -97,6 +99,13 @@ One column of a 3D model with cells of 100 x 100 x 0.5 m, from the top down.
 **Soil type under an address:** `bodem_place`. Quote the code and name of the soil map, and say it is a map unit at
 1:50,000 to about 1.2 m, not a sample of that garden. In built-up area the map has no soil: offer the nearest drilling
 (`bodem_nearby` with `soort` `boring`) as a measurement elsewhere.
+
+**How high is this building or tree:** `bodem_place`, block `oppervlak`. Give the height above ground, say that it is the
+height of one cell of 0.5 m, and which ground was subtracted (`maaiveldVan`; for `omgeving` also at how many points).
+- An address is one point in the building, often not its highest part. For a tower or a tree, use the `lat,lon` of the
+  spot itself, and try a few points when the top matters.
+- No height above ground, as in the middle of a large block: call `bodem_place` at a point in the street beside it and
+  subtract that `maaiveld.mNAP`. Say so in the answer.
 
 **How high does the groundwater get:** `bodem_place` for GHG, GLG, GVG and grondwatertrap (model). For measured
 values, `bodem_nearby` with `soort` `put`, then `bodem_groundwater`. Report map or model and measurement apart.
@@ -133,8 +142,12 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
 - **254 cm** is the highest value the model raster gives: report it as "254 cm or deeper".
 - **Grondwatertrap** is a class from Ia (groundwater close to the surface all year) to VIIId (deep), from the same model.
 - **No value:** the groundwater model covers the unpaved, unbuilt land: built-up area, roads, open water, deep
-  groundwater, verges or landfill give no value. "Bebouwd gebied" and "Water" come from the soil map. The AHN has no value under buildings
-  and on water; a nearby range is shown apart.
+  groundwater, verges or landfill give no value. "Bebouwd gebied" and "Water" come from the soil map. The AHN
+  ground model has no value under buildings, bridges and dense trees, or on water; a nearby range is shown apart.
+- **`oppervlak`** is one cell of the AHN surface model: a plant room, a lower roof or a tree over the point changes it,
+  and the model does not say what stands there. A cell mixes the laser hits in it, so an open tree crown can read lower.
+  It is AHN4, flown in 2020-2022: what was built later is missing (0 m above ground can be a newer building), and what
+  was demolished later is still in it. It is never the official or the maximum building height.
 - **Screen depth:** a deep screen measures a head (stijghoogte), not the water table. Tubes of one well can differ by
   metres. `ondiepste` compares all tubes within 5 m.
   `gemCmOnderMaaiveld` appears only for the shallowest tube with a mean level near its screen. Pumping and
@@ -184,6 +197,7 @@ loam, 5 fine, 6 medium, 7 coarse sand, 8 gravel, 9 shells, -127 no data.
 | Soil map at RD 140000.25,455000.25 (gives Rn44C) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=soilarea&query_layers=soilarea&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 | GeoTOP column at RD 121400,487300 (mind TNO's terms; index = (x - 13600) / 100 and (y - 338500) / 100, rounded down; from -50 m NAP up, 0.5 m a step) | `https://www.dinodata.nl/opendap/GeoTOP/geotop.nc.ascii?x%5B1078%5D,y%5B1488%5D,strat.strat%5B1078%5D%5B1488%5D%5B0:1:312%5D,lithok.lithok%5B1078%5D%5B1488%5D%5B0:1:312%5D` |
 | Ground height at the same point (m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=dtm_05m&query_layers=dtm_05m&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
+| Surface with buildings and trees at the same point (m NAP; minus the ground height is the height above ground) | the same request with `dsm_05m` in `layers` and `query_layers` |
 | GHG at the same point (cm below ground) | `https://service.pdok.nl/tno/bro-model-grondwaterspiegeldiepte/wms/v2_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=bro-grondwaterspiegeldieptemetingen-GHG&query_layers=bro-grondwaterspiegeldieptemetingen-GHG&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 
 - Other registers: `sr/cpt/v1`, `sr/bhrg/v3`, `sr/bhrp/v2`. More than 2000 hits is a 400 with a `rejectionReason`; an

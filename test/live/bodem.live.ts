@@ -72,6 +72,30 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "the height of a building: the surface minus the ground around it",
+    async run() {
+      const { oppervlak: o } = await call("bodem_place", { locatie: "51.912675,4.482755" });
+      assert(Math.abs(o.mNAP - 55.36) < 3, `surface: ${JSON.stringify(o)}`);
+      assert(o.maaiveldVan === "omgeving" && o.bovenMaaiveldMinM > 40 && o.bovenMaaiveldMaxM < 60, `above ground: ${JSON.stringify(o)}`);
+    },
+  },
+  {
+    // the notes of bodem_place name the version and its years
+    name: "the AHN at PDOK is still version 4, flown 2020 to 2022",
+    async run() {
+      const r = await fetch("https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetCapabilities", { signal: AbortSignal.timeout(30_000) });
+      const xml = await r.text();
+      assert(/versie 4\./.test(xml) && /2020, 2021 en 2022/.test(xml), "another version: change NOTE_SURFACE in src/sources/bodem/place.ts and the docs");
+    },
+  },
+  {
+    name: "the surface on bare ground is the ground",
+    async run() {
+      const { oppervlak: o } = await call("bodem_place", { locatie: "140000.25,455000.25" });
+      assert(o.maaiveldVan === "punt" && Math.abs(o.bovenMaaiveldM) < 0.5, `above ground: ${JSON.stringify(o)}`);
+    },
+  },
+  {
     name: "CPTs within 500 m",
     async run() {
       const r = await call("bodem_nearby", { locatie: UTRECHT, soort: "sondering", limit: 3 });

@@ -1,11 +1,13 @@
 /** Every `onderdeel` and `artikel` that a dso tool prints is found by `dso_text` as that same part. */
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { reduceAnnotations } from "../../../src/sources/dso/annotations.ts";
 import { findPlanPart, headingOf, planAddresses, reduceTexts, type PlanText } from "../../../src/sources/dso/plan-text.ts";
 import { selectRules } from "../../../src/sources/dso/rules.ts";
 import { addresses, findPart, reduceStructure, type Structure } from "../../../src/sources/dso/structure.ts";
+import { drive, runTest } from "../../support/effect.ts";
 import { fixture } from "./fixtures.ts";
-import { call, notes, objectsArtikelen, type Obj } from "./helpers.ts";
+import { atNow, BOTH, call, callE, checkWire, notes, objectsArtikelen, route, type Obj } from "./helpers.ts";
 
 /** [type, id, number, title, children] */
 type Node = [type: string, id: string, nummer: string, titel: string, children?: Node[]];
@@ -115,15 +117,26 @@ describe("through dso_text", () => {
   const p = (r: { path: string }) => (r.path.endsWith("/documentstructuur") ? reply : undefined);
   const read = (onderdeel: string) => call("dso_text", { document, onderdeel }, { p });
 
+  // one set of services for all reads: one per read took 0.7 s, and more than the test's 5 s on a busy machine
   test("each row of the contents and of a search is read as that part", async () => {
-    const contents = await call("dso_text", { document }, { p });
-    const search = await call("dso_text", { document, zoek: "tekst" }, { p });
-    const rows: Obj[] = [...contents.inhoud, ...search.treffers];
-    expect(rows.length).toBeGreaterThan(10);
-    for (const row of rows) {
-      const out = await read(row.onderdeel);
-      expect(out.onderdeel).toStartWith(row.onderdeel);
-      expect((await read(out.onderdeel)).tekst).toBe(out.tekst);
+    const ask = (input: Obj) => callE("dso_text", { document, ...input });
+    const reads = Effect.gen(function* () {
+      const contents = yield* ask({});
+      const search = yield* ask({ zoek: "tekst" });
+      const rows: Obj[] = [...contents.inhoud, ...search.treffers];
+      return yield* Effect.forEach(rows, ({ onderdeel }) =>
+        Effect.gen(function* () {
+          const out = yield* ask({ onderdeel });
+          return { onderdeel, out, again: yield* ask({ onderdeel: out.onderdeel }) };
+        }),
+      );
+    });
+    const got = await runTest(drive(atNow(reads)), { route: route({ p }), env: BOTH, clock: "test" });
+    checkWire();
+    expect(got.length).toBeGreaterThan(10);
+    for (const { onderdeel, out, again } of got) {
+      expect(out.onderdeel).toStartWith(onderdeel);
+      expect(again.tekst).toBe(out.tekst);
     }
   });
 

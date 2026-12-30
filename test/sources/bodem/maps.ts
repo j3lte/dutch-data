@@ -3,7 +3,7 @@ import { json, text, world, type Route } from "../../support/effect.ts";
 import { fixture } from "./helpers.ts";
 
 type Answer = unknown[] | Response | (() => Response);
-export type Layers = Partial<Record<"soilarea" | "areaofpedologicalinterest" | "GHG" | "GLG" | "GVG" | "GT" | "dtm_05m", Answer | ((u: URL) => Response)>>;
+export type Layers = Partial<Record<"soilarea" | "areaofpedologicalinterest" | "GHG" | "GLG" | "GVG" | "GT" | "dtm_05m" | "dsm_05m", Answer | ((u: URL) => Response)>>;
 
 const EMPTY = { type: "FeatureCollection", features: [], crs: { type: "name", properties: { name: "urn:ogc:def:crs:EPSG::28992" } } };
 

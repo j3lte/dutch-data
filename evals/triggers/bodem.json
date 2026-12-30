@@ -70,5 +70,23 @@
     "vraag": "Mag ik volgens het omgevingsplan een kelder graven onder het pand aan Grote Markt 1 in Groningen?",
     "verwacht": "omgevingswet",
     "soort": "bijna"
+  },
+  {
+    "id": "bod-raak-09",
+    "vraag": "Hoe hoog is het gebouw aan Leuvehaven 80 in Rotterdam?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-10",
+    "vraag": "How tall is the tree at 52.088770,5.141937, measured from the ground?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-bijna-05",
+    "vraag": "Hoe hoog mag er volgens het bestemmingsplan gebouwd worden op Stadsplateau 1 in Utrecht?",
+    "verwacht": "omgevingswet",
+    "soort": "bijna"
   }
 ]

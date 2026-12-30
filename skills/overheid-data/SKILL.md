@@ -39,8 +39,8 @@ Building and planning rules at an address (omgevingsplan, verordeningen, old bes
 the DSO and Ruimtelijke plannen APIs, each with a free key) go to the `omgevingswet` skill (`dso_documents`,
 `dso_rules`, `dso_zoning`, `dso_text`).
 
-Soil type and groundwater depth at an address (soil map, groundwater model, ground height), soil drillings, cone
-penetration tests, groundwater levels (BRO) and TNO's subsurface model GeoTOP go to the `bodem` skill (`bodem_place`,
+Soil type and groundwater depth at an address (soil map, groundwater model, ground height), the height of a building or tree,
+soil drillings, cone penetration tests, groundwater levels (BRO) and TNO's subsurface model GeoTOP go to the `bodem` skill (`bodem_place`,
 `bodem_nearby`, `bodem_drilling`, `bodem_groundwater`, `bodem_geotop`).
 
 Council documents (gemeenteraad, Provinciale Staten, waterschap: raadsvoorstellen, agendas, moties, votes, minutes) go to the
@@ -171,8 +171,8 @@ a bare name that fits several layers is an error that lists their full names.
 
 ## One place on a map: `point`
 
-For "what does the map say here": heat, noise, flood depth and other WMS layers (soil, groundwater and ground height:
-`bodem`). It reads one place; it gives no rows, counts or totals.
+For "what does the map say here": heat, noise, flood depth and other WMS layers (soil, groundwater, and the height
+of the ground, a building or a tree: `bodem`). It reads one place; it gives no rows, counts or totals.
 
 Known maps, no search needed (`overheid_route` gives the same calls):
 

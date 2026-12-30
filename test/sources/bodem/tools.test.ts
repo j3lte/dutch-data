@@ -128,7 +128,7 @@ describe("bodem tools", () => {
     expect(up.results[0]?.isError).toBeFalsy();
     expect(textOf(up.results[0] as never)).toContain("Rn44C");
     expect(textOf(up.results[0] as never)).toContain("ghgCmOnderMaaiveld: 21");
-    const gone = await mcp([{ name: "bodem_place", input: { locatie: "140000.25,455000.25" } }], maps({ soilarea: down, GHG: down, GLG: down, GVG: down, GT: down, dtm_05m: down }));
+    const gone = await mcp([{ name: "bodem_place", input: { locatie: "140000.25,455000.25" } }], maps({ soilarea: down, GHG: down, GLG: down, GVG: down, GT: down, dtm_05m: down, dsm_05m: down }));
     expect(gone.results[0]?.isError).toBe(true);
   });
 

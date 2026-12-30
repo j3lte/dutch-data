@@ -373,7 +373,6 @@ describe("routing to the BRO (bodem)", () => {
     "Welke omgevingsvergunning is verleend voor het afgraven van de zandlaag onder dit perceel",
     "wat is de prijs van een zandlaag onder mijn oprit",
     "Which cables are in the clay layer under my house",
-    "hoogte van het gebouw boven de kleilaag",
     "verontreinigde grondlagen onder mijn huis",
     "grondlaag aanbrengen op hout",
     "grondlaag olieverf",
@@ -480,6 +479,11 @@ describe("routing to the BRO (bodem)", () => {
   });
   test.each([
     "maximale bouwhoogte boven maaiveld",
+    "maximale hoogte van het gebouw",
+    "toegestane hoogte van een gebouw",
+    "maximale hoogte van dit gebouw",
+    "max hoogte van het gebouw",
+    "maximum height of a building",
     "maaiveldhoogte in het omgevingsplan",
     "bouwhoogte ten opzichte van het maaiveld volgens het bestemmingsplan",
   ])("a height in a plan is dso's: %s", (q) => {
@@ -491,11 +495,89 @@ describe("routing to the BRO (bodem)", () => {
     ["boringen vergunning Waddenzee", "officiele-publicaties"],
     ["groundwater permit", "officiele-publicaties"],
     ["Op welke grond kan de rechter een contract ontbinden?", "rechtspraak"],
-    ["hoogte van het gebouw boven maaiveld", "bag-brk"],
   ])("a rule, a permit or a building: %s is for %s", (q, id) => {
     const ms = route(q);
     expect(ms[0]?.bron.id).toBe(id);
     expect(ms.map((m) => m.bron.id)).not.toContain("bodem");
+  });
+  test.each([
+    "hoe hoog is dit gebouw",
+    "Hoe hoog is het gebouw aan Leuvehaven 80 in Rotterdam?",
+    "hoogte van het gebouw boven maaiveld",
+    "gebouwhoogte Leuvehaven 80 Rotterdam",
+    "hoe hoog is de boom voor mijn huis",
+    "How tall is the building at Dam 1 in Amsterdam?",
+    "height of a tree",
+    "hoe hoog is dit pand",
+    "hoogte gebouw Leuvehaven 80",
+    "hoe hoog is de flat aan de Coolsingel",
+    "hoogte van mijn huis",
+    "Hoeveel meter steekt het gebouw aan Leuvehaven 80 in Rotterdam boven de grond uit?",
+    "tree height",
+    "how high is my house",
+    "Hoe hoog is het gebouw aan het Max Euweplein 1 in Amsterdam?",
+    "hoogte van het gebouw monument Domtoren",
+    "hoe hoog is dit monument",
+    "hoe hoog is het huis dat ik huur",
+    "hoe hoog is het gebouw aan de Rechter Rottekade 1",
+    "Mag ik weten: hoe hoog is dit gebouw?",
+    "weet je hoe hoog dit gebouw is",
+    "can you tell me how tall this building is",
+    "How tall is that building?",
+    "hoe hoog zijn de gebouwen rond Dam 1",
+    "hoogte van de bomen in mijn straat",
+    "hoe hoog is de kerktoren",
+    "AHN surface model",
+  ])("the height of what stands at a place is bodem's, not the BAG's: %s", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("bodem");
+  });
+  test.each([
+    "hoogte van een gebouw volgens het bestemmingsplan",
+    "gemiddelde gebouwhoogte per gemeente",
+    "gebouwhoogte per wijk",
+    "hoe oud is dit gebouw",
+    "wat zegt de wet over de hoogte van een gebouw",
+    "rechtspraak hoogte van een boom bij de erfgrens",
+    "motie over de hoogte van het gebouw",
+    "raadsvoorstel hoogte van het gebouw",
+    "hoe hoog is mijn huis gewaardeerd WOZ",
+    "how high is the house price in Utrecht",
+    "height of the house price index",
+    "how high is my house insurance",
+    "hoe hoog is mijn huis in waarde",
+    "hoe hoog is de woning huurprijs",
+    "uitstoot DSM Geleen",
+    "DSM-5 diagnose adhd",
+    "jurisprudentie hoogte van een boom",
+    "arrest over de hoogte van een gebouw",
+    "debat over de hoogte van het gebouw",
+    "raadsbesluit hoogte van het gebouw",
+    "welke verordening regelt de hoogte van een boom",
+    "aanbesteding hoogte van het gebouw",
+    "height of a building zoning",
+    "hoogte van een gebouw die ik mag bouwen",
+    "kapvergunning hoogte van de boom",
+    "permitted height of a building",
+    "hoogte van een gebouw in het Bouwbesluit",
+    "surface model of precipitation",
+  ])("not a height at one place: %s", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("bodem");
+  });
+  test.each([
+    ["rechtspraak maximale hoogte van een gebouw", "rechtspraak"],
+    ["wet maximale hoogte van een gebouw", "wetten"],
+    ["motie over de maximale hoogte van het gebouw", "tweede-kamer"],
+    ["raadsvoorstel maximale hoogte van het gebouw", "ori"],
+    ["bekendmaking maximale hoogte van het gebouw", "officiele-publicaties"],
+    ["aanbesteding maximale hoogte van het gebouw", "tenderned"],
+    ["wat zei de rechter over de hoogte van het gebouw", "rechtspraak"],
+    ["what did the court say about the height of the building", "rechtspraak"],
+    ["court case height of a building", "rechtspraak"],
+    ["amendement hoogte van het gebouw", "tweede-kamer"],
+    ["subsidie hoogte van een monument", "rijksfinancien"],
+    ["how high is the house price in Utrecht", "cbs"],
+  ])("a ruling, a law, a paper or an amount about a height: %s is for %s", (q, id) => {
+    expect(route(q)[0]?.bron.id).toBe(id);
   });
   test("a dataset on publiek.broservices.nl names the bodem tools", () => {
     const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000013726"] };
