@@ -162,6 +162,13 @@ describe("bodem_pointcloud", () => {
       }
     });
 
+    test("the control file itself is gone (404): the files found stay, the rest is not called absent", async () => {
+      const r = await at("55500,435500", { [KNOWN]: () => text("", 404), "AHN4_KM/01_LAZ/AHN4_C_055000_435000.COPC.LAZ": 1_000_000 });
+      expect(r.bestanden.map((b) => b.versie)).toEqual(["AHN4"]);
+      expect(r.nietGevonden).toBeUndefined();
+      expect(r.fout?.[0]).toContain("may still exist");
+    });
+
     test("a 404 is an absent file too", async () => {
       const r = await at("233500,581500", { "AHN5_KM/01_LAZ/AHN5_C_233000_581000.COPC.LAZ": () => text("", 404) });
       expect(r.nietGevonden).toContain("AHN5");

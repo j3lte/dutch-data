@@ -85,6 +85,8 @@ const spec = (path: string, allowStatus: readonly number[] = []): RequestSpec =>
 
 const REFUSES = "the AHN download server (basisdata.nl) refuses a file that exists, so it cannot say which files there are: try again later";
 
+const MOVED = "the file that shows whether the AHN download server (basisdata.nl) answers for real is gone, so a file that was not found may still exist";
+
 /** Marks that the server refused the file that exists: for a minute no process asks it anything. */
 const REFUSED = { source: SOURCE, key: "ahn:refused", ttlSeconds: 60, staleSeconds: 60 };
 
@@ -102,6 +104,8 @@ const checkNotRefused = Effect.fn("bodem.ahnControl")(function* (): Effect.fn.Re
   const ask = Effect.scoped(Effect.map(up.request(spec(KNOWN, [403, 404])), (res) => res.status));
   const status = yield* cache.cached({ source: SOURCE, key: "ahn:control", ttlSeconds: 60, staleSeconds: 0, fresh: true }, ask);
   if (status === 200) return;
+  // renamed or removed: no refusal, so the other files can still be asked for
+  if (status === 404) return yield* new UpstreamError({ source: SOURCE, status, message: MOVED, url: `${FILES}/${KNOWN}`, reason: "status" });
   yield* cache.cached(REFUSED, Effect.succeed(status));
   return yield* refusal(status);
 });

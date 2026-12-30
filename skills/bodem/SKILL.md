@@ -129,7 +129,10 @@ compares years), its size, flight years and licence: AHN5 and AHN6 are CC BY 4.0
   `bodem_place`: it reads AHN4, so a newer version of the points can differ from it.
 - Only for one or a few places: the server stops answering an address that asks too much. The tool therefore allows about
   8 new places in 5 minutes and then says "try again later". Do not get round that with the CLI or with own requests. For
-  a whole area, work out the names of the files from the squares: the size of one file is not needed for that.
+  a whole area, give the names by pattern and say that they are not checked. `x` and `y` are the south-west corner of the
+  square kilometre in RD, in six digits (`092000_436000`), after `https://basisdata.nl/hwh-ahn/`: AHN2 to AHN5
+  `AHN5_KM/01_LAZ/AHN5_C_x_y.COPC.LAZ` (the number twice), AHN6 of 2025 `AHN6/01_LAZ/AHN6_2025_C_x_y.COPC.LAZ`, AHN6 of
+  2026 `AHN6/01_LAZ/AHN6_2026_C_x_y.COPC.LAZ` with `x` without its leading zero (`92000_436000`).
 
 **How high does the groundwater get:** `bodem_place` for GHG, GLG, GVG and grondwatertrap (model). For measured
 values, `bodem_nearby` with `soort` `put`, then `bodem_groundwater`. Report map or model and measurement apart.
@@ -222,7 +225,7 @@ loam, 5 fine, 6 medium, 7 coarse sand, 8 gravel, 9 shells, -127 no data.
 | GeoTOP column at RD 121400,487300 (mind TNO's terms; index = (x - 13600) / 100 and (y - 338500) / 100, rounded down; from -50 m NAP up, 0.5 m a step) | `https://www.dinodata.nl/opendap/GeoTOP/geotop.nc.ascii?x%5B1078%5D,y%5B1488%5D,strat.strat%5B1078%5D%5B1488%5D%5B0:1:312%5D,lithok.lithok%5B1078%5D%5B1488%5D%5B0:1:312%5D` |
 | Ground height at the same point (m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=dtm_05m&query_layers=dtm_05m&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 | Surface with buildings and trees at the same point (m NAP; minus the ground height is the height above ground) | the same request with `dsm_05m` in `layers` and `query_layers` |
-| Size of one AHN point cloud file (HEAD; name = south-west corner of the square kilometre in RD; 403 for a file that does not exist, but also when the server refuses you: check with a file that exists, as this one) | `https://basisdata.nl/hwh-ahn/AHN5_KM/01_LAZ/AHN5_C_092000_436000.COPC.LAZ` |
+| Size of one AHN point cloud file (one HEAD, never a series; name = south-west corner of the square kilometre in RD; 403 for a file that does not exist, but also when the server refuses you: check with a file that exists, as this one) | `https://basisdata.nl/hwh-ahn/AHN5_KM/01_LAZ/AHN5_C_092000_436000.COPC.LAZ` |
 | GHG at the same point (cm below ground) | `https://service.pdok.nl/tno/bro-model-grondwaterspiegeldiepte/wms/v2_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=bro-grondwaterspiegeldieptemetingen-GHG&query_layers=bro-grondwaterspiegeldieptemetingen-GHG&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 
 - Other registers: `sr/cpt/v1`, `sr/bhrg/v3`, `sr/bhrp/v2`. More than 2000 hits is a 400 with a `rejectionReason`; an
