@@ -84,12 +84,15 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
   soil in built-up area or on water.
 - The groundwater depth model has 50 m cells and covers unpaved, unbuilt land only. GHG and GLG are long-term
   averages, not extremes. 254 cm means 254 cm or deeper.
-- The AHN ground height has no value under buildings and on water.
+- The AHN ground height has no value under buildings, bridges and dense trees, or on water.
 - The height of a building or tree (`oppervlak`) is that of one cell of 0.5 m of the AHN surface model at the point, not
-  the highest point of the building. A plant room, a lower roof or a tree over the point changes it. The model does not
-  say what stands there, and does not have what was built or demolished after the flight.
-- Under a building the ground is not measured. The height above ground is then a range, against the ground at 25 m
-  around the point. On a slope or beside a quay that ground can differ from the ground at the building.
+  the highest point. A plant room, a lower roof or a tree over the point changes it. The model does not say what stands
+  there.
+- The heights are those of AHN4, flown in 2020, 2021 and 2022 (read at PDOK on 2026-12-30). What was built later is
+  missing, and what was demolished later is still in it.
+- Under a building the ground is not measured. The height above ground is then a range, against the ground at up to four
+  points 25 m around it: the answer says how many had a value. On a slope or beside a quay that ground can differ from
+  the ground at the building, and the result can even be below 0. In the middle of a large block there may be none.
 - The BRO holds what was delivered to it. No hit does not mean that nobody ever investigated the place.
 - Drillings, CPTs and wells are measurements at a stated distance, not the ground under the address.
 - A search circle with more than 2000 objects is refused. Use a smaller radius.

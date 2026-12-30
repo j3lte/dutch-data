@@ -479,6 +479,8 @@ describe("routing to the BRO (bodem)", () => {
   });
   test.each([
     "maximale bouwhoogte boven maaiveld",
+    "maximale hoogte van het gebouw",
+    "toegestane hoogte van een gebouw",
     "maaiveldhoogte in het omgevingsplan",
     "bouwhoogte ten opzichte van het maaiveld volgens het bestemmingsplan",
   ])("a height in a plan is dso's: %s", (q) => {
@@ -503,14 +505,32 @@ describe("routing to the BRO (bodem)", () => {
     "hoe hoog is de boom voor mijn huis",
     "How tall is the building at Dam 1 in Amsterdam?",
     "height of a tree",
+    "hoe hoog is dit pand",
+    "hoogte gebouw Leuvehaven 80",
+    "hoe hoog is de flat aan de Coolsingel",
+    "hoogte van mijn huis",
+    "Hoeveel meter steekt het gebouw aan Leuvehaven 80 in Rotterdam boven de grond uit?",
+    "tree height",
+    "how high is my house",
+    "AHN surface model",
   ])("the height of what stands at a place is bodem's, not the BAG's: %s", (q) => {
     expect(route(q)[0]?.bron.id).toBe("bodem");
   });
   test.each([
-    "maximale hoogte van het gebouw",
     "hoogte van een gebouw volgens het bestemmingsplan",
     "gemiddelde gebouwhoogte per gemeente",
+    "gebouwhoogte per wijk",
     "hoe oud is dit gebouw",
+    "wat zegt de wet over de hoogte van een gebouw",
+    "rechtspraak hoogte van een boom bij de erfgrens",
+    "motie over de hoogte van het gebouw",
+    "raadsvoorstel hoogte van het gebouw",
+    "hoe hoog is mijn huis gewaardeerd WOZ",
+    "hoogte van het gebouw monument Domtoren",
+    "kapvergunning hoogte van de boom",
+    "permitted height of a building",
+    "hoogte van een gebouw in het Bouwbesluit",
+    "surface model of precipitation",
   ])("not a height at one place: %s", (q) => {
     expect(route(q).map((m) => m.bron.id)).not.toContain("bodem");
   });

@@ -100,9 +100,12 @@ One column of a 3D model with cells of 100 x 100 x 0.5 m, from the top down.
 1:50,000 to about 1.2 m, not a sample of that garden. In built-up area the map has no soil: offer the nearest drilling
 (`bodem_nearby` with `soort` `boring`) as a measurement elsewhere.
 
-**How high is this building or tree:** `bodem_place`, block `oppervlak`. Give the height above ground, and say that it is
-the height of one cell of 0.5 m and which ground was subtracted (`maaiveldVan`). An address is one point in the building, often not its
-highest part: for a tower or a tree, ask for the `lat,lon` of the spot itself, and try a few points when the top matters.
+**How high is this building or tree:** `bodem_place`, block `oppervlak`. Give the height above ground, say that it is the
+height of one cell of 0.5 m, and which ground was subtracted (`maaiveldVan`; for `omgeving` also at how many points).
+- An address is one point in the building, often not its highest part. For a tower or a tree, use the `lat,lon` of the
+  spot itself, and try a few points when the top matters.
+- No height above ground, as in the middle of a large block: call `bodem_place` at a point in the street beside it and
+  subtract that `maaiveld.mNAP`. Say so in the answer.
 
 **How high does the groundwater get:** `bodem_place` for GHG, GLG, GVG and grondwatertrap (model). For measured
 values, `bodem_nearby` with `soort` `put`, then `bodem_groundwater`. Report map or model and measurement apart.
@@ -139,11 +142,12 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
 - **254 cm** is the highest value the model raster gives: report it as "254 cm or deeper".
 - **Grondwatertrap** is a class from Ia (groundwater close to the surface all year) to VIIId (deep), from the same model.
 - **No value:** the groundwater model covers the unpaved, unbuilt land: built-up area, roads, open water, deep
-  groundwater, verges or landfill give no value. "Bebouwd gebied" and "Water" come from the soil map. The AHN has no value under buildings
-  and on water; a nearby range is shown apart.
-- **`oppervlak`** is one cell of the AHN surface model: a plant room, a lower roof or a tree over the point changes it, and
-  the model does not say what stands there. What was built or demolished after the flight is not in it, so 0 m above ground can also be a
-  building that is newer. It is never the official or the maximum building height.
+  groundwater, verges or landfill give no value. "Bebouwd gebied" and "Water" come from the soil map. The AHN ground model has no
+  value under buildings, bridges and dense trees, or on water; a nearby range is shown apart.
+- **`oppervlak`** is one cell of the AHN surface model: a plant room, a lower roof or a tree over the point changes it,
+  and the model does not say what stands there. A cell mixes the laser hits in it, so an open tree crown can read lower.
+  It is AHN4, flown in 2020-2022: what was built later is missing (0 m above ground can be a newer building), and what
+  was demolished later is still in it. It is never the official or the maximum building height.
 - **Screen depth:** a deep screen measures a head (stijghoogte), not the water table. Tubes of one well can differ by
   metres. `ondiepste` compares all tubes within 5 m.
   `gemCmOnderMaaiveld` appears only for the shallowest tube with a mean level near its screen. Pumping and

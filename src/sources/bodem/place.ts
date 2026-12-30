@@ -38,13 +38,15 @@ const NOWHERE = "No data on any map: the point is outside the Netherlands or at 
 const NO_SOIL = "no unit of the soil map at this point";
 const OFF_MAPS = "no data here: outside the Netherlands or at sea";
 const CAUSES = "possible causes: paved or built-up, open water, groundwater too deep, verge, landfill (the model does not say which)";
-const AHN_GAP = "no height at this point: the AHN ground model has none under buildings and on water";
+const AHN_GAP = "no height at this point: the AHN ground model has none under buildings, bridges and dense trees, or on water";
 const NOTE_LONG_TERM = "GHG and GLG are long-term averages of the three highest (GHG) or lowest (GLG) levels of a year, not extremes; GVG is the level in spring. A 50 m model, in cm below ground level: not a measurement.";
 const NOTE_CAP = "254 is the highest value the model gives: read it as 254 cm or deeper.";
 const NOTE_DRILLINGS = "For a measurement of the soil: bodem_nearby soort=boring lists drillings nearby (measured elsewhere, not at this point).";
 const SURFACE_GAP = "no height at this point: the AHN surface model has none on water or where nothing was measured";
-const NOTE_SURFACE = "The height of one cell of 0.5 m, with buildings, trees and bridges: not the highest point of the building. The model does not say what stands there, and what was built or demolished after the flight is not in it.";
-const NOTE_AROUND = `bovenMaaiveldMinM and bovenMaaiveldMaxM: minus the highest and lowest ground at ${RING_M} m around the point, because there is none at the point.`;
+// the version and years are those of the WMS (its capabilities); a live test fails when PDOK moves to a newer AHN
+const NOTE_SURFACE = "The height of one cell of 0.5 m, with buildings, trees and bridges: not the highest point of the building or tree. The model does not say what stands there. AHN4, flown in 2020-2022: what was built later is missing, what was demolished later is still in it.";
+const NOTE_BELOW = "Below 0: the ground that was subtracted is higher than this surface, so this is not the height of what stands here.";
+const NEXT_STEP = "bodem_place at a point in the street beside it gives a maaiveld.mNAP to subtract from mNAP.";
 const NO_ABOVE = "No height above ground:";
 const RING_TEXT = "Ground at 25 m north, east, south and west: around the point, not at it.";
 
@@ -402,15 +404,26 @@ const SURFACE = { soortGegeven: "meting", bron: BRON_AHN, dienst: AHN_WMS, lagen
 
 type Above = Pick<SurfaceBlock, "bovenMaaiveldM" | "bovenMaaiveldMinM" | "bovenMaaiveldMaxM" | "maaiveldVan">;
 
+/** How thin the range is: at most four points, and only those with ground count. */
+function aroundNote({ metWaarde, gevraagd, fout }: Around): string {
+  const rest = fout ? "not all others could be read" : "the others have none";
+  return `No ground height at the point: minus the highest (Min) and lowest (Max) ground at ${metWaarde} of ${gevraagd} points ${RING_M} m around it${metWaarde < gevraagd ? `; ${rest}` : ""}.`;
+}
+
 /** The surface minus the ground, from the rounded heights of the answer, so that a reader gets the same difference. */
-function aboveGround(surface: number, ground: GroundBlock): { above: Above; note?: string } {
-  if (typeof ground.mNAP === "number") return { above: { bovenMaaiveldM: round(surface - ground.mNAP, 2), maaiveldVan: "punt" } };
-  const { minMNAP, maxMNAP, fout } = ground.omgeving ?? {};
-  if (minMNAP !== undefined && maxMNAP !== undefined) {
-    return { above: { bovenMaaiveldMinM: round(surface - maxMNAP, 2), bovenMaaiveldMaxM: round(surface - minMNAP, 2), maaiveldVan: "omgeving" }, note: NOTE_AROUND };
+function aboveGround(surface: number, ground: GroundBlock): { above: Above; notes: string[] } {
+  if (typeof ground.mNAP === "number") {
+    const height = round(surface - ground.mNAP, 2);
+    return { above: { bovenMaaiveldM: height, maaiveldVan: "punt" }, notes: height < 0 ? [NOTE_BELOW] : [] };
   }
-  const why = ground.fout || fout ? "the ground height could not be read." : `there is no ground height at the point or ${RING_M} m around it.`;
-  return { above: {}, note: `${NO_ABOVE} ${why}` };
+  const near = ground.omgeving;
+  if (near?.minMNAP !== undefined && near.maxMNAP !== undefined) {
+    const min = round(surface - near.maxMNAP, 2);
+    const max = round(surface - near.minMNAP, 2);
+    return { above: { bovenMaaiveldMinM: min, bovenMaaiveldMaxM: max, maaiveldVan: "omgeving" }, notes: [aroundNote(near), ...(min < 0 ? [NOTE_BELOW] : [])] };
+  }
+  const why = ground.fout || near?.fout ? "the ground height could not be read." : `there is no ground height at the point or ${RING_M} m around it. ${NEXT_STEP}`;
+  return { above: {}, notes: [`${NO_ABOVE} ${why}`] };
 }
 
 function surfaceBlock(here: Result.Result<Read, Failure>, ground: GroundBlock): SurfaceBlock {
@@ -419,8 +432,9 @@ function surfaceBlock(here: Result.Result<Read, Failure>, ground: GroundBlock): 
   const n = numberOf(here.success);
   if (n === null) return { ...SURFACE, mNAP: null, reden: SURFACE_GAP };
   const mNAP = round(n, 2);
-  const { above, note } = aboveGround(mNAP, ground);
-  return { ...SURFACE, mNAP, ...above, opmerkingen: [NOTE_SURFACE, note, edgeNote("mNAP", here.success)].filter((t) => t !== undefined) };
+  const { above, notes } = aboveGround(mNAP, ground);
+  const edge = edgeNote("mNAP", here.success);
+  return { ...SURFACE, mNAP, ...above, opmerkingen: [NOTE_SURFACE, ...notes, ...(edge ? [above.maaiveldVan ? `${edge} The height above ground changes with it.` : edge] : [])] };
 }
 
 /** Every request succeeded and none found anything. */

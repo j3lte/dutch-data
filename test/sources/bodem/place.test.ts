@@ -26,7 +26,7 @@ describe("gtName", () => {
 });
 
 describe("bodemPlace", () => {
-  test("a rural point: the three blocks with kind, units, source and layers", async () => {
+  test("a rural point: the four blocks with kind, units, source and layers", async () => {
     const r = await at(RN, RN_LAYERS);
     expect(r.locatie).toBe(RN);
     expect(r.punt).toMatchObject({ x: 140000.3, y: 455000.3 });
@@ -292,7 +292,7 @@ describe("bodemPlace", () => {
     test("four points at 25 m, apart from the point itself", async () => {
       const r = await at(RN, around({ N: heights("1"), E: heights("2"), S: heights("3"), W: heights("4") }));
       expect(r.maaiveld.mNAP).toBeNull();
-      expect(r.maaiveld.reden).toBe("no height at this point: the AHN ground model has none under buildings and on water");
+      expect(r.maaiveld.reden).toBe("no height at this point: the AHN ground model has none under buildings, bridges and dense trees, or on water");
       expect(r.maaiveld.omgeving).toEqual({ afstandM: 25, minMNAP: 1, maxMNAP: 4, metWaarde: 4, gevraagd: 4, toelichting: "Ground at 25 m north, east, south and west: around the point, not at it." });
       const centres = asked()
         .filter((u) => layerOf(u) === "dtm_05m")
@@ -337,7 +337,7 @@ describe("bodemPlace", () => {
     test("bare ground is 0 above ground, and the limits are said", async () => {
       const r = await at(RN, RN_LAYERS);
       expect(r.oppervlak).toMatchObject({ mNAP: 2.04, bovenMaaiveldM: 0, maaiveldVan: "punt" });
-      for (const part of ["one cell of 0.5 m", "not the highest point", "does not say what", "after the flight"]) expect(all(r.oppervlak)).toContain(part);
+      for (const part of ["one cell of 0.5 m", "not the highest point", "does not say what", "built later is missing", "demolished later is still in it"]) expect(all(r.oppervlak)).toContain(part);
     });
 
     test("a building: minus the ground around it, as a range", async () => {
@@ -345,7 +345,7 @@ describe("bodemPlace", () => {
       expect(r.maaiveld).toMatchObject({ mNAP: null, omgeving: { minMNAP: 4.75, maxMNAP: 5.55 } });
       expect(r.oppervlak).toMatchObject({ mNAP: 20, bovenMaaiveldMinM: 14.45, bovenMaaiveldMaxM: 15.25, maaiveldVan: "omgeving" });
       expect(r.oppervlak).not.toHaveProperty("bovenMaaiveldM");
-      expect(all(r.oppervlak)).toContain("25 m");
+      expect(all(r.oppervlak)).toContain("minus the highest (Min) and lowest (Max) ground at 2 of 4 points 25 m around it; the others have none.");
     });
 
     test("the hotel tower of issue 219: ground at one of the four points", async () => {
@@ -353,11 +353,47 @@ describe("bodemPlace", () => {
       expect(r.oppervlak).toMatchObject({ mNAP: 55.36, bovenMaaiveldMinM: 49.52, bovenMaaiveldMaxM: 49.52, maaiveldVan: "omgeving" });
     });
 
+    test("one point has ground and the others failed: said beside the range", async () => {
+      const r = await at(RN, { ...RN_LAYERS, dtm_05m: (u: URL) => (offset(u)[1] > 0 ? height("4.75") : offset(u).every((m) => m === 0) ? height() : down()), dsm_05m: raster("20") });
+      expect(r.oppervlak).toMatchObject({ bovenMaaiveldMinM: 15.25, bovenMaaiveldMaxM: 15.25, maaiveldVan: "omgeving" });
+      expect(all(r.oppervlak)).toContain("ground at 1 of 4 points 25 m around it; not all others could be read.");
+    });
+
+    test("ground at all four points: nothing said about others", async () => {
+      const r = await at(RN, { ...RN_LAYERS, dtm_05m: ground({ N: "1", E: "2", S: "3", W: "4" }), dsm_05m: raster("20") });
+      expect(all(r.oppervlak)).toContain("ground at 4 of 4 points 25 m around it.");
+    });
+
+    test("the ground around lies higher, as beside a dike: below 0 is explained", async () => {
+      const partly = await at(RN, { ...RN_LAYERS, dtm_05m: ground({ N: "0.65", S: "6.64" }), dsm_05m: raster("5.92") });
+      expect(partly.oppervlak).toMatchObject({ bovenMaaiveldMinM: -0.72, bovenMaaiveldMaxM: 5.27 });
+      expect(all(partly.oppervlak)).toContain("Below 0: the ground that was subtracted is higher");
+      const own = await at(RN, { ...RN_LAYERS, dtm_05m: raster("3.5"), dsm_05m: raster("3.1") });
+      expect(own.oppervlak.bovenMaaiveldM).toBe(-0.4);
+      expect(all(own.oppervlak)).toContain("Below 0");
+      expect(all((await at(RN, RN_LAYERS)).oppervlak)).not.toContain("Below 0");
+    });
+
+    test("outside the extent of the surface layer: a gap, and nothing is asked", async () => {
+      const narrow: Route = (u, init) => {
+        const res = maps(RN_LAYERS)(u, init) as Response;
+        if (u.searchParams.get("request") !== "GetCapabilities" || !u.pathname.includes("/ahn/")) return res;
+        const [before, dsm] = fixture("wms-ahn-capabilities.xml").split("<Name>dsm_05m</Name>") as [string, string];
+        const west = /<westBoundLongitude>[^<]*/;
+        expect(dsm).toMatch(west);
+        return new Response(`${before}<Name>dsm_05m</Name>${dsm.replace(west, "<westBoundLongitude>6.5")}`, { headers: { "content-type": "text/xml" } });
+      };
+      const r = await runTest(bodemPlace({ locatie: RN }), { route: narrow });
+      expect(r.oppervlak).toMatchObject({ mNAP: null, reden: "outside the area of the map" });
+      expect(r.maaiveld.mNAP).toBe(2.04);
+      expect(askedLayers()).not.toContain("dsm_05m");
+    });
+
     test("no ground at or around the point: m NAP only, and why", async () => {
       const r = await at(RN, { ...RN_LAYERS, dtm_05m: [], dsm_05m: raster("20") });
       expect(r.oppervlak.mNAP).toBe(20);
       for (const key of ABOVE) expect(r.oppervlak).not.toHaveProperty(key);
-      expect(all(r.oppervlak)).toContain("No height above ground: there is no ground height at the point or 25 m around it.");
+      expect(all(r.oppervlak)).toContain("No height above ground: there is no ground height at the point or 25 m around it. bodem_place at a point in the street beside it");
     });
 
     test("the ground could not be read: a failure, not missing ground", async () => {
@@ -405,7 +441,8 @@ describe("bodemPlace", () => {
 
     test("on a cell edge, as beside a facade, the range of the cells is given", async () => {
       const r = await at("140000,455000", { ...RN_LAYERS, dsm_05m: [cell("30.5", 139999.75, 455000.25), cell("2.1", 140000.25, 455000.25)] });
-      expect(all(r.oppervlak)).toContain("mNAP: the point is on a cell edge; the cells there range from 2.1 to 30.5.");
+      expect(r.oppervlak).toMatchObject({ mNAP: 2.1, bovenMaaiveldM: 0.06 });
+      expect(all(r.oppervlak)).toContain("mNAP: the point is on a cell edge; the cells there range from 2.1 to 30.5. The height above ground changes with it.");
     });
   });
 

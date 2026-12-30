@@ -80,6 +80,15 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // the notes of bodem_place name the version and its years
+    name: "the AHN at PDOK is still version 4, flown 2020 to 2022",
+    async run() {
+      const r = await fetch("https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetCapabilities", { signal: AbortSignal.timeout(30_000) });
+      const xml = await r.text();
+      assert(/versie 4\./.test(xml) && /2020, 2021 en 2022/.test(xml), "another version: change NOTE_SURFACE in src/sources/bodem/place.ts and the docs");
+    },
+  },
+  {
     name: "the surface on bare ground is the ground",
     async run() {
       const { oppervlak: o } = await call("bodem_place", { locatie: "140000.25,455000.25" });
