@@ -373,7 +373,6 @@ describe("routing to the BRO (bodem)", () => {
     "Welke omgevingsvergunning is verleend voor het afgraven van de zandlaag onder dit perceel",
     "wat is de prijs van een zandlaag onder mijn oprit",
     "Which cables are in the clay layer under my house",
-    "hoogte van het gebouw boven de kleilaag",
     "verontreinigde grondlagen onder mijn huis",
     "grondlaag aanbrengen op hout",
     "grondlaag olieverf",
@@ -491,11 +490,29 @@ describe("routing to the BRO (bodem)", () => {
     ["boringen vergunning Waddenzee", "officiele-publicaties"],
     ["groundwater permit", "officiele-publicaties"],
     ["Op welke grond kan de rechter een contract ontbinden?", "rechtspraak"],
-    ["hoogte van het gebouw boven maaiveld", "bag-brk"],
   ])("a rule, a permit or a building: %s is for %s", (q, id) => {
     const ms = route(q);
     expect(ms[0]?.bron.id).toBe(id);
     expect(ms.map((m) => m.bron.id)).not.toContain("bodem");
+  });
+  test.each([
+    "hoe hoog is dit gebouw",
+    "Hoe hoog is het gebouw aan Leuvehaven 80 in Rotterdam?",
+    "hoogte van het gebouw boven maaiveld",
+    "gebouwhoogte Leuvehaven 80 Rotterdam",
+    "hoe hoog is de boom voor mijn huis",
+    "How tall is the building at Dam 1 in Amsterdam?",
+    "height of a tree",
+  ])("the height of what stands at a place is bodem's, not the BAG's: %s", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("bodem");
+  });
+  test.each([
+    "maximale hoogte van het gebouw",
+    "hoogte van een gebouw volgens het bestemmingsplan",
+    "gemiddelde gebouwhoogte per gemeente",
+    "hoe oud is dit gebouw",
+  ])("not a height at one place: %s", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("bodem");
   });
   test("a dataset on publiek.broservices.nl names the bodem tools", () => {
     const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://publiek.broservices.nl/gm/gld/v1/objects/GLD000000013726"] };

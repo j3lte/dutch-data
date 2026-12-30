@@ -255,7 +255,13 @@ const LIES_BELOW = ["onder", "meter", "diepte", "dikte", "zit er", "ligt er", "h
 const LIES_UNDER = ["zit er onder", "zitten er onder", "ligt er onder", "liggen er onder", "layers are under", "layers lie under", "layer is under", "layer lies under"];
 const PRICE = ["price", "prices", "prijs", "prijzen", "hectare"];
 const PIPES = ["kabel", "kabels", "leidingen", "cables"];
-const BUILDING_HEIGHT = ["hoogte van het gebouw", "hoogte van een gebouw", "gebouwhoogte"];
+/** How high something stands at a place, from the surface model of the AHN: the BAG has no heights. */
+const OBJECT_HEIGHT = [
+  "hoogte van het gebouw", "hoogte van een gebouw", "hoogte van dit gebouw", "gebouwhoogte", "hoe hoog is het gebouw", "hoe hoog is dit gebouw", "hoe hoog is een gebouw", "hoe hoog is mijn huis",
+  "hoogte van de boom", "hoogte van een boom", "boomhoogte", "hoe hoog is de boom", "hoe hoog is deze boom", "hoe hoog is een boom",
+  "height of the building", "height of a building", "height of this building", "how tall is the building", "how tall is this building", "how high is the building", "how high is this building", "how tall is my house",
+  "height of the tree", "height of a tree", "height of this tree", "how tall is the tree", "how tall is this tree", "surface model",
+];
 /** What a plan or permit allows is a rule. */
 const PLAN = [
   "omgevingswet", "omgevingsplan", "omgevingsplannen", "omgevingsverordening", "bestemmingsplan", "bestemmingsplannen", "bouwhoogte", "goothoogte", "zoning plan", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "permit", "permits",
@@ -412,7 +418,7 @@ export const BRONNEN: readonly Bron[] = [
     id: "bodem",
     naam: "BRO (ondergrond)",
     beheerder: "TNO Geologische Dienst Nederland",
-    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model) en maaiveldhoogte op een punt, grondboringen met bodemlagen, sonderingen (CPT) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, en de lagen van het 3D-model GeoTOP. Geen advies over fundering, bouwen of verontreiniging.",
+    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, en de lagen van het 3D-model GeoTOP. Geen advies over fundering, bouwen of verontreiniging.",
     trefwoorden: [
       "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
       "in de grond", "onder de grond", "voor ondergrond", ...WHICH_GROUND, "what is underground",
@@ -424,7 +430,7 @@ export const BRONNEN: readonly Bron[] = [
       "hoe diep is het grondwater", "hoe diep zit het grondwater", "hoe hoog staat het grondwater", "hoe hoog komt het grondwater", "how deep is the groundwater", "groundwater level", "groundwater levels",
       "boringen bij mijn", "boringen in de buurt", "hoe hoog ligt mijn huis", "hoe hoog ligt mijn woning", "hoe hoog ligt mijn straat", "hoe hoog ligt mijn adres", "nap ligt mijn", "elevation of my house", "elevation of my home", "elevation of my street", "elevation of my address",
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
-      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT,
+      "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT.filter((w) => w.includes(" ")),
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
       "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
       ...[...LAYERS, ...GROUND_MODEL].filter((w) => w.includes(" ")),
@@ -434,6 +440,8 @@ export const BRONNEN: readonly Bron[] = [
       "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", ...SOILS, "soil",
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
+      // as written only: loose, "gebouwhoogte" would match every "gebouw"
+      ...OBJECT_HEIGHT.filter((w) => !w.includes(" ")),
       "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
     ],
     // KLIC, the constitution and a floor of a building
@@ -464,14 +472,15 @@ export const BRONNEN: readonly Bron[] = [
       // the bed under a tiled floor or a pitch
       { trefwoorden: ["opbouw van de ondergrond"], bij: ["voetbalveld", "sportveld", "kunstgras", "tegelvloer"] },
       { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground", "in de ondergrond", "grondwaterstand", "boringen", "drillings", "welke bodem", "wat voor bodem", ...LAYERS], bij: ["archeologie", "archeologisch", "archeologische", "opgraving", "opgravingen", "archaeology", "archaeological", "excavation", "excavations"] },
-      // what a plan or permit allows is a rule, and the height of a building is not that of the ground
+      // what a plan or permit allows is a rule
       {
         trefwoorden: [
           "maaiveld", "maaiveldhoogte", "maaiveldhoogtes", "hoogte van het maaiveld", "onder maaiveld", "onder het maaiveld", "ground height", "grondwater", "grondwaterstand", "grondwaterpeil", "groundwater", "boringen", "grondboringen", "drillings",
         ],
-        bij: [...PLAN, ...BUILDING_HEIGHT],
+        bij: PLAN,
       },
-      { trefwoorden: LAYERS, bij: BUILDING_HEIGHT },
+      // one point is answered: no average, no list and no record
+      { trefwoorden: OBJECT_HEIGHT, bij: [...PLAN, "maximale", "maximum", "allowed", "gemiddelde", "average", "gemeenten", "municipalities"] },
       { trefwoorden: ["elevation"], bij: ["wave", "waves", "sea", "water", "tide", "tides", "tidal", "river", "rivers", "lake", "flood", "bridge", "bridges", "lock", "locks", "dike", "dikes", "dyke", "dykes", "building", "buildings", "roof", "tower"] },
       // heights of water and of works on it are for the water sources
       {
@@ -494,7 +503,7 @@ export const BRONNEN: readonly Bron[] = [
     ],
     api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc (GeoTOP, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
     geverifieerd: "live",
-    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte en maaiveldhoogte op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag"] },
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag"] },
   },
   {
     id: "bag-brk",

@@ -72,6 +72,21 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "the height of a building: the surface minus the ground around it",
+    async run() {
+      const { oppervlak: o } = await call("bodem_place", { locatie: "51.912675,4.482755" });
+      assert(Math.abs(o.mNAP - 55.36) < 3, `surface: ${JSON.stringify(o)}`);
+      assert(o.maaiveldVan === "omgeving" && o.bovenMaaiveldMinM > 40 && o.bovenMaaiveldMaxM < 60, `above ground: ${JSON.stringify(o)}`);
+    },
+  },
+  {
+    name: "the surface on bare ground is the ground",
+    async run() {
+      const { oppervlak: o } = await call("bodem_place", { locatie: "140000.25,455000.25" });
+      assert(o.maaiveldVan === "punt" && Math.abs(o.bovenMaaiveldM) < 0.5, `above ground: ${JSON.stringify(o)}`);
+    },
+  },
+  {
     name: "CPTs within 500 m",
     async run() {
       const r = await call("bodem_nearby", { locatie: UTRECHT, soort: "sondering", limit: 3 });

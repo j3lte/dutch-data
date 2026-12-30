@@ -2632,5 +2632,25 @@
     "eerste_tool": [
       "dutch_data_sources"
     ]
+  },
+  {
+    "id": "route-255",
+    "vraag": "Hoeveel meter steekt het gebouw aan Leuvehaven 80 in Rotterdam boven de grond uit?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_place"
+    ]
+  },
+  {
+    "id": "route-256",
+    "vraag": "How tall is the building at Dam 1 in Amsterdam?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_place"
+    ]
   }
 ]

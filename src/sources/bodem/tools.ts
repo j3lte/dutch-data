@@ -10,10 +10,10 @@ import { bodemPlace } from "./place.ts";
 
 const placeTool = defineTool({
   name: "bodem_place",
-  title: "Soil, groundwater depth and ground height at a point",
+  title: "Soil, groundwater depth, ground and building height at a point",
   description:
     "Grondsoort (soil map), grondwaterstand GHG/GLG/GVG and grondwatertrap (model) and maaiveldhoogte in m NAP (AHN) at one " +
-    "address or point. Soil is a map, groundwater a model, height a measurement; none is an investigation of the spot. Drillings and wells nearby: bodem_nearby.",
+    "address or point, and how high a building or tree stands there (gebouwhoogte: one 0.5 m cell, not its top). Soil is a map, groundwater a model, heights are measurements; none is an investigation of the spot. Drillings and wells nearby: bodem_nearby.",
   parameters: Schema.Struct({
     locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
   }),

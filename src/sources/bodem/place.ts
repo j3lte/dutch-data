@@ -1,6 +1,6 @@
 /**
- * What the national maps say at one point: the soil map (kaart), the groundwater depth model (model) and the ground
- * height model AHN (meting). Each block stands on its own: a failure is its `fout`, a gap is null with a `reden`, and
+ * What the national maps say at one point: the soil map (kaart), the groundwater depth model (model) and the ground and
+ * surface height models of the AHN (meting). Each block stands on its own: a failure is its `fout`, a gap is null with a `reden`, and
  * neither is ever filled with a value from somewhere else.
  */
 import { Effect, Result, Semaphore } from "effect";
@@ -42,6 +42,10 @@ const AHN_GAP = "no height at this point: the AHN ground model has none under bu
 const NOTE_LONG_TERM = "GHG and GLG are long-term averages of the three highest (GHG) or lowest (GLG) levels of a year, not extremes; GVG is the level in spring. A 50 m model, in cm below ground level: not a measurement.";
 const NOTE_CAP = "254 is the highest value the model gives: read it as 254 cm or deeper.";
 const NOTE_DRILLINGS = "For a measurement of the soil: bodem_nearby soort=boring lists drillings nearby (measured elsewhere, not at this point).";
+const SURFACE_GAP = "no height at this point: the AHN surface model has none on water or where nothing was measured";
+const NOTE_SURFACE = "The height of one cell of 0.5 m, with buildings, trees and bridges: not the highest point of the building. The model does not say what stands there, and what was built or demolished after the flight is not in it.";
+const NOTE_AROUND = `bovenMaaiveldMinM and bovenMaaiveldMaxM: minus the highest and lowest ground at ${RING_M} m around the point, because there is none at the point.`;
+const NO_ABOVE = "No height above ground:";
 const RING_TEXT = "Ground at 25 m north, east, south and west: around the point, not at it.";
 
 export interface SoilUnit {
@@ -101,6 +105,19 @@ export interface GroundBlock extends Block {
   omgeving?: Around;
 }
 
+/** The surface model: the ground, or what stands on it. */
+export interface SurfaceBlock extends Block {
+  mNAP?: number | null;
+  /** With ground at the point itself. */
+  bovenMaaiveldM?: number;
+  /** With ground around the point only: a range, as that ground differs. */
+  bovenMaaiveldMinM?: number;
+  bovenMaaiveldMaxM?: number;
+  /** Which ground was subtracted. */
+  maaiveldVan?: "punt" | "omgeving";
+  reden?: string;
+}
+
 export interface PlaceResult {
   locatie: string;
   punt: Punt;
@@ -108,8 +125,11 @@ export interface PlaceResult {
   bodem: SoilBlock;
   grondwater: WaterBlock;
   maaiveld: GroundBlock;
+  oppervlak: SurfaceBlock;
   opmerkingen?: string[];
 }
+
+type Blocks = Pick<PlaceResult, "bodem" | "grondwater" | "maaiveld" | "oppervlak">;
 
 type Failure = UpstreamError | SourceUnavailable;
 
@@ -378,18 +398,44 @@ const groundBlock = Effect.fn("bodem.placeGround")(function* (ask: Ask, p: WmsPo
   return { block: { ...GROUND, mNAP: null, reden: AHN_GAP, omgeving: yield* around(ask, at), ...rest } };
 });
 
+const SURFACE = { soortGegeven: "meting", bron: BRON_AHN, dienst: AHN_WMS, lagen: ["dsm_05m"] } as const;
+
+type Above = Pick<SurfaceBlock, "bovenMaaiveldM" | "bovenMaaiveldMinM" | "bovenMaaiveldMaxM" | "maaiveldVan">;
+
+/** The surface minus the ground, from the rounded heights of the answer, so that a reader gets the same difference. */
+function aboveGround(surface: number, ground: GroundBlock): { above: Above; note?: string } {
+  if (typeof ground.mNAP === "number") return { above: { bovenMaaiveldM: round(surface - ground.mNAP, 2), maaiveldVan: "punt" } };
+  const { minMNAP, maxMNAP, fout } = ground.omgeving ?? {};
+  if (minMNAP !== undefined && maxMNAP !== undefined) {
+    return { above: { bovenMaaiveldMinM: round(surface - maxMNAP, 2), bovenMaaiveldMaxM: round(surface - minMNAP, 2), maaiveldVan: "omgeving" }, note: NOTE_AROUND };
+  }
+  const why = ground.fout || fout ? "the ground height could not be read." : `there is no ground height at the point or ${RING_M} m around it.`;
+  return { above: {}, note: `${NO_ABOVE} ${why}` };
+}
+
+function surfaceBlock(here: Result.Result<Read, Failure>, ground: GroundBlock): SurfaceBlock {
+  if (Result.isFailure(here)) return { ...SURFACE, fout: failureText(here.failure) };
+  if (!here.success.reading) return { ...SURFACE, mNAP: null, reden: OUTSIDE };
+  const n = numberOf(here.success);
+  if (n === null) return { ...SURFACE, mNAP: null, reden: SURFACE_GAP };
+  const mNAP = round(n, 2);
+  const { above, note } = aboveGround(mNAP, ground);
+  return { ...SURFACE, mNAP, ...above, opmerkingen: [NOTE_SURFACE, note, edgeNote("mNAP", here.success)].filter((t) => t !== undefined) };
+}
+
 /** Every request succeeded and none found anything. */
-function nothing(soil: SoilBlock, water: WaterBlock, ground: GroundBlock): boolean {
-  if ([soil.fout, water.fout, ground.fout, ground.omgeving?.fout].some(Boolean)) return false;
+function nothing({ bodem: soil, grondwater: water, maaiveld: ground, oppervlak: surface }: Blocks): boolean {
+  if ([soil.fout, water.fout, ground.fout, ground.omgeving?.fout, surface.fout].some(Boolean)) return false;
   const noSoil = soil.waarde === null && (soil.reden === NO_SOIL || soil.reden === OUTSIDE);
   const noWater = [water.ghgCmOnderMaaiveld, water.glgCmOnderMaaiveld, water.gvgCmOnderMaaiveld, water.gtCode].every((v) => v == null);
-  return noSoil && noWater && ground.mNAP === null && !ground.omgeving?.metWaarde;
+  return noSoil && noWater && ground.mNAP === null && !ground.omgeving?.metWaarde && surface.mNAP === null;
 }
 
 /** Nothing on any map: paving, verge or buildings cannot be why, so every block says the same. */
-function offMaps(soil: SoilBlock, water: WaterBlock, ground: GroundBlock) {
-  const { omgeving: _, ...rest } = ground;
-  return { melding: NOWHERE, bodem: { ...soil, reden: OFF_MAPS }, grondwater: { ...water, reden: OFF_MAPS }, maaiveld: { ...rest, reden: OFF_MAPS } };
+function offMaps({ bodem, grondwater, maaiveld, oppervlak }: Blocks) {
+  const { omgeving: _, ...rest } = maaiveld;
+  const reden = OFF_MAPS;
+  return { melding: NOWHERE, bodem: { ...bodem, reden }, grondwater: { ...grondwater, reden }, maaiveld: { ...rest, reden }, oppervlak: { ...oppervlak, reden } };
 }
 
 export const bodemPlace = Effect.fn("bodem.place")(function* (input: { locatie: string }): BodemFn<PlaceResult> {
@@ -398,12 +444,13 @@ export const bodemPlace = Effect.fn("bodem.place")(function* (input: { locatie: 
   const p: WmsPoint = { ...place.precise, given: place.given };
   const permits = yield* Semaphore.make(AT_ONCE);
   const ask: Ask = (endpoint, layer, at, check) => Effect.result(readLayer(endpoint, layer, at, check).pipe(Semaphore.withPermit(permits)));
-  const [soil, water, ground] = yield* Effect.all([soilBlock(ask, p), waterBlock(ask, p), groundBlock(ask, p, place.precise)], { concurrency: 3 });
-  if (soil.failure && water.failure && ground.failure) return yield* soil.failure;
+  const [soil, water, ground, surface] = yield* Effect.all([soilBlock(ask, p), waterBlock(ask, p), groundBlock(ask, p, place.precise), ask(AHN_WMS, "dsm_05m", p, oneNumber)], { concurrency: 4 });
+  if (soil.failure && water.failure && ground.failure && Result.isFailure(surface)) return yield* soil.failure;
+  const blocks: Blocks = { bodem: soil.block, grondwater: water.block, maaiveld: ground.block, oppervlak: surfaceBlock(surface, ground.block) };
   return {
     locatie: place.naam,
     punt: place.punt,
-    ...(nothing(soil.block, water.block, ground.block) ? offMaps(soil.block, water.block, ground.block) : { bodem: soil.block, grondwater: water.block, maaiveld: ground.block }),
+    ...(nothing(blocks) ? offMaps(blocks) : blocks),
     ...(place.notes.length ? { opmerkingen: place.notes } : {}),
   };
 });

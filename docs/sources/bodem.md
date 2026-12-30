@@ -4,7 +4,7 @@
 
 # BRO (ondergrond) (`bodem`)
 
-BRO subsurface: soil map and groundwater depth at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP.
+BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), drillings with layers, groundwater levels, and TNO's 3D model GeoTOP.
 
 - Official site: <https://www.broloket.nl>
 - Licence: [CC0 1.0; soil map and groundwater depth model CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
@@ -40,7 +40,8 @@ Geologische Dienst Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart;
 
 ## Example questions
 
-- What kind of soil lies under Domplein 29 in Utrecht, and how high does the groundwater get there? (`bodem_place`)
+- What kind of soil lies under Domplein 29 in Utrecht, how high does the groundwater get there, and how high is the
+  building? (`bodem_place`)
 - Which soil drillings were done near Domplein 29 in Utrecht, and what layers were found in drilling BHR000000378640?
   (`bodem_nearby`, `bodem_drilling`)
 - How high was the groundwater in series GLD000000013726 in 2022? (`bodem_groundwater`)
@@ -54,9 +55,10 @@ Geologische Dienst Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart;
 dutch-data bodem place "Domplein 29, Utrecht"
 ```
 
-Answer on 2026-12-25: the soil map has no soil here, because it is built-up area ("Bebouwd gebied"), and the
+Answer on 2026-12-30: the soil map has no soil here, because it is built-up area ("Bebouwd gebied"), and the
 groundwater depth model has no value either. The height model (AHN) has no ground height at the address point, which
-is in a building. Ground around it, at 25 m, lies between 4.75 and 5.55 m NAP (2 of 4 points had a value). Sources:
+is in a building. Ground around it, at 25 m, lies between 4.75 and 5.55 m NAP (2 of 4 points had a value). The
+surface model has 21.63 m NAP at the address point, so the building is 16.08 to 16.88 m above that ground there. Sources:
 Wageningen Environmental Research (2025), Bodemkaart van Nederland and Model Grondwaterspiegeldiepte, CC BY 4.0; AHN,
 CC0; all via PDOK.
 
@@ -83,6 +85,11 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 - The groundwater depth model has 50 m cells and covers unpaved, unbuilt land only. GHG and GLG are long-term
   averages, not extremes. 254 cm means 254 cm or deeper.
 - The AHN ground height has no value under buildings and on water.
+- The height of a building or tree (`oppervlak`) is that of one cell of 0.5 m of the AHN surface model at the point, not
+  the highest point of the building. A plant room, a lower roof or a tree over the point changes it. The model does not
+  say what stands there, and does not have what was built or demolished after the flight.
+- Under a building the ground is not measured. The height above ground is then a range, against the ground at 25 m
+  around the point. On a slope or beside a quay that ground can differ from the ground at the building.
 - The BRO holds what was delivered to it. No hit does not mean that nobody ever investigated the place.
 - Drillings, CPTs and wells are measurements at a stated distance, not the ground under the address.
 - A search circle with more than 2000 objects is refused. Use a smaller radius.
@@ -113,7 +120,7 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 
 | Tool | What it does |
 |---|---|
-| [`bodem_place`](#bodem_place) | Soil, groundwater depth and ground height at a point |
+| [`bodem_place`](#bodem_place) | Soil, groundwater depth, ground and building height at a point |
 | [`bodem_nearby`](#bodem_nearby) | Soil investigations and wells nearby (BRO) |
 | [`bodem_groundwater`](#bodem_groundwater) | Groundwater levels of one well (BRO) |
 | [`bodem_drilling`](#bodem_drilling) | Soil layers of one drilling (BRO) |
@@ -121,7 +128,7 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 
 ### `bodem_place`
 
-Grondsoort (soil map), grondwaterstand GHG/GLG/GVG and grondwatertrap (model) and maaiveldhoogte in m NAP (AHN) at one address or point. Soil is a map, groundwater a model, height a measurement; none is an investigation of the spot. Drillings and wells nearby: bodem_nearby.
+Grondsoort (soil map), grondwaterstand GHG/GLG/GVG and grondwatertrap (model) and maaiveldhoogte in m NAP (AHN) at one address or point, and how high a building or tree stands there (gebouwhoogte: one 0.5 m cell, not its top). Soil is a map, groundwater a model, heights are measurements; none is an investigation of the spot. Drillings and wells nearby: bodem_nearby.
 
 ```text
 dutch-data bodem place <locatie> [flags]
