@@ -411,6 +411,23 @@ describe("ensureIndex", () => {
     expect(new Set(sruCalls().map(query))).toEqual(new Set([`overheidbwb.geldigheidsdatum=${day}`]));
   });
 
+  test("cli mode on 1 January, within a day of the last catch-up: the rebuild goes to the child, no inline SRU", async () => {
+    const now = Date.parse("2027-01-01T08:00:00Z");
+    setSystemTime(new Date(now));
+    const spawned = recorder();
+    const note = await runDriven(
+      Effect.gen(function* () {
+        const db = yield* seed(now - 20 * DAY);
+        yield* db.markCaughtUp(now - 12 * HOUR, dayAt(now - 12 * HOUR));
+        return yield* ensureIndex();
+      }).pipe(Effect.provideService(SpawnChild, spawned.spawn)),
+      { route: threePages().route },
+    );
+    expect(note).toBe("ready");
+    expect(sruCalls()).toHaveLength(0);
+    expect(spawned.calls.map((c) => c.args.slice(1))).toEqual([["wetten", "index", "--quiet", "--catch-up"]]);
+  });
+
   test("ready index, no catch-up due: nothing runs", async () => {
     const spawned = recorder();
     const note = await runDriven(
