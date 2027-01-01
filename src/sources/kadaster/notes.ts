@@ -82,7 +82,7 @@ export function noVersion(datum: string): string {
 }
 
 export function otherAddress(datum: string, adres: string): string {
-  return `On ${datum} the main address of the object was ${adres}; the asked address was not its address on that day.`;
+  return `On ${datum} the main address of the object was ${adres}, not the asked one.`;
 }
 
 export function nothingNow(pand: string, pct: number): string {
