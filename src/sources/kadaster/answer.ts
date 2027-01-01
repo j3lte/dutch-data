@@ -135,7 +135,7 @@ export function stateNotes<F extends { status: string }>(soort: string, { id, ro
   const out: string[] = [];
   for (const day of days) {
     const row = rowOn(rows, day);
-    const text = row ? notes.ended(soort, id, row.facts.status, row.vanaf) : undefined;
+    const text = row ? notes.ended(soort, id, row.facts.status, row.vanaf, row.tot) : undefined;
     if (text) out.push(text);
   }
   const doubted = rows.find((r) => r.nu)?.inOnderzoek;
@@ -147,6 +147,8 @@ export function stateNotes<F extends { status: string }>(soort: string, { id, ro
 export function dateNotes<F extends { status: string }>(rows: readonly Row<F>[], datum: string): string[] {
   const start = rows[0]?.vanaf;
   if (start && datum < start) return [notes.beforeHistory(start, datum)];
-  const status = rowOn(rows, datum)?.facts.status;
-  return status && /gevormd|ingetrokken|gesloopt|opgevoerd|gerealiseerd/.test(status) ? [notes.statusOn(datum, status)] : [];
+  const row = rowOn(rows, datum);
+  if (!row) return rows.length ? [notes.noVersion(datum)] : [];
+  const { status } = row.facts;
+  return /gevormd|ingetrokken|gesloopt|opgevoerd|gerealiseerd/.test(status) ? [notes.statusOn(datum, status)] : [];
 }

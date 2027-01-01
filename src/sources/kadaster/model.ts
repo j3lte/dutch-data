@@ -102,7 +102,7 @@ export interface PandHit {
   id: string;
   status: string;
   bouwjaar: number | null;
-  /** The day its state began. */
+  /** The first day of its newest version. */
   sinds: string;
   geometrie: Geometry | null;
 }

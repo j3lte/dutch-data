@@ -4,7 +4,7 @@ export const REGISTER_DATES =
   "Dates are those of the register, mostly the date of a document. They are not the date of building work or of a move. A changed area or use can be a correction, and the register does not say which.";
 export const FILLED_2009 =
   "The register was filled in 2009-2011. The first row is what was registered then: it can have existed, or been used so, before its `vanaf`.";
-export const PLACEHOLDER_AREA = "An area of 1 m2 or an unknown area is a placeholder of the register. A step from it to a real area is not building work.";
+export const PLACEHOLDER_AREA = "An area of 1 m2 is mostly a placeholder of the register, as an unknown area is. A step from it to a real area is not building work.";
 export const UNKNOWN_DATE = "A `vanaf` of null means that the register has no date.";
 export const UNKNOWN_BOUWJAAR = "A bouwjaar of null is unknown in the register (1005 in the BAG).";
 export const USE_IS_NOT_PERMISSION = "`gebruiksdoelen` is the registered use. It says nothing about what is allowed there; that is in the omgevingsplan.";
@@ -36,8 +36,12 @@ export function planned(ids: readonly string[]): string {
   return `Planned objects in the same building on the day it was withdrawn: ${ids.join(", ")}.`;
 }
 
-export function moreObjects(n: number): string {
-  return `${n} objects have this address. The answer follows the one in use.`;
+const MAX_NAMED = 5;
+
+export function moreObjects(id: string, status: string, others: readonly string[]): string {
+  const meer = others.length - MAX_NAMED;
+  const named = `${others.slice(0, MAX_NAMED).join(", ")}${meer > 0 ? ` and ${meer} more` : ""}`;
+  return `${others.length + 1} objects have this address. The answer follows ${id} ("${status}"). The others: ${named}.`;
 }
 
 export function sameName(followed: string, others: readonly string[]): string {
@@ -49,12 +53,12 @@ export function leftOut(n: number, what: string): string {
 }
 
 /** What an end status means; undefined for a status that is none. */
-export function ended(soort: string, id: string, status: string, since: string | null): string | undefined {
-  const when = since ? ` since ${since}` : "";
-  if (status.includes("ten onrechte")) return `The ${soort} ${id} was registered by mistake ("${status}"${when}).`;
-  if (status.startsWith("Niet gerealiseerd")) return `The ${soort} ${id} was planned and never built ("${status}"${when}).`;
+export function ended(soort: string, id: string, status: string, vanaf: string | null, tot: string | null = null): string | undefined {
+  const period = `${vanaf ? ` from ${vanaf}` : ""}${tot ? ` until ${tot}` : ""}`;
+  if (status.includes("ten onrechte")) return `The ${soort} ${id} was registered by mistake ("${status}"${period}).`;
+  if (status.startsWith("Niet gerealiseerd")) return `The ${soort} ${id} was planned and never built ("${status}"${period}).`;
   if (!/ingetrokken|gesloopt/.test(status)) return undefined;
-  return `The ${soort} ${id} is gone from the register${when} ("${status}"). The other values of that row are the last registered ones.`;
+  return `The ${soort} ${id} has the status "${status}"${period}. The other values of that row are the last registered ones.`;
 }
 
 export function inResearch(soort: string, id: string, kenmerken: readonly string[]): string {
@@ -73,8 +77,16 @@ export function otherObject(datum: string): string {
   return `On ${datum} the address belonged to another object: see \`opDatum.eerderObject\`.`;
 }
 
-export function nothingNow(pand: string): string {
-  return `The register has no pand on the footprint of ${pand} now. That does not say what is there instead (a street, a garden, water).`;
+export function noVersion(datum: string): string {
+  return `The register has no version of it that counted on ${datum}.`;
+}
+
+export function otherAddress(datum: string, adres: string): string {
+  return `On ${datum} the main address of the object was ${adres}; the asked address was not its address on that day.`;
+}
+
+export function nothingNow(pand: string, pct: number): string {
+  return `The register has no pand that covers ${pct} % or more of the footprint of ${pand} now. That does not say what is there instead (a street, a garden, water).`;
 }
 
 export function noFootprint(pand: string, why: "geen geometrie" | "te groot"): string {

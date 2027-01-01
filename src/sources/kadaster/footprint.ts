@@ -12,7 +12,7 @@ import type { Row } from "./timeline.ts";
 const POINTS = 200;
 /** Points this far from the edge first: a neighbour's wall is not a cover. */
 const MARGINS = [0.5, 0];
-const MIN_PCT = 5;
+export const MIN_PCT = 5;
 const MAX_ROWS = 5;
 /** The largest box the API takes. */
 const MAX_BOX_M2 = 250_000;
@@ -30,7 +30,8 @@ export interface FootprintRow {
   identificatie: string;
   bouwjaar: number | null;
   status: string;
-  sinds: string;
+  /** The first day of the newest version, which can be later than the day the state began. */
+  versieVanaf: string;
   aandeelPct: number;
 }
 
@@ -79,7 +80,7 @@ export function shares(target: Geometry, others: readonly PandHit[]): Share[] {
 }
 
 function rowOf(pandId: string, { pand, aandeelPct }: Share): FootprintRow {
-  return { pand: pandId, identificatie: pand.id, bouwjaar: pand.bouwjaar, status: pand.status, sinds: pand.sinds, aandeelPct };
+  return { pand: pandId, identificatie: pand.id, bouwjaar: pand.bouwjaar, status: pand.status, versieVanaf: pand.sinds, aandeelPct };
 }
 
 /** What stands on the footprint of `pandId` now, or with `demolished` what was demolished there. */

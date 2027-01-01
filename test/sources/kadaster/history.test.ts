@@ -42,7 +42,7 @@ describe("an address with a split", () => {
     expect(r.notities).toContain(notes.SAME_DAY);
     expect(r.notities).toContain(notes.USE_IS_NOT_PERMISSION);
     expect(r.licentie).toBe("BAG (Kadaster): Public Domain Mark 1.0");
-    expect(r.bron).toEqual([`${BASE}/verblijfsobjecten/${NEW}/lvc`, `${BASE}/panden/${PAND}/lvc`, `${BASE}/openbareruimten/${STREET}/lvc`]);
+    expect(r.bron).toEqual([`${BASE}/verblijfsobjecten/${NEW}/lvc`, `${BASE}/panden/${PAND}/lvc`, `${BASE}/nummeraanduidingen/${NEW_NUM}/lvc`, `${BASE}/openbareruimten/${STREET}/lvc`]);
     expect(r).not.toHaveProperty("opDatum");
     expect(r).not.toHaveProperty("fouten");
     expect(r).not.toHaveProperty("adressen");
@@ -59,8 +59,10 @@ describe("an address with a split", () => {
       object: { identificatie: NEW, status: "Verblijfsobject gevormd", oppervlakteM2: 62 },
       panden: [{ identificatie: PAND, status: "Pand in gebruik", bouwjaar: 1890 }],
       adres: "Voorbeeldstraat 28, 3512HJ",
-      eerderObject: { identificatie: OLD, status: "Verblijfsobject in gebruik", oppervlakteM2: 308, vanaf: "2010-06-10", tot: "2020-07-10" },
+      eerderObject: { identificatie: OLD, status: "Verblijfsobject in gebruik", oppervlakteM2: 308 },
     });
+    expect(r.opDatum.eerderObject).not.toHaveProperty("vanaf");
+    expect(r.opDatum.eerderObject).not.toHaveProperty("tot");
     expect(r.notities).toContain(notes.statusOn("2019-06-01", "Verblijfsobject gevormd"));
     expect(r.notities).toContain(notes.otherObject("2019-06-01"));
   });
@@ -234,7 +236,7 @@ describe("an address that PDOK does not know", () => {
     );
     const r = await ask(fake, NEW_NUM);
     expect(r.object.identificatie).toBe(NEW);
-    expect(r.notities).toContain(notes.moreObjects(2));
+    expect(r.notities).toContain(`2 objects have this address. The answer follows ${NEW} ("Verblijfsobject in gebruik"). The others: ${OLD}.`);
   });
 });
 
@@ -257,16 +259,22 @@ describe("a pand", () => {
     const r = await ask(fake, OLDPAND);
     expect(r.object).toEqual({ soort: "pand", identificatie: OLDPAND, adres: null });
     expect(r.panden.map((p: any) => p.status)).toEqual(["Pand in gebruik", "Pand gesloopt"]);
-    expect(r.nuOpDezePlek).toEqual([{ pand: OLDPAND, identificatie: NEWPAND, bouwjaar: 2017, status: "Pand in gebruik", sinds: "2019-02-08", aandeelPct: 100 }]);
+    expect(r.nuOpDezePlek).toEqual([{ pand: OLDPAND, identificatie: NEWPAND, bouwjaar: 2017, status: "Pand in gebruik", versieVanaf: "2019-02-08", aandeelPct: 100 }]);
     expect(r).not.toHaveProperty("tijdlijn");
     expect(r).not.toHaveProperty("eerderOpDezePlek");
     expect(r.notities).toContain(notes.ended("pand", OLDPAND, "Pand gesloopt", "2018-03-13") as string);
   });
 
+  test("a cut list with nothing on the footprint does not say that there is nothing", async () => {
+    const r = await ask({ bag: { ...fake.bag, "panden?bbox=137000,456000,137010,456010&huidig=true&pageSize=100": embedded("panden", [], true) } }, OLDPAND);
+    expect(r.notities).toContain(notes.cutFootprint(OLDPAND));
+    expect(r.notities.join(" ")).not.toContain("no pand that covers");
+  });
+
   test("nothing on its place now", async () => {
     const r = await ask({ bag: { ...fake.bag, "panden?bbox=137000,456000,137010,456010&huidig=true&pageSize=100": {} } }, OLDPAND, "2011-01-01");
     expect(r).not.toHaveProperty("nuOpDezePlek");
-    expect(r.notities).toContain(notes.nothingNow(OLDPAND));
+    expect(r.notities).toContain(`The register has no pand that covers 5 % or more of the footprint of ${OLDPAND} now. That does not say what is there instead (a street, a garden, water).`);
     expect(r.opDatum).toMatchObject({ datum: "2011-01-01", object: { identificatie: OLDPAND, status: "Pand in gebruik" }, panden: [] });
   });
 
@@ -396,5 +404,40 @@ describe("limits and odd objects", () => {
     for (const key of ["wijzigingen", "nuOpDezePlek", "eerderOpDezePlek", "fouten"]) expect(r).not.toHaveProperty(key);
     expect(r.notities ?? []).not.toContain(notes.PLACEHOLDER_AREA);
     expect(bagCalls()).toHaveLength(1);
+  });
+});
+
+describe("the asked address on another day", () => {
+  const OTHER = "0344200000000009";
+  const note = (r: any) => r.notities.filter((n: string) => n.includes("the asked address was not"));
+
+  function moved(number: Parameters<typeof num>[2], adres: string): Fake {
+    const fake = split();
+    const item = (begin: string, end: string | undefined, id: string, versie: number) => vbo(NEW, "Verblijfsobject in gebruik", { begin, ...(end ? { end } : {}), area: 62, adres: id, versie });
+    fake.bag[`verblijfsobjecten/${NEW}/lvc`] = lvc(item("2010-01-01", "2015-01-01", adres, 1), item("2015-01-01", undefined, NEW_NUM, 2));
+    fake.bag[`nummeraanduidingen/${OTHER}/lvc`] = lvc(num(OTHER, "Naamgeving uitgegeven", number));
+    return fake;
+  }
+
+  test("another nummeraanduiding then: named, and the asked one was not its address", async () => {
+    const r = await ask(moved({ begin: "2009-01-01", nr: 30, street: STREET }, OTHER), "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(note(r)).toEqual(["On 2012-01-01 the main address of the object was Voorbeeldstraat 30, 3512HJ; the asked address was not its address on that day."]);
+  });
+
+  test("the same nummeraanduiding with another number then", async () => {
+    const fake = split();
+    const lijn = [num(NEW_NUM, "Naamgeving uitgegeven", { begin: "2019-02-04", end: "2020-01-01", nr: 26, street: STREET }), num(NEW_NUM, "Naamgeving uitgegeven", { begin: "2020-01-01", street: STREET, versie: 2 })];
+    fake.bag[`nummeraanduidingen/${NEW_NUM}/lvc`] = lvc(...lijn);
+    const r = await ask(fake, "Voorbeeldstraat 28, Utrecht", "2019-06-01");
+    expect(note(r)).toEqual(["On 2019-06-01 the main address of the object was Voorbeeldstraat 26, 3512HJ; the asked address was not its address on that day."]);
+  });
+
+  test("the same address then: no note", async () => {
+    expect(note(await ask(split(), "Voorbeeldstraat 28, Utrecht", "2019-06-01"))).toEqual([]);
+  });
+
+  test("an object asked by its id has no asked address", async () => {
+    const r = await ask(moved({ begin: "2009-01-01", nr: 30, street: STREET }, OTHER), NEW, "2012-01-01");
+    expect(note(r)).toEqual([]);
   });
 });

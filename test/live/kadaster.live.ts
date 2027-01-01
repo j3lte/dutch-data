@@ -1,5 +1,5 @@
 /**
- * Live smoke tests of the BAG history (Kadaster) with PDOK. Network, about 45 requests a run. They need
+ * Live smoke tests of the BAG history (Kadaster) with PDOK. Network, about 23 requests to the BAG a run. They need
  * KADASTER_BAG_API_KEY. `CACHE_DIR=$(mktemp -d) bun run test:live kadaster [case]`. Every request to the BAG is checked
  * to be a GET and is paced at two a second. Public buildings and rows of the register that are long closed only.
  */
@@ -106,6 +106,16 @@ export const cases: LiveCase[] = [
       assert(entry?.soort === "splitsing", show(r.wijzigingen));
       has(entry.objecten, { identificatie: "0344010000063882", wasM2: 308 });
       assert(rows(entry.objecten).length >= 6, show(entry));
+    },
+  },
+  {
+    name: "demolished: a pand, and what stands there now",
+    needsKey: KEY,
+    async run() {
+      const r = await history({ adres: "0344100000131504" });
+      has(r.panden, { vanaf: "2018-03-13", status: "Pand gesloopt" });
+      const now = rows(r.nuOpDezePlek).find((row) => row.identificatie === "0344100000143616");
+      assert(typeof now?.aandeelPct === "number" && now.aandeelPct >= 80, show(r.nuOpDezePlek));
     },
   },
   {

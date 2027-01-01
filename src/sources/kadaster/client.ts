@@ -16,7 +16,12 @@ import * as model from "./model.ts";
 export const SOURCE = "kadaster";
 
 const BASE = "https://api.bag.kadaster.nl/lvbag/individuelebevragingen/v2";
-/** A tenth of the 50 a second the API allows; one call of the tool needs at most about 25 requests. */
+/**
+ * A tenth of the 50 a second the API allows. One call of the tool makes at most 66 requests, 13 s at this pace, and a
+ * plain one far fewer. The 66: up to 15 to find the object of an address that PDOK does not know (5 address searches,
+ * 2 street histories, 8 object lookups), then 1 object, 3 panden, 2 addresses, 2 streets, 36 lists (2 days, 3 panden,
+ * the day and the day before, 3 pages), 4 footprint searches and 3 for the other object on a date.
+ */
 const THROTTLE: ThrottleSpec = { key: SOURCE, perSecond: 5, maxInFlight: 3 };
 const TTL_SECONDS = 600;
 const RD = "epsg:28992";

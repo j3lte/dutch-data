@@ -10,7 +10,7 @@ import * as answer from "./answer.ts";
 import type { Names, Timed } from "./answer.ts";
 import { ALIVE, candidateDays, changesOn, type Kandidaat, type Uitkomst } from "./changes.ts";
 import { addressesBy, getAddress, getObject, getPand, getStreet, lvcUrl, objectsOfAddress, type KadasterError, type KadasterServices, type Kind } from "./client.ts";
-import { builtSinceRegister, standsOn, type Footprint, type FootprintRow } from "./footprint.ts";
+import { builtSinceRegister, MIN_PCT, standsOn, type Footprint, type FootprintRow } from "./footprint.ts";
 import { houseNumber, type AddressFacts, type AddressHit, type ObjectFacts, type PandFacts, type PandHistorie, type StreetFacts } from "./model.ts";
 import * as notes from "./notes.ts";
 import { pickObject, resolveInput, type Gevraagd, type ObjectTarget, type Target } from "./resolve.ts";
@@ -124,7 +124,7 @@ function jobsOf(pand: Pand): Job[] {
 
 function footprintNotes(gathered: Gathered, { pand, demolished }: Job, found: Footprint): void {
   if (found.overgeslagen) gathered.notities.push(notes.noFootprint(pand.id, found.overgeslagen));
-  else if (!demolished && !found.rows.length) gathered.notities.push(notes.nothingNow(pand.id));
+  else if (!demolished && found.compleet && !found.rows.length) gathered.notities.push(notes.nothingNow(pand.id, MIN_PCT));
   if (!found.compleet) gathered.notities.push(notes.cutFootprint(pand.id));
   if (demolished && found.rows.length) gathered.notities.push(notes.NEVER_BUILT);
 }
@@ -175,8 +175,9 @@ const earlierObject = Effect.fn("kadaster.history.earlier")(function* (gathered:
     const { objecten } = yield* objectsOfAddress(hit.id, datum);
     const found = pickObject(objecten.filter((o) => o.id !== target.id));
     if (!found || !ALIVE.has(found.facts.status)) continue;
+    // no period: the search gives one version, whose days are not those of the state
     const { status, oppervlakteM2, gebruiksdoelen } = found.facts;
-    return { identificatie: found.id, vanaf: found.begin, tot: found.eind, status, oppervlakteM2, gebruiksdoelen: gebruiksdoelen.join(", ") };
+    return { identificatie: found.id, status, oppervlakteM2, gebruiksdoelen: gebruiksdoelen.join(", ") };
   }
   return undefined;
 });
@@ -189,12 +190,25 @@ interface OnDate {
   names: Names;
 }
 
+/** For an asked address: a note when the object of the answer had another one on that day. */
+function addressNote({ datum, target, names }: OnDate, row: Row<ObjectFacts> | undefined): string | undefined {
+  const { gevraagd } = target;
+  const id = row?.facts.hoofdadres;
+  if (!gevraagd || !id) return undefined;
+  const asked = gevraagd.nummer ?? names.adressen.get(gevraagd.nummeraanduiding)?.at(-1)?.facts.nummer;
+  const then = rowOn(names.adressen.get(id) ?? [], datum)?.facts.nummer;
+  if (id === gevraagd.nummeraanduiding && (then === undefined || asked === undefined || then === asked)) return undefined;
+  return notes.otherAddress(datum, answer.addressOn(names, id, datum) ?? `nummeraanduiding ${id}`);
+}
+
 const objectOnDate = Effect.fn("kadaster.history.onDate")(function* (gathered: Gathered, asked: OnDate) {
   const { datum, target, rows, panden, names } = asked;
   const row = rowOn(rows, datum);
   const { gevraagd } = target;
   const other = gevraagd && !isThere(row, gevraagd.nummeraanduiding) ? yield* part(gathered, `address on ${datum}`, earlierObject(gathered, asked, gevraagd)) : undefined;
   gathered.notities.push(...answer.dateNotes(rows, datum));
+  const moved = addressNote(asked, row);
+  if (moved) gathered.notities.push(moved);
   if (other) gathered.notities.push(notes.otherObject(datum));
   const theirs = new Set(row?.facts.panden);
   return {
@@ -257,7 +271,7 @@ const objectAnswer = Effect.fn("kadaster.history.object")(function* (target: Obj
     ...(adressen.length > 1 ? { adressen } : {}),
     ...(straten.length > 1 ? { straten } : {}),
     ...withAdmin(answer.administratief(lijn.administratief)),
-    ...closing(gathered, [[soort, id], ...read("pand", panden.map((p) => p.id)), ...read("openbareruimte", names.straten.keys())]),
+    ...closing(gathered, [[soort, id], ...read("pand", panden.map((p) => p.id)), ...read("nummeraanduiding", names.adressen.keys()), ...read("openbareruimte", names.straten.keys())]),
   };
 });
 

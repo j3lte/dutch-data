@@ -92,7 +92,8 @@ const objectAt = Effect.fn("kadaster.objectAt")(function* (nummeraanduiding: str
     const { objecten } = yield* objectsOfAddress(nummeraanduiding, day);
     const found = pickObject(objecten);
     if (!found) continue;
-    const notities = objecten.length > 1 ? [notes.moreObjects(objecten.length)] : [];
+    const others = objecten.filter((o) => o.id !== found.id).map((o) => o.id);
+    const notities = others.length ? [notes.moreObjects(found.id, found.facts.status, others)] : [];
     return { soort: found.soort, id: found.id, gevraagd: { nummeraanduiding }, notities };
   }
   return undefined;
