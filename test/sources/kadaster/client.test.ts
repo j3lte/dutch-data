@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { SourceUnavailable, UpstreamError } from "../../../src/core/errors.ts";
 import { addressesBy, getAddress, getObject, getPand, getStreet, lvcUrl, objectsOfAddress, objectsOfPand, pandenIn, streetsNamed } from "../../../src/sources/kadaster/client.ts";
-import { json, runDriven, text, world, type Route, type TestServices } from "../../support/effect.ts";
+import { json, runDriven, runTest, text, world, type Route, type TestServices } from "../../support/effect.ts";
 import { fixture } from "./fixtures.ts";
 
 const BASE = "https://api.bag.kadaster.nl/lvbag/individuelebevragingen/v2";
@@ -258,5 +258,37 @@ describe("outages and the cutoff", () => {
     const errors = await run(Effect.forEach(eight, (n) => Effect.flip(getPand(String(n)))), () => json(fixture("onbekend"), 404));
     expect(errors[7]).toMatchObject({ _tag: "ToolInputError" });
     expect(world().calls).toHaveLength(8);
+  });
+});
+
+describe("the throttle", () => {
+  // not driven: the test moves the clock itself, and lets the started requests reach the fake fetch after each step
+  const turns = Effect.forEach([1, 2, 3, 4, 5], () => Effect.promise(() => new Promise<void>((resolve) => setImmediate(resolve))), { discard: true });
+
+  test("five starts a second and three requests in flight", async () => {
+    const waiting: (() => void)[] = [];
+    const held: Route = () => new Promise<Response>((resolve) => waiting.push(() => resolve(json(HISTORY))));
+    const after = (ms: number) => Effect.gen(function* () {
+      yield* TestClock.adjust(ms);
+      yield* turns;
+      return world().calls.length;
+    });
+    const seen = await runTest(
+      Effect.gen(function* () {
+        const all = yield* Effect.forkChild(Effect.forEach(["1", "2", "3", "4", "5"], getPand, { concurrency: "unbounded" }));
+        const counts: number[] = [];
+        // at once, just before and at the second start, then long enough for any number of starts
+        for (const step of [0, 199, 1, 2_000]) counts.push(yield* after(step));
+        for (let i = 0; i < 5; i++) {
+          waiting[i]?.();
+          yield* after(500);
+        }
+        yield* Fiber.join(all);
+        return counts;
+      }),
+      { route: held, env: ENV, clock: "test" },
+    );
+    expect(seen).toEqual([1, 1, 2, 3]);
+    expect(waiting).toHaveLength(5);
   });
 });
