@@ -37,8 +37,8 @@ and AHN6 are CC BY 4.0 and those of AHN2 to AHN4 are CC0, as the
   terms.
 
 This project does not judge which of the two applies to your use. Every answer of `bodem_geotop` names TNO's terms
-(`voorwaarden`). No other tool reads GeoTOP by itself; `overheid_get` returns what you ask of its server, without these
-terms. TNO asks for this citation: "TNO – GDN (2025) BRO GeoTOP v1.6.1 TNO - Geologische Dienst
+(`voorwaarden`). No other `bodem` tool reads GeoTOP. `overheid_get` can fetch from the same server, but its answer does
+not name these terms. TNO asks for this citation: "TNO – GDN (2025) BRO GeoTOP v1.6.1 TNO - Geologische Dienst
 Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart; geraadpleegd op dd-mm-jjjj."
 
 ### Terms of REGIS II
@@ -52,7 +52,7 @@ Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart; geraadpleegd op dd
   the publisher's address. The disclaimer of that site is the one quoted above for GeoTOP.
 
 This project does not judge which of the two applies to your use. Every answer of `bodem_regis` names both
-(`voorwaarden`). No other tool reads REGIS II by itself; for `overheid_get` the same holds as with GeoTOP. TNO asks for
+(`voorwaarden`). No other `bodem` tool reads REGIS II; for `overheid_get` the same holds as with GeoTOP. TNO asks for
 this citation: "TNO – GDN (2025) BRO REGIS II v2.2.3. TNO - Geologische Dienst Nederland,
 https://www.dinoloket.nl/ondergrondmodellen/kaart; geraadpleegd op dd-mm-jjjj."
 
@@ -167,8 +167,8 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 - In a few cells a unit of REGIS II has its top some centimetres below its bottom. The answer leaves it out and says so.
 - REGIS II is about how well water flows through the ground (hydraulic conductivity), not about electrical conductivity
   (`bodem_cpt`): it does not tell salt from fresh groundwater.
-- TNO gives no service level for the server of GeoTOP and REGIS II. When it is down, only `bodem_geotop` and `bodem_regis`
-  fail.
+- TNO gives no service level for the server of GeoTOP and REGIS II. When it is down, the other `bodem`
+  tools keep working.
 - This is no advice on foundations, building or soil pollution.
 
 <!-- reference:start -->

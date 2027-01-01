@@ -253,7 +253,7 @@ describe("bodem_geotop: requests and cache", () => {
 });
 
 describe("bodem_geotop: errors", () => {
-  const OTHER = "only bodem_geotop and bodem_regis use this server";
+  const OTHER = "the other bodem tools do not use this server";
 
   test.each<[string, Server]>([
     ["another cell", { tamper: (a) => (a.x = [121500]) }],

@@ -322,7 +322,7 @@ describe("bodem_regis: requests and cache", () => {
 });
 
 describe("bodem_regis: errors", () => {
-  const USERS = "only bodem_geotop and bodem_regis use this server";
+  const USERS = "the other bodem tools do not use this server";
 
   test.each<[string, Server]>([
     ["another cell", { tamper: (l) => l.map((s) => (s.startsWith("x,") ? "x, 137000" : s)) }],

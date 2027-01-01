@@ -10,7 +10,7 @@ import { DAY_S, DINODATA, SOURCE } from "./client.ts";
 import { CELL_M, cellOf, type Grid } from "./tno-grid.ts";
 
 const CACHE_DAYS = 7;
-const USERS = "only bodem_geotop and bodem_regis use this server";
+const USERS = "the other bodem tools do not use this server";
 
 const VIEWER = "https://www.dinoloket.nl/ondergrondmodellen/kaart";
 
