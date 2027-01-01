@@ -393,6 +393,19 @@ describe("Upstream breaker", () => {
       }),
       { ...T, route: (u) => (u.hostname === "cbs.example" ? json({}) : text("down", 503)) },
     ).then(() => undefined));
+
+  test("an allowed 429 is inconclusive, as an allowed 5xx: the failures before it still count", () =>
+    runTest(
+      Effect.gen(function* () {
+        const ask = status({ source: "quota", retries: 0, allowStatus: [429] });
+        for (let i = 0; i < 4; i++) yield* Effect.flip(status({ source: "quota", retries: 0 }));
+        expect(yield* ask).toBe(429);
+        yield* Effect.flip(status({ source: "quota", retries: 0 }));
+        expect(yield* Effect.flip(ask)).toBeInstanceOf(SourceUnavailable);
+        expect(calls()).toBe(6);
+      }),
+      { ...T, route: () => (calls() === 5 ? text("slow down", 429) : text("down", 503)) },
+    ).then(() => undefined));
 });
 
 describe("RequestSpec.acceptBody", () => {
