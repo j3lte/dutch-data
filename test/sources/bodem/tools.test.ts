@@ -44,9 +44,9 @@ function mcp(calls: readonly { name: string; input: Record<string, unknown> }[],
 const textOf = (r: { content: readonly unknown[] }) => (r.content as { text: string }[]).map((c) => c.text).join("\n");
 
 describe("bodem tools", () => {
-  test("is registered before overheid, with six read-only tools, bodem_place first and every parameter described", () => {
+  test("is registered before overheid, with seven read-only tools, bodem_place first and every parameter described", () => {
     expect(sources.map((s) => s.id).slice(-3)).toEqual(["dso", "bodem", "overheid"]);
-    expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_geotop", "bodem_pointcloud"]);
+    expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_cpt", "bodem_geotop", "bodem_pointcloud"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       const properties = Object.values(inputJsonSchema(t.parameters).properties as Record<string, { description?: string }>);
@@ -62,6 +62,9 @@ describe("bodem tools", () => {
     ["bodem_groundwater", { gld: "GLD000000013726", per: "maand", van: "2022", tot: "2022" }],
     ["bodem_drilling", { bhr: "BHR000000378640" }],
     ["bodem_drilling", { bhr: "BHR000000390516", register: "BHR-G" }],
+    ["bodem_nearby", { ...near, straalM: 50000, geleidbaarheid: true }],
+    ["bodem_cpt", { cpt: "CPT000000044567" }],
+    ["bodem_cpt", { cpt: "CPT000000044567", vanM: 0, totM: 200, stapM: 10 }],
     ["bodem_place", { locatie: "140000.25,455000.25" }],
     ["bodem_place", { locatie: "Domplein 29, Utrecht" }],
     ["bodem_geotop", { locatie: "121400,487300" }],
@@ -72,7 +75,13 @@ describe("bodem tools", () => {
   test.each([
     ["bodem_nearby", { locatie: "52.09,5.12" }],
     ["bodem_nearby", { ...near, soort: "boor" }],
-    ["bodem_nearby", { ...near, straalM: 3001 }],
+    ["bodem_nearby", { ...near, straalM: 50001 }],
+    ["bodem_nearby", { ...near, geleidbaarheid: "ja" }],
+    ["bodem_cpt", {}],
+    ["bodem_cpt", { cpt: "CPT000000044567", vanM: -1 }],
+    ["bodem_cpt", { cpt: "CPT000000044567", totM: 201 }],
+    ["bodem_cpt", { cpt: "CPT000000044567", stapM: 0.01 }],
+    ["bodem_cpt", { cpt: "CPT000000044567", stapM: 11 }],
     ["bodem_nearby", { ...near, straalM: 9 }],
     ["bodem_nearby", { ...near, limit: 101 }],
     ["bodem_groundwater", { gld: "GLD000000013726", per: "week" }],
@@ -119,7 +128,7 @@ describe("bodem tools", () => {
 
   test("over MCP: lists the tools and answers", async () => {
     const { names, results } = await mcp([{ name: "bodem_nearby", input: near }], found);
-    expect(names).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_geotop", "bodem_pointcloud"]);
+    expect(names).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_cpt", "bodem_geotop", "bodem_pointcloud"]);
     expect(results[0]?.isError).toBeFalsy();
     expect(textOf(results[0] as never)).toContain("CPT000000000001");
   });
@@ -137,6 +146,8 @@ describe("bodem tools", () => {
     ["bodem_nearby", { ...near, soort: "put", vanaf: "2020" }, "reeksVanaf"],
     ["bodem_groundwater", { gld: "13726" }, "GLD followed by 12 digits"],
     ["bodem_drilling", { bhr: "378640" }, "BHR"],
+    ["bodem_nearby", { ...near, straalM: 3001 }, "geleidbaarheid=true"],
+    ["bodem_cpt", { cpt: "44567" }, "CPT and 12 digits"],
   ])("over MCP: a bad combination or id of %s is isError with a hint", async (name, input, hint) => {
     const { results } = await mcp([{ name, input }], found);
     expect(results[0]?.isError).toBe(true);
@@ -147,6 +158,12 @@ describe("bodem tools", () => {
     const down: Route = (u) => (u.hostname === "publiek.broservices.nl" ? xml("<html/>", 503) : undefined);
     const { results } = await mcp([{ name: "bodem_nearby", input: near }], down);
     expect(results[0]?.isError).toBe(true);
+  });
+
+  test("over MCP: bodem_cpt answers", async () => {
+    const { results } = await mcp([{ name: "bodem_cpt", input: { cpt: "CPT000000044567" } }], (u) => (kindOf(u) === "cpt" ? xml(fixture("object-cpt-ec.xml")) : undefined));
+    expect(results[0]?.isError).toBeFalsy();
+    expect(textOf(results[0] as never)).toContain("S/m");
   });
 
   test.each([

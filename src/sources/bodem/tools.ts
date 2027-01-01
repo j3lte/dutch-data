@@ -1,7 +1,8 @@
 /** Tool definitions for the BRO subsurface source: names, descriptions and input schemas (what the model sees). */
 import { Schema } from "effect";
-import { intDefault, oneOf, oneOfDefault, optInt, optNum, optOneOf, optStr, str } from "../../core/schema.ts";
+import { intDefault, oneOf, oneOfDefault, optBool, optInt, optNum, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
+import { cptConductivity } from "./cpt.ts";
 import { DRILLING_REGISTERS, drillingLayers } from "./drilling.ts";
 import { geotopProfile } from "./geotop.ts";
 import { groundwaterSeries } from "./groundwater.ts";
@@ -30,11 +31,13 @@ const nearbyTool = defineTool({
     "Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) " +
     "with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. " +
     "Then bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. " +
-    "No CPT curves. Not for drinking water, pollution or foundation advice; river water levels: rws_*.",
+    "CPTs with electrical conductivity: geleidbaarheid=true, then bodem_cpt. " +
+    "No cone resistance or friction curves. Not for drinking water, pollution or foundation advice; river water levels: rws_*.",
   parameters: Schema.Struct({
     locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
     soort: oneOf("What to list.", ["sondering", "boring", "put"]),
-    straalM: optInt("Radius in m; default 500, for put 1000.", { min: 10, max: 3000 }),
+    straalM: optInt("Radius in m; default 500, put 1000, at most 3000; with geleidbaarheid default 10000, at most 50000.", { min: 10, max: 50000 }),
+    geleidbaarheid: optBool("sondering: only CPTs with electrical conductivity over depth; rare, so up to 50 km away."),
     minDiepteM: optNum("sondering/boring: end depth at least this many m.", { min: 0, max: 200 }),
     vanaf: optStr("sondering/boring: done on or after, YYYY[-MM[-DD]].", { trim: true, min: 4 }),
     reeksVanaf: optStr("put: series that start by this date and still run, YYYY[-MM[-DD]].", { trim: true, min: 4 }),
@@ -77,6 +80,24 @@ const drillingTool = defineTool({
   handler: (input) => drillingLayers(input),
 });
 
+const cptTool = defineTool({
+  name: "bodem_cpt",
+  title: "Electrical conductivity over depth of one CPT (BRO)",
+  description:
+    "Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. " +
+    "Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. " +
+    "Not hydraulic conductivity (doorlatendheid), no cone resistance or friction curves.",
+  parameters: Schema.Struct({
+    cpt: str("CPT id, e.g. CPT000000044567.", { trim: true, min: 1 }),
+    vanM: optNum("From, m below the reference point.", { min: 0, max: 200 }),
+    totM: optNum("To, m below the reference point.", { min: 0, max: 200 }),
+    stapM: optNum("Depth step in m; default gives at most 60 steps.", { min: 0.02, max: 10 }),
+  }),
+  positional: ["cpt"],
+  readOnly: true,
+  handler: (input) => cptConductivity(input),
+});
+
 const geotopTool = defineTool({
   name: "bodem_geotop",
   title: "Soil layers expected under a point (GeoTOP model)",
@@ -107,4 +128,4 @@ const pointCloudTool = defineTool({
   handler: (input) => pointCloud(input),
 });
 
-export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, geotopTool, pointCloudTool];
+export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, cptTool, geotopTool, pointCloudTool];

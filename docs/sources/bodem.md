@@ -4,12 +4,12 @@
 
 # BRO (ondergrond) (`bodem`)
 
-BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), drillings with layers, groundwater levels, TNO's 3D model GeoTOP, and download links of the AHN point cloud.
+BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, TNO's 3D model GeoTOP, and download links of the AHN point cloud.
 
 - Official site: <https://www.broloket.nl>
 - Licence: [CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
 - API key: no
-- Tools: 6
+- Tools: 7
 - Skill: [bodem](https://github.com/j3lte/dutch-data/blob/main/skills/bodem/SKILL.md)
 - [All sources](README.md)
 
@@ -46,7 +46,8 @@ Geologische Dienst Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart;
   building? (`bodem_place`)
 - Which soil drillings were done near Domplein 29 in Utrecht, and what layers were found in drilling BHR000000378640?
   (`bodem_nearby`, `bodem_drilling`)
-- How high was the groundwater in series GLD000000013726 in 2022? (`bodem_groundwater`)
+- How high was the groundwater in series GLD000000013726 in 2022, and at what depth does the electrical conductivity
+  rise in CPT000000044567? (`bodem_groundwater`, `bodem_cpt`)
 - Which layers of clay, peat and sand does TNO's model give under Dam 1 in Amsterdam, down to 30 m, and where can I
   download the AHN laser points of that spot? (`bodem_geotop`, `bodem_pointcloud`)
 
@@ -111,7 +112,19 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 - The start and end that `bodem_nearby` gives for a well series are registered dates. They also count control
   measurements and rejected or undecided values, so the levels can cover a shorter period or be absent.
 - A year or month of groundwater levels with gaps is marked `onvolledig`: do not compare it with a complete one.
-- The curves of cone penetration tests are not read. Soil pits are not covered.
+- Of a cone penetration test (CPT), only the electrical conductivity is read, not the curves of cone resistance and
+  friction. Soil pits are not covered.
+- Few CPTs measured electrical conductivity: 365 in the whole country on 2027-01-01. An empty search is
+  normal. The answer then names the nearest one in the country.
+- `bodem_cpt` gives the conductivity of the soil and the water in its pores together, not of the groundwater alone. Clay
+  and peat also conduct better than sand, so the value alone does not tell fresh from salt water.
+- Conductivity here is electrical (S/m). Hydraulic conductivity (doorlatendheid) is something else.
+- A CPT has 300 to 3,000 readings. `bodem_cpt` gives the mean, lowest and highest per depth step and says which step. Ask for
+  a smaller range of depth to see a thin layer.
+- The [BRO catalogue](https://docs.geostandaarden.nl/bro/def-im-CPT-20220901/) requires an accuracy of 0.1 S/m only. Readings of
+  exactly 0 are left out and counted per step: some are drop-outs, others very low values rounded to 0. Values of 2 S/m and more are marked as doubtful: sea water itself has about 4 to 5 S/m.
+- Many CPTs have no depth, only the length of the track of the cone. The depth is then a little less when the cone went down at an
+  angle. The answer says so and gives the level in m NAP as an approximation.
 - `grondwaterInProfiel` of a drilling (GHG and GLG) was estimated from the soil by the person who described it. It is
   not a measured level and not the groundwater model.
 - A postcode is answered for one of its addresses, which the answer names.
@@ -139,8 +152,11 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 | [`bodem_nearby`](#bodem_nearby) | Soil investigations and wells nearby (BRO) |
 | [`bodem_groundwater`](#bodem_groundwater) | Groundwater levels of one well (BRO) |
 | [`bodem_drilling`](#bodem_drilling) | Soil layers of one drilling (BRO) |
+| [`bodem_cpt`](#bodem_cpt) | Electrical conductivity over depth of one CPT (BRO) |
 | [`bodem_geotop`](#bodem_geotop) | Soil layers expected under a point (GeoTOP model) |
 | [`bodem_pointcloud`](#bodem_pointcloud) | Download links of the AHN laser points (LAZ) at a point |
+
+A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
 
 ### `bodem_place`
 
@@ -156,7 +172,7 @@ dutch-data bodem place <locatie> [flags]
 
 ### `bodem_nearby`
 
-Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. No CPT curves. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
+Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true, then bodem_cpt. No cone resistance or friction curves. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
 
 ```text
 dutch-data bodem nearby <locatie> <soort> [flags]
@@ -166,7 +182,8 @@ dutch-data bodem nearby <locatie> <soort> [flags]
 |---|---|---|---|---|
 | `locatie` | `--locatie` | string | required | Address with number, or 'lat,lon'. |
 | `soort` | `--soort` | one of `sondering`, `boring`, `put` | required | What to list. |
-| `straalM` | `--straal-m` | integer, 10–3000 |  | Radius in m; default 500, for put 1000. |
+| `straalM` | `--straal-m` | integer, 10–50000 |  | Radius in m; default 500, put 1000, at most 3000; with geleidbaarheid default 10000, at most 50000. |
+| `geleidbaarheid` | `--geleidbaarheid` | boolean |  | sondering: only CPTs with electrical conductivity over depth; rare, so up to 50 km away. |
 | `minDiepteM` | `--min-diepte-m` | number, 0–200 |  | sondering/boring: end depth at least this many m. |
 | `vanaf` | `--vanaf` | string |  | sondering/boring: done on or after, YYYY[-MM[-DD]]. |
 | `reeksVanaf` | `--reeks-vanaf` | string |  | put: series that start by this date and still run, YYYY[-MM[-DD]]. |
@@ -199,6 +216,21 @@ dutch-data bodem drilling <bhr> [flags]
 |---|---|---|---|---|
 | `bhr` | `--bhr` | string | required | BHR id, e.g. BHR000000378640. |
 | `register` | `--register` | one of `BHR-GT`, `BHR-P`, `BHR-G` |  | Register from bodem_nearby; tried in turn when absent. |
+
+### `bodem_cpt`
+
+Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. Not hydraulic conductivity (doorlatendheid), no cone resistance or friction curves.
+
+```text
+dutch-data bodem cpt <cpt> [flags]
+```
+
+| Parameter | CLI flag | Type | Default | Description |
+|---|---|---|---|---|
+| `cpt` | `--cpt` | string | required | CPT id, e.g. CPT000000044567. |
+| `vanM` | `--van-m` | number, 0–200 |  | From, m below the reference point. |
+| `totM` | `--tot-m` | number, 0–200 |  | To, m below the reference point. |
+| `stapM` | `--stap-m` | number, 0.02–10 |  | Depth step in m; default gives at most 60 steps. |
 
 ### `bodem_geotop`
 

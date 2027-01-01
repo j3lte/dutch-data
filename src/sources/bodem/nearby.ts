@@ -8,7 +8,7 @@ import { fromPure, inputError, ToolInputError, type SourceUnavailable, type Upst
 import { isDay } from "../../lib/dates.ts";
 import { metres } from "../../lib/geo.ts";
 import type { Punt } from "../shared/point.ts";
-import { MAX_DEPTH_M, objectUrl, REGISTERS, searchCircle } from "./bro.ts";
+import { conductiveCpts, MAX_DEPTH_M, objectUrl, REGISTERS, searchCircle } from "./bro.ts";
 import { BRON_BRO, placeIn } from "./client.ts";
 import { NOTE_IMBRO_A, type BroObject, type Register } from "./objects.ts";
 import type { BodemFn } from "./types.ts";
@@ -17,8 +17,10 @@ import { wellsNear, type WellsAnswer } from "./wells.ts";
 export interface NearbyInput {
   locatie: string;
   soort: "sondering" | "boring" | "put";
-  /** Default 500 m, for put 1 000 m. */
+  /** Default 500 m, for put 1 000 m, with geleidbaarheid 10 000 m. */
   straalM?: number;
+  /** sondering: only CPTs with electrical conductivity; false is the same as absent. */
+  geleidbaarheid?: boolean;
   minDiepteM?: number;
   /** Done on or after: a day, year-month or year. */
   vanaf?: string;
@@ -49,6 +51,8 @@ export interface NearbyResult {
   registers: RegisterCount[];
   items: NearbyRow[];
   diepste?: NearbyRow;
+  /** With geleidbaarheid and nothing in the circle: the nearest in the country that passes the filters. */
+  dichtstbijzijnde?: NearbyRow;
   zonderBekendeDiepte?: number;
   zonderBekendeDatum?: number;
   opmerkingen?: string[];
@@ -61,6 +65,10 @@ export type PutResult = Omit<WellsAnswer, "punt"> & { locatie: string; punt: Pun
 const RADIUS_M = 500;
 /** Monitoring wells lie further apart than investigations. */
 const PUT_RADIUS_M = 1000;
+/** The list of CPTs with conductivity is read for the whole country, so BRO's limit of 10 km does not count. */
+const CONDUCTIVE_RADIUS_M = 10_000;
+const MOST_RADIUS_M = 3000;
+const MOST_CONDUCTIVE_RADIUS_M = 50_000;
 
 /** Pedological drillings describe the top layers only: a deeper minimum cannot match them. */
 const BHRP_DEEPEST_M = 5;
@@ -80,6 +88,8 @@ interface Search {
   centre: Punt;
   straalM: number;
   minDiepteM?: number;
+  /** Only CPTs with electrical conductivity. */
+  conductive: boolean;
   /** First day that passes, or undefined without `vanaf`. */
   since?: string;
 }
@@ -92,6 +102,8 @@ interface Loaded {
   /** BRO left out what misses the depth, so objects without one cannot be counted. */
   depthAtSource: boolean;
   notes: string[];
+  /** With the conductivity filter: every such CPT of the country. */
+  country?: Hit[];
 }
 
 /** First day of the period a date stands for. */
@@ -113,17 +125,23 @@ function passesDate(o: BroObject, since: string | undefined): boolean {
   return since === undefined || (o.datum !== null && lastDay(o.datum) >= since);
 }
 
-/** The objects within the radius with their distance: BRO's circle is not ours to the metre. */
-function within(objects: readonly BroObject[], s: Search): Hit[] {
-  const hits: Hit[] = [];
-  for (const o of objects) {
-    const m = metres(s.centre, o);
-    if (m <= s.straalM) hits.push({ o, m });
-  }
-  return hits;
+function measured(objects: readonly BroObject[], centre: Punt): Hit[] {
+  return objects.map((o) => ({ o, m: metres(centre, o) }));
 }
 
+/** The objects within the radius with their distance: BRO's circle is not ours to the metre. */
+function within(objects: readonly BroObject[], s: Search): Hit[] {
+  return measured(objects, s.centre).filter((h) => h.m <= s.straalM);
+}
+
+const loadConductive = Effect.fn("bodem.nearbyConductive")(function* (s: Search): BodemFn<Loaded> {
+  const country = measured(yield* conductiveCpts(), s.centre);
+  const note = `Only CPTs with electrical conductivity are counted here (${country.length} in the whole country, rarely measured). bodem_cpt reads the values.`;
+  return { register: "cpt", hits: country.filter((h) => h.m <= s.straalM), depthAtSource: false, notes: [note], country };
+});
+
 const loadRegister = Effect.fn("bodem.nearbyRegister")(function* (register: Register, s: Search): BodemFn<Loaded> {
+  if (s.conductive) return yield* loadConductive(s);
   const depthAtSource = register === "cpt" && s.minDiepteM !== undefined && s.minDiepteM < MAX_DEPTH_M;
   const hits = within(yield* searchCircle(register, s.centre, s.straalM, s.minDiepteM), s);
   if (!depthAtSource || hits.some((h) => passesDate(h.o, s.since))) return { register, hits, depthAtSource, notes: depthAtSource ? [NOTE_CPT_DEPTH] : [] };
@@ -241,13 +259,21 @@ function checkParameters(input: NearbyInput): void {
     if (input.vanaf !== undefined) throw inputError("vanaf does not apply to soort=put", "Use reeksVanaf for wells: series that start on or before that date and still run.");
     if (input.minDiepteM !== undefined) throw inputError("minDiepteM does not apply to soort=put", "It is for soort=sondering or boring; a well row gives its screen depth.");
   } else if (input.reeksVanaf !== undefined) throw inputError(`reeksVanaf does not apply to soort=${input.soort}`, "Use vanaf (done on or after), or soort=put for groundwater wells.");
+  checkConductive(input);
+}
+
+function checkConductive(input: NearbyInput): void {
+  if (input.geleidbaarheid) {
+    if (input.soort !== "sondering") throw inputError(`geleidbaarheid does not apply to soort=${input.soort}`, "Electrical conductivity is measured with a CPT: use soort=sondering.");
+  } else if ((input.straalM ?? 0) > MOST_RADIUS_M)
+    throw inputError(`straalM is at most ${MOST_RADIUS_M}`, `Only with soort=sondering geleidbaarheid=true is up to ${MOST_CONDUCTIVE_RADIUS_M} allowed.`);
 }
 
 const searchOf = Effect.fn("bodem.nearbySearch")(function* (input: NearbyInput, straalM: number): BodemFn<Search & { naam: string; notes: string[] }> {
   const since = input.vanaf === undefined ? undefined : sinceOf(input.vanaf.trim());
   if (input.vanaf !== undefined && since === undefined) return yield* inputError(`vanaf not understood: ${input.vanaf}`, "Give a date as 2020-03-31, 2020-03 or 2020.");
   const place = yield* placeIn(input.locatie);
-  return { centre: place.punt, straalM, minDiepteM: input.minDiepteM, since, naam: place.naam, notes: place.notes };
+  return { centre: place.punt, straalM, conductive: input.geleidbaarheid === true, minDiepteM: input.minDiepteM, since, naam: place.naam, notes: place.notes };
 });
 
 const nearbyWells = Effect.fn("bodem.nearbyWells")(function* (input: NearbyInput, straalM: number): BodemFn<PutResult> {
@@ -270,13 +296,13 @@ function dateNote(all: readonly Hit[], since: string, reaching: number | undefin
   return newest === undefined ? `${found} has a known date, so none can be shown to be on or after ${since}.` : `${found} is dated on or after ${since}: the newest dated one is of ${newest}.`;
 }
 
-/** What passes the date filter does not reach the depth. */
-function depthNote(passing: number, noDepth: number, min: number, since: string | undefined): string {
+/** What passes the date filter does not reach the depth. `wider`: a larger radius is allowed and not searched yet. */
+function depthNote(passing: number, noDepth: number, min: number, since: string | undefined, wider: boolean): string {
   const after = since === undefined ? "" : ` done on or after ${since}`;
   if (noDepth === passing) return `None of the ${passing} found${after} has a known end depth, so none can be shown to reach ${min} m.`;
   const known = noDepth ? " and has a known end depth" : "";
   const which = since === undefined ? `Nothing found${noDepth ? " with a known end depth" : ""}` : `Nothing found that was${after}${known}`;
-  return `${which} reaches ${min} m in this circle; diepste is the deepest ${since === undefined ? "one found" : "of those"}. A larger straalM may find a deeper one.`;
+  return `${which} reaches ${min} m in this circle; diepste is the deepest ${since === undefined ? "one found" : "of those"}.${wider ? " A larger straalM may find a deeper one." : ""}`;
 }
 
 /** What the date filter removed that does reach the depth. */
@@ -291,6 +317,24 @@ function outsideNotes(outside: readonly Hit[], min: number, noneYet: boolean): s
   return notes.length === 0 && noneYet ? [`None of them is known to reach ${min} m.`] : notes;
 }
 
+/** The nearest CPT of the country that passes the depth and date filters. */
+function nearestPassing(country: readonly Hit[], s: Search): Hit | undefined {
+  const min = s.minDiepteM;
+  let nearest: Hit | undefined;
+  for (const h of country) {
+    if (!passesDate(h.o, s.since) || (min !== undefined && (h.o.diepteM ?? -1) < min)) continue;
+    if (!nearest || h.m < nearest.m || (h.m === nearest.m && h.o.id < nearest.o.id)) nearest = h;
+  }
+  return nearest;
+}
+
+/** An empty circle is normal with so few CPTs: name the nearest one, and the radius that takes it in. */
+function nearestNote(nearest: Hit | undefined): string {
+  if (!nearest) return "No CPT with electrical conductivity in the whole country is known to fit these filters.";
+  const radius = nearest.m <= MOST_CONDUCTIVE_RADIUS_M ? ` Use straalM=${Math.ceil(nearest.m / 100) * 100} to include it.` : "";
+  return `An empty circle is normal. The nearest one that fits is at ${(nearest.m / 1000).toFixed(1)} km.${radius}`;
+}
+
 /** Why the list is empty. Each sentence holds only for what BRO answered; `onlyDeep`: it left out what misses the depth. */
 function emptyNotes(s: Search, f: Filtered, onlyDeep: boolean): string[] {
   const min = s.minDiepteM;
@@ -299,17 +343,20 @@ function emptyNotes(s: Search, f: Filtered, onlyDeep: boolean): string[] {
   const passing = f.all.filter((h) => passesDate(h.o, s.since));
   const outside = f.all.filter((h) => !passesDate(h.o, s.since));
   const none = passing.length === 0;
-  const first = none ? dateNote(f.all, s.since as string, onlyDeep ? min : undefined) : depthNote(passing.length, f.noDepth, min as number, s.since);
+  const first = none ? dateNote(f.all, s.since as string, onlyDeep ? min : undefined) : depthNote(passing.length, f.noDepth, min as number, s.since, !s.conductive && s.straalM < MOST_RADIUS_M);
   if (min === undefined) return [first];
   if (onlyDeep) return [first, "Leave vanaf out to list them."];
   return [first, ...outsideNotes(outside, min, none)];
 }
 
 /** The notes of the whole answer. */
-function answerNotes(s: Search & { notes: string[] }, g: Gathered, f: Filtered, shown: readonly Hit[]): string[] {
+function answerNotes(s: Search & { notes: string[] }, g: Gathered, f: Filtered, shown: readonly Hit[], nearest: readonly string[]): string[] {
   const skipped = g.counts.some((c) => c.overgeslagen) ? [`BHR-P (pedological drillings, shallow) is not searched when minDiepteM is above ${BHRP_DEEPEST_M} m.`] : [];
   const empty = emptyNotes(s, f, g.loaded.some((l) => l.depthAtSource));
-  return [...s.notes, ...empty, ...skipped, ...g.loaded.flatMap((l) => l.notes), ...rowNotes(shown, s.since)];
+  const loaded = g.loaded.flatMap((l) => l.notes);
+  // the note on the filter comes first: the sentences on what was found speak of those CPTs only
+  const found = s.conductive ? [...loaded, ...empty, ...nearest] : [...empty, ...skipped, ...loaded];
+  return [...s.notes, ...found, ...rowNotes(shown, s.since)];
 }
 
 const nearbyObjects = Effect.fn("bodem.nearbyObjects")(function* (input: NearbyInput, straalM: number): BodemFn<NearbyResult> {
@@ -318,7 +365,9 @@ const nearbyObjects = Effect.fn("bodem.nearbyObjects")(function* (input: NearbyI
   const f = filterHits(g.loaded, s);
   const shown = f.hits.slice(0, input.limit);
   const deepest = f.deepest;
-  const notes = answerNotes(s, g, f, deepest ? [deepest] : shown);
+  const country = f.hits.length === 0 ? g.loaded[0]?.country : undefined;
+  const nearest = country && nearestPassing(country, s);
+  const notes = answerNotes(s, g, f, [...(deepest ? [deepest] : shown), ...(nearest ? [nearest] : [])], country ? [nearestNote(nearest)] : []);
   const countedDepth = s.minDiepteM !== undefined && g.loaded.every((l) => !l.depthAtSource);
   return {
     locatie: s.naam,
@@ -332,6 +381,7 @@ const nearbyObjects = Effect.fn("bodem.nearbyObjects")(function* (input: NearbyI
     registers: withCounts(g.counts, f.hits),
     items: toRows(shown),
     ...(deepest ? { diepste: toRows([deepest])[0] } : {}),
+    ...(nearest ? { dichtstbijzijnde: toRows([nearest])[0] } : {}),
     ...(countedDepth ? { zonderBekendeDiepte: f.noDepth } : {}),
     ...(s.since === undefined ? {} : { zonderBekendeDatum: f.noDate }),
     ...(notes.length ? { opmerkingen: notes } : {}),
@@ -342,5 +392,5 @@ const nearbyObjects = Effect.fn("bodem.nearbyObjects")(function* (input: NearbyI
 export const nearbyInvestigations = Effect.fn("bodem.nearby")(function* (input: NearbyInput): BodemFn<NearbyResult | PutResult> {
   yield* fromPure(() => checkParameters(input));
   if (input.soort === "put") return yield* nearbyWells(input, input.straalM ?? PUT_RADIUS_M);
-  return yield* nearbyObjects(input, input.straalM ?? RADIUS_M);
+  return yield* nearbyObjects(input, input.straalM ?? (input.geleidbaarheid ? CONDUCTIVE_RADIUS_M : RADIUS_M));
 });

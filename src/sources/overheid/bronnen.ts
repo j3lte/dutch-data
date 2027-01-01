@@ -253,6 +253,18 @@ const LAYERS = [
 const LIES_BELOW = ["onder", "meter", "diepte", "dikte", "zit er", "ligt er", "hoe dik is"];
 /** Asks what lies under a place: a permit, pipes or the size of the parcel beside it does not change that. */
 const LIES_UNDER = ["zit er onder", "zitten er onder", "ligt er onder", "liggen er onder", "layers are under", "layers lie under", "layer is under", "layer lies under"];
+/** How well the ground conducts electricity. How well it lets water through (doorlatendheid, hydraulic conductivity) is another subject. */
+const CONDUCTIVITY = ["elektrische geleidbaarheid", "electrical conductivity"];
+/** What conducts is then the ground, also when a place beside it is named after a river. */
+const THE_GROUND = ["bodem", "ondergrond", "grond", "grondwater", "sondering", "sonderingen", "cpt", "cpts", "soil", "subsurface", "subsoil", "ground", "groundwater"];
+/** Heat, or a metal: another conductivity, in the ground too. */
+const OTHER_CONDUCTIVITY = ["warmte", "thermische", "thermal", "koper", "copper", "metaal", "metalen", "metal", "metals"];
+/** What conducts is then not the ground. */
+const NOT_THE_GROUND = [
+  "beton", "staal", "aluminium", "concrete", "steel", "aluminum", "lake", "lakes",
+  "oppervlaktewater", "zeewater", "drinkwater", "kraanwater", "zwemwater", "regenwater", "afvalwater", "rivier", "kanaal", "sloot", "rijn", "maas", "waal", "ijssel", "ijsselmeer", "waterkwaliteit",
+  "surface water", "sea water", "seawater", "drinking water", "tap water", "river", "rhine", "meuse", "canal", "water quality",
+];
 const PRICE = ["price", "prices", "prijs", "prijzen", "hectare"];
 const PIPES = ["kabel", "kabels", "leidingen", "cables"];
 /** Every combination as a phrase: "hoe hoog is" + "dit" + "gebouw". */
@@ -468,7 +480,7 @@ export const BRONNEN: readonly Bron[] = [
     id: "bodem",
     naam: "BRO (ondergrond)",
     beheerder: "TNO Geologische Dienst Nederland",
-    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, en de lagen van het 3D-model GeoTOP. Geen advies over fundering, bouwen of verontreiniging.",
+    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT, sommige met de elektrische geleidbaarheid over de diepte) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, en de lagen van het 3D-model GeoTOP. Geen advies over fundering, bouwen of verontreiniging.",
     trefwoorden: [
       "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
       "in de grond", "onder de grond", "voor ondergrond", ...WHICH_GROUND, "what is underground",
@@ -482,14 +494,14 @@ export const BRONNEN: readonly Bron[] = [
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
       "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT, ...POINTS,
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
-      "water table", "cone penetration", "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
+      "water table", "cone penetration", ...CONDUCTIVITY, "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
       ...[...LAYERS, ...GROUND_MODEL].filter((w) => w.includes(" ")),
     ],
     // the bare words "bodem", "grond", "ground" and "peil" are the start of these and say too little
     heleWoorden: [
       "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", ...SOILS, "soil",
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
-      "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "maaiveldhoogtes", "ahn", "elevation",
+      "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "geleidbaarheid", "bodemgeleidbaarheid", "maaiveldhoogtes", "ahn", "elevation",
       // as written only: loose, "gebouwhoogte" would match every "gebouw"
       ...OBJECT_HEIGHT_WORDS, ...POINT_WORDS, ...AHN_VERSIONS, "lidar",
       "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
@@ -516,6 +528,10 @@ export const BRONNEN: readonly Bron[] = [
       // paint goes on in "grondlagen" too
       { trefwoorden: ["grondlaag", "grondlagen"], bij: ["verf", "verven", "muurverf", "grondverf", "acrylverf", "olieverf", "lak", "lakken", "lakwerk", "latex", "canvas", "schilder", "schilderwerk", "schilderen", "schilderij", "schilderijen", "primer", "kozijn", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
+      { trefwoorden: [...CONDUCTIVITY, "geleidbaarheid"], bij: NOT_THE_GROUND, behalve: THE_GROUND },
+      { trefwoorden: ["geleidbaarheid"], bij: OTHER_CONDUCTIVITY },
+      // "electrical" is said: heat or a metal beside the soil is then another part of the question
+      { trefwoorden: CONDUCTIVITY, bij: OTHER_CONDUCTIVITY, behalve: ["bodem", "ondergrond", "sondering", "sonderingen", "soil", "subsurface", "subsoil"] },
       { trefwoorden: ["boringen", "drillings", ...LAYERS], bij: ["aardgas", "gaswinning", "natural gas", "gas extraction"] },
       { trefwoorden: ["soil", "in de grond", "in the ground", "under the ground"], bij: ["bodemdaling", "subsidence", "waterbodem", "kabels", "leidingen", "cables"] },
       { trefwoorden: GROUND_MODEL, bij: PIPES, behalve: LIES_UNDER },
@@ -554,7 +570,7 @@ export const BRONNEN: readonly Bron[] = [
     ],
     api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc (GeoTOP, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
     geverifieerd: "live",
-    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"] },
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_cpt: elektrische geleidbaarheid over de diepte van één sondering", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"] },
   },
   {
     id: "bag-brk",

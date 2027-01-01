@@ -20,6 +20,8 @@ async function layersOf(input: Json): Promise<Json> {
 }
 
 const DAM = "121400,487300";
+/** The centre of Middelburg: 27 CPTs with electrical conductivity within 10 km on 2027-01-01. */
+const MIDDELBURG = "51.4988,3.6110";
 /** A 100 m cell on a slope of the Utrechtse Heuvelrug near Rhenen: the model top drops some 20 m to the cell east of it. */
 const SLOPE = { x: 168000, y: 441400 };
 
@@ -111,6 +113,37 @@ export const cases: LiveCase[] = [
         assert(r.items.every((i: Json) => i.einddiepteM >= 15), `${soort}: a row above 15 m`);
         assert(r.items.length > 0 || r.diepste, `${soort}: neither rows nor the deepest one`);
       }
+    },
+  },
+  {
+    name: "electrical conductivity: CPTs near Middelburg",
+    async run() {
+      const r = await call("bodem_nearby", { locatie: MIDDELBURG, soort: "sondering", geleidbaarheid: true, limit: 3 });
+      assert(r.gevonden >= 20, `${r.gevonden} CPTs`);
+      assert(r.items.length === 3, `${r.items.length} rows`);
+    },
+  },
+  {
+    name: "electrical conductivity: an empty circle names the nearest CPT",
+    async run() {
+      const r = await call("bodem_nearby", { locatie: "Markt 1, Maastricht", soort: "sondering", geleidbaarheid: true });
+      assert(r.gevonden === 0 && /^CPT\d{12}$/.test(r.dichtstbijzijnde?.bron), JSON.stringify(r).slice(0, 300));
+    },
+  },
+  {
+    name: "electrical conductivity over depth of CPT000000044567",
+    async run() {
+      const r = await call("bodem_cpt", { cpt: "CPT000000044567" });
+      const g = r.geleidbaarheid;
+      assert(Math.abs(g.hoogste - 1.001) < 0.0005 && Math.abs(g.hoogsteOpM - 18.1) < 0.005, JSON.stringify(g));
+      assert(r.stappen.length > 10 && r.stappen[0].gem < 0.1, JSON.stringify(r.stappen[0]));
+    },
+  },
+  {
+    name: "electrical conductivity: a CPT that did not measure it",
+    async run() {
+      const r = await call("bodem_cpt", { cpt: "CPT000000004594" });
+      assert(r.geleidbaarheid === null && r.reden && r.stappen.length === 0, JSON.stringify(r).slice(0, 300));
     },
   },
   {

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { nearbyInvestigations, type NearbyInput, type NearbyResult, type PutResult } from "../../../src/sources/bodem/nearby.ts";
 import type { Bodem } from "../../../src/sources/bodem/types.ts";
-import { json, runTest, world, type Route } from "../../support/effect.ts";
+import { json, runTest, testSession, world, type Route } from "../../support/effect.ts";
 import { kindOf, refused, searches, searchXml, xml, type Obj } from "./helpers.ts";
 import { collections, areaRoute, PUNT } from "./wells-helpers.ts";
 
@@ -283,5 +283,118 @@ describe("why the list is empty: minDiepteM x vanaf x what was found x soort", (
     const r = await runTest(objects(input({ minDiepteM: 30, vanaf: "2020" })), { route: cptByDepth([shallow], refusedAgain) });
     expect(r.gevonden).toBe(0);
     expect(r.opmerkingen?.[0]).toBe("No CPT found in this circle reaches 30 m.");
+  });
+});
+
+describe("geleidbaarheid: only CPTs with electrical conductivity", () => {
+  /** The list of the whole country; any other search would be wrong. */
+  const country = (...o: Obj[]): Route => (_u, init) => (String(init?.body).includes("electricalConductivity") ? xml(searchXml("cpt", o)) : undefined);
+  const conductive = (more: Partial<NearbyInput> = {}) => input({ geleidbaarheid: true, straalM: undefined, ...more });
+  const run = (more: Partial<NearbyInput>, ...o: Obj[]) => runTest(objects(conductive(more)), { route: country(...o) });
+  const first = "Only CPTs with electrical conductivity are counted here";
+
+  const near = obj(1, 800, { depth: 12, date: "2022-03-01" });
+  const deep = obj(2, 9_000, { depth: 40, date: "1998-05-01" });
+  const far = obj(3, 30_000, { depth: 60, date: "2023-01-01" });
+  const farthest = obj(4, 60_000, { depth: 80, date: "2024-01-01" });
+
+  test("10 km by default, nearest first, the rest of the list left out", async () => {
+    const r = await run({}, far, deep, near, farthest);
+    expect(r.straalM).toBe(10_000);
+    expect(ids(r)).toEqual(["X001", "X002"]);
+    expect(r.gevonden).toBe(2);
+    expect(r.registers[0]).toMatchObject({ register: "CPT", gevonden: 2 });
+    expect(r.opmerkingen?.[0]).toBe(`${first} (4 in the whole country, rarely measured). bodem_cpt reads the values.`);
+    expect(r).not.toHaveProperty("dichtstbijzijnde");
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("minDiepteM and vanaf are filtered here, and unknown depths counted", async () => {
+    const r = await run({ minDiepteM: 30, straalM: 50_000 }, near, deep, far, obj(5, 100, { depth: undefined }));
+    expect(ids(r)).toEqual(["X002", "X003"]);
+    expect(r.zonderBekendeDiepte).toBe(1);
+    expect(notes(r)).not.toContain("For CPTs");
+    const s = await run({ vanaf: "2020" }, near, deep);
+    expect(ids(s)).toEqual(["X001"]);
+  });
+
+  test.each<[string, Partial<NearbyInput>, string | undefined, string]>([
+    ["neither", { straalM: 500 }, "X001", "The nearest one that fits is at 0.8 km. Use straalM=800 to include it."],
+    ["minDiepteM", { straalM: 500, minDiepteM: 30 }, "X002", "The nearest one that fits is at 9.0 km. Use straalM=9000 to include it."],
+    ["vanaf", { straalM: 500, vanaf: "2023" }, "X003", "The nearest one that fits is at 30.0 km. Use straalM=30000 to include it."],
+    ["both, beyond 50 km", { straalM: 50_000, minDiepteM: 70, vanaf: "2020" }, "X004", "The nearest one that fits is at 60.0 km."],
+    ["none in the country", { minDiepteM: 100 }, undefined, "No CPT with electrical conductivity in the whole country is known to fit these filters."],
+  ])("nothing in the circle, %s", async (_name, more, nearest, said) => {
+    const r = await run(more, near, deep, far, farthest);
+    expect(r.gevonden).toBe(0);
+    expect(r.dichtstbijzijnde?.bron).toBe(nearest as never);
+    expect(notes(r)).toContain(said);
+    expect(r.opmerkingen?.[0]).toStartWith(first);
+    if (nearest === "X004") expect(notes(r)).not.toContain("Use straalM");
+  });
+
+  test("a CPT without a known end depth is not the nearest that reaches minDiepteM", async () => {
+    const r = await run({ straalM: 500, minDiepteM: 5 }, obj(1, 1000, { depth: undefined }), obj(2, 2000));
+    expect(r.dichtstbijzijnde?.bron).toBe("X002");
+  });
+
+  test("the straalM to use is rounded up to the next 100 m, and the nearest row is like the others", async () => {
+    const r = await run({ straalM: 500 }, obj(1, 1_234, { regime: "IMBRO/A" }));
+    expect(notes(r)).toContain("Use straalM=1300 to include it.");
+    expect(notes(r)).toContain("An empty circle is normal.");
+    expect(notes(r)).toContain("IMBRO/A");
+    expect(r.dichtstbijzijnde).toMatchObject({ bron: "X001", afstandM: 1234, einddiepteM: 10 });
+  });
+
+  test.each<[number, boolean, boolean]>([
+    [10_000, true, false],
+    [50_000, true, false],
+    [500, false, true],
+    [3000, false, false],
+  ])("radius %i m (geleidbaarheid %p): a larger straalM is suggested %p", async (straalM, filter, suggested) => {
+    const route: Route = filter ? country(obj(1, 10, { depth: 12 })) : searches({ bhrgt: searchXml("bhrgt", [obj(1, 10, { depth: 12 })]), bhrg: searchXml("bhrg", []) });
+    const more: Partial<NearbyInput> = filter ? { geleidbaarheid: true } : { soort: "boring" };
+    const r = await runTest(objects(input({ ...more, straalM, minDiepteM: 30 })), { route });
+    expect(notes(r)).toContain("Nothing found reaches 30 m");
+    expect(notes(r).includes("A larger straalM")).toBe(suggested);
+  });
+
+  test("two places use one cached list", async () => {
+    const s = testSession({ route: country(near) });
+    try {
+      await s.run(objects(conductive()));
+      await s.run(objects(conductive({ locatie: "51.9,4.5" })));
+      expect(s.world.calls.filter((c) => c.url.includes("broservices"))).toHaveLength(1);
+    } finally {
+      await s.dispose();
+    }
+  });
+
+  test.each<[string, Route]>([
+    ["is refused", () => refused()],
+    ["is no XML", () => xml("<html/>")],
+  ])("a search that %s is an error, not an empty answer", async (_name, route) => {
+    const e = await runTest(flip(nearbyInvestigations(conductive())), { route });
+    expect(e).toMatchObject({ _tag: "UpstreamError" });
+  });
+
+  test.each<[string, NearbyInput, string]>([
+    ["with boring", input({ soort: "boring", geleidbaarheid: true }), "geleidbaarheid"],
+    ["with put", input({ soort: "put", geleidbaarheid: true }), "geleidbaarheid"],
+    ["a large radius without it", input({ straalM: 3001 }), "straalM"],
+    ["a large radius with false", input({ straalM: 3001, geleidbaarheid: false }), "straalM"],
+    ["a large radius for wells", input({ soort: "put", straalM: 5000 }), "straalM"],
+  ])("%s is an input error without a request", async (_name, i, said) => {
+    const e = await runTest(flip(nearbyInvestigations(i)));
+    expect(e).toMatchObject({ _tag: "ToolInputError" });
+    expect((e as { message: string }).message).toContain(said);
+    expect((e as { hint?: string }).hint).toBeString();
+    expect(world().calls).toHaveLength(0);
+  });
+
+  test("false is the same as absent", async () => {
+    const r = await runTest(objects(input({ geleidbaarheid: false, straalM: undefined })), { route: cpt(obj(1, 10)) });
+    expect(r.straalM).toBe(500);
+    expect(notes(r)).not.toContain("conductivity");
   });
 });
