@@ -7,7 +7,7 @@
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
-import { Upstream } from "../../core/http/upstream.ts";
+import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { addDays, dayAt, unitBounds } from "../../lib/dates.ts";
 import { boxAround, metres } from "../../lib/geo.ts";
 import { pushTo } from "../../lib/multimap.ts";
@@ -84,11 +84,14 @@ export interface Screen {
   maaiveldMNAP: number | null;
 }
 
+/** For a request that an answer can do without: shorter than the default, so it cannot hold that answer up. */
+export type Limits = Pick<RequestSpec, "timeoutMs" | "retries" | "breakerKey">;
+
 /** One request to a collection, at most one page. */
-export const gmItems = Effect.fn("bodem.gmItems")(function* (collection: Collection, query: string): BodemFn<Features> {
+export const gmItems = Effect.fn("bodem.gmItems")(function* (collection: Collection, query: string, limits?: Limits): BodemFn<Features> {
   const up = yield* Upstream;
   const url = `${API}/${collection}/items?f=json&limit=${PAGE}&${query}`;
-  const page = yield* up.json<Page>({ source: SOURCE, breakerKey: WELLS_BREAKER, url, maxBytes: MAX_BYTES });
+  const page = yield* up.json<Page>({ source: SOURCE, breakerKey: WELLS_BREAKER, url, maxBytes: MAX_BYTES, ...limits });
   if (!Array.isArray(page?.features)) return yield* new UpstreamError({ source: SOURCE, status: 200, message: `PDOK ${collection}: no features in the answer`, url, reason: "status" });
   return { features: page.features, more: page.links?.some((l) => l.rel === "next") ?? false };
 });
@@ -137,6 +140,25 @@ export function pointOf(f: Feature): Point | undefined {
   const lon = num(at[0]);
   const lat = num(at[1]);
   return lat === null || lon === null ? undefined : { lat, lon };
+}
+
+/**
+ * What PDOK says about a well. Positions and ground level are both against `referentie`. A record can lack a position:
+ * that of a deregistered well holds little more than its id and the day it was deregistered (seen 2027-01-01).
+ */
+export interface WellFacts {
+  lat: number | null;
+  lon: number | null;
+  referentie: string | null;
+  maaiveld: number | null;
+  verwijderd: boolean;
+}
+
+/** The facts of one gm_gmw feature. */
+export function wellFacts(f: Feature): WellFacts {
+  const at = pointOf(f);
+  const p = f.properties;
+  return { lat: at?.lat ?? null, lon: at?.lon ?? null, referentie: str(p.local_vertical_reference_point), maaiveld: num(p.ground_level_position), verwijderd: str(p.deregistration_time) !== null };
 }
 
 /** The tubes of one position, or of a spot: how many, the highest screen top, and whether a top is missing. */

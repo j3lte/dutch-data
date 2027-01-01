@@ -105,9 +105,10 @@ export const conductiveCpts = Effect.fn("bodem.conductiveCpts")(function* (): Bo
 });
 
 /** A miss leaves the cached fetch as a failure, so it is not stored: the object may be delivered tomorrow. */
-class NotInRegister extends Data.TaggedError("NotInRegister") {}
+export class NotInRegister extends Data.TaggedError("NotInRegister") {}
 
-const fetchObject = Effect.fn("bodem.objectFetch")(function* (url: string): Effect.fn.Return<string, NotInRegister | UpstreamError | SourceUnavailable, Upstream> {
+/** The XML of the object at `url`. */
+export const fetchObject = Effect.fn("bodem.objectFetch")(function* (url: string): Effect.fn.Return<string, NotInRegister | UpstreamError | SourceUnavailable, Upstream> {
   const up = yield* Upstream;
   const answer = yield* up.text({ ...REQUEST, url, headers: { accept: "application/xml" }, maxBytes: OBJECT_BYTES });
   if (REASON.exec(answer)?.[1]?.includes("bestaat niet")) return yield* new NotInRegister();

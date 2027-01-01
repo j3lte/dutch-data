@@ -378,6 +378,19 @@ describe("geleidbaarheid: only CPTs with electrical conductivity", () => {
     expect(e).toMatchObject({ _tag: "UpstreamError" });
   });
 
+  test.each(["boring", "put"] as const)("the hint for geleidbaarheid with soort=%s names both measurements", async (soort) => {
+    const e = await runTest(flip(nearbyInvestigations(input({ soort, geleidbaarheid: true }))));
+    const { hint } = e as { hint?: string };
+    expect(hint).toContain("soort=sondering");
+    expect(hint).toContain("bodem_resistivity");
+  });
+
+  test("a circle too large for wells names the tool that finds their formation resistance dossiers", async () => {
+    const hintOf = async (soort: "put" | "boring") => ((await runTest(flip(nearbyInvestigations(input({ soort, straalM: 10_000 }))))) as { hint?: string }).hint;
+    expect(await hintOf("put")).toContain("bodem_resistivity");
+    expect(await hintOf("boring")).not.toContain("bodem_resistivity");
+  });
+
   test.each<[string, NearbyInput, string]>([
     ["with boring", input({ soort: "boring", geleidbaarheid: true }), "geleidbaarheid"],
     ["with put", input({ soort: "put", geleidbaarheid: true }), "geleidbaarheid"],

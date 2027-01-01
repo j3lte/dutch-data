@@ -10,13 +10,14 @@ import { nearbyInvestigations } from "./nearby.ts";
 import { bodemPlace } from "./place.ts";
 import { pointCloud } from "./pointcloud.ts";
 import { regisProfile } from "./regis.ts";
+import { resistivity } from "./resistivity.ts";
 
 const placeTool = defineTool({
   name: "bodem_place",
   title: "Soil, groundwater depth, ground and building height at a point",
   description:
     "Grondsoort (soil map), grondwaterstand GHG/GLG/GVG and grondwatertrap (model) and maaiveldhoogte in m NAP (AHN) at one " +
-    "address or point, and how high a building or tree stands there (gebouwhoogte: one 0.5 m cell, not its top). Soil is a map, groundwater a model, heights are measurements; none is an investigation of the spot. Drillings and wells nearby: bodem_nearby.",
+    "address or point, and how high a building or tree stands there (gebouwhoogte: one 0.5 m cell, not its top). Soil is a map, groundwater a model, heights are measurements; none is an investigation of the spot. Drillings and wells nearby: bodem_nearby; fresh or salt groundwater: bodem_resistivity.",
   parameters: Schema.Struct({
     locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
   }),
@@ -33,6 +34,7 @@ const nearbyTool = defineTool({
     "with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. " +
     "Then bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. " +
     "CPTs with electrical conductivity: geleidbaarheid=true, then bodem_cpt. " +
+    "put also lists formation resistance dossiers (FRD) in the circle. " +
     "No cone resistance or friction curves. Not for drinking water, pollution or foundation advice; river water levels: rws_*.",
   parameters: Schema.Struct({
     locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
@@ -86,7 +88,7 @@ const cptTool = defineTool({
   title: "Electrical conductivity over depth of one CPT (BRO)",
   description:
     "Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. " +
-    "Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. " +
+    "Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. Along a well and over time: bodem_resistivity. " +
     "Not hydraulic conductivity (doorlatendheid: bodem_regis), no cone resistance or friction curves.",
   parameters: Schema.Struct({
     cpt: str("CPT id, e.g. CPT000000044567.", { trim: true, min: 1 }),
@@ -97,6 +99,27 @@ const cptTool = defineTool({
   positional: ["cpt"],
   readOnly: true,
   handler: (input) => cptConductivity(input),
+});
+
+const resistivityTool = defineTool({
+  name: "bodem_resistivity",
+  title: "Electrical formation resistance of the ground at a monitoring well (BRO FRD)",
+  description:
+    "Start here for fresh, brackish or salt groundwater (zoet, brak, zout, verzilting) and the depth where it changes. " +
+    "Formatieweerstand: electrical resistance in ohmm of the ground with its groundwater, measured with a geo-ohm cable along a well. Give locatie to find dossiers (FRD) near a place, or frd for the latest value per depth and its course over time. " +
+    "It is resistance, not conductivity (mSm is 1000/ohmm); low can be salt water or clay. Few wells have it. Not hydraulic conductivity (doorlatendheid, k-waarde, kD, weerstand c): bodem_regis.",
+  parameters: Schema.Struct({
+    frd: optStr("FRD id, e.g. FRD000000000002.", { trim: true, min: 1 }),
+    locatie: optStr("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
+    straalM: optInt("locatie: radius in m; default 5000.", { min: 10, max: 50_000 }),
+    limit: optInt("locatie: most dossiers with measurements; default 10.", { min: 1, max: 50 }),
+    van: optStr("frd: from, YYYY[-MM[-DD]]; also limits the trend.", { trim: true, min: 4 }),
+    tot: optStr("frd: up to and including, YYYY[-MM[-DD]]; also limits the trend.", { trim: true, min: 4 }),
+    metingen: optOneOf("frd: alle adds reeks, every measurement per depth; default laatste.", ["laatste", "alle"]),
+  }),
+  positional: ["frd"],
+  readOnly: true,
+  handler: (input) => resistivity(input),
 });
 
 const geotopTool = defineTool({
@@ -120,7 +143,7 @@ const regisTool = defineTool({
   title: "How well water flows through the layers under a point (REGIS II model)",
   description:
     "Doorlatendheid: horizontal and vertical hydraulic conductivity (kh, kv), doorlaatvermogen kD and weerstand c per hydrogeological layer (aquifer, clay) under one address or point, " +
-    "often hundreds of m deep. Regional model of TNO (100 m cells), not a measurement, not for one building. Not electrical conductivity (bodem_cpt): nothing on salt or fresh water. " +
+    "often hundreds of m deep. Regional model of TNO (100 m cells), not a measurement, not for one building. Not electrical conductivity (bodem_cpt) and nothing on salt or fresh water (bodem_resistivity). " +
     "Terms: CC0 in the national register, but dinoloket.nl, which the file names, allows only personal, non-commercial use, otherwise permission of TNO. Clay, peat or sand per layer: bodem_geotop.",
   parameters: Schema.Struct({
     locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
@@ -145,4 +168,4 @@ const pointCloudTool = defineTool({
   handler: (input) => pointCloud(input),
 });
 
-export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, cptTool, geotopTool, regisTool, pointCloudTool];
+export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, cptTool, resistivityTool, geotopTool, regisTool, pointCloudTool];

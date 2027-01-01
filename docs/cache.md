@@ -118,6 +118,8 @@ Each source's file has a budget. The budgets add up to 1555 MB of stored bodies.
 | `bodem` list of all CPTs with electrical conductivity | 1 day | One search for the whole country (about 560 kB), stored as compact rows |
 | `bodem` one drilling or CPT object | 7 days | An id a register does not hold is not stored |
 | `bodem` one groundwater series and its well | 1 day | The series is stored as one value per day |
+| `bodem` one formation resistance dossier (FRD) and its well | 1 day | Reduced to the calculated values per measurement. The index of dossiers by place comes with the package |
+| `bodem` ids of the formation resistance dossiers per owner | 1 day | Read to name dossiers that are newer than the index |
 | `bodem` map layers at a point (soil map, groundwater model, AHN) | 1 hour | Per request URL, the reduced answer only |
 | `bodem` one GeoTOP column with the version of the model | 7 days | Per square of 100 m; only the column of the question |
 | `bodem` one REGIS II column with the version of the model | 7 days | Per square of 100 m; the whole column |

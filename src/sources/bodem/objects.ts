@@ -31,7 +31,7 @@ export interface Parsed {
 }
 
 /** The text of the first element `name` (any prefix), attributes allowed; an empty (nil) element gives undefined. */
-function field(name: string): (s: string) => string | undefined {
+export function field(name: string): (s: string) => string | undefined {
   const re = new RegExp(`<(?:\\w+:)?${name}(?:\\s[^<>]*)?(?<!/)>([^<]*)<`);
   return (s) => re.exec(s)?.[1]?.trim() || undefined;
 }

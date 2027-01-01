@@ -207,6 +207,7 @@ describe("routing", () => {
 });
 
 describe("routing to the BRO (bodem)", () => {
+  const top = (q: string) => route(q)[0]?.bron.id;
   test.each([
     "welke grondsoort zit onder dit adres",
     "hoe hoog komt het grondwater",
@@ -364,6 +365,330 @@ describe("routing to the BRO (bodem)", () => {
   ])("%s", (q) => {
     expect(route(q)[0]?.bron.id).toBe("bodem");
   });
+  // formation resistance is measured for salinisation
+  test.each([
+    "verzilting",
+    "verzilting van het grondwater bij Harlingen",
+    "salinisation",
+    "salinisation of groundwater",
+    "salinization",
+    "formatieweerstandonderzoek",
+    "geo-ohmkabel",
+    "metingen met de geo-ohmkabel",
+    "verzilting watervoerend pakket Zeeland",
+    "zoet zout grensvlak in het watervoerende pakket Zeeland",
+    "zoet-zoutgrens bij Goes",
+    "salinity of the aquifer near Goes",
+    "is er brak grondwater bij Kampen",
+    "verzilting van de bodem langs de rivier",
+  ])("%s", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("bodem");
+  });
+
+  // what is asked about the salt is then a paper, money, a permit, a plan or a figure of another source
+  test.each([
+    ["Kamervragen over verzilting van het grondwater", "tweede-kamer"],
+    ["moties over verzilting van het grondwater", "tweede-kamer"],
+    ["parliamentary questions about salinisation of groundwater", "tweede-kamer"],
+    ["aanbesteding meetnet verzilting grondwater", "tenderned"],
+    ["subsidie voor bestrijding van verzilting van het grondwater", "rijksfinancien"],
+    ["salinisation policy parliament", "tweede-kamer"],
+    ["CBS cijfers over verzilting", "cbs"],
+    ["salinisation: parliamentary questions", "tweede-kamer"],
+    ["salinisation: which motion was adopted", "tweede-kamer"],
+    ["salinisation: motions adopted", "tweede-kamer"],
+    ["verzilting in de begroting", "rijksfinancien"],
+    ["verzilting in de rijksbegroting", "rijksfinancien"],
+    ["salinisation: what did the city council say", "ori"],
+    ["verzilting: wat zeggen gemeenteraden", "ori"],
+    ["verzilting in de Staatscourant", "officiele-publicaties"],
+    ["verzilting volgens het CBS", "cbs"],
+    ["verzilting: wat zegt de rechtspraak", "rechtspraak"],
+    ["omgevingsvergunning zout grondwater", "officiele-publicaties"],
+    ["vergunning onttrekking brak grondwater", "officiele-publicaties"],
+    ["permit for brackish groundwater extraction", "officiele-publicaties"],
+    ["bestemmingsplan zoet grondwater", "dso"],
+  ])("%s → %s", (q, bron) => {
+    expect(top(q)).toBe(bron);
+  });
+  test.each(["KNMI droogte en verzilting", "verzilting volgens het KNMI"])("a KNMI question about salinisation goes to KNMI: %s", (q) => {
+    expect(top(q)).toStartWith("knmi");
+  });
+  test.each([
+    "hoe hoog is het grondwater volgens het KNMI",
+    "groundwater near the council building",
+    "hoe diep zit het grondwater, voor een subsidie",
+  ])("groundwater without a salt word keeps counting: %s", (q) => {
+    expect(top(q)).toBe("bodem");
+  });
+  test.each([
+    "PFAS in salt groundwater",
+    "nitrate in fresh groundwater",
+    "verontreinigd zout grondwater",
+    "quality of fresh groundwater",
+    "kwaliteit van zout grondwater",
+    "council papers on salinisation",
+    "verzilting van rivieren door lage afvoer",
+    "verzilting van kanalen",
+    "verzilting van sloten",
+    "verzilting van meren",
+    "salinisation of rivers",
+    "salinisation of canals",
+    "salinisation of the sea",
+    "verzilting Markermeer",
+    "verzilting Haringvliet",
+    "verzilting Noordzeekanaal",
+    "verzilting Nieuwe Waterweg",
+    "verzilting van de Lek",
+    "verzilting Westerschelde",
+    "verzilting van de Waddenzee",
+    "verzilting en waterstanden bij Lobith",
+    "verzilting Amsterdam-Rijnkanaal",
+    "verzilting bij lage rivierafvoer",
+    "verzilting door de zeesluis van IJmuiden",
+    "salinisation of ditches",
+    "verzilting vanuit zee",
+    "verzilting van het estuarium",
+    "salinisation of the estuary",
+    "verzilting van de boezem",
+    "verzilting van rivierwater",
+    "verzilting van rijnwater",
+    "verzilting van maaswater",
+    "verzilting van boezemwater",
+    "verzilting Oosterschelde",
+    "verzilting vanuit de Noordzee",
+    "verzilting Grevelingenmeer",
+    "verzilting Volkerak",
+    "verzilting bij een lage waterstand",
+    "verzilting van het water bij Gouda",
+    "verzilting door inlaatwater",
+    "verzilting van polderwater",
+    "verzilting via de sluis bij Den Oever",
+    "verzilting van sluizen",
+    "verzilting van de haven van Rotterdam",
+    "verzilting haven van Rotterdam",
+    "verzilting van de haven",
+    "verzilting van een haven",
+    "verzilting van een sluis",
+    "verzilting van de beek",
+    "verzilting van de plas",
+    "verzilting van de vaart",
+    "salinisation of a lock",
+    "salinisation of a port",
+    "salinisation port of Rotterdam",
+    "verzilting van havens",
+    "verzilting van een beek",
+    "verzilting van beken",
+    "verzilting van een plas",
+    "verzilting van plassen",
+    "verzilting van een vaart",
+    "verzilting van vaarten",
+    "verzilting van de Schelde",
+    "verzilting Hollands Diep",
+    "verzilting Veerse Meer",
+    "verzilting Lauwersmeer",
+    "salinisation of estuaries",
+    "salinisation through the lock",
+    "salinisation through the locks",
+    "salinisation of the port of Rotterdam",
+    "salinisation of the harbour",
+    "salinisation of a stream",
+    "salinisation of streams",
+    "salinisation of a pond",
+    "salinisation of ponds",
+    "salinisation of the New Waterway",
+    "salinisation of waterways",
+    "salinisation of the Western Scheldt",
+    "saltwater intrusion in the Rhine estuary",
+    "salt water intrusion in rivers",
+    "salinisation: what did the council say",
+    "verzilting volgens de Raad van State",
+    "verzilting en het neerslagtekort",
+    "salinisation and rainfall",
+    "neerslag en verzilting van het grondwater",
+    "waterschappen over verzilting",
+    "wat zeiden de wethouders over verzilting",
+    "wetsvoorstellen over verzilting",
+    "omgevingsvisies over verzilting",
+    "hoe dacht de commissie Waterstaat over verzilting van het grondwater",
+    "statistics on salinisation",
+    "statistiek over verzilting van het grondwater",
+    "omgevingsvisie over verzilting van het grondwater",
+    "waterschapsverordening zout grondwater",
+    "verzilting: een octrooi",
+    "wettelijk kader verzilting",
+  ])("salt that is not about the ground: %s", (q) => {
+    expect(top(q)).not.toBe("bodem");
+  });
+  // these sources lend their own words to the rule: a word that one of them gets later is in it at once
+  const LENDERS = ["tweede-kamer", "eerste-kamer", "ori", "rechtspraak", "wetten", "officiele-publicaties", "rijksfinancien", "tenderned"];
+  // also a tennis court, a dossier with measurements, "officiële cijfers"
+  const TWO_MEANINGS = new Set(["court", "courts", "dossier", "partij", "publicatie", "provinciaal", "officiele", "official publication", "official publications"]);
+  test.each(LENDERS)("beside any word of %s, salinisation is about that", (id) => {
+    const bron = BRONNEN.find((b) => b.id === id);
+    const own = [...(bron?.trefwoorden ?? []), ...(bron?.heleWoorden ?? [])].filter((w) => !TWO_MEANINGS.has(w));
+    expect(own.length).toBeGreaterThan(5);
+    expect(own.filter((w) => route(`verzilting ${w}`).some((m) => m.bron.id === "bodem"))).toEqual([]);
+  });
+  test.each(["Welk dossier toont zout grondwater bij Goes?", "verzilting van het watervoerende pakket langs de Maas", "verzilting van de bodem door beregening met water", "verzilting in Sluis", "salinisation near Sluis", "verzilting bij Beek", "salinisation near Port Zelande"])("salt that is about the ground: %s", (q) => {
+    expect(top(q)).toBe("bodem");
+  });
+  test.each([
+    ["formatieweerstand in Kamervragen", "tweede-kamer"],
+    ["formation resistance court case", "rechtspraak"],
+  ])("the measurement as the subject of a paper: %s → %s", (q, bron) => {
+    expect(top(q)).toBe(bron);
+  });
+  test.each(["formatieweerstanddossiers van waterschap Scheldestromen", "formatieweerstand en een vergunning", "quality of formation resistance measurements"])("the measurement by name stays: %s", (q) => {
+    expect(top(q)).toBe("bodem");
+  });
+  test.each([
+    "is het water in het watervoerende pakket schoon",
+    "kwaliteit van het water in het watervoerende pakket",
+    "quality of the water in the aquifer under Breda",
+  ])("how clean the water of an aquifer is, bodem does not know: %s", (q) => {
+    expect(top(q)).toBe("rws-water");
+  });
+  test("salinisation of the groundwater along the sea stays", () => {
+    expect(top("verzilting van het grondwater langs de Noordzee")).toBe("bodem");
+  });
+
+  const example = (q: string) => advise(route(q), [], [], terms(q), CONFIG)[0];
+  test.each([
+    "is het watervoerende pakket onder Zwolle zoet",
+    "zout water in het watervoerende pakket",
+    "salt water intrusion in aquifers",
+    "fresh water aquifer under the Veluwe",
+    "aquifer salinity",
+    "salinity of aquifers near Goes",
+    "saline aquifer Zeeland",
+    "Is het grondwater bij Zierikzee zoet of zout?",
+    "is the groundwater near Harlingen fresh or salt",
+    "Verzilt het grondwater bij Goes?",
+    "zoutgehalte grondwater",
+    "EC of groundwater in Zeeland",
+    "Gaat het grondwater bij Goes verzilten?",
+    "Wordt het grondwater bij Goes zouter?",
+    "is the groundwater near Goes salty",
+    "is the groundwater near Goes getting saltier",
+    "chloride in het grondwater bij Goes",
+    "Is het grondwater in het zoute deel van Zeeland diep?",
+    "Komt er zoutwater in het grondwater bij Goes?",
+    "Zit er een zoete lens in het grondwater bij Goes?",
+    "Waar begint het zoetwater in het grondwater bij Goes?",
+    "Is het grondwater bij Goes brak?",
+    "Zijn er brakke plekken in het grondwater bij Goes?",
+    "ec-waarde van het grondwater bij Goes",
+    "saltwater in the groundwater near Goes",
+    "freshwater in the groundwater near Goes",
+    "is the groundwater near Goes brackish",
+    "Welke formatieweerstanddossiers liggen binnen 10 kilometer van Franeker?",
+    "chloridegehalte van het grondwater bij Goes",
+    "salinisation of the aquifer near the river",
+    "salinization in the aquifer below the Meuse",
+    "peilbuizen bij zout grondwater in Yerseke",
+    "formatieweerstand en doorlatendheid bij zout grondwater",
+  ])("the resistivity question: %s", (q) => {
+    expect(top(q)).toBe("bodem");
+    expect(example(q)).toStartWith("Gedekt door skill bodem (tools bodem_*): bodem_resistivity:");
+  });
+  test.each([
+    "kD-waarde van het zoute watervoerende pakket in Zeeland",
+    "transmissivity of the saline aquifer near Goes",
+    "k-waarde van de zoute kleilaag",
+    "verzilting en doorlatendheid van de ondergrond in Zeeland",
+    "salinisation and transmissivity of the aquifer near Goes",
+    "salinization and transmissivity of the aquifer near Goes",
+    "dikte van de zoetwaterlens en doorlatendheid",
+    "k-waarde en verzilting van de kleilaag bij Goes",
+  ])("salt beside a hydraulic word is still about flow: %s", (q) => {
+    expect(example(q)).toStartWith("Gedekt door skill bodem (tools bodem_*): bodem_regis:");
+  });
+  test.each([
+    ["sonderingen bij zout grondwater in Yerseke", "bodem_nearby"],
+    ["sondering in zout grondwater", "bodem_nearby"],
+    ["CPT with electrical conductivity to find salt groundwater", "bodem_nearby"],
+    ["CPTs in salt groundwater near Goes", "bodem_nearby"],
+    ["cone penetration tests in salt groundwater", "bodem_nearby"],
+    ["boringen bij zout grondwater in Yerseke", "bodem_nearby"],
+    ["grondboring in zout grondwater", "bodem_nearby"],
+    ["grondboringen in zout grondwater", "bodem_nearby"],
+    ["drillings near Goes with salt groundwater", "bodem_nearby"],
+    ["sonderingen en de doorlatendheid van de bodem bij zout grondwater in Ede", "bodem_nearby"],
+    ["sonderingen en GeoTOP bij zout grondwater", "bodem_nearby"],
+    ["GeoTOP kleilagen en verzilting", "bodem_geotop"],
+    ["GeoTOP en doorlatendheid bij zout grondwater", "bodem_regis"],
+  ])("salt beside what the question names: %s → %s", (q, tool) => {
+    expect(example(q)).toStartWith(`Gedekt door skill bodem (tools bodem_*): ${tool}:`);
+  });
+  test.each([
+    ["grondwaterstand en sonderingen bij Ede", "bodem_place"],
+    ["doorlatendheid en GeoTOP bij Ede", "bodem_regis"],
+  ])("without salt the order stays: %s → %s", (q, tool) => {
+    expect(example(q)).toStartWith(`Gedekt door skill bodem (tools bodem_*): ${tool}:`);
+  });
+  test("a hydraulic word without salt leaves a question on measurements alone", () => {
+    expect(example("sonderingen en de doorlatendheid van de bodem bij Ede")).toStartWith("Gedekt door skill bodem (tools bodem_*): bodem_nearby:");
+  });
+  // one row per entry of the two word lists, written out: a removed entry leaves its row without the entry in `op`
+  test.each([
+    ["verzilting bij Goes", "verzilting"],
+    ["salinisation bij Goes", "salinisation"],
+    ["salinization bij Goes", "salinization"],
+    ["grondwater zout bij Goes", "grondwater zout"],
+    ["grondwater zoet bij Goes", "grondwater zoet"],
+    ["grondwater brak bij Goes", "grondwater brak"],
+    ["zout grondwater bij Goes", "zout grondwater"],
+    ["zoute grondwater bij Goes", "zoute grondwater"],
+    ["zoet grondwater bij Goes", "zoet grondwater"],
+    ["zoete grondwater bij Goes", "zoete grondwater"],
+    ["brak grondwater bij Goes", "brak grondwater"],
+    ["brakke grondwater bij Goes", "brakke grondwater"],
+    ["salt groundwater bij Goes", "salt groundwater"],
+    ["salty groundwater bij Goes", "salty groundwater"],
+    ["saline groundwater bij Goes", "saline groundwater"],
+    ["fresh groundwater bij Goes", "fresh groundwater"],
+    ["brackish groundwater bij Goes", "brackish groundwater"],
+    ["groundwater salinity bij Goes", "groundwater salinity"],
+    ["salinity of the groundwater bij Goes", "salinity of the groundwater"],
+    ["salinity of the aquifer bij Goes", "salinity of the aquifer"],
+    ["salinity of the aquifers bij Goes", "salinity of the aquifers"],
+    ["zoet zout grensvlak bij Goes", "zoet zout grensvlak"],
+    ["zoet-zout grensvlak bij Goes", "zoet-zout grensvlak"],
+    ["zoet-zoutgrens bij Goes", "zoet-zoutgrens"],
+    ["zoet-zoutgrensvlak bij Goes", "zoet-zoutgrensvlak"],
+    ["grondwaterverzilting bij Goes", "grondwaterverzilting"],
+    ["zoetwaterlens bij Goes", "zoetwaterlens"],
+    ["zoetwaterlenzen bij Goes", "zoetwaterlenzen"],
+    ["saltwater intrusion bij Goes", "saltwater intrusion"],
+    ["salt water intrusion bij Goes", "salt water intrusion"],
+    ["freshwater lens bij Goes", "freshwater lens"],
+    ["freshwater lenses bij Goes", "freshwater lenses"],
+    ["formatieweerstand bij Goes", "formatieweerstand"],
+    ["formatieweerstanden bij Goes", "formatieweerstanden"],
+    ["formatieweerstandonderzoek bij Goes", "formatieweerstandonderzoek"],
+    ["formatieweerstandonderzoeken bij Goes", "formatieweerstandonderzoeken"],
+    ["formatieweerstandsonderzoek bij Goes", "formatieweerstandsonderzoek"],
+    ["formatieweerstandsonderzoeken bij Goes", "formatieweerstandsonderzoeken"],
+    ["formatieweerstanddossier bij Goes", "formatieweerstanddossier"],
+    ["formatieweerstanddossiers bij Goes", "formatieweerstanddossiers"],
+    ["formation resistance bij Goes", "formation resistance"],
+    ["formation resistances bij Goes", "formation resistances"],
+    ["geo-ohmkabel bij Goes", "geo-ohmkabel"],
+    ["geo-ohmkabels bij Goes", "geo-ohmkabels"],
+    ["geo-ohm cable bij Goes", "geo-ohm cable"],
+    ["geo-ohm cables bij Goes", "geo-ohm cables"],
+  ])("%s counts %s", (q, entry) => {
+    const match = route(q)[0];
+    expect(match?.bron.id).toBe("bodem");
+    expect(match?.op).toContain(entry);
+    expect(example(q)).toStartWith("Gedekt door skill bodem (tools bodem_*): bodem_resistivity:");
+  });
+
+  test("the entry says formation resistance", () => {
+    expect(route("verzilting")[0]?.bron.wat).toContain("formatieweerstand");
+  });
+
   // soil, groundwater and ground height at a place: bodem_place is the first call, and no map call competes with it
   test.each([
     "maaiveldhoogte op een punt",
@@ -411,8 +736,15 @@ describe("routing to the BRO (bodem)", () => {
     ["geleidbaarheid van de kleilagen bij Gouda", "bodem_nearby"],
     ["hydraulische geleidbaarheid van de bodem bij Ede", "bodem_regis"],
     ["doorlatendheid van het zoute watervoerende pakket in Zeeland", "bodem_regis"],
+    ["formatieweerstand bij Harlingen", "bodem_resistivity"],
+    ["formatieweerstand langs een peilbuis bij Den Helder", "bodem_resistivity"],
+    ["verzilting van het grondwater bij Harlingen", "bodem_resistivity"],
+    ["Op welke diepte wordt het grondwater zout onder Harlingen?", "bodem_resistivity"],
+    ["is there salt groundwater near Den Helder", "bodem_resistivity"],
+    ["verzilting watervoerend pakket Zeeland", "bodem_resistivity"],
+    ["salinity of the aquifer near Goes", "bodem_resistivity"],
     // salt or fresh is not in REGIS II
-    ["EC van het grondwater in het watervoerende pakket", "bodem_place"],
+    ["EC van het grondwater in het watervoerende pakket", "bodem_resistivity"],
     ["Hoe groot is de weerstand in dagen van de kleilagen onder Marktplein 1 in Apeldoorn?", "bodem_regis"],
     ["grondwaterstand op mijn adres", "bodem_place"],
     ["peilbuizen in het eerste watervoerende pakket bij Ede", "bodem_nearby"],
@@ -426,9 +758,9 @@ describe("routing to the BRO (bodem)", () => {
     "wat is de k-waarde van mijn ramen",
     "k-waarde isolatie woning Utrecht",
     "transmissivity of glass",
-    "verzilting watervoerend pakket Zeeland",
-    "zoet zout grensvlak in het watervoerende pakket Zeeland",
-    "salinity of the aquifer near Goes",
+    "verzilting van het oppervlaktewater in Zeeland",
+    "verzilting van het IJsselmeer",
+    "salinisation of the river Rhine",
     "scheidende laag in beton",
     "akoestische scheidende laag",
     "hydraulic resistance of a pipe",
@@ -864,6 +1196,23 @@ describe("classify", () => {
     const d = { name: "x", res_format: [`${FT}JSON`], res_url: ["https://www.tenderned.nl/papi/tenderned-rs-tns/publicaties"] };
     expect(classify(d)).toEqual({ type: "tenderned", endpoint: "https://www.tenderned.nl/papi/tenderned-rs-tns/v2", tabel: null, skill: expect.stringContaining("tenderned_*") });
     expect(bronVoor(toHit(d))).toBe("tenderned");
+  });
+  test.each([
+    "van het ministerie van Onderwijs",
+    "van het ministerie van Justitie voor toezicht",
+    "van de ministeries voor banken",
+    "of the ministry voor banken",
+    "van het Rijk voor banken",
+    "in de begroting voor banken",
+    "voor banken, zoals een subsidie",
+    "voor banken, zoals subsidies",
+  ])("financiële instrumenten %s, with the accent, are for rijksfinancien", (rest) => {
+    const match = route(`financiële instrumenten ${rest}`)[0];
+    expect(match?.bron.id).toBe("rijksfinancien");
+    expect(match?.op).toContain("financiele instrumenten");
+  });
+  test.each(["waar een bank in handelt", "die banken verkopen", "op de beurs", "en beleggen", "voor beleggers", "verhandelen of handelen", "onder toezicht", "volgens de AFM", "volgens DNB", "in de Wft"])("financiële instrumenten %s are not", (rest) => {
+    expect(route(`financiële instrumenten ${rest}`)[0]?.bron.id).not.toBe("rijksfinancien");
   });
   test("subsidy and begroting questions route to rijksfinancien", () => {
     expect(route("wie kreeg subsidie ontvanger")[0]?.bron.id).toBe("rijksfinancien");

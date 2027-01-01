@@ -2704,6 +2704,47 @@
     ]
   },
   {
+    "id": "route-279",
+    "vraag": "Op welke diepte wordt het grondwater zout onder Harlingen?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_resistivity",
+      "bodem_nearby"
+    ]
+  },
+  {
+    "id": "route-280",
+    "vraag": "Laat de laatste formatieweerstand per diepte zien van FRD000000000040.",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_resistivity"
+    ]
+  },
+  {
+    "id": "route-281",
+    "vraag": "Is there any sign of salinisation over time in the ground around 52.9563,4.7601, from geo-ohm cable measurements?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_resistivity"
+    ]
+  },
+  {
+    "id": "route-282",
+    "vraag": "Welke formatieweerstanddossiers liggen binnen 10 kilometer van Franeker?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_resistivity"
+    ]
+  },
+  {
     "id": "route-283",
     "vraag": "Wat is volgens het model de doorlatendheid van de watervoerende lagen onder Domplein 29 in Utrecht?",
     "skills": [

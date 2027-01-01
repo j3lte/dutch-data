@@ -39,11 +39,12 @@ Building and planning rules at an address (omgevingsplan, verordeningen, old bes
 the DSO and Ruimtelijke plannen APIs, each with a free key) go to the `omgevingswet` skill (`dso_documents`,
 `dso_rules`, `dso_zoning`, `dso_text`).
 
-Soil type and groundwater depth at an address (soil map, groundwater model, ground height), the height of a building or tree,
-soil drillings, cone penetration tests and their electrical conductivity, groundwater levels (BRO) and TNO's subsurface
-models GeoTOP and REGIS II (doorlatendheid, kD) go to the `bodem` skill (`bodem_place`, `bodem_nearby`, `bodem_drilling`,
-`bodem_cpt`, `bodem_groundwater`, `bodem_geotop`, `bodem_regis`). So do the download links of the AHN point
-cloud (puntenwolk, LAZ): `bodem_pointcloud`.
+From the BRO and the AHN: soil type and groundwater depth at an address (soil map, groundwater model, ground height), the height of a
+building or tree, soil drillings, cone penetration tests and their electrical conductivity, groundwater levels, and fresh
+or salt groundwater (verzilting, formatieweerstand). These and TNO's subsurface models GeoTOP and REGIS II (doorlatendheid,
+kD) go to the `bodem` skill (`bodem_place`, `bodem_nearby`, `bodem_drilling`, `bodem_cpt`, `bodem_resistivity`,
+`bodem_groundwater`, `bodem_geotop`, `bodem_regis`). So do the download links of the AHN point cloud (puntenwolk, LAZ):
+`bodem_pointcloud`.
 
 Council documents (gemeenteraad, Provinciale Staten, waterschap: raadsvoorstellen, agendas, moties, votes, minutes) go to the
 `raadsinformatie` skill (`raad_search`, `raad_document`, `raad_sources`).

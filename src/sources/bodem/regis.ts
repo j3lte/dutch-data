@@ -30,7 +30,7 @@ const NOT_MODELLED = "REGIS II has no layers here: the open North Sea and places
 
 const NOTES = [
   `A regional model (scale about 1:100,000), not a measurement: kh, kv, kD and c are estimates per layer. TNO calls it unsuited for a neighbourhood, a street or a building site without other data (${ABOUT}).`,
-  "These values say how well water flows through a layer. They are not electrical conductivity (bodem_cpt) and say nothing about salt or fresh water.",
+  "These values say how well water flows through a layer. They are not electrical conductivity (bodem_cpt, bodem_resistivity) and say nothing about salt or fresh water.",
   "null means that the file gives no value, never 0 and never impermeable: a sum of c or kD misses those layers. Sandy units have kh and kD, clayey, peaty and lignite units kv and c, complex units all four.",
   "kD counts only the part of a layer below the model's own groundwater table (not the GHG of bodem_place); c (resistance to vertical flow, thickness / kv) counts the whole layer.",
   "khSd and kvSd are the standard deviation of the model's estimate, which leaves out errors in the drillings. For units with few data TNO gives one value for the whole unit, so it is no local estimate.",

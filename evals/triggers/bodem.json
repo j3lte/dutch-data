@@ -102,6 +102,24 @@
     "soort": "raak"
   },
   {
+    "id": "bod-raak-13",
+    "vraag": "Is het water diep in de grond bij Kampen al brak, en op hoeveel meter begint dat?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-14",
+    "vraag": "Zijn er in de omgeving van 52.5096,5.4739 metingen van de formatieweerstand langs een peilput?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-15",
+    "vraag": "Has the electrical resistance measured at depth in dossier FRD000000000023 dropped over the years?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
     "id": "bod-raak-16",
     "vraag": "Hoe goed laat de zandlaag onder het stadhuis van Utrecht water door, en hoe diep zit die?",
     "verwacht": "bodem",
