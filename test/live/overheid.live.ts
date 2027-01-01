@@ -412,6 +412,16 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    // both answer 406 to `Accept: application/json` alone (#228)
+    name: "get text and csv from servers without json",
+    async run() {
+      const das = obj(await callTool("overheid_get", { url: "https://www.dinodata.nl/opendap/REGIS/REGIS.nc.das" }));
+      assert(String(das.tekst).startsWith("Attributes {"), `no DAS text: ${String(das.tekst).slice(0, 100)}`);
+      const csv = obj(await callTool("overheid_get", { url: "https://www.dinoloket.nl/uitgifteloket/api/ves/csv/W38B0022" }));
+      assert(String(csv.tekst).includes("W38B0022"), `no CSV of W38B0022: ${String(csv.tekst).slice(0, 100)}`);
+    },
+  },
+  {
     name: "get refuses private hosts",
     async run() {
       for (const url of ["http://127.0.0.1/", "http://169.254.169.254/latest/meta-data/"]) {
