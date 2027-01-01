@@ -391,6 +391,26 @@ describe("ensureIndex", () => {
     expect(out.state.caughtUpAt).toBeGreaterThan(builtAt);
   });
 
+  test.each(["2027-01-01", "2026-07-01"])("on %s the rebuild starts at the first call, also within a day of the last catch-up; then nothing is due", async (day) => {
+    const now = Date.parse(`${day}T08:00:00Z`);
+    setSystemTime(new Date(now));
+    const notes = await runDriven(
+      Effect.gen(function* () {
+        const db = yield* seed(now - 20 * DAY);
+        yield* db.markCaughtUp(now - 12 * HOUR, dayAt(now - 12 * HOUR));
+        const first = yield* ensureIndex();
+        yield* settle();
+        const second = yield* ensureIndex();
+        yield* settle();
+        return [first, second];
+      }),
+      { processMode: "server", route: threePages().route },
+    );
+    expect(notes).toEqual(["ready", "ready"]);
+    expect(world().forks).toEqual([{ key: "wetten-index", started: true }]);
+    expect(new Set(sruCalls().map(query))).toEqual(new Set([`overheidbwb.geldigheidsdatum=${day}`]));
+  });
+
   test("ready index, no catch-up due: nothing runs", async () => {
     const spawned = recorder();
     const note = await runDriven(
