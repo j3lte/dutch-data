@@ -75,7 +75,7 @@ const MAP_LINE = `- Boundary maps (GeoJSON/TopoJSON URL) of gemeenten, provincie
  * How to read a result, so a model neither retries a real empty answer nor trusts a failed one, and to call the
  * source's own tool first. Claude Code cuts instructions at 4,096 characters (2,048 before v2.1.296), so the rules come
  * before the source lines: an old client loses only the last of those. A test keeps the rules and the first ten lines
- * under 2,048, the whole under 3,000.
+ * under 2,048, the whole under 3,000 with every combination of the keys a server can have.
  */
 const READING =
   " A result with isError true is a failure: its message says what went wrong and, for bad input, the fix. " +
@@ -83,7 +83,17 @@ const READING =
   "(a bijlage, a video, an unknown ECLI); the rest of that result is valid. " +
   "Go straight to the fitting source's tool, without an overview; a tool that takes an address needs no lookup first.";
 
-/** A source's entry in the key line: its name when no tool of it is left, else its name and the hidden tools. */
+/** The raw tools in one short list: `*_raw` stands for the sources' own, when there is more than one. */
+function rawNames(tools: readonly ToolDef[]): string[] {
+  const names = tools.filter((t) => t.raw).map((t) => t.name);
+  const own = names.filter((name) => name.endsWith("_raw"));
+  return own.length > 1 ? ["*_raw", ...names.filter((name) => !name.endsWith("_raw"))] : names;
+}
+
+/**
+ * A source's entry in the key line: its name when no tool of it is left, else only the hidden tools. Their prefix says
+ * which source they are of, and that source has a line of its own above.
+ */
 function hiddenByKey(config: Config, s: Source): { text: string; named: boolean }[] {
   const notSet = keysNotSet(config, s).filter((k) => k.tools);
   if (!notSet.length) return [];
@@ -91,7 +101,7 @@ function hiddenByKey(config: Config, s: Source): { text: string; named: boolean 
   if (!usableTools(config, s).length) return [{ text: `${s.name} ${keys}`, named: false }];
   const hidden = new Set(notSet.flatMap((k) => k.tools ?? []));
   const names = s.tools.filter((t) => hidden.has(t.name)).map((t) => t.name);
-  return [{ text: `${s.name}: ${names.join(", ")} ${keys}`, named: true }];
+  return [{ text: `${names.join(", ")} ${keys}`, named: true }];
 }
 
 /** Sources SOURCES selects that have tools a missing key keeps away: else a model cannot know they exist. */
@@ -112,9 +122,7 @@ export function instructions(config: Config, list: readonly Source[] = sources):
     .filter((s) => s.id !== META_ID)
     .map((s) => `- ${SOURCE_PHRASE[s.id] ?? s.name}`);
   if (enabledTools(config, list).some((t) => t.name === MAP_TOOL)) lines.push(MAP_LINE);
-  const raw = enabledTools(config, list)
-    .filter((t) => t.raw)
-    .map((t) => t.name);
+  const raw = rawNames(enabledTools(config, list));
   let rules =
     "Dutch public data.\nNever answer figures, law text, rulings or votes from memory: query " +
     "and cite the table id, ECLI, artikel or document id the tools return. Neither tool nor model guarantees the data: tell the user to check the source before a decision. Results are TOON unless set to JSON; long texts under a `--- path ---` header.";
