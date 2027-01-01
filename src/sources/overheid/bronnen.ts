@@ -341,9 +341,13 @@ const GROUND_MODEL = [
 const AQUIFERS = [
   "watervoerend pakket", "watervoerende pakket", "watervoerende pakketten", "watervoerende laag", "watervoerende lagen", "waterscheidende laag", "waterscheidende lagen", "aquifer", "aquifers", "aquitard", "aquitards",
 ];
+/** Beside an aquifer: what the water in it is like, which no model of `bodem` knows. */
+const SALT_OR_FRESH = [
+  "ec", "ec-waarde", "zout", "zoute", "zoutwater", "zoet", "zoete", "zoetwater", "brak", "brakke", "verzilting", "salt", "saltwater", "saline", "salinity", "fresh", "freshwater", "brackish",
+];
 /** How well water flows through the layers: REGIS II. Not the electrical kind: "conductivity" and "geleidbaarheid" alone say too little. */
 const HYDRAULIC = [
-  ...AQUIFERS, "doorlaatvermogen", "doorlaatfactor", "kd-waarde", "kd-waarden", "kh en kv", "kh and kv", "hydraulic conductivity", "hydraulic conductivities", "weerstand in dagen", "resistance in days", "regis ii", "regis-ii",
+  ...AQUIFERS, "doorlaatvermogen", "doorlaatfactor", "kd-waarde", "kd-waarden", "kh en kv", "kh and kv", "hydraulic conductivity", "hydraulic conductivities", "hydraulische geleidbaarheid", "weerstand in dagen", "resistance in days", "regis ii", "regis-ii",
   "hydrogeologie", "hydrogeologisch", "hydrogeologische", "hydrogeology", "hydrogeological", "geohydrologie", "geohydrologisch", "geohydrologische", "geohydrology", "geohydrological",
 ];
 /** Mostly about the ground, so an address beside it is enough, but also said of materials (`MATERIALS`). */
@@ -567,6 +571,7 @@ export const BRONNEN: readonly Bron[] = [
       // paint goes on in "grondlagen" too
       { trefwoorden: ["grondlaag", "grondlagen"], bij: ["verf", "verven", "muurverf", "grondverf", "acrylverf", "olieverf", "lak", "lakken", "lakwerk", "latex", "canvas", "schilder", "schilderwerk", "schilderen", "schilderij", "schilderijen", "primer", "kozijn", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
+      { trefwoorden: AQUIFERS, bij: SALT_OR_FRESH, behalve: [...HYDRAULIC.filter((w) => !AQUIFERS.includes(w)), ...PERMEABLE] },
       { trefwoorden: [...CONDUCTIVITY, "geleidbaarheid"], bij: NOT_THE_GROUND, behalve: THE_GROUND },
       { trefwoorden: ["geleidbaarheid"], bij: OTHER_CONDUCTIVITY },
       // "electrical" is said: heat or a metal beside the soil is then another part of the question
@@ -614,6 +619,9 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeldBij: [
         { tool: "bodem_place", trefwoorden: ["onder de grond", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "hoe diep is het grondwater", "hoe diep zit het grondwater", "groundwater level", "groundwater levels", "water table"] },
         { tool: "bodem_nearby", trefwoorden: ["peilbuis", "peilbuizen", "boringen", "grondboring", "grondboringen", "sondering", "sonderingen", "drillings", "cpt", "cpts", "cone penetration", "monitoring well", "monitoring wells", ...CONDUCTIVITY] },
+        // the hydraulic kind has to say so; "geleidbaarheid" alone is the electrical one
+        { tool: "bodem_regis", trefwoorden: ["hydraulische geleidbaarheid"] },
+        { tool: "bodem_nearby", trefwoorden: ["geleidbaarheid", "bodemgeleidbaarheid"] },
         { tool: "bodem_regis", trefwoorden: [...HYDRAULIC, ...HYDRAULIC_LOOSE, ...PERMEABLE] },
         { tool: "bodem_geotop", trefwoorden: ["geotop", ...LAYERS, ...GROUND_MODEL] },
         { tool: "bodem_pointcloud", trefwoorden: [...POINTS, ...POINT_WORDS] },
