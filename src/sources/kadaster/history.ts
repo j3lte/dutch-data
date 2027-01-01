@@ -165,10 +165,11 @@ function earlierFirst(hits: readonly AddressHit[], asked: string): AddressHit[] 
 }
 
 /** The other object that had the asked address on `datum`, such as the home before a split. */
-const earlierObject = Effect.fn("kadaster.history.earlier")(function* (target: ObjectTarget, gevraagd: Gevraagd, names: Names, datum: string): Step<object | undefined> {
+const earlierObject = Effect.fn("kadaster.history.earlier")(function* (gathered: Gathered, { target, names, datum }: OnDate, gevraagd: Gevraagd): Step<object | undefined> {
   const search = searchOf(gevraagd, names);
   if (!search) return undefined;
-  const { adressen } = yield* addressesBy(search.zoek, search.huisnummer, datum);
+  const { adressen, meer } = yield* addressesBy(search.zoek, search.huisnummer, datum);
+  if (meer) gathered.notities.push(notes.MORE_ADDRESSES);
   const same = adressen.filter((h) => houseNumber(h.huisnummer, h.huisletter, h.toevoeging) === search.nummer);
   for (const hit of earlierFirst(same, gevraagd.nummeraanduiding)) {
     const { objecten } = yield* objectsOfAddress(hit.id, datum);
@@ -188,10 +189,11 @@ interface OnDate {
   names: Names;
 }
 
-const objectOnDate = Effect.fn("kadaster.history.onDate")(function* (gathered: Gathered, { datum, target, rows, panden, names }: OnDate) {
+const objectOnDate = Effect.fn("kadaster.history.onDate")(function* (gathered: Gathered, asked: OnDate) {
+  const { datum, target, rows, panden, names } = asked;
   const row = rowOn(rows, datum);
   const { gevraagd } = target;
-  const other = gevraagd && !isThere(row, gevraagd.nummeraanduiding) ? yield* part(gathered, `address on ${datum}`, earlierObject(target, gevraagd, names, datum)) : undefined;
+  const other = gevraagd && !isThere(row, gevraagd.nummeraanduiding) ? yield* part(gathered, `address on ${datum}`, earlierObject(gathered, asked, gevraagd)) : undefined;
   gathered.notities.push(...answer.dateNotes(rows, datum));
   if (other) gathered.notities.push(notes.otherObject(datum));
   const theirs = new Set(row?.facts.panden);
@@ -278,11 +280,11 @@ const pandAnswer = Effect.fn("kadaster.history.pand")(function* (id: string, not
   };
 });
 
-const streetAnswer = Effect.fn("kadaster.history.street")(function* (id: string, datum: string | undefined, day: string) {
+const streetAnswer = Effect.fn("kadaster.history.street")(function* (id: string, notities: readonly string[], datum: string | undefined, day: string) {
   const historie = yield* getStreet(id);
   const lijn = timeline(historie.versies, day);
   const { rows } = lijn;
-  const gathered: Gathered = { fouten: [], notities: [] };
+  const gathered: Gathered = { fouten: [], notities: [...notities] };
   gathered.notities.push(...answer.registerNotes(rows), ...answer.stateNotes("openbareruimte", { id, rows }, datum ? [day, datum] : [day]));
   if (datum) gathered.notities.push(...answer.dateNotes(rows, datum));
   const row = datum ? rowOn(rows, datum) : undefined;
@@ -298,7 +300,7 @@ const streetAnswer = Effect.fn("kadaster.history.street")(function* (id: string,
 
 function answerFor(target: Target, datum: string | undefined, day: string) {
   if (target.soort === "pand") return pandAnswer(target.id, target.notities, datum, day);
-  if (target.soort === "openbareruimte") return streetAnswer(target.id, datum, day);
+  if (target.soort === "openbareruimte") return streetAnswer(target.id, target.notities, datum, day);
   return objectAnswer(target, datum, day);
 }
 

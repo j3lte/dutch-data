@@ -12,6 +12,8 @@ export const SAME_DAY =
   "`wijzigingen` lists objects in the same building that changed on the same day. That is what the register shows; the BAG does not record a split or a merger.";
 export const BENADERING = "The address is an approximate match of PDOK: check `object.adres`.";
 export const FROM_BAG = "PDOK does not know this address as typed. It was found in the BAG itself and can be withdrawn or renamed.";
+export const PDOK_DOWN = "PDOK's address search did not answer, so the BAG itself was searched. The address can be withdrawn or renamed.";
+export const MORE_ADDRESSES = "Not every address with this number was looked at: there are more than 100.";
 export const NEVER_BUILT = "Closed plans that were never built are registered as `Pand gesloopt` too.";
 
 export function alone(dag: string): string {
@@ -36,6 +38,10 @@ export function planned(ids: readonly string[]): string {
 
 export function moreObjects(n: number): string {
   return `${n} objects have this address. The answer follows the one in use.`;
+}
+
+export function sameName(followed: string, others: readonly string[]): string {
+  return `Other streets in the register have this name too: ${others.join(", ")}. The answer follows ${followed}.`;
 }
 
 export function leftOut(n: number, what: string): string {

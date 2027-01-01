@@ -762,9 +762,12 @@ export interface StreetDoc extends PdokDoc {
   woonplaatsnaam?: string;
   gemeentenaam?: string;
   openbareruimte_id?: string;
+  woonplaatscode?: string;
 }
 
-const STREET_FL = "weergavenaam,straatnaam,woonplaatsnaam,gemeentenaam,openbareruimte_id";
+const STREET_FL = "weergavenaam,straatnaam,woonplaatsnaam,woonplaatscode,gemeentenaam,openbareruimte_id";
+/** "Beek (gemeente Berg en Dal)": how the list of several places tells places of one name apart. */
+const WITH_GEMEENTE = /^(.*?)\s*\(gemeente ([^()]+)\)$/i;
 
 /** Without a place, the name may be followed by the woonplaats or gemeente: "Coolsingel Rotterdam". */
 function isAskedStreet(d: StreetDoc, asked: string, placed: boolean): boolean {
@@ -773,17 +776,34 @@ function isAskedStreet(d: StreetDoc, asked: string, placed: boolean): boolean {
   return !placed && [d.woonplaatsnaam, d.gemeentenaam].some((place) => !!place && `${name} ${norm(place)}` === asked);
 }
 
+/** The asked place is the woonplaats of the doc, not only its gemeente. */
+function inWoonplaats(d: StreetDoc, asked: string, plaats: string | undefined): boolean {
+  const woonplaats = norm(d.woonplaatsnaam ?? "");
+  if (plaats === undefined) return `${norm(d.straatnaam ?? "")} ${woonplaats}` === asked;
+  return woonplaats === norm(placeAlias(plaats) ?? plaats);
+}
+
+/** One line for each woonplaats, by its code: names are not unique. */
+function severalPlaces(docs: readonly StreetDoc[]): string[] {
+  const places = new Map(docs.map((d) => [d.woonplaatscode ?? d.woonplaatsnaam, `${d.straatnaam}, ${d.woonplaatsnaam} (gemeente ${d.gemeentenaam})`]));
+  return [...places.values()];
+}
+
 /**
  * The street with exactly this name (after `norm`) in the place, which is a woonplaats or a gemeente; undefined when
- * the Locatieserver has none. The same name in several woonplaatsen is an input error that lists them.
+ * the Locatieserver has none. A woonplaats of that name goes before the other woonplaatsen of the gemeente. Several
+ * woonplaatsen left over are an input error that lists them, each as a place that this function accepts.
  */
 export const findStreetDoc = Effect.fn("shared.pdok.findStreetDoc")(function* (c: PdokCaller, street: string, plaats: string | undefined): PdokFn<{ doc: StreetDoc; url: string } | undefined> {
-  const q = plaats ? `${street} ${plaats}` : street;
-  const page = yield* getPage<StreetDoc>(c, `${LOC}${qs({ q: quote(q), fq: `type:weg${inPlaatsFq(plaats)}`, fl: STREET_FL, rows: CANDIDATES })}`);
+  const [, woonplaats = plaats, gemeente] = plaats?.match(WITH_GEMEENTE) ?? [];
+  const q = woonplaats ? `${street} ${woonplaats}` : street;
+  const page = yield* getPage<StreetDoc>(c, `${LOC}${qs({ q: quote(q), fq: `type:weg${inPlaatsFq(woonplaats)}`, fl: STREET_FL, rows: CANDIDATES })}`);
   const asked = norm(street);
-  const docs = page.docs.filter((d) => d.openbareruimte_id && isAskedStreet(d, asked, plaats !== undefined));
-  const places = new Set(docs.map((d) => d.woonplaatsnaam));
-  if (places.size > 1) return yield* inputError(`"${q}" is a street in several places`, `Add the place: ${docs.map((d) => d.weergavenaam).join("; ")}`);
+  const named = page.docs.filter((d) => d.openbareruimte_id && isAskedStreet(d, asked, woonplaats !== undefined) && (!gemeente || norm(d.gemeentenaam ?? "") === norm(gemeente)));
+  const own = named.filter((d) => inWoonplaats(d, asked, woonplaats));
+  const docs = own.length ? own : named;
+  const places = severalPlaces(docs);
+  if (places.length > 1) return yield* inputError(`"${q}" is a street in several places`, `Add the place: ${places.join("; ")}`);
   const [doc] = docs;
   return doc ? { doc, url: page.url } : undefined;
 });
