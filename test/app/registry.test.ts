@@ -174,8 +174,8 @@ describe("the real registry (every data source since Task 23)", () => {
   test("every data source has at least one raw passthrough, hidden with RAW_TOOLS=false", () => {
     // rdw has no raw tool on purpose: a raw SoQL tool would bypass the plate-list guard (overheid_query is its passthrough)
     // pdok has no raw tool: overheid_get / overheid_query already reach every PDOK URL
-    // dso has no raw tool: its keys only go with its own tools
-    // lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, cbg, kadaster and bodem have no raw tool: overheid_get is the passthrough
+    // dso and kadaster have no raw tool: their keys only go with their own tools
+    // lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, cbg and bodem have no raw tool: overheid_get is the passthrough
     for (const s of sources) if (s.id !== "dutch-data" && s.id !== "rdw" && s.id !== "pdok" && s.id !== "lucht" && s.id !== "knmi" && s.id !== "tenderned" && s.id !== "bekendmakingen" && s.id !== "raad" && s.id !== "algoritmes" && s.id !== "rijksfin" && s.id !== "woo" && s.id !== "duo" && s.id !== "rivm" && s.id !== "kiesraad" && s.id !== "rce" && s.id !== "roo" && s.id !== "cbg" && s.id !== "dso" && s.id !== "kadaster" && s.id !== "bodem") expect([s.id, s.tools.some((t) => t.raw)]).toEqual([s.id, true]);
     const all = enabledTools(cfg()).map((t) => t.name);
     const noRaw = enabledTools(cfg({ RAW_TOOLS: "false" })).map((t) => t.name);

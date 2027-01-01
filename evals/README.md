@@ -239,7 +239,7 @@ Run the same cases, model and `--runs` before and after the change, and put both
 ## Sources that need a key
 
 A trigger or routing run stops at its first tool call, which is denied, so it makes no request. The runner names every
-required key in `KEYS_FROM_PROXY` for such a run: the keyed tools (`dso_*`) are listed and their cases can pass without
+required key in `KEYS_FROM_PROXY` for such a run: the keyed tools (`dso_*`, `kadaster_*`) are listed and their cases can pass without
 a key. A task run does call the tools. `eval:skills --set tasks` and `eval:tasks:verify` skip a task whose expected tools
 all need a key that is not set, and print which key. Set the key in the shell to run it.
 
