@@ -100,5 +100,17 @@
     "vraag": "Is er rond Middelburg met een sondering gemeten hoe goed de bodem stroom geleidt?",
     "verwacht": "bodem",
     "soort": "raak"
+  },
+  {
+    "id": "bod-raak-16",
+    "vraag": "Hoe goed laat de zandlaag onder het stadhuis van Utrecht water door, en hoe diep zit die?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-17",
+    "vraag": "Which aquifers lie under Domplein 29 in Utrecht and what is their kD?",
+    "verwacht": "bodem",
+    "soort": "raak"
   }
 ]

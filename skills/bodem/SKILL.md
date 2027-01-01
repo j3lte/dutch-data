@@ -1,6 +1,6 @@
 ---
 name: bodem
-description: "Soil, groundwater, subsurface and heights at a Dutch place, from the BRO and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, levels of wells (peilbuis), drillings with layers, nearby CPTs (sonderingen), electrical conductivity (geleidbaarheid), TNO's model GeoTOP (clay, peat, sand), AHN point cloud links (LAZ). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution (overheid-data), or foundation and building advice."
+description: "Soil, groundwater, subsurface and heights at a Dutch place, from the BRO and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, levels of wells (peilbuis), drillings with layers, nearby CPTs (sonderingen), electrical conductivity (geleidbaarheid), TNO's models GeoTOP (clay, peat, sand) and REGIS II (doorlatendheid, kD), AHN point cloud links (LAZ). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution (overheid-data), or foundation and building advice."
 ---
 
 # BRO (soil, groundwater, subsurface)
@@ -16,7 +16,9 @@ GeoTOP (`bodem_geotop`) has two statements about its use. The [national register
 lists it as CC0 without restrictions. The file that the tool reads, on www.dinodata.nl, refers to www.dinoloket.nl, and the
 [disclaimer there](https://www.dinoloket.nl/disclaimer) allows personal, non-commercial use, otherwise prior written
 permission of TNO. That disclaimer is for www.dinoloket.nl and says that other TNO websites can have other terms.
-Repeat the `voorwaarden` of the answer, name both when the user asks about reuse, and do not judge which one holds.
+For REGIS II (`bodem_regis`) it is the same: CC0 without restrictions in the register, while the file says only "cc-by-"
+(cut off) and names www.dinoloket.nl as its source. For both models: repeat the `voorwaarden` of the answer, name both
+statements when the user asks about reuse, and do not judge which one holds.
 
 Never quote figures from memory — query them.
 
@@ -51,6 +53,7 @@ Connect the server:
 - The layers of one drilling → `bodem_drilling`
 - Electrical conductivity of the soil over depth, as measured in a CPT → `bodem_nearby` with `geleidbaarheid`, then `bodem_cpt`
 - Clay, peat and sand per layer under the spot itself, as TNO models it (GeoTOP) → `bodem_geotop`
+- How well water flows through the ground, per layer: doorlatendheid (kh, kv), kD, weerstand c, aquifers (REGIS II) → `bodem_regis`
 - The laser points of the AHN themselves (puntenwolk, LAZ), to download → `bodem_pointcloud`
 - Not this source: river, lake and sea levels → `rws`; bouwjaar, size, parcel → `pdok`; how high one may build → `omgevingswet`; soil pollution → not in the
   `bodem_*` tools, look for a dataset with `overheid-data`; foundation or building advice → no source gives that, say so
@@ -65,6 +68,7 @@ Connect the server:
 | Layers of one drilling | `bodem_drilling` | `bhr`, `register` (`BHR-GT`, `BHR-P`, `BHR-G`, as `bodem_nearby` gives it; optional) |
 | Electrical conductivity over depth of one CPT | `bodem_cpt` | `cpt`, `vanM`, `totM` (m below the reference point), `stapM` (chosen when absent) |
 | Modelled layers at a point (GeoTOP, experimental) | `bodem_geotop` | `locatie`, `diepteM` (default 30, max 160) |
+| Modelled hydraulic conductivity per layer at a point (REGIS II, experimental) | `bodem_regis` | `locatie`, `diepteM` (default the whole column) |
 | Download links of the AHN laser points | `bodem_pointcloud` | `locatie` |
 
 There is no raw tool: use `overheid_get` for anything else.
@@ -107,6 +111,21 @@ One column of a 3D model with cells of 100 x 100 x 0.5 m, from the top down.
 | `perGrondsoort` | Metres per class down to `bereiktM` |
 | `reden` | Why there is no column: outside the grid, or not modelled here |
 | `voorwaarden`, `bron` | Terms and citation: repeat them; TNO's own form ends with "geraadpleegd op dd-mm-jjjj" |
+
+## What `bodem_regis` answers
+
+One column of a hydrogeological model with cells of 100 x 100 m, from the top down, often for hundreds of metres.
+
+| Key | Meaning |
+|---|---|
+| `model`, `bovenkantMNAP` | `versie` and the cell (`cel`, RD); ground level or water bottom, which `vanM` and `totM` count from |
+| `lagen` | `vanM`, `totM`, `vanMNAP`, `totMNAP`, `eenheid`, `naam` (hydrogeological unit), and the values below |
+| `khMPerDag`, `kvMPerDag` | Horizontal and vertical hydraulic conductivity in m/day; `khSdMPerDag`, `kvSdMPerDag` are their standard deviations |
+| `kDM2PerDag` | Transmissivity (doorlaatvermogen) in m2/day, of the part of the layer below the groundwater table of the model |
+| `cDagen` | Hydraulic resistance (weerstand) in days against flow down or up through the whole layer |
+| `gevraagdeDiepteM`, `bereiktM` | The depth asked, if any; bottom of the last layer given. Layers are given whole, so it can be deeper |
+| `opmerkingen` | Why values are missing, which layers are dry or very uncertain, and where the model ends |
+| `reden`, `voorwaarden`, `bron`, `bestand` | Why there is no column; terms and citation to repeat; the address of the column in the file |
 
 ## What `bodem_pointcloud` answers
 
@@ -167,6 +186,11 @@ normal: `dichtstbijzijnde` is then the nearest one in the country. Say how far a
 again with a smaller `vanM` to `totM`. Report the depth and level at which the conductivity rises or falls, and leave the
 cause open: see "Conductivity" below.
 
+**How well does water flow through the ground here:** `bodem_regis`. Name the sandy units (high kh and kD: aquifers,
+watervoerende pakketten) and the clayey ones between them (high c: scheidende lagen), with depths in m NAP, and say that
+it is a regional model and not for one building. Say which part has no values, often the top metres. Do not call a layer
+without values impermeable, and do not fill the gap with a value from elsewhere.
+
 **Drillings and CPTs nearby:** `bodem_nearby` with `soort` `sondering` or `boring`; report distance, final depth, date
 and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells included, has `lat` and `lon`.
 
@@ -179,6 +203,11 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
   one out for a part of it. 100 % or uncertainty 0 does not make a cell certain. The areas Zuid-Holland, Noord-Holland
   and Rivierengebied do not yet meet the BRO's quality rules (v1.6.1).
   Antropogeen (made ground) has no chances. A layer of `eenheid` without a name keeps its number.
+- **REGIS II** is a regional `model` (about 1:100,000): TNO calls it unsuited for a neighbourhood, a street or a building
+  site without other data. null is "no value", never 0. The Holocene layers (NUhlc) and the ice-pushed ones (NUgsc, as on the
+  Veluwe) never have values: TNO has too little data for them. Sand with kh and no kD lies above the groundwater table of
+  the model. Limestone in South Limburg has kD only. Take kD and c from the answer: kh times thickness is too high for a
+  layer that is partly dry. A standard deviation larger than the value means that the value says little.
 - **Units and reference:** `cm` below ground level (maaiveld) is not m NAP. Convert between them only with a ground
   level the answer states; never with an assumed one.
 - **GHG and GLG** are long-term averages of the three highest or lowest levels of a year, not extremes. The water can
@@ -214,7 +243,8 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
     not of the groundwater alone. Salt water raises it, but clay and peat also conduct better than sand. Do not turn a
     value into fresh, brackish or salt, nor into a chloride content: compare layers, and put a drilling or `bodem_geotop`
     beside it.
-  - Hydraulic (doorlatendheid, k-waarde, in m per day): not in `bodem_cpt`.
+  - Hydraulic (doorlatendheid, k-waarde, in m per day): `bodem_regis`, from a model. It is how well water flows through a
+    layer and says nothing about salt or fresh water.
 - **Small and large values of `bodem_cpt`:** the BRO requires an accuracy of 0.1 S/m only, so differences below that are
   uncertain. Values of 2 S/m and more are probably a fault and not the ground: sea water itself has about 4 to 5 S/m.
   Readings of exactly 0 are counted and left out. Beside values of a few thousandths they are probably real and very low;
@@ -225,8 +255,8 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
 
 - **More than 2000 objects in a circle is refused**, never cut: lower `straalM` (dense cities: a few hundred metres).
 - **Cone resistance and friction of a CPT are not read**: give the object link. `bodem_cpt` reads the electrical conductivity only.
-- **`bodem_geotop` is experimental:** TNO gives no service level for its server. When it fails, use the drillings; the
-  other tools do not need it. About 71 % of the country is modelled: not parts of
+- **`bodem_geotop` and `bodem_regis` are experimental:** TNO gives no service level for their server. When it fails, use
+  the drillings for the layers; the other tools do not need it. GeoTOP covers about 71 % of the country: not parts of
   Flevoland, the east and the north, nor South Limburg.
 - **Not covered:** soil pits (SFR).
 - The BRO holds what was delivered to it, so no hit does not mean nobody ever investigated there. Point to
@@ -252,6 +282,7 @@ loam, 5 fine, 6 medium, 7 coarse sand, 8 gravel, 9 shells, -127 no data.
 | One series with its registered dates and tube (GeoJSON) | `https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1/collections/gm_gld/items?f=json&bro_id=GLD000000013726` |
 | Soil map at RD 140000.25,455000.25 (gives Rn44C) | `https://service.pdok.nl/tno/bro-bodemkaart/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=soilarea&query_layers=soilarea&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 | GeoTOP column at RD 121400,487300 (mind TNO's terms; index = (x - 13600) / 100 and (y - 338500) / 100, rounded down; from -50 m NAP up, 0.5 m a step) | `https://www.dinodata.nl/opendap/GeoTOP/geotop.nc.ascii?x%5B1078%5D,y%5B1488%5D,strat.strat%5B1078%5D%5B1488%5D%5B0:1:312%5D,lithok.lithok%5B1078%5D%5B1488%5D%5B0:1:312%5D` |
+| REGIS II column at RD 136950,455950 (mind TNO's terms; the order is layer, y, x: x index = x / 100, y index = (y - 300000) / 100, rounded down; -9999 is no value; also `c`, `sdh`, `sdv`) | `https://www.dinodata.nl/opendap/REGIS/REGIS.nc.ascii?x%5B1369%5D,y%5B1559%5D,layer,top.top%5B0:1:*%5D%5B1559%5D%5B1369%5D,bottom.bottom%5B0:1:*%5D%5B1559%5D%5B1369%5D,kh.kh%5B0:1:*%5D%5B1559%5D%5B1369%5D,kv.kv%5B0:1:*%5D%5B1559%5D%5B1369%5D,kD.kD%5B0:1:*%5D%5B1559%5D%5B1369%5D` |
 | Ground height at the same point (m NAP) | `https://service.pdok.nl/rws/ahn/wms/v1_0?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=dtm_05m&query_layers=dtm_05m&styles=&crs=EPSG:28992&bbox=140000.235,455000.235,140000.265,455000.265&width=3&height=3&i=1&j=1&info_format=application/json` |
 | Surface with buildings and trees at the same point (m NAP; minus the ground height is the height above ground) | the same request with `dsm_05m` in `layers` and `query_layers` |
 | Size of one AHN point cloud file (one HEAD, never a series; name = south-west corner of the square kilometre in RD; 403 for a file that does not exist, but also when the server refuses you: check with a file that exists, as this one) | `https://basisdata.nl/hwh-ahn/AHN5_KM/01_LAZ/AHN5_C_092000_436000.COPC.LAZ` |

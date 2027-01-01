@@ -4,12 +4,12 @@
 
 # BRO (ondergrond) (`bodem`)
 
-BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, TNO's 3D model GeoTOP, and download links of the AHN point cloud.
+BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, TNO's 3D model GeoTOP, hydraulic conductivity per layer (REGIS II), and download links of the AHN point cloud.
 
 - Official site: <https://www.broloket.nl>
-- Licence: [CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
+- Licence: [CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP and REGIS II have two statements: CC0 in the national register, and the files refer to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
 - API key: no
-- Tools: 7
+- Tools: 8
 - Skill: [bodem](https://github.com/j3lte/dutch-data/blob/main/skills/bodem/SKILL.md)
 - [All sources](README.md)
 
@@ -37,8 +37,24 @@ and AHN6 are CC BY 4.0 and those of AHN2 to AHN4 are CC0, as the
   terms.
 
 This project does not judge which of the two applies to your use. Every answer of `bodem_geotop` names TNO's terms
-(`voorwaarden`). No other tool reads GeoTOP. TNO asks for this citation: "TNO – GDN (2025) BRO GeoTOP v1.6.1 TNO -
-Geologische Dienst Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart; geraadpleegd op dd-mm-jjjj."
+(`voorwaarden`). No other `bodem` tool reads GeoTOP. `overheid_get` can fetch from the same server, but its answer does
+not name these terms. TNO asks for this citation: "TNO – GDN (2025) BRO GeoTOP v1.6.1 TNO - Geologische Dienst
+Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart; geraadpleegd op dd-mm-jjjj."
+
+### Terms of REGIS II
+
+`bodem_regis` reads one column of REGIS II, TNO's hydrogeological model, from the same server. Here too are two statements
+(both read on 2027-01-01):
+
+- The [national register](https://www.nationaalgeoregister.nl/geonetwork/srv/dut/catalog.search#/metadata/E7D9F0D6-2B8D-6699-F26E-4A781228F2DD)
+  lists REGIS II under CC0 1.0: "Geen gebruiksbeperkingen" and "Er zijn geen condities voor toegang en gebruik".
+- The file on the server has the licence "cc-by-", which is cut off, and names www.dinoloket.nl as its source and as
+  the publisher's address. The disclaimer of that site is the one quoted above for GeoTOP.
+
+This project does not judge which of the two applies to your use. Every answer of `bodem_regis` names both
+(`voorwaarden`). No other `bodem` tool reads REGIS II; for `overheid_get` the same holds as with GeoTOP. TNO asks for
+this citation: "TNO – GDN (2025) BRO REGIS II v2.2.3. TNO - Geologische Dienst Nederland,
+https://www.dinoloket.nl/ondergrondmodellen/kaart; geraadpleegd op dd-mm-jjjj."
 
 ## Example questions
 
@@ -48,8 +64,8 @@ Geologische Dienst Nederland, https://www.dinoloket.nl/ondergrondmodellen/kaart;
   (`bodem_nearby`, `bodem_drilling`)
 - How high was the groundwater in series GLD000000013726 in 2022, and at what depth does the electrical conductivity
   rise in CPT000000044567? (`bodem_groundwater`, `bodem_cpt`)
-- Which layers of clay, peat and sand does TNO's model give under Dam 1 in Amsterdam, down to 30 m, and where can I
-  download the AHN laser points of that spot? (`bodem_geotop`, `bodem_pointcloud`)
+- Which layers of clay, peat and sand do TNO's models give under Dam 1 in Amsterdam, how well does water flow through
+  them, and where can I download the AHN laser points of that spot? (`bodem_geotop`, `bodem_regis`, `bodem_pointcloud`)
 
 ## Sample answers
 
@@ -118,7 +134,8 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
   normal. The answer then names the nearest one in the country.
 - `bodem_cpt` gives the conductivity of the soil and the water in its pores together, not of the groundwater alone. Clay
   and peat also conduct better than sand, so the value alone does not tell fresh from salt water.
-- Conductivity here is electrical (S/m). Hydraulic conductivity (doorlatendheid) is something else.
+- The conductivity of `bodem_cpt` is electrical (S/m). Hydraulic conductivity (doorlatendheid, m/day) is something else:
+  that is in `bodem_regis`.
 - A CPT has 300 to 3,000 readings. `bodem_cpt` gives the mean, lowest and highest per depth step and says which step. Ask for
   a smaller range of depth to see a thin layer.
 - The [BRO catalogue](https://docs.geostandaarden.nl/bro/def-im-CPT-20220901/) requires an accuracy of 0.1 S/m only. Readings of
@@ -139,7 +156,19 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
   (v1.6.1, read on 2026-12-25). The file does not say in which area a cell lies.
 - The soil that GeoTOP shows for a cell is not always the class with the highest chance: TNO keeps the overall share of
   each class right. A chance of 100 % does not mean that the whole cell is known.
-- TNO gives no service level for the GeoTOP server. When it is down, only `bodem_geotop` fails.
+- REGIS II (`bodem_regis`, experimental) is a regional model with cells of 100 x 100 m, at a scale of about 1:100,000. Its
+  hydraulic conductivities are estimates per layer, not measurements. TNO calls it
+  [not suited for local use](https://www.broloket.nl/sites/default/files/Totstandkomingsrapport-REGIS-II.pdf), such as a
+  neighbourhood, a street or a building site, without other data.
+- REGIS II gives no values for the Holocene layers and for layers that the land ice pushed up, such as on the Veluwe. That can
+  be the top metres or the top hundred metres. A missing value is never 0 and does not mean that the layer is impermeable.
+- kD counts only the part of a layer below the groundwater table of the model. Limestone has kD only. Some standard
+  deviations are larger than the value itself, and for some units TNO gives one value for the whole unit.
+- In a few cells a unit of REGIS II has its top some centimetres below its bottom. The answer leaves it out and says so.
+- REGIS II is about how well water flows through the ground (hydraulic conductivity), not about electrical conductivity
+  (`bodem_cpt`): it does not tell salt from fresh groundwater.
+- TNO gives no service level for the server of GeoTOP and REGIS II. When it is down, the other `bodem`
+  tools keep working.
 - This is no advice on foundations, building or soil pollution.
 
 <!-- reference:start -->
@@ -154,6 +183,7 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 | [`bodem_drilling`](#bodem_drilling) | Soil layers of one drilling (BRO) |
 | [`bodem_cpt`](#bodem_cpt) | Electrical conductivity over depth of one CPT (BRO) |
 | [`bodem_geotop`](#bodem_geotop) | Soil layers expected under a point (GeoTOP model) |
+| [`bodem_regis`](#bodem_regis) | How well water flows through the layers under a point (REGIS II model) |
 | [`bodem_pointcloud`](#bodem_pointcloud) | Download links of the AHN laser points (LAZ) at a point |
 
 A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
@@ -219,7 +249,7 @@ dutch-data bodem drilling <bhr> [flags]
 
 ### `bodem_cpt`
 
-Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. Not hydraulic conductivity (doorlatendheid), no cone resistance or friction curves.
+Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. Not hydraulic conductivity (doorlatendheid: bodem_regis), no cone resistance or friction curves.
 
 ```text
 dutch-data bodem cpt <cpt> [flags]
@@ -244,6 +274,19 @@ dutch-data bodem geotop <locatie> [flags]
 |---|---|---|---|---|
 | `locatie` | `--locatie` | string | required | Address with number, or 'lat,lon'. |
 | `diepteM` | `--diepte-m` | integer, 1–160 | `30` | Depth in m below the top of the model. |
+
+### `bodem_regis`
+
+Doorlatendheid: horizontal and vertical hydraulic conductivity (kh, kv), doorlaatvermogen kD and weerstand c per hydrogeological layer (aquifer, clay) under one address or point, often hundreds of m deep. Regional model of TNO (100 m cells), not a measurement, not for one building. Not electrical conductivity (bodem_cpt): nothing on salt or fresh water. Terms: CC0 in the national register, but dinoloket.nl, which the file names, allows only personal, non-commercial use, otherwise permission of TNO. Clay, peat or sand per layer: bodem_geotop.
+
+```text
+dutch-data bodem regis <locatie> [flags]
+```
+
+| Parameter | CLI flag | Type | Default | Description |
+|---|---|---|---|---|
+| `locatie` | `--locatie` | string | required | Address with number, or 'lat,lon'. |
+| `diepteM` | `--diepte-m` | integer, 1–1600 |  | Only layers that start less than this many m below the top; default all. |
 
 ### `bodem_pointcloud`
 

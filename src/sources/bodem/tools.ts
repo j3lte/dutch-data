@@ -9,6 +9,7 @@ import { groundwaterSeries } from "./groundwater.ts";
 import { nearbyInvestigations } from "./nearby.ts";
 import { bodemPlace } from "./place.ts";
 import { pointCloud } from "./pointcloud.ts";
+import { regisProfile } from "./regis.ts";
 
 const placeTool = defineTool({
   name: "bodem_place",
@@ -86,7 +87,7 @@ const cptTool = defineTool({
   description:
     "Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. " +
     "Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. " +
-    "Not hydraulic conductivity (doorlatendheid), no cone resistance or friction curves.",
+    "Not hydraulic conductivity (doorlatendheid: bodem_regis), no cone resistance or friction curves.",
   parameters: Schema.Struct({
     cpt: str("CPT id, e.g. CPT000000044567.", { trim: true, min: 1 }),
     vanM: optNum("From, m below the reference point.", { min: 0, max: 200 }),
@@ -114,6 +115,22 @@ const geotopTool = defineTool({
   handler: (input) => geotopProfile(input),
 });
 
+const regisTool = defineTool({
+  name: "bodem_regis",
+  title: "How well water flows through the layers under a point (REGIS II model)",
+  description:
+    "Doorlatendheid: horizontal and vertical hydraulic conductivity (kh, kv), doorlaatvermogen kD and weerstand c per hydrogeological layer (aquifer, clay) under one address or point, " +
+    "often hundreds of m deep. Regional model of TNO (100 m cells), not a measurement, not for one building. Not electrical conductivity (bodem_cpt): nothing on salt or fresh water. " +
+    "Terms: CC0 in the national register, but dinoloket.nl, which the file names, allows only personal, non-commercial use, otherwise permission of TNO. Clay, peat or sand per layer: bodem_geotop.",
+  parameters: Schema.Struct({
+    locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
+    diepteM: optInt("Only layers that start less than this many m below the top; default all.", { min: 1, max: 1600 }),
+  }),
+  positional: ["locatie"],
+  readOnly: true,
+  handler: (input) => regisProfile(input),
+});
+
 const pointCloudTool = defineTool({
   name: "bodem_pointcloud",
   title: "Download links of the AHN laser points (LAZ) at a point",
@@ -128,4 +145,4 @@ const pointCloudTool = defineTool({
   handler: (input) => pointCloud(input),
 });
 
-export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, cptTool, geotopTool, pointCloudTool];
+export const tools: readonly ToolDef[] = [placeTool, nearbyTool, groundwaterTool, drillingTool, cptTool, geotopTool, regisTool, pointCloudTool];

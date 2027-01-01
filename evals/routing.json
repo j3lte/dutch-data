@@ -2702,5 +2702,56 @@
     "eerste_tool": [
       "bodem_cpt"
     ]
+  },
+  {
+    "id": "route-283",
+    "vraag": "Wat is volgens het model de doorlatendheid van de watervoerende lagen onder Domplein 29 in Utrecht?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_regis"
+    ]
+  },
+  {
+    "id": "route-284",
+    "vraag": "How deep is the first aquifer under Markt 87 in Delft, and what is its transmissivity?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_regis"
+    ]
+  },
+  {
+    "id": "route-285",
+    "vraag": "Hoe groot is de weerstand in dagen van de kleilagen onder Marktplein 1 in Apeldoorn?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_regis"
+    ]
+  },
+  {
+    "id": "route-286",
+    "vraag": "What is the hydraulic conductivity of the ground layers at 52.0907,5.1214?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_regis"
+    ]
+  },
+  {
+    "id": "route-287",
+    "vraag": "Welke open datasets zijn er met de elektrische geleidbaarheid (EC) van oppervlaktewater per meetpunt?",
+    "skills": [
+      "overheid-data"
+    ],
+    "eerste_tool": [
+      "overheid_route",
+      "overheid_search_datasets"
+    ]
   }
 ]

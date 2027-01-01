@@ -19,6 +19,9 @@ export const AHN_FILES_BREAKER = "bodem-ahn-files";
 export const GEOTOP_BREAKER = "bodem-geotop";
 /** Its .das alone: on one key, each .das that answers would wipe the failures of the columns after it. */
 export const GEOTOP_INFO_BREAKER = "bodem-geotop-info";
+/** REGIS II is another file on the same server: one can fail while the other answers. */
+export const REGIS_BREAKER = "bodem-regis";
+export const REGIS_INFO_BREAKER = "bodem-regis-info";
 
 /** The place of a `locatie`. A postcode is geocoded to one of its addresses, which the answer has to say. */
 export const placeIn = Effect.fn("bodem.placeIn")(function* (locatie: string): BodemFn<Place> {
@@ -39,7 +42,7 @@ export const HEAVY = { timeoutMs: 25_000, retries: 1 } as const;
  */
 export const AHN_FILES = { timeoutMs: 8_000, retries: 1, throttle: { key: "bodem:ahn-files", perSecond: 2, window: { max: 60, ms: 300_000 } } } as const;
 
-/** A GeoTOP column is about 20 kB and comes in under a second. */
-export const GEOTOP = { timeoutMs: 15_000, retries: 1, maxBytes: 200_000 } as const;
+/** A column of GeoTOP or REGIS II is 20 to 25 kB and comes in under a second. */
+export const DINODATA = { timeoutMs: 15_000, retries: 1, maxBytes: 200_000 } as const;
 
 export const BRON_BRO = "Basisregistratie Ondergrond (BRO), publiek.broservices.nl";

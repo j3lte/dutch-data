@@ -5,30 +5,19 @@
  */
 import { round } from "../../lib/numbers.ts";
 import { LITHO, UNITS } from "./geotop-codes.ts";
+import { axisOf, CELL_M, titleOf, type Grid, type Parsed, type Title } from "./tno-grid.ts";
 
-/** Width of a cell and height of a voxel. */
-export const CELL_M = 100;
+/** Height of a voxel. */
 export const LAYER_M = 0.5;
 /** More voxels than this is no column we know (the grid has 313): nothing is built for it. */
 const MAX_VOXELS = 2000;
 
-export type Parsed<A> = { value: A } | { problem: string };
-
-export interface Meta {
-  titel: string;
-  /** From the title (v01r6s1 is 1.6.1), else the title. */
-  versie: string;
-  /** Lower edges of the grid; RD metres, z in m NAP. */
-  x0: number;
-  y0: number;
+/** The grid with its heights: lower edge in m NAP. */
+export interface Meta extends Grid, Title {
   z0: number;
-  nx: number;
-  ny: number;
   nz: number;
 }
 
-const TITLE = /String title "([^"]*)"/;
-const VERSION = /v(\d+)r(\d+)(?:s(\d+))?/;
 /**
  * `actual_range` gives the outer edges of the grid, not the first and last coordinate. The lookbehind is the start of
  * the line: read from the name back, white space is looked at once.
@@ -42,39 +31,17 @@ const RANGE = {
 /** Lower edge and number of cells: the edges must lie on whole cells of `step`. */
 function axis(das: string, name: keyof typeof RANGE, step: number): { lo: number; n: number } | undefined {
   const found = RANGE[name].exec(das);
-  const lo = Number(found?.[1]);
-  const n = (Number(found?.[2]) - lo) / step;
-  return Number.isInteger(n) && n > 0 && Number.isInteger(lo / step) ? { lo, n } : undefined;
-}
-
-function versionOf(title: string): string {
-  const parts = VERSION.exec(title)?.slice(1) ?? [];
-  return parts.length ? parts.filter((p) => p !== undefined).map(Number).join(".") : title;
+  return axisOf(found?.[1], found?.[2], step);
 }
 
 export function parseMeta(das: string): Parsed<Meta> {
-  const titel = TITLE.exec(das)?.[1];
-  if (titel === undefined) return { problem: "the .das has no title" };
+  const title = titleOf(das);
+  if (!title) return { problem: "the .das has no title" };
   const x = axis(das, "x", CELL_M);
   const y = axis(das, "y", CELL_M);
   const z = axis(das, "z", LAYER_M);
   if (!x || !y || !z || z.n > MAX_VOXELS) return { problem: `the .das has no grid of whole ${CELL_M} m cells and ${LAYER_M} m layers` };
-  return { value: { titel, versie: versionOf(titel), x0: x.lo, y0: y.lo, z0: z.lo, nx: x.n, ny: y.n, nz: z.n } };
-}
-
-export interface Cell {
-  ix: number;
-  iy: number;
-  /** South-west corner: the coordinates of the file are corners, not centres. */
-  xVan: number;
-  yVan: number;
-}
-
-export function cellOf(meta: Meta, x: number, y: number): Cell | undefined {
-  const ix = Math.floor(x / CELL_M) - meta.x0 / CELL_M;
-  const iy = Math.floor(y / CELL_M) - meta.y0 / CELL_M;
-  if (ix < 0 || ix >= meta.nx || iy < 0 || iy >= meta.ny) return undefined;
-  return { ix, iy, xVan: meta.x0 + ix * CELL_M, yVan: meta.y0 + iy * CELL_M };
+  return { value: { ...title, x0: x.lo, y0: y.lo, z0: z.lo, nx: x.n, ny: y.n, nz: z.n } };
 }
 
 /** The arrays of one column, bottom voxel first, as the file holds them. */

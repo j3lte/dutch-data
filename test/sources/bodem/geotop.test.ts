@@ -1,18 +1,18 @@
 /** bodem_geotop: requests, cache, answer, errors. Offline, against a made-up GeoTOP server. */
 import { describe, expect, test } from "bun:test";
-import { Cause, Clock, Effect, Exit, Ref } from "effect";
+import { Cause, Clock, Effect, Ref } from "effect";
 import { TestClock } from "effect/testing";
 import { StaleNotes, type StaleNote } from "../../../src/core/cache/stale.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { clientMessage } from "../../../src/core/errors.ts";
 import { drillingLayers } from "../../../src/sources/bodem/drilling.ts";
 import { geotopProfile } from "../../../src/sources/bodem/geotop.ts";
 import { bodemPlace } from "../../../src/sources/bodem/place.ts";
-import { drive, runTest, testSession, text, world, type Route, type TestServices, type TestSession } from "../../support/effect.ts";
+import { drive, runTest, text, world, type Route } from "../../support/effect.ts";
 import { geotop, geotopCalls, PEAT_ON_CLAY, type Server } from "./geotop-helpers.ts";
 import { fixture, kindOf, xml } from "./helpers.ts";
 import { maps, raster, soil } from "./maps.ts";
+import { causeOf, failed, fast, withSession } from "./session.ts";
 
 const DAM = "121400,487300";
 const TERMS =
@@ -35,27 +35,6 @@ const LAYER_KEYS = [
 const ask = (locatie = DAM, diepteM = 30) => geotopProfile({ locatie, diepteM });
 const answer = (server: Server = {}, locatie = DAM, diepteM = 30) => runTest(ask(locatie, diepteM), { route: geotop(server) });
 const notes = (r: { opmerkingen?: string[] }) => (r.opmerkingen ?? []).join("\n");
-/** Backoffs of 1 ms: a test that fails on purpose waits for nothing. */
-const fast = <A, E, R>(e: Effect.Effect<A, E, R>) => e.pipe(Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), backoffMs: 1 }));
-/** The cause of a failed call. */
-async function causeOf(s: TestSession, effect: Effect.Effect<unknown, unknown, TestServices>): Promise<Cause.Cause<unknown>> {
-  const exit = await s.runExit(drive(fast(effect)));
-  if (!Exit.isFailure(exit)) throw new Error("expected a failure");
-  return exit.cause;
-}
-/** The client message of a failed call. */
-async function failed(s: TestSession, effect: Effect.Effect<unknown, unknown, TestServices>): Promise<string> {
-  return clientMessage(await causeOf(s, effect), Date.now()).message;
-}
-
-async function withSession<A>(route: Route, use: (s: TestSession) => Promise<A>): Promise<A> {
-  const s = testSession({ route, clock: "test" });
-  try {
-    return await use(s);
-  } finally {
-    await s.dispose();
-  }
-}
 
 describe("bodem_geotop: the answer", () => {
   test("has the fixed keys, the model, the cell, the layers, the terms and the citation", async () => {
@@ -274,7 +253,7 @@ describe("bodem_geotop: requests and cache", () => {
 });
 
 describe("bodem_geotop: errors", () => {
-  const OTHER = "the other bodem tools do not use it";
+  const OTHER = "the other bodem tools do not use this server";
 
   test.each<[string, Server]>([
     ["another cell", { tamper: (a) => (a.x = [121500]) }],
