@@ -166,6 +166,7 @@ Kiesraad's election results sit under organization `data-overheid-nl`, not `kies
 Use the `bodem_*` tools (skill `bodem`, which lists the requests): `bodem_place` for the soil map, the groundwater model
 and the height of the ground, a building or a tree at a point, `bodem_geotop` for the layers of TNO's model GeoTOP
 and `bodem_regis` for the hydraulic conductivity per layer in its model REGIS II (mind the `voorwaarden` of both),
+`bodem_resistivity` for fresh, brackish or salt groundwater along a well (formatieweerstand),
 `bodem_pointcloud` for the download links of the AHN point cloud (LAZ), the others for
 measurements. `overheid_get` on `publiek.broservices.nl` or
 `service.pdok.nl` only for what they don't cover.

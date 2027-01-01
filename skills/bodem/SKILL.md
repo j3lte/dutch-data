@@ -1,6 +1,6 @@
 ---
 name: bodem
-description: "Soil, groundwater, subsurface and heights at a Dutch place, from the BRO and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, levels of wells (peilbuis), drillings with layers, nearby CPTs (sonderingen), electrical conductivity (geleidbaarheid), TNO's models GeoTOP (clay, peat, sand) and REGIS II (doorlatendheid, kD), AHN point cloud links (LAZ). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution (overheid-data), or foundation and building advice."
+description: "Soil, groundwater, subsurface and heights at a Dutch place, from the BRO and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, levels of wells (peilbuis), drillings with layers, nearby CPTs (sonderingen), electrical conductivity (geleidbaarheid), formatieweerstand, TNO's models GeoTOP (clay, peat, sand) and REGIS II (doorlatendheid, kD), AHN point cloud links (LAZ). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution (overheid-data), or foundation and building advice."
 ---
 
 # BRO (soil, groundwater, subsurface)
@@ -50,13 +50,14 @@ Connect the server:
 - How high the building or tree at a point is → `bodem_place` (`oppervlak`)
 - Which drillings, CPTs or monitoring wells lie near a place → `bodem_nearby`
 - Measured groundwater levels over time of one well → `bodem_groundwater`
+- Fresh, brackish or salt groundwater at depth, verzilting, formatieweerstand, and how these change over time → `bodem_resistivity`
 - The layers of one drilling → `bodem_drilling`
 - Electrical conductivity of the soil over depth, as measured in a CPT → `bodem_nearby` with `geleidbaarheid`, then `bodem_cpt`
 - Clay, peat and sand per layer under the spot itself, as TNO models it (GeoTOP) → `bodem_geotop`
 - How well water flows through the ground, per layer: doorlatendheid (kh, kv), kD, weerstand c, aquifers (REGIS II) → `bodem_regis`
 - The laser points of the AHN themselves (puntenwolk, LAZ), to download → `bodem_pointcloud`
 - Not this source: river, lake and sea levels → `rws`; bouwjaar, size, parcel → `pdok`; how high one may build → `omgevingswet`; soil pollution → not in the
-  `bodem_*` tools, look for a dataset with `overheid-data`; foundation or building advice → no source gives that, say so
+  `bodem_*` tools, look for a dataset with `overheid-data`; foundation, building or drinking water advice → no source gives that, say so
 
 ## Tools
 
@@ -65,6 +66,7 @@ Connect the server:
 | Soil map, groundwater model, ground height and the height of a building or tree at a point | `bodem_place` | `locatie` (address with number, or `lat,lon`) |
 | Investigations and wells nearby, nearest first (wells: running series first, those without measurement dates last) | `bodem_nearby` | `locatie`, `soort` (`sondering`, `boring`, `put`), `straalM` (default 500, put 1000, max 3000; with `geleidbaarheid` default 10000, max 50000), `geleidbaarheid` (sondering: only CPTs that measured electrical conductivity), `minDiepteM`, `vanaf` (sondering, boring), `reeksVanaf` (put), `limit` |
 | Levels of one well series | `bodem_groundwater` | `gld`, `van`, `tot`, `per` (`jaar` default, `maand`, `dag`) |
+| Electrical formation resistance of the ground at a well (FRD dossiers) | `bodem_resistivity` | one of `locatie` (`straalM` default 5000, `limit`) or `frd` (`van`, `tot`, `metingen` `laatste` default or `alle`) |
 | Layers of one drilling | `bodem_drilling` | `bhr`, `register` (`BHR-GT`, `BHR-P`, `BHR-G`, as `bodem_nearby` gives it; optional) |
 | Electrical conductivity over depth of one CPT | `bodem_cpt` | `cpt`, `vanM`, `totM` (m below the reference point), `stapM` (chosen when absent) |
 | Modelled layers at a point (GeoTOP, experimental) | `bodem_geotop` | `locatie`, `diepteM` (default 30, max 160) |
@@ -96,6 +98,23 @@ value or deeper.
 | `stappen` | Per step of `stapM`: `vanM`, `totM`, `vanMNAP`, `totMNAP`, `gem`, `min`, `max`, `metingen`, and `nulwaarden` when there are readings of exactly 0. null with `metingen` 0 is no reading above 0: with `nulwaarden` there were zeros, without it nothing was measured |
 | `ookGemeten` | What else the CPT measured. The tool does not read it: give the `link` |
 | `einddiepteM`, `voorgeboordTotM`, `referentiepunt`, `hoogteMNAP` | The CPT itself; depths count from the reference point, usually maaiveld |
+
+## What `bodem_resistivity` answers
+
+With `locatie`, from an index that comes with the tool: its dates and counts are as on `indexVan`.
+
+| Key | Meaning |
+|---|---|
+| `gevonden`, `metMetingen` | Dossiers within `straalM`, and how many of them had measurements |
+| `dossiers` | Nearest first: `frd`, `gmw`, `buis`, `afstandM`, `eersteMeting`, `laatsteMeting`, `metingen`, `meetbereik` (the depths of the electrodes) |
+| `dichtstbij` | Only when none with measurements is in the circle: the nearest that had them. It does not describe the asked place |
+| `zonderMetingen`, `nietInIndex` | Count and at most 10 ids: empty on that date, or newer than the index (place unknown) |
+
+With `frd`, from BRO: `referentie` (what the heights are against: `NAP`, another reference point, or `onbekend`),
+`maaiveldHoogteM`, `datum`, and `diepten`, top down. Each row is the latest usable value at one depth: `hoogteM`,
+`mOnderMaaiveld`, `ohmm`, `mSm` (1000/ohmm), `datum`, `status`, `markering`, `bruikbaar` (count of usable values), and
+from 10 of them on the trend `mediaanEerste5Ohmm`, `jarenEerste5`, `mediaanLaatste5Ohmm`, `jarenLaatste5`. `metingen`
+`alle` adds `reeks`, one row per measurement with a column per height, and `weggelaten`.
 
 ## What `bodem_geotop` answers
 
@@ -180,16 +199,27 @@ start (`reeksVan` of `bodem_groundwater`), and that the change since 2020 cannot
 - Modelled, at the spot: `bodem_geotop`. Say it is a model and name its version and terms, and offer the nearest drilling
   as the measurement. Compare the two in m NAP, not in depth below ground.
 
-**Electrical conductivity of the ground near a place** (for example: where does salt water start): `bodem_nearby` with
-`soort` `sondering` and `geleidbaarheid` true, then `bodem_cpt` with the id. Few CPTs measured it, so an empty circle is
-normal: `dichtstbijzijnde` is then the nearest one in the country. Say how far away it is. To see a thin layer, ask
-again with a smaller `vanM` to `totM`. Report the depth and level at which the conductivity rises or falls, and leave the
-cause open: see "Conductivity" below.
+**Electrical conductivity of the ground near a place** (for example: how well does the soil conduct electricity at each
+depth): `bodem_nearby` with `soort` `sondering` and `geleidbaarheid` true, then `bodem_cpt` with the id. Few CPTs
+measured it, so an empty circle is normal: `dichtstbijzijnde` is then the nearest one in the country. Say how far away
+it is. To see a thin layer, ask again with a smaller `vanM` to `totM`. Report the depth and level at which the
+conductivity rises or falls, and leave the cause open: see "Conductivity" below. A CPT is one moment: for a change over
+the years, use `bodem_resistivity`.
 
 **How well does water flow through the ground here:** `bodem_regis`. Name the sandy units (high kh and kD: aquifers,
 watervoerende pakketten) and the clayey ones between them (high c: scheidende lagen), with depths in m NAP, and say that
 it is a regional model and not for one building. Say which part has no values, often the top metres. Do not call a layer
 without values impermeable, and do not fill the gap with a value from elsewhere.
+
+**Is the groundwater here fresh or salt:** `bodem_resistivity` with `locatie`, then with `frd` for the nearest dossier
+with measurements. Say the distance, the depth and the date of each value. The number is the apparent formation
+resistance of soil, water and backfill together: a low value can be salt water or clay, so compare it with the layers
+of a drilling, and over time at the same depth. Do not turn it into a chloride content or a water quality class. Few
+wells have a dossier, and many dossiers are empty: finding none says nothing about the water. When the medians of the
+first and last values of a depth differ more than 3 times, that can be a fault of the cable or of the measurement, or a
+real change, also when BRO approved the values: look at the single measurements (`metingen` `alle`) and at the other
+depths before calling it salinisation. `bodem_nearby` with `soort` `put` names the dossiers in its circle
+(`formatieweerstand`). No dossier nearby: a CPT with electrical conductivity is the other measurement (`bodem_cpt`).
 
 **Drillings and CPTs nearby:** `bodem_nearby` with `soort` `sondering` or `boring`; report distance, final depth, date
 and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells included, has `lat` and `lon`.
@@ -239,16 +269,20 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
   one met on that day. `grondwaterInProfiel`, when present, is a GHG and GLG the describer estimated from the colour and
   rust stains of the soil: no measured level, and not the model of `bodem_place`.
 - **Conductivity** has two meanings; ask when the question does not tell which.
-  - Electrical (elektrische geleidbaarheid, EC): `bodem_cpt`. It is that of the soil and the water in its pores together,
-    not of the groundwater alone. Salt water raises it, but clay and peat also conduct better than sand. Do not turn a
-    value into fresh, brackish or salt, nor into a chloride content: compare layers, and put a drilling or `bodem_geotop`
-    beside it.
+  - Electrical (elektrische geleidbaarheid, EC): `bodem_cpt`, in S/m, measured once in a CPT, and `bodem_resistivity`,
+    measured along a well and often over many years, in ohmm with `mSm` beside it. Resistance is the inverse: high ohmm is
+    low conductivity. Convert before comparing the two: 1 S/m = 1000 mS/m, and mS/m = 1000/ohmm. Both are of the soil and
+    the water in its pores together, not of the groundwater alone. Salt water raises the conductivity, but clay and peat
+    also conduct better than sand. Do not turn a value into fresh, brackish or salt, nor into a chloride content: compare
+    layers, and put a drilling or `bodem_geotop` beside it.
   - Hydraulic (doorlatendheid, k-waarde, in m per day): `bodem_regis`, from a model. It is how well water flows through a
     layer and says nothing about salt or fresh water.
 - **Small and large values of `bodem_cpt`:** the BRO requires an accuracy of 0.1 S/m only, so differences below that are
   uncertain. Values of 2 S/m and more are probably a fault and not the ground: sea water itself has about 4 to 5 S/m.
   Readings of exactly 0 are counted and left out. Beside values of a few thousandths they are probably real and very low;
   beside higher values probably a drop-out or a filled-in value.
+- **Exactly 0 in `bodem_resistivity`** is always a failed reading, unlike a 0 of `bodem_cpt`: a conductivity can be so low that
+  it is rounded to 0, but no ground has a resistance of 0. The tool counts these and leaves them out.
 - **A postcode** is answered for one of its addresses: `opmerkingen` names it. Ask for the house number.
 
 ## Gotchas
@@ -262,7 +296,8 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
 - The BRO holds what was delivered to it, so no hit does not mean nobody ever investigated there. Point to
   https://www.broloket.nl and, for more, https://www.dinoloket.nl (TNO).
 - A drilling id does not tell its register; `bodem_drilling` tries them in turn.
-- No advice on foundations, building, drainage or pollution: an engineering firm does that.
+- No advice on foundations, building, drainage, pollution or drinking water: an engineering firm or a water company
+  does that.
 
 ## Direct API fallback
 
@@ -274,6 +309,7 @@ loam, 5 fine, 6 medium, 7 coarse sand, 8 gravel, 9 shells, -127 no data.
 | Need | Request |
 |---|---|
 | Geotechnical drillings in a circle (`radius` in km) | POST `https://publiek.broservices.nl/sr/bhrgt/v2/characteristics/searches` with JSON `{"area":{"enclosingCircle":{"center":{"lat":52.0907,"lon":5.1214},"radius":0.5}}}` |
+| One formation resistance dossier (XML; `bro-ids?bronhouder=` lists an owner's ids; there is no search by place) | `https://publiek.broservices.nl/gm/frd/v1/objects/FRD000000000002` |
 | One drilling object | `https://publiek.broservices.nl/sr/bhrgt/v2/objects/BHR000000378640` |
 | CPTs with electrical conductivity in a circle (`radius` at most 10 km) | POST `https://publiek.broservices.nl/sr/cpt/v1/characteristics/searches` with JSON `{"area":{"enclosingCircle":{"center":{"lat":51.4988,"lon":3.611},"radius":10}},"parameters":{"electricalConductivity":"JA"}}` |
 | The values of one CPT (about 200 kB) | `https://publiek.broservices.nl/sr/cpt/v1/objects/CPT000000044567` |

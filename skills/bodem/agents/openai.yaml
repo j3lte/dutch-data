@@ -1,4 +1,4 @@
 # Codex skill metadata (picker name and description). Model-invoked: no policy block.
 interface:
   display_name: "BRO soil and groundwater"
-  short_description: "Soil, groundwater, drillings, ground and building height"
+  short_description: "Soil, fresh or salt groundwater, drillings, ground and building height"

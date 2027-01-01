@@ -4,12 +4,12 @@
 
 # BRO (ondergrond) (`bodem`)
 
-BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, TNO's 3D model GeoTOP, hydraulic conductivity per layer (REGIS II), and download links of the AHN point cloud.
+BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, electrical resistance of the ground along wells, TNO's 3D model GeoTOP, hydraulic conductivity per layer (REGIS II), and download links of the AHN point cloud.
 
 - Official site: <https://www.broloket.nl>
 - Licence: [CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP and REGIS II have two statements: CC0 in the national register, and the files refer to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
 - API key: no
-- Tools: 8
+- Tools: 9
 - Skill: [bodem](https://github.com/j3lte/dutch-data/blob/main/skills/bodem/SKILL.md)
 - [All sources](README.md)
 
@@ -56,14 +56,36 @@ This project does not judge which of the two applies to your use. Every answer o
 this citation: "TNO – GDN (2025) BRO REGIS II v2.2.3. TNO - Geologische Dienst Nederland,
 https://www.dinoloket.nl/ondergrondmodellen/kaart; geraadpleegd op dd-mm-jjjj."
 
+### Formation resistance dossiers (FRD)
+
+`bodem_resistivity` reads the formation resistance dossiers of the BRO: the electrical resistance of the ground at
+fixed electrodes along a monitoring well, measured over and over, which can show where the groundwater turns from fresh
+to salt. It is not the hydraulic conductivity (doorlatendheid, k-waarde) or the hydraulic resistance of a layer. The BRO
+has no list of all dossiers and no search by place, so the search by place reads an index that comes with this tool: on
+2027-01-01 it held 106 dossiers of 2 owners, 37 of them with measurements. A dossier itself is read from the BRO when
+you ask for it. The national catalogue of data.overheid.nl has no record of its own for this dataset (searched on
+2027-01-01), so no separate licence statement is quoted for it.
+
+For example, how salt is it under well GMW000000106285?
+
+```sh
+dutch-data bodem resistivity FRD000000000002
+```
+
+Answer on 2027-01-01: 46 measurements between 2000-06-15 and 2026-01-26 at 13 depths, from 21 to 69 m below the ground
+(4.19 m NAP). The apparent formation resistance on 2026-01-26 was 74.8 ohmm at 21 m, 40.5 ohmm at 49 m, 7.3 ohmm at
+53 m and 1.5 ohmm at 69 m. It drops sharply below 49 m, which can be saltier groundwater, but clay also gives a low
+value. Source: https://publiek.broservices.nl/gm/frd/v1/objects/FRD000000000002.
+
 ## Example questions
 
 - What kind of soil lies under Domplein 29 in Utrecht, how high does the groundwater get there, and how high is the
   building? (`bodem_place`)
 - Which soil drillings were done near Domplein 29 in Utrecht, and what layers were found in drilling BHR000000378640?
   (`bodem_nearby`, `bodem_drilling`)
-- How high was the groundwater in series GLD000000013726 in 2022, and at what depth does the electrical conductivity
-  rise in CPT000000044567? (`bodem_groundwater`, `bodem_cpt`)
+- How high was the groundwater in series GLD000000013726 in 2022, at what depth does the electrical conductivity
+  rise in CPT000000044567, and is the groundwater deep under 53.294754,5.047524 fresh or salt? (`bodem_groundwater`,
+  `bodem_cpt`, `bodem_resistivity`)
 - Which layers of clay, peat and sand do TNO's models give under Dam 1 in Amsterdam, how well does water flow through
   them, and where can I download the AHN laser points of that spot? (`bodem_geotop`, `bodem_regis`, `bodem_pointcloud`)
 
@@ -100,6 +122,18 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 
 ## Known limits
 
+- A formation resistance is that of the soil, the groundwater and the backfill around the tube together. It is not a
+  chloride content or the EC of the water, and it does not say whether water can be used. `mSm` is 1000 divided by
+  `ohmm`, the same measurement expressed as conductivity.
+- Few wells have a formation resistance dossier, and many dossiers hold no measurement. That nothing is found says
+  nothing about the water.
+- The search by place knows what the index knew on its date. Dossiers that BRO lists since then for the same owners are
+  named, without their place; those of a new owner are not seen. Four empty dossiers, of deregistered wells, have no known place.
+- Approved values can be wrong: a measured 0 is left out, and a value that is more than 3 times off the values before
+  it is marked, not removed.
+- A large change between the first and the last values of a depth can be a fault of the cable or of the measurement, or
+  a real change, also when BRO approved the values. Look at the single measurements (`metingen` `alle`) and at the other
+  depths before calling it salinisation.
 - The soil map is drawn at 1:50,000 and describes the top 1.2 m or so. It is not a sample of one garden. It has no
   soil in built-up area or on water.
 - The groundwater depth model has 50 m cells and covers unpaved, unbuilt land only. GHG and GLG are long-term
@@ -166,10 +200,10 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
   deviations are larger than the value itself, and for some units TNO gives one value for the whole unit.
 - In a few cells a unit of REGIS II has its top some centimetres below its bottom. The answer leaves it out and says so.
 - REGIS II is about how well water flows through the ground (hydraulic conductivity), not about electrical conductivity
-  (`bodem_cpt`): it does not tell salt from fresh groundwater.
+  (`bodem_cpt`, `bodem_resistivity`): it does not tell salt from fresh groundwater.
 - TNO gives no service level for the server of GeoTOP and REGIS II. When it is down, the other `bodem`
   tools keep working.
-- This is no advice on foundations, building or soil pollution.
+- This is no advice on foundations, building, drinking water or soil pollution.
 
 <!-- reference:start -->
 
@@ -182,6 +216,7 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 | [`bodem_groundwater`](#bodem_groundwater) | Groundwater levels of one well (BRO) |
 | [`bodem_drilling`](#bodem_drilling) | Soil layers of one drilling (BRO) |
 | [`bodem_cpt`](#bodem_cpt) | Electrical conductivity over depth of one CPT (BRO) |
+| [`bodem_resistivity`](#bodem_resistivity) | Electrical formation resistance of the ground at a monitoring well (BRO FRD) |
 | [`bodem_geotop`](#bodem_geotop) | Soil layers expected under a point (GeoTOP model) |
 | [`bodem_regis`](#bodem_regis) | How well water flows through the layers under a point (REGIS II model) |
 | [`bodem_pointcloud`](#bodem_pointcloud) | Download links of the AHN laser points (LAZ) at a point |
@@ -190,7 +225,7 @@ A boolean flag takes no value: `--<flag>` switches it on, `--no-<flag>` off.
 
 ### `bodem_place`
 
-Grondsoort (soil map), grondwaterstand GHG/GLG/GVG and grondwatertrap (model) and maaiveldhoogte in m NAP (AHN) at one address or point, and how high a building or tree stands there (gebouwhoogte: one 0.5 m cell, not its top). Soil is a map, groundwater a model, heights are measurements; none is an investigation of the spot. Drillings and wells nearby: bodem_nearby.
+Grondsoort (soil map), grondwaterstand GHG/GLG/GVG and grondwatertrap (model) and maaiveldhoogte in m NAP (AHN) at one address or point, and how high a building or tree stands there (gebouwhoogte: one 0.5 m cell, not its top). Soil is a map, groundwater a model, heights are measurements; none is an investigation of the spot. Drillings and wells nearby: bodem_nearby; fresh or salt groundwater: bodem_resistivity.
 
 ```text
 dutch-data bodem place <locatie> [flags]
@@ -202,7 +237,7 @@ dutch-data bodem place <locatie> [flags]
 
 ### `bodem_nearby`
 
-Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true, then bodem_cpt. No cone resistance or friction curves. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
+Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true, then bodem_cpt. put also lists formation resistance dossiers (FRD) in the circle. No cone resistance or friction curves. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
 
 ```text
 dutch-data bodem nearby <locatie> <soort> [flags]
@@ -249,7 +284,7 @@ dutch-data bodem drilling <bhr> [flags]
 
 ### `bodem_cpt`
 
-Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. Not hydraulic conductivity (doorlatendheid: bodem_regis), no cone resistance or friction curves.
+Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. Along a well and over time: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis), no cone resistance or friction curves.
 
 ```text
 dutch-data bodem cpt <cpt> [flags]
@@ -261,6 +296,24 @@ dutch-data bodem cpt <cpt> [flags]
 | `vanM` | `--van-m` | number, 0–200 |  | From, m below the reference point. |
 | `totM` | `--tot-m` | number, 0–200 |  | To, m below the reference point. |
 | `stapM` | `--stap-m` | number, 0.02–10 |  | Depth step in m; default gives at most 60 steps. |
+
+### `bodem_resistivity`
+
+Start here for fresh, brackish or salt groundwater (zoet, brak, zout, verzilting) and the depth where it changes. Formatieweerstand: electrical resistance in ohmm of the ground with its groundwater, measured with a geo-ohm cable along a well. Give locatie to find dossiers (FRD) near a place, or frd for the latest value per depth and its course over time. It is resistance, not conductivity (mSm is 1000/ohmm); low can be salt water or clay. Few wells have it. Not hydraulic conductivity (doorlatendheid, k-waarde, kD, weerstand c): bodem_regis.
+
+```text
+dutch-data bodem resistivity [<frd>] [flags]
+```
+
+| Parameter | CLI flag | Type | Default | Description |
+|---|---|---|---|---|
+| `frd` | `--frd` | string |  | FRD id, e.g. FRD000000000002. |
+| `locatie` | `--locatie` | string |  | Address with number, or 'lat,lon'. |
+| `straalM` | `--straal-m` | integer, 10–50000 |  | locatie: radius in m; default 5000. |
+| `limit` | `--limit` | integer, 1–50 |  | locatie: most dossiers with measurements; default 10. |
+| `van` | `--van` | string |  | frd: from, YYYY[-MM[-DD]]; also limits the trend. |
+| `tot` | `--tot` | string |  | frd: up to and including, YYYY[-MM[-DD]]; also limits the trend. |
+| `metingen` | `--metingen` | one of `laatste`, `alle` |  | frd: alle adds reeks, every measurement per depth; default laatste. |
 
 ### `bodem_geotop`
 
@@ -277,7 +330,7 @@ dutch-data bodem geotop <locatie> [flags]
 
 ### `bodem_regis`
 
-Doorlatendheid: horizontal and vertical hydraulic conductivity (kh, kv), doorlaatvermogen kD and weerstand c per hydrogeological layer (aquifer, clay) under one address or point, often hundreds of m deep. Regional model of TNO (100 m cells), not a measurement, not for one building. Not electrical conductivity (bodem_cpt): nothing on salt or fresh water. Terms: CC0 in the national register, but dinoloket.nl, which the file names, allows only personal, non-commercial use, otherwise permission of TNO. Clay, peat or sand per layer: bodem_geotop.
+Doorlatendheid: horizontal and vertical hydraulic conductivity (kh, kv), doorlaatvermogen kD and weerstand c per hydrogeological layer (aquifer, clay) under one address or point, often hundreds of m deep. Regional model of TNO (100 m cells), not a measurement, not for one building. Not electrical conductivity (bodem_cpt) and nothing on salt or fresh water (bodem_resistivity). Terms: CC0 in the national register, but dinoloket.nl, which the file names, allows only personal, non-commercial use, otherwise permission of TNO. Clay, peat or sand per layer: bodem_geotop.
 
 ```text
 dutch-data bodem regis <locatie> [flags]

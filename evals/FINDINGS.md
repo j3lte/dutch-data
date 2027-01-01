@@ -322,6 +322,36 @@ lines in the body of its skill. Tool descriptions, server instructions and skill
 - **route-248** (what is in the ground to 30 m) went to `bodem_place` in 4 of 4 runs, which reaches 1.2 m, and now goes to
   `bodem_geotop` in 4 of 4. The case accepts that tool since this change, so it is not in the soil row.
 
+### The tools `bodem_cpt`, `bodem_resistivity` and `bodem_regis`: three kinds of questions kept apart
+
+2027-01-01, the routing and trigger cases of the `bodem` skill: `main` before the three tools (`3a82cd9d`) against the code
+with all three. Haiku ran each case 3 times, Sonnet the new trigger cases twice. `bodem_cpt` is electrical and measured once
+in a CPT, `bodem_resistivity` is electrical and measured along a well over the years, `bodem_regis` is hydraulic and comes
+from a model. Of the cases outside `bodem`, only route-287 was run.
+
+| | before | with the three tools |
+| --- | --- | --- |
+| Right first tool, the 17 older soil cases (51 runs) | 47 | 47 |
+| Right first tool, the 11 new cases route-276 to 286 (33 runs) | no tool for most of them | 30 |
+| A `bodem_*` tool first, older trigger cases (33 runs) | 28 | 30 |
+| The expected tool first, new trigger cases bod-raak-12 to 17 (18 runs; Sonnet 12 runs) | no tool for most of them | 16; Sonnet 12 |
+
+- **No question on one kind of conductivity went to the tool of another.** In route-276 to 286 the wrong first calls were
+  `dutch_data_sources` (3 of 33), and in a later run of 5 per case `bodem_nearby` for route-282.
+- **route-286 (hydraulic conductivity at a point) lost nothing.** Small sets gave 9 of 13 with `bodem_resistivity` and 16 of
+  16 without it, each miss with `dutch_data_sources` first. Two rounds of 20 runs, both sides started together, gave 39 of
+  40 with it and 38 of 40 without. Thirteen runs are too few to call a loss.
+- **The opening words of a description decide.** For route-279 ("at what depth does the groundwater get salt") Haiku called
+  `bodem_resistivity` or `bodem_nearby` first in 3 of 10 runs. With a description that opens with fresh, brackish or salt
+  groundwater, and a pointer in `bodem_place`, it was 9 of 10. The skill was loaded in 1 of these 20 runs.
+- **route-282** (formation resistance dossiers within 10 km) starts with `bodem_nearby` in some runs: 2 of 5 on the last code.
+  That tool stops at 3 km, and its error names `bodem_resistivity`.
+- **route-287** (the EC of surface water, the near miss) never started with a `bodem` tool in 5 runs on the last code: 3 went
+  to the expected `overheid_search_datasets`, 1 to `dutch_data_sources` and 1 to `rws_locations`.
+- **bod-raak-16** names "the town hall of Utrecht" and no address, so the model often looks up the place first, with
+  `bodem_place` or `pdok_address`: `bodem_regis` came first in 1 of 3 runs. In 10 runs that went on to the answer, it was
+  called and used in 10 of 10. So a wrong first tool in this case says nothing about the answer, and the case stays.
+
 ## Tasks
 
 ### Stored baseline

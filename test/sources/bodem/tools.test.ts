@@ -45,9 +45,9 @@ function mcp(calls: readonly { name: string; input: Record<string, unknown> }[],
 const textOf = (r: { content: readonly unknown[] }) => (r.content as { text: string }[]).map((c) => c.text).join("\n");
 
 describe("bodem tools", () => {
-  test("is registered before overheid, with seven read-only tools, bodem_place first and every parameter described", () => {
+  test("is registered before overheid, with nine read-only tools, bodem_place first and every parameter described", () => {
     expect(sources.map((s) => s.id).slice(-3)).toEqual(["dso", "bodem", "overheid"]);
-    expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_cpt", "bodem_geotop", "bodem_regis", "bodem_pointcloud"]);
+    expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_cpt", "bodem_resistivity", "bodem_geotop", "bodem_regis", "bodem_pointcloud"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);
       const properties = Object.values(inputJsonSchema(t.parameters).properties as Record<string, { description?: string }>);
@@ -73,6 +73,9 @@ describe("bodem tools", () => {
     ["bodem_regis", { locatie: "136950,455950" }],
     ["bodem_regis", { locatie: "Dam 1, Amsterdam", diepteM: 1600 }],
     ["bodem_geotop", { locatie: "Dam 1, Amsterdam", diepteM: 160 }],
+    ["bodem_resistivity", { frd: "FRD000000000002" }],
+    ["bodem_resistivity", { frd: "FRD000000000002", van: "2020", tot: "2025", metingen: "alle" }],
+    ["bodem_resistivity", { locatie: "53.294754,5.047524", straalM: 50_000, limit: 50 }],
   ])("%s takes the documented %o", (name, input) => expect(decodes(name, input)).toBe(true));
 
   test.each([
@@ -99,6 +102,9 @@ describe("bodem tools", () => {
     ["bodem_regis", {}],
     ["bodem_regis", { locatie: "136950,455950", diepteM: 0 }],
     ["bodem_regis", { locatie: "136950,455950", diepteM: 1601 }],
+    ["bodem_resistivity", { locatie: "52.09,5.12", straalM: 50_001 }],
+    ["bodem_resistivity", { locatie: "52.09,5.12", limit: 51 }],
+    ["bodem_resistivity", { frd: "FRD000000000002", metingen: "eerste" }],
   ])("%s refuses %o", (name, input) => expect(decodes(name, input)).toBe(false));
 
   // the terms of TNO differ from the other tools: they are known before the call
@@ -142,6 +148,14 @@ describe("bodem tools", () => {
     expect(textOf(results[1] as never)).toContain("between 1 and 1600");
   });
 
+  // electrical and hydraulic conductivity are told apart before the call
+  test("bodem_resistivity says electrical resistance, not hydraulic conductivity, and names its defaults", () => {
+    const frd = tool("bodem_resistivity");
+    for (const part of ["electrical resistance", "not conductivity", "Not hydraulic conductivity (doorlatendheid, k-waarde, kD"]) expect(frd.description).toContain(part);
+    const schema = JSON.stringify(inputJsonSchema(frd.parameters));
+    for (const part of ["default 5000", "default 10", "default laatste", "also limits the trend"]) expect(schema).toContain(part);
+  });
+
   // maand allows 600 rows, so only dag limits a normal range
   test("per says the row cap of dag, not that maand needs a short range", () => {
     const groundwater = source.tools.find((t) => t.name === "bodem_groundwater") as ToolDef;
@@ -152,7 +166,7 @@ describe("bodem tools", () => {
 
   test("over MCP: lists the tools and answers", async () => {
     const { names, results } = await mcp([{ name: "bodem_nearby", input: near }], found);
-    expect(names).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_cpt", "bodem_geotop", "bodem_regis", "bodem_pointcloud"]);
+    expect(names).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_cpt", "bodem_resistivity", "bodem_geotop", "bodem_regis", "bodem_pointcloud"]);
     expect(results[0]?.isError).toBeFalsy();
     expect(textOf(results[0] as never)).toContain("CPT000000000001");
   });

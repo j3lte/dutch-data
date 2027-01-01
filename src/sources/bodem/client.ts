@@ -11,6 +11,10 @@ const LOC_CALLER: PdokCaller = { source: SOURCE, breakerKey: "bodem-loc" };
 export const BRO_BREAKER = "bodem-bro";
 /** The PDOK OGC API with groundwater wells, tubes and series. */
 export const WELLS_BREAKER = "bodem-wells";
+/** The check of BRO for formation resistance dossiers newer than the index: optional, so its failures cut off only itself. */
+export const FRD_IDS_BREAKER = "bodem-frd-ids";
+/** The PDOK record of the well of a formation resistance dossier: optional too, and the dossier is given without it. */
+export const FRD_WELL_BREAKER = "bodem-frd-well";
 /** The PDOK WMS maps (soil, groundwater model, AHN): their outage does not stop the BRO tools. */
 export const MAPS_BREAKER = "bodem-kaart";
 /** The download server of the AHN (basisdata.nl). */

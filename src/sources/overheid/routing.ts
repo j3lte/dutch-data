@@ -489,8 +489,9 @@ function mapSearchTip(m: Match, ws: readonly string[]): string | undefined {
 }
 
 /** The example of the tool that the question's words are about, or the first one. */
-function exampleFor({ bron, op }: Match, voorbeelden: readonly string[]): string | undefined {
-  const about = bron.skill?.voorbeeldBij?.find((r) => r.trefwoorden.some((k) => op.includes(k)));
+function exampleFor({ bron, op }: Match, voorbeelden: readonly string[], ws: readonly string[]): string | undefined {
+  const tokens = new Set(ws.flatMap((w) => toWord(w).parts));
+  const about = bron.skill?.voorbeeldBij?.find((r) => r.trefwoorden.some((k) => op.includes(k)) && (r.bij?.some((k) => tokens.has(k)) ?? true));
   return (about && voorbeelden.find((v) => v.startsWith(`${about.tool}:`))) ?? voorbeelden[0];
 }
 
@@ -503,7 +504,7 @@ function topTip(top: Match | undefined, ws: readonly string[], config: Config): 
   const skill = skillHere(bron, config);
   if (skill && !SKILL_NOT_PRIMARY.has(bron.id)) {
     const words = ws.filter((t) => !YEAR.test(t)).join(" ") || "<woorden>";
-    const example = exampleFor(top, skill.voorbeelden)?.replace("<woorden>", words);
+    const example = exampleFor(top, skill.voorbeelden, ws)?.replace("<woorden>", words);
     return `Gedekt door skill ${skill.naam} (tools ${skill.tools})${example ? `: ${example}` : ""}`;
   }
   const map = mapTopicTip(top) ?? mapSearchTip(top, ws);

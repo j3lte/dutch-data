@@ -311,4 +311,23 @@ export const cases: LiveCase[] = [
       assert(status.every((s) => s === 403), `the server answers ${status.join()}`);
     },
   },
+  {
+    // FRD000000000002 has been measured since 2000; older values of a series do not change
+    name: "formation resistance: one dossier, fresh above salt",
+    async run() {
+      const r = await call("bodem_resistivity", { frd: "FRD000000000002" });
+      assert(r.gmw === "GMW000000106285" && r.referentie === "NAP", `${r.gmw} ${r.referentie}`);
+      assert(r.aantalMetingen >= 46 && r.diepten.length >= 13, `${r.aantalMetingen} measurements, ${r.diepten.length} depths`);
+      const [top, bottom] = [r.diepten[0], r.diepten.at(-1)];
+      assert(top.hoogteM > bottom.hoogteM && top.ohmm > 10 * bottom.ohmm, JSON.stringify([top, bottom]));
+    },
+  },
+  {
+    name: "formation resistance: dossiers near a well, and the owners' lists answer",
+    async run() {
+      const r = await call("bodem_resistivity", { locatie: "53.294754,5.047524", straalM: 100 });
+      assert(r.dossiers[0]?.frd === "FRD000000000002", JSON.stringify(r.dossiers));
+      assert(!r.opmerkingen.some((n: string) => n.startsWith("BRO could not be asked")), r.opmerkingen.join(" "));
+    },
+  },
 ];

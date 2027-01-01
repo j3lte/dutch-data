@@ -10,6 +10,7 @@ import { metres } from "../../lib/geo.ts";
 import type { Punt } from "../shared/point.ts";
 import { conductiveCpts, MAX_DEPTH_M, objectUrl, REGISTERS, searchCircle } from "./bro.ts";
 import { BRON_BRO, placeIn } from "./client.ts";
+import { dossiersInCircle, FrdIndex, type ListedDossier } from "./frd-index.ts";
 import { NOTE_IMBRO_A, type BroObject, type Register } from "./objects.ts";
 import type { BodemFn } from "./types.ts";
 import { wellsNear, type WellsAnswer } from "./wells.ts";
@@ -59,8 +60,8 @@ export interface NearbyResult {
   bron: string;
 }
 
-/** A put answer is the wells answer at the place found. */
-export type PutResult = Omit<WellsAnswer, "punt"> & { locatie: string; punt: Punt; soort: "put" };
+/** A put answer is the wells answer at the place found, with the formation resistance dossiers in the circle. */
+export type PutResult = Omit<WellsAnswer, "punt"> & { locatie: string; punt: Punt; soort: "put"; formatieweerstand?: ListedDossier[] };
 
 const RADIUS_M = 500;
 /** Monitoring wells lie further apart than investigations. */
@@ -264,9 +265,11 @@ function checkParameters(input: NearbyInput): void {
 
 function checkConductive(input: NearbyInput): void {
   if (input.geleidbaarheid) {
-    if (input.soort !== "sondering") throw inputError(`geleidbaarheid does not apply to soort=${input.soort}`, "Electrical conductivity is measured with a CPT: use soort=sondering.");
-  } else if ((input.straalM ?? 0) > MOST_RADIUS_M)
-    throw inputError(`straalM is at most ${MOST_RADIUS_M}`, `Only with soort=sondering geleidbaarheid=true is up to ${MOST_CONDUCTIVE_RADIUS_M} allowed.`);
+    if (input.soort !== "sondering") throw inputError(`geleidbaarheid does not apply to soort=${input.soort}`, "Electrical conductivity is measured with a CPT: use soort=sondering. bodem_resistivity has the electrical resistance along wells.");
+  } else if ((input.straalM ?? 0) > MOST_RADIUS_M) {
+    const frd = input.soort === "put" ? " Wells with a formation resistance dossier (FRD) in a larger circle: bodem_resistivity." : "";
+    throw inputError(`straalM is at most ${MOST_RADIUS_M}`, `Only with soort=sondering geleidbaarheid=true is up to ${MOST_CONDUCTIVE_RADIUS_M} allowed.${frd}`);
+  }
 }
 
 const searchOf = Effect.fn("bodem.nearbySearch")(function* (input: NearbyInput, straalM: number): BodemFn<Search & { naam: string; notes: string[] }> {
@@ -279,8 +282,10 @@ const searchOf = Effect.fn("bodem.nearbySearch")(function* (input: NearbyInput, 
 const nearbyWells = Effect.fn("bodem.nearbyWells")(function* (input: NearbyInput, straalM: number): BodemFn<PutResult> {
   const place = yield* placeIn(input.locatie);
   const found = yield* wellsNear({ punt: place.punt, straalM, reeksVanaf: input.reeksVanaf, limit: input.limit });
-  const opmerkingen = [...place.notes, ...(found.opmerkingen ?? [])];
-  return { ...found, locatie: place.naam, punt: place.punt, soort: "put", ...(opmerkingen.length ? { opmerkingen } : {}) };
+  // from the index that comes with the tool: no request
+  const frd = dossiersInCircle(yield* FrdIndex, place.punt, straalM);
+  const opmerkingen = [...place.notes, ...(found.opmerkingen ?? []), ...(frd ? [frd.note] : [])];
+  return { ...found, locatie: place.naam, punt: place.punt, soort: "put", ...(frd ? { formatieweerstand: frd.formatieweerstand } : {}), ...(opmerkingen.length ? { opmerkingen } : {}) };
 });
 
 function newestOf(hits: readonly Hit[]): string | undefined {

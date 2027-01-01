@@ -45,8 +45,11 @@ export interface Bron {
     naam: string;
     tools: string;
     voorbeelden: string[];
-    /** The tool whose example the advice gives when one of these words counted, instead of the first example. */
-    voorbeeldBij?: readonly { tool: string; trefwoorden: readonly string[] }[];
+    /**
+     * The tool whose example the advice gives when one of these words counted, instead of the first example. With `bij`,
+     * one of those single words must be in the question too.
+     */
+    voorbeeldBij?: readonly { tool: string; trefwoorden: readonly string[]; bij?: readonly string[] }[];
   };
   api: { type: string; basis: string; docs?: string; sleutel: string; voorbeeld?: string };
   /** data.overheid.nl organization slug, when the catalog mirrors this source's datasets */
@@ -123,6 +126,18 @@ const PUBLICATIES = {
     "event permits", "official announcements", "official publications", "government gazette", "municipal gazette", "traffic decision",
     "traffic decisions", "vergunningen in de buurt", "omgevingsvergunningen in de buurt", "official announcement", "official publication",
   ],
+};
+const RAAD = {
+  trefwoorden: ["gemeenteraad", "raadsvoorstel", "raadsinformatie", "raadsvergadering", "raadsleden", "raadsbesluit", "statenvergadering", "provinciale staten", "waterschap", "wethouder", "openbesluitvorming", "motie", "amendement", "raadsvragen", "commissievergadering"],
+  heleWoorden: ["city council", "municipal council", "town council", "provincial council", "council meeting", "council meetings", "council documents", "council proposal", "council proposals", "councillor", "councillors", "alderman", "aldermen", "water board", "water boards", "council document"],
+};
+const EERSTE_KAMER = {
+  trefwoorden: ["eerste kamer", "senaat", "senator", "senatoren", "eerstekamer"],
+  heleWoorden: ["senate", "dutch senate", "senators", "upper house"],
+};
+const AANBESTEDINGEN = {
+  trefwoorden: ["aanbesteding", "aanbestedingen", "tender", "tenders", "tenderned", "overheidsopdracht", "overheidsopdrachten", "gunning", "inkoop"],
+  heleWoorden: ["public tender", "public tenders", "procurement", "public procurement", "contract notice", "contract notices", "government contracts", "government contract"],
 };
 const words = (b: { trefwoorden: readonly string[]; heleWoorden: readonly string[] }) => [...b.trefwoorden, ...b.heleWoorden];
 
@@ -211,9 +226,10 @@ const ELDERS = [
 const HINDER_DUBBELZINNIG = new Set([
   "court", "courts", "motion", "dossier", "commissie", "partij", "publicatie", "provinciaal", "officiele", "official publication", "official publications",
 ]);
+const SAID_RULED_OR_PUBLISHED = [...ELDERS, ...words(WETTEN), ...words(PUBLICATIES)].filter((w) => !HINDER_DUBBELZINNIG.has(w));
 // a disruption hinders the trains, and does not make them a nuisance
 const HINDER_ANDERS = [
-  ...[...ELDERS, ...words(WETTEN), ...words(PUBLICATIES)].filter((w) => !HINDER_DUBBELZINNIG.has(w)),
+  ...SAID_RULED_OR_PUBLISHED,
   "in court", "motion on", "motion about", "bw", "wetboek", "besluiten", "regelingen", "raad", "gemeenteraad", "politie", "police",
   "storing", "werkzaamheden",
 ];
@@ -222,6 +238,10 @@ const HINDER_ANDERS = [
 // it takes an amount beside the verb ("hoeveel kreeg", "geld van het Rijk") and somebody who receives it
 const FROM_STATE = ["from the state", "from the government", "from the central government", "from the national government"];
 const VAN_HET_RIJK = ["van het rijk", ...FROM_STATE];
+const RIJKSFINANCIEN = {
+  trefwoorden: ["rijksbegroting", "rijksuitgaven", "suppletoire", "rijksfinancien", "miljoenennota", "begrotingsstaat", "budgettaire", "subsidie", "subsidies", "subsidieontvanger", "financiele instrumenten", "ontvanger", "begroting", "fiscale regeling", "fiscale regelingen", "zbo", "zelfstandig bestuursorgaan", "zelfstandige bestuursorganen"],
+  heleWoorden: ["national budget", "government budget", "state budget", "central government budget", "budget of the ministry", "government spending", "government expenditure", "subsidy", "subsidy recipients", "subsidy recipient", ...VAN_HET_RIJK],
+};
 const KRIJGT = ["kreeg", "kregen", "krijgt", "krijgen", "ontving", "ontvingen", "ontvangt", "ontvangen"];
 const BEDRAG = [
   ...["hoeveel", "wat", "geld", "euro", "bedrag", "bedragen", "bijdrage", "bijdragen", "steun"].flatMap((a) =>
@@ -263,13 +283,34 @@ const LIES_UNDER = ["zit er onder", "zitten er onder", "ligt er onder", "liggen 
 const CONDUCTIVITY = ["elektrische geleidbaarheid", "electrical conductivity"];
 /** What conducts is then the ground, also when a place beside it is named after a river. */
 const THE_GROUND = ["bodem", "ondergrond", "grond", "grondwater", "sondering", "sonderingen", "cpt", "cpts", "soil", "subsurface", "subsoil", "ground", "groundwater"];
+/** Fresh or salt groundwater, or how it gets salt. */
+const SALT_GROUNDWATER = [
+  "verzilting", "salinisation", "salinization", "grondwater zout", "grondwater zoet", "grondwater brak", "zout grondwater", "zoute grondwater", "zoet grondwater", "zoete grondwater", "brak grondwater", "brakke grondwater",
+  "salt groundwater", "salty groundwater", "saline groundwater", "fresh groundwater", "brackish groundwater", "groundwater salinity", "salinity of the groundwater", "salinity of the aquifer", "salinity of the aquifers",
+  "zoet zout grensvlak", "zoet-zout grensvlak", "zoet-zoutgrens", "zoet-zoutgrensvlak",
+  "grondwaterverzilting", "zoetwaterlens", "zoetwaterlenzen", "saltwater intrusion", "salt water intrusion", "freshwater lens", "freshwater lenses",
+];
+/** The formation resistance measurement by name, every form written out: no prefix matches these. */
+const RESISTANCE_NAMES = [
+  "formatieweerstand", "formatieweerstanden", "formatieweerstandonderzoek", "formatieweerstandonderzoeken", "formatieweerstandsonderzoek", "formatieweerstandsonderzoeken", "formatieweerstanddossier", "formatieweerstanddossiers",
+  "formation resistance", "formation resistances", "geo-ohmkabel", "geo-ohmkabels", "geo-ohm cable", "geo-ohm cables",
+];
+/** Measured along a well, over the years: bodem_resistivity. */
+const FORMATION_RESISTANCE = [...RESISTANCE_NAMES, ...SALT_GROUNDWATER];
 /** Heat, or a metal: another conductivity, in the ground too. */
 const OTHER_CONDUCTIVITY = ["warmte", "thermische", "thermal", "koper", "copper", "metaal", "metalen", "metal", "metals"];
-/** What conducts is then not the ground. */
+/** What conducts, or what gets salt, is then not the ground. */
 const NOT_THE_GROUND = [
   "beton", "staal", "aluminium", "concrete", "steel", "aluminum", "lake", "lakes",
   "oppervlaktewater", "zeewater", "drinkwater", "kraanwater", "zwemwater", "regenwater", "afvalwater", "rivier", "kanaal", "sloot", "rijn", "maas", "waal", "ijssel", "ijsselmeer", "waterkwaliteit",
   "surface water", "sea water", "seawater", "drinking water", "tap water", "river", "rhine", "meuse", "canal", "water quality",
+];
+/** Surface water that gets salt, besides what `NOT_THE_GROUND` names. Sluis, Beek and Port Zelande are places: those words only in a phrase. */
+const SALT_SURFACE_WATER = [
+  "rivieren", "rivers", "kanalen", "canals", "sloten", "ditches", "meren", "zee", "sea", "estuarium", "estuary", "boezem", "rivierwater", "rijnwater", "maaswater", "boezemwater", "rivierafvoer", "zeesluis", "waterstand", "waterstanden",
+  "markermeer", "haringvliet", "noordzeekanaal", "rijnkanaal", "waterweg", "lek", "westerschelde", "oosterschelde", "waddenzee", "noordzee", "grevelingenmeer", "volkerak",
+  "inlaatwater", "polderwater", "de sluis", "een sluis", "sluizen", "de haven", "een haven", "haven van", "havens", "de beek", "een beek", "beken", "de plas", "een plas", "plassen", "de vaart", "een vaart", "vaarten",
+  "schelde", "hollands diep", "veerse meer", "lauwersmeer", "estuaries", "the lock", "a lock", "locks", "the port", "a port", "port of", "harbour", "stream", "streams", "pond", "ponds", "waterway", "waterways", "scheldt",
 ];
 const PRICE = ["price", "prices", "prijs", "prijzen", "hectare"];
 const PIPES = ["kabel", "kabels", "leidingen", "cables"];
@@ -327,6 +368,14 @@ const BOUGHT_OR_WRITTEN = [
   ...PAPERS, "tender", "tenders", "tenderned", "procurement", "inkoop", "contract", "contracts", "octrooi", "octrooien", "patent", "patents", "patenten", "patentaanvraag", "kamerbrief", "kamerbrieven", "kamerstuk", "kamerstukken", "parliament",
   "woo", "algoritme", "algoritmes", "algoritmeregister", "algorithm", "algorithms", "subsidie", "subsidies",
 ];
+/**
+ * Beside these, salt groundwater is the subject of politics, a purchase, a ruling, money or another source's figures. Not
+ * "dossier": the measurements are in dossiers too.
+ */
+const TALKED_ABOUT = [
+  ...SAID_RULED_OR_PUBLISHED, ...words(RAAD), ...words(EERSTE_KAMER), ...words(RIJKSFINANCIEN), ...words(AANBESTEDINGEN), ...BOUGHT_OR_WRITTEN, ...RULINGS_AND_LAWS,
+  "commissie", "motion", "council", "gemeenteraden", "waterschappen", "wethouders", "wetsvoorstellen", "omgevingsvisie", "omgevingsvisies", "waterschapsverordening", "cbs", "statistiek", "statistics", "knmi", "neerslag", "neerslagtekort", "rainfall", "raad van state",
+];
 /** What a plan or permit allows is a rule. */
 const PLAN = [
   "omgevingswet", "omgevingsplan", "omgevingsplannen", "omgevingsverordening", "bestemmingsplan", "bestemmingsplannen", "bouwhoogte", "goothoogte", "zoning plan", "vergunning", "vergunningen", "omgevingsvergunning", "omgevingsvergunningen", "permit", "permits",
@@ -341,10 +390,13 @@ const GROUND_MODEL = [
 const AQUIFERS = [
   "watervoerend pakket", "watervoerende pakket", "watervoerende pakketten", "watervoerende laag", "watervoerende lagen", "waterscheidende laag", "waterscheidende lagen", "aquifer", "aquifers", "aquitard", "aquitards",
 ];
-/** Beside an aquifer: what the water in it is like, which no model of `bodem` knows. */
+/** What the groundwater is like, which the models do not know and bodem_resistivity measures. */
 const SALT_OR_FRESH = [
-  "ec", "ec-waarde", "zout", "zoute", "zoutwater", "zoet", "zoete", "zoetwater", "brak", "brakke", "verzilting", "salt", "saltwater", "saline", "salinity", "fresh", "freshwater", "brackish",
+  "ec", "zout", "zoute", "zouter", "zoutwater", "zoutgehalte", "chloride", "zoet", "zoete", "zoetwater", "brak", "brakke", "verzilt", "verzilten", "chloridegehalte",
+  "salt", "salty", "saltier", "saltwater", "saline", "salinity", "fresh", "freshwater", "brackish", ...SALT_GROUNDWATER.filter((w) => !w.includes(" ")),
 ];
+/** Beside a word of `SALT_OR_FRESH` these ask what the water in the ground is like. */
+const WATER_IN_THE_GROUND = ["grondwater", "groundwater", ...AQUIFERS];
 /** How well water flows through the layers: REGIS II. Not the electrical kind: "conductivity" and "geleidbaarheid" alone say too little. */
 const HYDRAULIC = [
   ...AQUIFERS, "doorlaatvermogen", "doorlaatfactor", "kd-waarde", "kd-waarden", "kh en kv", "kh and kv", "hydraulic conductivity", "hydraulic conductivities", "hydraulische geleidbaarheid", "weerstand in dagen", "resistance in days", "regis ii", "regis-ii",
@@ -358,6 +410,10 @@ const PERMEABLE = [
 const HYDRAULIC_LOOSE = [
   "k-waarde", "k-waarden", "c-waarde", "c-waarden", "hydraulic resistance", "hydraulische weerstand", "scheidende laag", "scheidende lagen",
 ];
+/** How well water flows, said without naming an aquifer: also beside salt or fresh this is about REGIS II. */
+const FLOW = [...HYDRAULIC.filter((w) => !AQUIFERS.includes(w)), ...PERMEABLE, ...HYDRAULIC_LOOSE];
+/** Holes in the ground that are named as such: bodem_nearby finds them. */
+const HOLES = ["boringen", "grondboring", "grondboringen", "sondering", "sonderingen", "drillings", "cpt", "cpts", "cone penetration"];
 /** Words that say that the question is about the ground. */
 const IN_THE_GROUND = [
   ...HYDRAULIC, ...LAYERS, "ondergrond", "bodem", "grond", "grondwater", "pakket", "pakketten", "deklaag", "zand", "klei", "veen", "zandgrond", "kleigrond", "veengrond", "diepte",
@@ -520,7 +576,7 @@ export const BRONNEN: readonly Bron[] = [
     id: "bodem",
     naam: "BRO (ondergrond)",
     beheerder: "TNO Geologische Dienst Nederland",
-    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT, sommige met de elektrische geleidbaarheid over de diepte) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, de lagen van het 3D-model GeoTOP, en per laag hoe goed die water doorlaat (doorlatendheid, kD, weerstand; model REGIS II). Geen advies over fundering, bouwen of verontreiniging.",
+    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT, sommige met de elektrische geleidbaarheid over de diepte) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, de lagen van het 3D-model GeoTOP, per laag hoe goed die water doorlaat (doorlatendheid, kD, weerstand; model REGIS II), en formatieweerstandonderzoek (elektrische weerstand over de diepte langs een put, voor zoet of zout grondwater). Geen advies over fundering, bouwen of verontreiniging.",
     trefwoorden: [
       "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
       "in de grond", "onder de grond", "voor ondergrond", ...WHICH_GROUND, "what is underground",
@@ -534,12 +590,12 @@ export const BRONNEN: readonly Bron[] = [
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
       "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT, ...POINTS,
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
-      "water table", "cone penetration", ...CONDUCTIVITY, "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
+      "water table", "cone penetration", ...CONDUCTIVITY, ...FORMATION_RESISTANCE.filter((w) => w.includes(" ")), "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
       ...[...LAYERS, ...GROUND_MODEL, ...HYDRAULIC, ...HYDRAULIC_LOOSE, ...PERMEABLE].filter((w) => w.includes(" ")),
     ],
     // the bare words "bodem", "grond", "ground" and "peil" are the start of these and say too little
     heleWoorden: [
-      "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", ...SOILS, "soil",
+      "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", ...FORMATION_RESISTANCE.filter((w) => !w.includes(" ")), ...SOILS, "soil",
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "geleidbaarheid", "bodemgeleidbaarheid", "maaiveldhoogtes", "ahn", "elevation",
       // as written only: loose, "gebouwhoogte" would match every "gebouw"
@@ -571,8 +627,15 @@ export const BRONNEN: readonly Bron[] = [
       // paint goes on in "grondlagen" too
       { trefwoorden: ["grondlaag", "grondlagen"], bij: ["verf", "verven", "muurverf", "grondverf", "acrylverf", "olieverf", "lak", "lakken", "lakwerk", "latex", "canvas", "schilder", "schilderwerk", "schilderen", "schilderij", "schilderijen", "primer", "kozijn", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
-      { trefwoorden: AQUIFERS, bij: SALT_OR_FRESH, behalve: [...HYDRAULIC.filter((w) => !AQUIFERS.includes(w)), ...PERMEABLE] },
+      // salt groundwater as a subject of papers, money, plans or pollution is for those sources; beside papers and money "grondwater" alone still counts
+      { trefwoorden: SALT_GROUNDWATER, bij: [...TALKED_ABOUT, ...PLAN, ...POLLUTION, "kwaliteit", "quality"] },
+      // the name of the measurement is hardly ever said of anything else: a water board or a source beside it changes nothing
+      { trefwoorden: RESISTANCE_NAMES, bij: [...BOUGHT_OR_WRITTEN, ...RULINGS_AND_LAWS] },
       { trefwoorden: [...CONDUCTIVITY, "geleidbaarheid"], bij: NOT_THE_GROUND, behalve: THE_GROUND },
+      // the sea, a river or a lake that gets salt is a matter of surface water
+      { trefwoorden: ["verzilting", "salinisation", "salinization", "saltwater intrusion", "salt water intrusion"], bij: [...NOT_THE_GROUND, ...SALT_SURFACE_WATER], behalve: THE_GROUND },
+      // not the two with "intrusion": they say "water" themselves
+      { trefwoorden: ["verzilting", "salinisation", "salinization"], bij: ["water"], behalve: THE_GROUND },
       { trefwoorden: ["geleidbaarheid"], bij: OTHER_CONDUCTIVITY },
       // "electrical" is said: heat or a metal beside the soil is then another part of the question
       { trefwoorden: CONDUCTIVITY, bij: OTHER_CONDUCTIVITY, behalve: ["bodem", "ondergrond", "sondering", "sonderingen", "soil", "subsurface", "subsoil"] },
@@ -614,11 +677,18 @@ export const BRONNEN: readonly Bron[] = [
     ],
     api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc and https://www.dinodata.nl/opendap/REGIS/REGIS.nc (GeoTOP and REGIS II, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
     geverifieerd: "live",
-    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen (ook alleen die met elektrische geleidbaarheid) of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_cpt: elektrische geleidbaarheid over de diepte van één sondering", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_regis: doorlatendheid (kh, kv), kD en weerstand c per laag volgens het model REGIS II van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"],
-      // the first that fits: how high the groundwater is, then measurements, whatever layer they are in, then the models
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen (ook alleen die met elektrische geleidbaarheid) of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_cpt: elektrische geleidbaarheid over de diepte van één sondering", "bodem_resistivity: formatieweerstand op diepte langs een peilput, door de jaren heen (zoet, brak of zout grondwater)", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_regis: doorlatendheid (kh, kv), kD en weerstand c per laag volgens het model REGIS II van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"],
+      // the first that fits: formation resistance by name; drillings, CPTs, flow or GeoTOP beside salt or fresh; fresh or
+      // salt; how high the groundwater is; then measurements, whatever layer they are in, then the models
       voorbeeldBij: [
+        { tool: "bodem_resistivity", trefwoorden: RESISTANCE_NAMES },
+        { tool: "bodem_nearby", trefwoorden: HOLES, bij: SALT_OR_FRESH },
+        { tool: "bodem_regis", trefwoorden: FLOW, bij: SALT_OR_FRESH },
+        { tool: "bodem_geotop", trefwoorden: ["geotop"], bij: SALT_OR_FRESH },
+        { tool: "bodem_resistivity", trefwoorden: SALT_GROUNDWATER },
+        { tool: "bodem_resistivity", trefwoorden: WATER_IN_THE_GROUND, bij: SALT_OR_FRESH },
         { tool: "bodem_place", trefwoorden: ["onder de grond", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "hoe diep is het grondwater", "hoe diep zit het grondwater", "groundwater level", "groundwater levels", "water table"] },
-        { tool: "bodem_nearby", trefwoorden: ["peilbuis", "peilbuizen", "boringen", "grondboring", "grondboringen", "sondering", "sonderingen", "drillings", "cpt", "cpts", "cone penetration", "monitoring well", "monitoring wells", ...CONDUCTIVITY] },
+        { tool: "bodem_nearby", trefwoorden: [...HOLES, "peilbuis", "peilbuizen", "monitoring well", "monitoring wells", ...CONDUCTIVITY] },
         // the hydraulic kind has to say so; "geleidbaarheid" alone is the electrical one
         { tool: "bodem_regis", trefwoorden: ["hydraulische geleidbaarheid"] },
         { tool: "bodem_nearby", trefwoorden: ["geleidbaarheid", "bodemgeleidbaarheid"] },
@@ -755,6 +825,8 @@ export const BRONNEN: readonly Bron[] = [
         trefwoorden: ["water", "waterstand", "waterstanden", "waterhoogte", "waterpeil", "watertemperatuur", "waterkwaliteit", "waterinfo"],
         bij: ["water board", "water boards"],
       },
+      // the water in an aquifer is groundwater; how clean it is, bodem does not know
+      { trefwoorden: ["water"], bij: AQUIFERS, behalve: [...POLLUTION, "kwaliteit", "quality"] },
     ],
     heleWoorden: ["water", "water level", "water levels", "tide", "tides", "high tide", "low tide", "river discharge", "wave height", "water temperature", "water quality", "temperatuur van het water", "temperature of the water"],
     skill: { naam: "rws", tools: "rws_*", voorbeelden: ["meting, reeks of verwachting voor '<woorden>' (waterstand, afvoer, golven, temperatuur)", "waterstand nu (bv. Lobith)", "verwachte waterstand en getij (bv. Hoek van Holland)"] },
@@ -876,8 +948,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "OpenBesluitvorming (Open Raadsinformatie)",
     beheerder: "Ontola (OpenBesluitvorming), opvolger van Open Raadsinformatie (Open State Foundation / VNG)",
     wat: "Raads-, Staten- en waterschapsdocumenten: vergaderingen, agenda's, moties, raadsvoorstellen, notulen; ~6,6 mln documenten van 309 gemeenten, 8 provincies en 13 waterschappen, volledige tekst.",
-    trefwoorden: ["gemeenteraad", "raadsvoorstel", "raadsinformatie", "raadsvergadering", "raadsleden", "raadsbesluit", "statenvergadering", "provinciale staten", "waterschap", "wethouder", "openbesluitvorming", "motie", "amendement", "raadsvragen", "commissievergadering"],
-    heleWoorden: ["city council", "municipal council", "town council", "provincial council", "council meeting", "council meetings", "council documents", "council proposal", "council proposals", "councillor", "councillors", "alderman", "aldermen", "water board", "water boards", "council document"],
+    trefwoorden: RAAD.trefwoorden,
+    heleWoorden: RAAD.heleWoorden,
     skill: { naam: "raadsinformatie", tools: "raad_*", voorbeelden: ["raadsdocumenten, agenda's en moties over '<woorden>' in een gemeente, provincie of waterschap", "wat besloot of besprak de gemeenteraad van Utrecht over warmtenet", "uitkomst en stemmen per fractie van een motie (bv. Houten)", "welke raden dekt OpenBesluitvorming en hoe actueel (raad_sources)"] },
     api: {
       type: "REST JSON",
@@ -894,8 +966,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "Eerste Kamer",
     beheerder: "Eerste Kamer der Staten-Generaal",
     wat: "Kamerstukken I, Handelingen I en brieven aan de Eerste Kamer (volledige tekst via officiële publicaties). Geen open data-API voor EK-stemmingen, -agenda of -samenstelling: alleen HTML op eerstekamer.nl (/stemmingen_per_vergaderdag, /stemmingen_fractiegewijs, /wetsvoorstel/<nr>); het Tweede Kamer-gegevensmagazijn kent senatoren alleen als Persoon (Functie Eerste Kamerlid) zonder EK-fractie.",
-    trefwoorden: ["eerste kamer", "senaat", "senator", "senatoren", "eerstekamer"],
-    heleWoorden: ["senate", "dutch senate", "senators", "upper house"],
+    trefwoorden: EERSTE_KAMER.trefwoorden,
+    heleWoorden: EERSTE_KAMER.heleWoorden,
     skill: { naam: "tweede-kamer", tools: "tk_*", voorbeelden: ["volledige tekst doorzoeken op '<woorden>' met kamer = Eerste Kamer (EK)", "dossier van een wetsvoorstel (Tweede Kamer-kant)"] },
     api: {
       type: "SRU 2.0 (XML/JSON)",
@@ -929,8 +1001,8 @@ export const BRONNEN: readonly Bron[] = [
     naam: "TenderNed aanbestedingen",
     beheerder: "PIANOo / Ministerie van Economische Zaken",
     wat: "Aankondigingen van overheidsopdrachten (aanbestedingen, gunningen, rectificaties) van alle aanbestedende diensten: opdrachtgever, procedure, type opdracht, sluitingsdatum, Europees of nationaal.",
-    trefwoorden: ["aanbesteding", "aanbestedingen", "tender", "tenders", "tenderned", "overheidsopdracht", "overheidsopdrachten", "gunning", "inkoop"],
-    heleWoorden: ["public tender", "public tenders", "procurement", "public procurement", "contract notice", "contract notices", "government contracts", "government contract"],
+    trefwoorden: AANBESTEDINGEN.trefwoorden,
+    heleWoorden: AANBESTEDINGEN.heleWoorden,
     skill: { naam: "tenderned", tools: "tenderned_*", voorbeelden: ["openstaande aanbestedingen over '<woorden>' (bv. software, wegenonderhoud)", "aanbestedingen van een opdrachtgever (bv. gemeente Utrecht)", "aantal Europese aanbestedingen per jaar of CPV-code"] },
     api: {
       type: "REST JSON (Spring pages)",
@@ -965,9 +1037,11 @@ export const BRONNEN: readonly Bron[] = [
     naam: "Rijksfinanciën (begrotingen en uitgaven)",
     beheerder: "Ministerie van Financiën",
     wat: "Rijksbegroting en jaarverslagen per hoofdstuk/artikel (budgettaire tabellen), financiële instrumenten (wie kreeg hoeveel subsidie, bijdrage of lening), fiscale regelingen, zbo's.",
-    trefwoorden: ["rijksbegroting", "rijksuitgaven", "suppletoire", "rijksfinancien", "miljoenennota", "begrotingsstaat", "budgettaire", "subsidie", "subsidies", "subsidieontvanger", "financiële instrumenten", "ontvanger", "begroting", "fiscale regeling", "fiscale regelingen", "zbo", "zelfstandig bestuursorgaan", "zelfstandige bestuursorganen"],
-    heleWoorden: ["national budget", "government budget", "state budget", "central government budget", "budget of the ministry", "government spending", "government expenditure", "subsidy", "subsidy recipients", "subsidy recipient", ...VAN_HET_RIJK],
+    trefwoorden: RIJKSFINANCIEN.trefwoorden,
+    heleWoorden: RIJKSFINANCIEN.heleWoorden,
     tellenNiet: [
+      // what banks and investors trade in, not what a ministry pays with
+      { trefwoorden: ["financiele instrumenten"], bij: ["bank", "banken", "beurs", "beleggen", "beleggers", "handelen", "toezicht", "afm", "dnb", "wft"], behalve: ["ministerie", "ministeries", "ministry", "rijk", "begroting", "subsidie", "subsidies"] },
       { trefwoorden: VAN_HET_RIJK, zonder: BEDRAG },
       { trefwoorden: VAN_HET_RIJK, zonder: ONTVANGST },
       { trefwoorden: VAN_HET_RIJK, bij: GELD_ANDERS },

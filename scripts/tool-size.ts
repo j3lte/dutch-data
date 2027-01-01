@@ -79,7 +79,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // raised 2026-12-30: bodem_pointcloud, the download links of the AHN laser points (#220)
   // raised 2027-01-01: bodem_cpt, and the search for CPTs with electrical conductivity in bodem_nearby (#224)
   // raised 2027-01-01: bodem_regis, whose description has to keep hydraulic and electrical conductivity apart (#229)
-  bodem: 8_000, // 7 355
+  // raised 2027-01-01: bodem_resistivity, two modes, whose description keeps electrical and hydraulic apart (#225)
+  bodem: 9_900, // 9 079
 };
 
 export interface ToolSize {

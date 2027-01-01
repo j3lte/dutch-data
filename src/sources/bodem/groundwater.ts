@@ -67,7 +67,7 @@ interface Meta {
   ondiepste: boolean | null;
 }
 
-interface Period {
+export interface Period {
   van?: string;
   tot?: string;
 }
@@ -78,7 +78,7 @@ function gldId(raw: string): string {
   return id;
 }
 
-function periodOf(q: GroundwaterQuery): Period {
+export function periodOf(q: { van?: string; tot?: string }): Period {
   const van = q.van === undefined ? undefined : unitBounds(q.van, "van").van;
   const tot = q.tot === undefined ? undefined : unitBounds(q.tot, "tot").tot;
   if (van !== undefined && tot !== undefined && van > tot) throw inputError(`van ${van} is after tot ${tot}`, "Give van on or before tot.");

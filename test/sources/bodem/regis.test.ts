@@ -70,7 +70,7 @@ describe("bodem_regis: the answer", () => {
     const r = await answer({ rows: [mv, sand] });
     expect(r.opmerkingen).toHaveLength(6);
     const all = notes(r);
-    for (const part of ["1:100,000", "not a measurement", "a street or a building site", "https://www.broloket.nl/", "not electrical conductivity", "salt or fresh", "never 0 and never impermeable", "only the part of a layer below the model's own groundwater table", "the whole layer", "standard deviation", "one value for the whole unit", "a sum of c or kD misses", "ends at 0 m NAP", "which does not mean impermeable"])
+    for (const part of ["1:100,000", "not a measurement", "a street or a building site", "https://www.broloket.nl/", "not electrical conductivity (bodem_cpt, bodem_resistivity)", "salt or fresh", "never 0 and never impermeable", "only the part of a layer below the model's own groundwater table", "the whole layer", "standard deviation", "one value for the whole unit", "a sum of c or kD misses", "ends at 0 m NAP", "which does not mean impermeable"])
       expect(all.split(part).length - 1, part).toBe(1);
   });
 
