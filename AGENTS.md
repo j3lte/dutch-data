@@ -435,7 +435,8 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   (`GET`, and `POST` only to `_zoek` searches), each with its own throttle: Presenteren 10 requests per second,
   Ruimtelijke plannen 4 per second with at most 3 open, download links 1 per second with at most 2 open.
 - **The kadaster BAG API** is for one or a few objects that are used at once (the Kadaster's own guidelines), not for
-  filling a database. `kadaster_history` follows one address, building or street in 4 to 10 requests, about 25 at most,
-  with a throttle of 5 per second and 3 open. Answers are kept for 10 minutes and nothing is fetched in the background. A
+  filling a database. `kadaster_history` follows one address, building or street, mostly in 1 to 10 requests (1 to 8
+  measured). The caps in the code add up to 68, for an address that is hard to find and is in three very large
+  buildings. The throttle is 5 per second with 3 open. Answers are kept for 10 minutes and nothing is fetched in the background. A
   key may make 50,000 requests a day: never use it for a scan, in a test or a script either.
 - No other source may bulk download without the same written exception here.

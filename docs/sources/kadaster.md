@@ -56,7 +56,7 @@ verblijfsobject `0363010003761571`.
   demolished.
 - The register was filled in 2009-2011. The history of most objects starts there, also for a building from 1650.
 - A changed area or use can be a correction of the register. The register does not say which changes were corrections. An
-  area of 1 m² or 999,999 m² is a placeholder.
+  area of 1 m² or 999,999 m² is mostly a placeholder.
 - The BAG does not record a split or a merger. The tool shows objects in one building that changed on the same day with the
   same document, and says when that is not certain. Changes that were registered on different days are not linked.
 - A registered use does not say what is allowed there. That is in the omgevingsplan: see [Omgevingswet](dso.md).

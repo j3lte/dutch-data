@@ -80,19 +80,22 @@ into the chat. Without the key `pdok_address` still gives the present facts.
   project or a demolition.
 - **The register was filled in 2009-2011.** A first row from that time says how the object was registered then, not when it
   was built or since when it is used so. Use `bouwjaar` for the age of a building.
-- **A changed area or use can be a correction.** An area of 1 m² is a placeholder: a step from 1 to 23 820 m² is no
-  building project. The register does not say which changes were corrections, so never claim a renovation or a change of
+- **A changed area or use can be a correction.** An area of 1 m² is mostly a placeholder: a step from 1 to 23 820 m² is
+  no building project. The register does not say which changes were corrections, so never claim a renovation or a change of
   use in real life on this alone.
 - `wijzigingen` lists objects in the same building that changed on the same day. `soort` is `splitsing`, `samenvoeging`,
   `vervanging` or `onduidelijk`. The BAG itself does not record a split: say "the register shows …". With `zeker` `false`
   say that it is not certain.
+- `onduidelijk` also stands for a change in which the measured areas do not add up. Name what ended and what started, and
+  do not call it a split or a merger.
 - No entry in `wijzigingen` is no proof that a home was never split: changes registered on different days are not linked.
 - `gebruiksdoelen` is the registered use. It **does not say what is allowed there**: that is in the omgevingsplan (the
   `omgevingswet` skill).
 - `opDatum.eerderObject`: on that day the address belonged to another object, for example the home before a split.
-- `status` `Pand gesloopt`, `Verblijfsobject ingetrokken` or `Naamgeving ingetrokken` means gone from the register. `ten
-  onrechte opgevoerd` was a mistake in the register, `niet gerealiseerd` was planned and never built.
-- `aandeelPct` in `nuOpDezePlek` is the share of the old footprint that the building covers now.
+- `status` `Pand gesloopt`, `Verblijfsobject ingetrokken` or `Naamgeving ingetrokken`: no longer in use since the first day
+  of that row. `ten onrechte opgevoerd` was a mistake in the register, `niet gerealiseerd` was planned and never built.
+- `aandeelPct` in `nuOpDezePlek` is the share of the old footprint that the building covers now. `versieVanaf` is the first
+  day of its newest version, which is not when it was built: that is `bouwjaar`.
 - `fouten` names a part that could not be fetched: that part is unknown, not empty.
 - Old errors stay in the register, because a gemeente cannot remove a version. Report a doubt to the gemeente at
   https://www.kadaster.nl/zakelijk/registraties/basisregistraties/bag/fout-melden-in-bag.
@@ -105,10 +108,11 @@ into the chat. Without the key `pdok_address` still gives the present facts.
 ## Gotchas
 
 - One `verblijfsobject` (home, shop, office) is not one `pand` (building): a building can hold many.
-- The same street name exists in many places: always give the place.
+- The same street name exists in many places: always give the place. When the answer lists other places with that name,
+  check that it followed the right one.
 - The data is meant for immediate use. Do not collect addresses in bulk with this API: for that the Kadaster has the "BAG
   Extract" download.
-- A key has a day limit of 50 000 requests, and one question takes 4 to 10.
+- A key has a day limit of 50 000 requests, and one question mostly takes 1 to 10.
 
 ## Direct API fallback
 
