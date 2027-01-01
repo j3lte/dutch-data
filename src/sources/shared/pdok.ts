@@ -785,16 +785,17 @@ function inWoonplaats(d: StreetDoc, asked: string, plaats: string | undefined): 
 
 /** One line for each woonplaats, by its code: names are not unique. */
 function severalPlaces(docs: readonly StreetDoc[]): string[] {
-  const places = new Map(docs.map((d) => [d.woonplaatscode ?? d.woonplaatsnaam, `${d.straatnaam}, ${d.woonplaatsnaam} (gemeente ${d.gemeentenaam})`]));
+  const places = new Map(docs.map((d) => [d.woonplaatscode ?? d.woonplaatsnaam, `${d.straatnaam}, ${d.woonplaatsnaam}${d.gemeentenaam ? ` (gemeente ${d.gemeentenaam})` : ""}`]));
   return [...places.values()];
 }
 
 /**
  * The street with exactly this name (after `norm`) in the place, which is a woonplaats or a gemeente; undefined when
- * the Locatieserver has none. A woonplaats of that name goes before the other woonplaatsen of the gemeente. Several
- * woonplaatsen left over are an input error that lists them, each as a place that this function accepts.
+ * the Locatieserver has none. A woonplaats of that name goes before the other places that were found, which are in
+ * `others`. Several woonplaatsen left over are an input error that lists them, each as a place that this function
+ * accepts.
  */
-export const findStreetDoc = Effect.fn("shared.pdok.findStreetDoc")(function* (c: PdokCaller, street: string, plaats: string | undefined): PdokFn<{ doc: StreetDoc; url: string } | undefined> {
+export const findStreetDoc = Effect.fn("shared.pdok.findStreetDoc")(function* (c: PdokCaller, street: string, plaats: string | undefined): PdokFn<{ doc: StreetDoc; url: string; others: string[] } | undefined> {
   const [, woonplaats = plaats, gemeente] = plaats?.match(WITH_GEMEENTE) ?? [];
   const q = woonplaats ? `${street} ${woonplaats}` : street;
   const page = yield* getPage<StreetDoc>(c, `${LOC}${qs({ q: quote(q), fq: `type:weg${inPlaatsFq(woonplaats)}`, fl: STREET_FL, rows: CANDIDATES })}`);
@@ -805,7 +806,7 @@ export const findStreetDoc = Effect.fn("shared.pdok.findStreetDoc")(function* (c
   const places = severalPlaces(docs);
   if (places.length > 1) return yield* inputError(`"${q}" is a street in several places`, `Add the place: ${places.join("; ")}`);
   const [doc] = docs;
-  return doc ? { doc, url: page.url } : undefined;
+  return doc ? { doc, url: page.url, others: severalPlaces(named.filter((d) => !docs.includes(d))) } : undefined;
 });
 
 /** A parcel doc as far as the link needs it; the caller's `fl` decides which more fields it carries. */

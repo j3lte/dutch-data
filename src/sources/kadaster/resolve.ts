@@ -57,6 +57,8 @@ export interface ObjectTarget {
 export interface OtherTarget<S extends "pand" | "openbareruimte" = "pand" | "openbareruimte"> {
   soort: S;
   id: string;
+  /** A street as PDOK writes it, with its place. */
+  naam?: string;
   notities: string[];
 }
 
@@ -204,12 +206,19 @@ function withNote(target: ObjectTarget, note: string): ObjectTarget {
   return { ...target, notities: [...target.notities, note] };
 }
 
+type Street = Effect.Success<ReturnType<typeof findStreetDoc>>;
+
+function streetTarget(found: Street): OtherTarget<"openbareruimte"> | undefined {
+  const id = found?.doc.openbareruimte_id;
+  if (!found || !id) return undefined;
+  const naam = found.doc.weergavenaam;
+  return { soort: "openbareruimte", id, naam, notities: found.others.length ? [notes.otherPlaces(naam, found.others)] : [] };
+}
+
 /** "Plein 1944, Nijmegen": what reads as a house number can be the end of a street name. */
 const numberedStreet = Effect.fn("kadaster.numberedStreet")(function* (input: string): Resolve<Target | undefined> {
   const { q, plaats } = splitPlace(input);
-  const street = yield* findStreetDoc(PDOK, q, plaats).pipe(Effect.mapError((e) => (isDown(e) ? ofPdok(e) : e)));
-  const id = street?.doc.openbareruimte_id;
-  return id ? { soort: "openbareruimte", id, notities: [] } : undefined;
+  return streetTarget(yield* findStreetDoc(PDOK, q, plaats).pipe(Effect.mapError((e) => (isDown(e) ? ofPdok(e) : e))));
 });
 
 /** Only the error that says there is no such address is a miss; any other is the answer. */
@@ -256,8 +265,8 @@ const oldStreet = Effect.fn("kadaster.oldStreet")(function* (naam: string, plaat
 const byStreet = Effect.fn("kadaster.byStreet")(function* (input: string, datum: string | undefined): Resolve<Target> {
   const { q, plaats } = splitPlace(input);
   const asked = yield* orDown(findStreetDoc(PDOK, q, plaats));
-  const id = "got" in asked ? asked.got?.doc.openbareruimte_id : undefined;
-  if (id) return { soort: "openbareruimte", id, notities: [] };
+  const known = "got" in asked ? streetTarget(asked.got) : undefined;
+  if (known) return known;
   const old = plaats ? yield* oldStreet(q, plaats, datum) : undefined;
   if (old) return "down" in asked ? { ...old, notities: [...old.notities, notes.PDOK_DOWN] } : old;
   if ("down" in asked) return yield* asked.down;

@@ -216,6 +216,18 @@ describe("a street in several places", () => {
 
   const beek = [doc("Beek", "Beek", "1", DAM), doc("Beek", "Berg en Dal", "2", KALVER), doc("Beek", "Montferland", "3", STREET)];
 
+  test("the woonplaats that is followed is named, and so are the others", async () => {
+    const docs = [doc("Hengelo", "Hengelo (O)", "3510", DAM), doc("Hengelo (Gld)", "Bronckhorst", "1535", KALVER)];
+    const r = await ask({ bag: names(DAM, KALVER), pdok: () => docs }, "Kerkstraat, Hengelo");
+    expect(r.object).toEqual({ soort: "openbareruimte", identificatie: DAM, adres: "Kerkstraat, Hengelo" });
+    expect(r.notities).toContain("The same street name is found in: Kerkstraat, Hengelo (Gld) (gemeente Bronckhorst). The answer follows Kerkstraat, Hengelo.");
+  });
+
+  test("one place: no such note", async () => {
+    const r = await ask({ bag: names(DAM), pdok: () => [doc("Utrecht", "Utrecht", "2", DAM)] }, "Kerkstraat, Utrecht");
+    expect(r.notities.join(" ")).not.toContain("same street name");
+  });
+
   test("places of one name are told apart, and no line is what was typed", async () => {
     const e = await refusal({ bag: {}, pdok: () => beek }, "Kerkstraat, Beek");
     expect(e.message).toContain("several places");

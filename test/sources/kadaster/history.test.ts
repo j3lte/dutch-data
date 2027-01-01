@@ -299,7 +299,7 @@ describe("a street", () => {
   test("by its name: the old name is in straten", async () => {
     const fake: Fake = { ...names, pdok: () => [{ weergavenaam: "Johan Cruijff Boulevard, Amsterdam", type: "weg", straatnaam: "Johan Cruijff Boulevard", woonplaatsnaam: "Amsterdam", openbareruimte_id: ARENA }] };
     const r = await ask(fake, "Johan Cruijff Boulevard, Amsterdam");
-    expect(r.object).toEqual({ soort: "openbareruimte", identificatie: ARENA, adres: "Johan Cruijff Boulevard" });
+    expect(r.object).toEqual({ soort: "openbareruimte", identificatie: ARENA, adres: "Johan Cruijff Boulevard, Amsterdam" });
     expect(r.straten.map((s: any) => [s.naam, s.vanaf, s.tot])).toEqual([
       ["Arena boulevard", "1996-06-18", "2020-06-24"],
       ["Johan Cruijff Boulevard", "2020-06-24", null],

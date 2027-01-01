@@ -13,7 +13,7 @@ import { addressesBy, getAddress, getObject, getPand, getStreet, lvcUrl, objects
 import { builtSinceRegister, MIN_PCT, standsOn, type Footprint, type FootprintRow } from "./footprint.ts";
 import { houseNumber, type AddressFacts, type AddressHit, type ObjectFacts, type PandFacts, type PandHistorie, type StreetFacts } from "./model.ts";
 import * as notes from "./notes.ts";
-import { pickObject, resolveInput, type Gevraagd, type ObjectTarget, type Target } from "./resolve.ts";
+import { pickObject, resolveInput, type Gevraagd, type ObjectTarget, type OtherTarget, type Target } from "./resolve.ts";
 import { rowOn, timeline, type Row } from "./timeline.ts";
 
 const LICENCE = "BAG (Kadaster): Public Domain Mark 1.0";
@@ -294,7 +294,7 @@ const pandAnswer = Effect.fn("kadaster.history.pand")(function* (id: string, not
   };
 });
 
-const streetAnswer = Effect.fn("kadaster.history.street")(function* (id: string, notities: readonly string[], datum: string | undefined, day: string) {
+const streetAnswer = Effect.fn("kadaster.history.street")(function* ({ id, naam, notities }: OtherTarget, datum: string | undefined, day: string) {
   const historie = yield* getStreet(id);
   const lijn = timeline(historie.versies, day);
   const { rows } = lijn;
@@ -304,7 +304,7 @@ const streetAnswer = Effect.fn("kadaster.history.street")(function* (id: string,
   const row = datum ? rowOn(rows, datum) : undefined;
   const name = (rows.find((r) => r.nu) ?? rows.at(-1))?.facts.naam ?? null;
   return {
-    object: { soort: "openbareruimte" as const, identificatie: id, adres: name },
+    object: { soort: "openbareruimte" as const, identificatie: id, adres: naam ?? name },
     ...(datum ? { opDatum: { datum, object: row ? { identificatie: id, vanaf: row.vanaf, tot: row.tot, status: row.facts.status, naam: row.facts.naam } : null, panden: [], adres: null } } : {}),
     straten: answer.streetRows(new Map([[id, rows]])),
     ...withAdmin(answer.administratief(lijn.administratief)),
@@ -314,7 +314,7 @@ const streetAnswer = Effect.fn("kadaster.history.street")(function* (id: string,
 
 function answerFor(target: Target, datum: string | undefined, day: string) {
   if (target.soort === "pand") return pandAnswer(target.id, target.notities, datum, day);
-  if (target.soort === "openbareruimte") return streetAnswer(target.id, target.notities, datum, day);
+  if (target.soort === "openbareruimte") return streetAnswer(target, datum, day);
   return objectAnswer(target, datum, day);
 }
 

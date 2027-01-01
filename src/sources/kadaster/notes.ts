@@ -48,6 +48,10 @@ export function sameName(followed: string, others: readonly string[]): string {
   return `Other streets in the register have this name too: ${others.join(", ")}. The answer follows ${followed}.`;
 }
 
+export function otherPlaces(followed: string, others: readonly string[]): string {
+  return `The same street name is found in: ${others.join("; ")}. The answer follows ${followed}.`;
+}
+
 export function leftOut(n: number, what: string): string {
   return `${n} more ${what} were left out.`;
 }
