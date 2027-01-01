@@ -1,0 +1,188 @@
+/**
+ * The BAG API of the Kadaster (individuele bevragingen v2), read only: one typed function per request, no caller passes
+ * a path. Each reply is reduced to what an answer uses (model.ts) and that is what is cached, for ten minutes: the
+ * register is to be read when it is used, not copied.
+ */
+import { Effect } from "effect";
+import { Cache } from "../../core/cache/cache.ts";
+import { AppConfig, type Config } from "../../core/config.ts";
+import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
+import { requestParsed } from "../../core/http/request-parsed.ts";
+import type { ThrottleSpec } from "../../core/http/throttle.ts";
+import { INVALID_JSON, Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { keyRefused, withKey } from "../../core/keys.ts";
+import { BAG_KEY } from "./keys.ts";
+import * as model from "./model.ts";
+
+export const SOURCE = "kadaster";
+
+const BASE = "https://api.bag.kadaster.nl/lvbag/individuelebevragingen/v2";
+/** A tenth of the 50 a second the API allows; one call of the tool needs at most about 25 requests. */
+const THROTTLE: ThrottleSpec = { key: SOURCE, perSecond: 5, maxInFlight: 3 };
+const TTL_SECONDS = 600;
+const RD = "epsg:28992";
+const PAGE_SIZE = "100";
+const MAX_PAGES = 3;
+/** The documented limit per key. */
+const DAY_LIMIT = 50_000;
+/** What is left is counted by several servers and goes up and down by a few: stop a little early. */
+const DAY_MARGIN = 5;
+const TOO_FAST = "more requests a second than this key may make";
+
+const PLURAL = { verblijfsobject: "verblijfsobjecten", ligplaats: "ligplaatsen", standplaats: "standplaatsen", pand: "panden", nummeraanduiding: "nummeraanduidingen", openbareruimte: "openbareruimten" } as const;
+
+export type Kind = keyof typeof PLURAL;
+export type KadasterError = ToolInputError | UpstreamError | SourceUnavailable;
+export type KadasterServices = Upstream | AppConfig | Cache;
+
+interface Request {
+  /** Path and query after the base, every value encoded. */
+  path: string;
+  /** What a 404 `notFound` means; without it such a reply is an outage. */
+  what?: string;
+  headers?: Record<string, string>;
+}
+
+/** `lvc` is the whole history of one object. */
+export function lvcUrl(kind: Kind, id: string): string {
+  return `${BASE}/${PLURAL[kind]}/${encodeURIComponent(id)}/lvc`;
+}
+
+/** A space as %20: a `+` means a space only to servers that read a query as a form. Commas stay, for a bbox. */
+function queryOf(params: Readonly<Record<string, string | undefined>>): string {
+  return Object.entries(params)
+    .flatMap(([name, value]) => (value === undefined ? [] : [`${name}=${encodeURIComponent(value).replaceAll("%2C", ",")}`]))
+    .join("&");
+}
+
+/** A reply that is not what was asked for: counted, and a stored answer may stand in. Never "nothing found". */
+function outage(url: string, message: string): UpstreamError {
+  return new UpstreamError({ source: SOURCE, status: 503, message, url, reason: "status" });
+}
+
+function replyOf(body: string): { code?: unknown; detail?: unknown } {
+  try {
+    return (JSON.parse(body) ?? {}) as { code?: unknown; detail?: unknown };
+  } catch {
+    return {};
+  }
+}
+
+function notFound(url: string, body: string, what: string | undefined): ToolInputError | UpstreamError {
+  if (what === undefined || replyOf(body).code !== "notFound") return outage(url, "the API answered 404 without saying that it does not have this");
+  return inputError(`the BAG has no ${what}`);
+}
+
+/** A used-up day is not retried or counted; anything else that is too much is a matter of the second. */
+function tooMany(url: string, headers: Readonly<Record<string, string>>): UpstreamError {
+  const spec = { source: SOURCE, status: 429, url };
+  const left = headers["kadaster-ratelimit-daylimit-remaining"];
+  if (left === undefined || Number(left) > DAY_MARGIN) return new UpstreamError({ ...spec, message: TOO_FAST, reason: "status" });
+  const reset = Number(headers["kadaster-ratelimit-daylimit-reset"]);
+  const again = reset > 0 ? `; it starts again in about ${Math.ceil(reset / 3600)} h` : "";
+  const message = `the day limit of this API key is used up (${DAY_LIMIT} requests a day for everyone who uses the key; the count is approximate)${again}`;
+  return new UpstreamError({ ...spec, message, reason: "overloaded" });
+}
+
+function refusal(config: Config, url: string, what: string | undefined) {
+  return (status: number, body: string, headers: Readonly<Record<string, string>>): ToolInputError | UpstreamError | undefined => {
+    const spec = { source: SOURCE, url };
+    if (status === 401 || status === 403) return keyRefused(config, BAG_KEY, spec, status);
+    if (status === 404) return notFound(url, body, what);
+    if (status === 429) return tooMany(url, headers);
+    if (status !== 400) return undefined;
+    const { detail } = replyOf(body);
+    return new UpstreamError({ ...spec, status, message: `our request was refused as bad: ${typeof detail === "string" ? detail : body.slice(0, 300)}`, reason: "refused" });
+  };
+}
+
+function isTooFast(e: unknown): e is UpstreamError {
+  return e instanceof UpstreamError && e.message === TOO_FAST;
+}
+
+/** The request itself; one more try after a limit of the second, outside its scope so that it holds no place meanwhile. */
+const send = Effect.fn("kadaster.send")(function* (request: Request): Effect.fn.Return<unknown, KadasterError, Upstream | AppConfig> {
+  const url = `${BASE}/${request.path}`;
+  const headers = { accept: "application/hal+json", "accept-crs": RD, ...request.headers };
+  const spec: RequestSpec = yield* withKey({ source: SOURCE, url, headers, throttle: THROTTLE, allowStatus: [400, 401, 403, 404, 429] }, BAG_KEY);
+  const config = yield* AppConfig;
+  const once = requestParsed<unknown>(spec, refusal(config, url, request.what)).pipe(
+    // a page instead of data: `requestParsed` calls that a refusal, which no stored answer may replace
+    Effect.catchIf(
+      (e) => e instanceof UpstreamError && e.message.startsWith(INVALID_JSON),
+      () => Effect.fail(outage(url, "the API answered with something else than data")),
+    ),
+  );
+  const again = once.pipe(Effect.catchIf(isTooFast, (e) => Upstream.use((up) => up.count(spec, e)).pipe(Effect.andThen(Effect.fail(e)))));
+  return yield* once.pipe(Effect.catchIf(isTooFast, () => Effect.sleep("1100 millis").pipe(Effect.andThen(again))));
+});
+
+/** One request, reduced, from the cache when it is there. */
+function read<A>(request: Request, reduce: (raw: unknown) => A): Effect.Effect<A, KadasterError, KadasterServices> {
+  return Cache.use((cache) => cache.cached({ source: SOURCE, key: request.path, ttlSeconds: TTL_SECONDS }, Effect.map(send(request), reduce)));
+}
+
+function history<A>(kind: Kind, id: string, reduce: (raw: unknown) => A) {
+  return read({ path: `${PLURAL[kind]}/${encodeURIComponent(id)}/lvc`, what: `${kind} ${id}` }, reduce);
+}
+
+export const getObject = Effect.fn("kadaster.object")(function* (type: model.ObjectType, id: string) {
+  return yield* history(type, id, (raw) => model.objectHistory(type, id, raw));
+});
+
+export const getPand = Effect.fn("kadaster.pand")(function* (id: string) {
+  return yield* history("pand", id, (raw) => model.pandHistory(id, raw));
+});
+
+export const getAddress = Effect.fn("kadaster.address")(function* (id: string) {
+  return yield* history("nummeraanduiding", id, (raw) => model.addressHistory(id, raw));
+});
+
+export const getStreet = Effect.fn("kadaster.street")(function* (id: string) {
+  return yield* history("openbareruimte", id, (raw) => model.streetHistory(id, raw));
+});
+
+/** The objects of a nummeraanduiding, on `dag` or now. */
+export const objectsOfAddress = Effect.fn("kadaster.objectsOfAddress")(function* (nummeraanduidingId: string, dag?: string) {
+  const query = queryOf({ nummeraanduidingIdentificatie: nummeraanduidingId, geldigOp: dag });
+  return yield* read({ path: `adresseerbareobjecten?${query}` }, model.objectsAtAddress);
+});
+
+/** The verblijfsobjecten of a pand on a day, with their address. `compleet` false: there are more than three pages. */
+export const objectsOfPand = Effect.fn("kadaster.objectsOfPand")(function* (pandId: string, dag: string) {
+  const query = queryOf({ pandIdentificatie: pandId, geldigOp: dag, expand: "heeftAlsHoofdAdres", pageSize: PAGE_SIZE });
+  const objecten: model.ObjectHit[] = [];
+  let meer = true;
+  for (let page = 1; meer && page <= MAX_PAGES; page++) {
+    const got = yield* read({ path: `verblijfsobjecten?${query}${page > 1 ? `&page=${page}` : ""}` }, model.objectsInPand);
+    objecten.push(...got.objecten);
+    meer = got.meer;
+  }
+  return { objecten, compleet: !meer };
+});
+
+/** [minX, minY, maxX, maxY] in RD metres. */
+export type Box = readonly [number, number, number, number];
+
+/** The panden in a box: those that stand now, or the demolished ones. */
+export const pandenIn = Effect.fn("kadaster.pandenIn")(function* (box: Box, demolished: boolean) {
+  const bbox = box.map((n) => Math.round(n * 100) / 100).join(",");
+  const which = demolished ? { statusPand: "Pand gesloopt" } : { huidig: "true" };
+  const query = queryOf({ bbox, ...which, pageSize: PAGE_SIZE });
+  return yield* read({ path: `panden?${query}`, headers: { "content-crs": RD } }, model.pandHits);
+});
+
+export type AddressSearch = { postcode: string } | { woonplaats: string; straat: string };
+
+/** The nummeraanduidingen with this house number, withdrawn ones too; letter and toevoeging are for the caller. */
+export const addressesBy = Effect.fn("kadaster.addressesBy")(function* (search: AddressSearch, huisnummer: number, dag?: string) {
+  const where = "postcode" in search ? { postcode: search.postcode } : { woonplaatsNaam: search.woonplaats, openbareRuimteNaam: search.straat };
+  const query = queryOf({ ...where, huisnummer: String(huisnummer), geldigOp: dag, pageSize: PAGE_SIZE });
+  return yield* read({ path: `nummeraanduidingen?${query}` }, model.addressHits);
+});
+
+/** The streets with this name in a woonplaats, on `dag` or now: the API finds an old name only on a day it was valid. */
+export const streetsNamed = Effect.fn("kadaster.streetsNamed")(function* (woonplaats: string, naam: string, dag?: string) {
+  const query = queryOf({ woonplaatsNaam: woonplaats, openbareRuimteNaam: naam, geldigOp: dag, pageSize: PAGE_SIZE });
+  return yield* read({ path: `openbareruimten?${query}` }, model.streetHits);
+});

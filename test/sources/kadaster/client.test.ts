@@ -1,0 +1,201 @@
+import { describe, expect, test } from "bun:test";
+import { Clock, Effect } from "effect";
+import { TestClock } from "effect/testing";
+import { SourceUnavailable, UpstreamError } from "../../../src/core/errors.ts";
+import { addressesBy, getAddress, getObject, getPand, getStreet, lvcUrl, objectsOfAddress, objectsOfPand, pandenIn, streetsNamed } from "../../../src/sources/kadaster/client.ts";
+import { json, runDriven, text, world, type Route, type TestServices } from "../../support/effect.ts";
+import { fixture } from "./fixtures.ts";
+
+const BASE = "https://api.bag.kadaster.nl/lvbag/individuelebevragingen/v2";
+const KEY = "fake-key-0123456789";
+const ENV = { KADASTER_BAG_API_KEY: KEY };
+const VBO = "0344010000063882";
+
+function run<A, E>(effect: Effect.Effect<A, E, TestServices>, route: Route, env: Record<string, string> = ENV): Promise<A> {
+  return runDriven(effect, { route, env });
+}
+
+function failure<A, E>(effect: Effect.Effect<A, E, TestServices>, route: Route): Promise<UpstreamError> {
+  return run(Effect.flip(effect), route) as Promise<UpstreamError>;
+}
+
+function calls(): string[] {
+  return world().calls.map((c) => c.url);
+}
+
+const ok: Route = () => json({});
+
+describe("requests", () => {
+  test("one GET per function, with the key and the RD coordinate system", async () => {
+    await run(getObject("verblijfsobject", VBO), () => json(fixture("lvc-vbo-split")));
+    const [call] = world().calls;
+    expect(call?.method).toBe("GET");
+    expect(call?.url).toBe(`${BASE}/verblijfsobjecten/${VBO}/lvc`);
+    expect(call?.headers).toMatchObject({ "x-api-key": KEY, accept: "application/hal+json", "accept-crs": "epsg:28992" });
+    expect(call?.headers["content-crs"]).toBeUndefined();
+  });
+
+  test("the URL of every request", async () => {
+    await run(
+      Effect.gen(function* () {
+        yield* getObject("ligplaats", "1");
+        yield* getObject("standplaats", "2");
+        yield* getPand("3");
+        yield* getAddress("4");
+        yield* getStreet("5");
+        yield* objectsOfAddress("6");
+        yield* objectsOfAddress("6", "2019-06-01");
+        yield* objectsOfPand("7", "2020-07-10");
+        yield* addressesBy({ postcode: "3512HJ" }, 28);
+        yield* addressesBy({ woonplaats: "Den Haag", straat: "Lange Voorhout" }, 1, "2015-01-01");
+        yield* streetsNamed("Amsterdam", "Arena boulevard", "2015-01-01");
+        yield* streetsNamed("'s-Hertogenbosch", "A&B");
+      }),
+      ok,
+    );
+    expect(calls()).toEqual([
+      `${BASE}/ligplaatsen/1/lvc`,
+      `${BASE}/standplaatsen/2/lvc`,
+      `${BASE}/panden/3/lvc`,
+      `${BASE}/nummeraanduidingen/4/lvc`,
+      `${BASE}/openbareruimten/5/lvc`,
+      `${BASE}/adresseerbareobjecten?nummeraanduidingIdentificatie=6`,
+      `${BASE}/adresseerbareobjecten?nummeraanduidingIdentificatie=6&geldigOp=2019-06-01`,
+      `${BASE}/verblijfsobjecten?pandIdentificatie=7&geldigOp=2020-07-10&expand=heeftAlsHoofdAdres&pageSize=100`,
+      `${BASE}/nummeraanduidingen?postcode=3512HJ&huisnummer=28&pageSize=100`,
+      `${BASE}/nummeraanduidingen?woonplaatsNaam=Den%20Haag&openbareRuimteNaam=Lange%20Voorhout&huisnummer=1&geldigOp=2015-01-01&pageSize=100`,
+      `${BASE}/openbareruimten?woonplaatsNaam=Amsterdam&openbareRuimteNaam=Arena%20boulevard&geldigOp=2015-01-01&pageSize=100`,
+      `${BASE}/openbareruimten?woonplaatsNaam=%27s-Hertogenbosch&openbareRuimteNaam=A%26B&pageSize=100`,
+    ]);
+  });
+
+  test("a box search names the coordinate system of the box", async () => {
+    await run(Effect.all([pandenIn([135901.214, 455788.85, 135908.07, 455797.82], false), pandenIn([1, 2, 3, 4], true)], { concurrency: 1 }), ok);
+    expect(calls()).toEqual([`${BASE}/panden?bbox=135901.21,455788.85,135908.07,455797.82&huidig=true&pageSize=100`, `${BASE}/panden?bbox=1,2,3,4&statusPand=Pand%20gesloopt&pageSize=100`]);
+    expect(world().calls[0]?.headers["content-crs"]).toBe("epsg:28992");
+  });
+
+  test("the lvc URL of a source line holds no key", () => {
+    expect(lvcUrl("pand", "3")).toBe(`${BASE}/panden/3/lvc`);
+    expect(lvcUrl("openbareruimte", "5")).toBe(`${BASE}/openbareruimten/5/lvc`);
+  });
+
+  test("the reply is reduced, and a second call is answered from the cache", async () => {
+    const [first, second] = await run(Effect.all([getPand("0344100000138552"), getPand("0344100000138552")], { concurrency: 1 }), () => json(fixture("lvc-pand-gesloopt")));
+    expect(first.versies).toHaveLength(3);
+    expect(second).toEqual(first);
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("a 200 without _embedded is nothing", async () => {
+    expect(await run(streetsNamed("Amsterdam", "Nergens"), () => json(fixture("leeg")))).toEqual({ straten: [], meer: false });
+  });
+
+  test("no key: nothing is sent", async () => {
+    const e = await run(Effect.flip(getAddress("4")), ok, {});
+    expect(e).toMatchObject({ _tag: "ToolInputError" });
+    expect(world().calls).toHaveLength(0);
+  });
+});
+
+describe("objects of a pand", () => {
+  const page = (meer: boolean) => json({ ...fixture("pand-split"), ...(meer ? { _links: { next: { href: "u" } } } : {}) });
+
+  test("the pages are followed", async () => {
+    const got = await run(objectsOfPand("7", "2020-07-10"), (u) => page(u.searchParams.get("page") === null));
+    expect(got.compleet).toBe(true);
+    expect(got.objecten).toHaveLength(12);
+    expect(calls()[1]).toBe(`${BASE}/verblijfsobjecten?pandIdentificatie=7&geldigOp=2020-07-10&expand=heeftAlsHoofdAdres&pageSize=100&page=2`);
+  });
+
+  test("after three pages with more, the list is not complete", async () => {
+    const got = await run(objectsOfPand("7", "2020-07-10"), () => page(true));
+    expect(got.compleet).toBe(false);
+    expect(world().calls).toHaveLength(3);
+  });
+});
+
+describe("refusals", () => {
+  test("404 notFound names what the BAG does not have", async () => {
+    const e = await failure(getObject("verblijfsobject", "0363019999999999"), () => json(fixture("onbekend"), 404));
+    expect(e).toMatchObject({ _tag: "ToolInputError" });
+    expect(e.message).toContain("the BAG has no verblijfsobject 0363019999999999");
+  });
+
+  test.each([
+    ["a gateway 404", () => text("<html>not found</html>", 404), getPand("3")],
+    ["another problem document", () => json({ code: "other" }, 404), getPand("3")],
+    ["a notFound on a search", () => json(fixture("onbekend"), 404), streetsNamed("a", "b")],
+    ["a page with status 200", () => text("<html>maintenance</html>"), getPand("3")],
+  ] as const)("%s is an outage", async (_label, route, call) => {
+    const e = await failure<unknown, unknown>(call, route);
+    expect(e).toMatchObject({ reason: "status", status: 503 });
+  });
+
+  test("400 is our own bad request", async () => {
+    const e = await failure(getPand("3"), () => json(fixture("fout"), 400));
+    expect(e).toMatchObject({ reason: "refused", status: 400 });
+    expect(e.message).toContain("our request was refused as bad: Bad request.");
+  });
+
+  test.each([401, 403])("%i is a refused key, asked once", async (status) => {
+    const e = await failure(getPand("3"), () => text(`{"errorDetail":"Invalid API Key ${KEY}"}`, status));
+    expect(e).toMatchObject({ reason: "refused", status });
+    expect(e.message).toContain("the API refused the key in KADASTER_BAG_API_KEY");
+    expect(JSON.stringify(e)).not.toContain(KEY);
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("an echoed key in a server error does not reach the error", async () => {
+    const e = await failure(getPand("3"), () => text(`bad ${KEY}`, 500));
+    expect(JSON.stringify(e)).not.toContain(KEY);
+  });
+});
+
+describe("429", () => {
+  const dayUsed = () => new Response("{}", { status: 429, headers: { "Kadaster-RateLimit-DayLimit-Remaining": "5", "Kadaster-RateLimit-DayLimit-Reset": "9000" } });
+
+  test("a day limit that is used up is asked once, and is not counted by the cutoff", async () => {
+    const errors = await run(Effect.forEach([1, 2, 3, 4, 5, 6], (n) => Effect.flip(getPand(String(n)))), dayUsed);
+    expect(errors[5]).toMatchObject({ _tag: "UpstreamError", reason: "overloaded", status: 429 });
+    expect((errors[5] as UpstreamError).message).toBe(
+      "the day limit of this API key is used up (50000 requests a day for everyone who uses the key; the count is approximate); it starts again in about 3 h",
+    );
+    expect(world().calls).toHaveLength(6);
+  });
+
+  test("a stored answer stands in when the day limit is used up", async () => {
+    let n = 0;
+    const got = await run(
+      Effect.gen(function* () {
+        const first = yield* getPand("3");
+        yield* TestClock.adjust("11 minutes");
+        return [first, yield* getPand("3")];
+      }),
+      () => (n++ === 0 ? json(fixture("lvc-pand-gesloopt")) : dayUsed()),
+    );
+    expect(got[1]).toEqual(got[0]);
+    expect(world().calls).toHaveLength(2);
+  });
+
+  test("a per-second limit is tried once more, after more than a second", async () => {
+    let n = 0;
+    const waited = await run(
+      Effect.gen(function* () {
+        const from = yield* Clock.currentTimeMillis;
+        yield* getPand("3");
+        return (yield* Clock.currentTimeMillis) - from;
+      }),
+      () => (n++ === 0 ? json({}, 429, { "Kadaster-RateLimit-DayLimit-Remaining": "4000" }) : json({})),
+    );
+    expect(world().calls).toHaveLength(2);
+    expect(waited).toBeGreaterThanOrEqual(1100);
+  });
+
+  test("twice too fast is a failure that the cutoff counts", async () => {
+    const errors = await run(Effect.forEach([1, 2, 3, 4, 5, 6], (n) => Effect.flip(getPand(String(n)))), () => json({}, 429));
+    expect(errors[0]).toMatchObject({ reason: "status", status: 429, message: "more requests a second than this key may make" });
+    expect(errors[5]).toBeInstanceOf(SourceUnavailable);
+    expect(world().calls).toHaveLength(10);
+  });
+});
