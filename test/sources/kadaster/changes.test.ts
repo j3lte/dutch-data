@@ -1,0 +1,193 @@
+import { describe, expect, test } from "bun:test";
+import { candidateDays, changesOn, classify } from "../../../src/sources/kadaster/changes.ts";
+import { objectHistory, objectsInPand, type ObjectHit } from "../../../src/sources/kadaster/model.ts";
+import { timeline, type Row } from "../../../src/sources/kadaster/timeline.ts";
+import type { ObjectFacts } from "../../../src/sources/kadaster/model.ts";
+import { json, runDriven, world } from "../../support/effect.ts";
+import { fixture } from "./fixtures.ts";
+
+const TODAY = "2027-01-01";
+const OLD = "0344010000063882";
+const USE = "Verblijfsobject in gebruik";
+const PLANNED = "Verblijfsobject gevormd";
+const GONE = "Verblijfsobject ingetrokken";
+const DAY = "2020-07-10";
+
+function pandOn(name: string): ObjectHit[] {
+  return objectsInPand(fixture(name)).objecten;
+}
+
+const splitAfter = pandOn("pand-split");
+/** The day before the split: the new homes exist as planned, the old one is in use. */
+const splitBefore: ObjectHit[] = splitAfter.map((o) => ({
+  ...o,
+  begin: o.id === OLD ? "2010-06-10" : "2019-02-04",
+  versie: 1,
+  facts: { ...o.facts, status: o.id === OLD ? USE : PLANNED },
+}));
+
+/** An invented object: `[status, area]` before and after; before null means it was not in the building. */
+type State = [string, number | null];
+function invented(states: Record<string, [State | null, State]>, over: Record<string, Partial<ObjectHit>> = {}) {
+  const hit = (id: string, [status, oppervlakteM2]: State, begin: string, versie: number): ObjectHit => ({
+    id,
+    soort: "verblijfsobject",
+    facts: { status, oppervlakteM2, gebruiksdoelen: ["woonfunctie"], panden: ["p"], hoofdadres: "" },
+    begin,
+    eind: null,
+    versie,
+    document: "doc",
+    adres: null,
+  });
+  const after: ObjectHit[] = [];
+  const before: ObjectHit[] = [];
+  for (const [id, [was, is]] of Object.entries(states)) {
+    after.push({ ...hit(id, is, DAY, was ? 2 : 1), ...over[id] });
+    if (was) before.push(hit(id, was, "2010-01-01", 1));
+  }
+  return classify("me", DAY, "p", after, before);
+}
+
+const soort = (got: ReturnType<typeof classify>) => (got.entry ? [got.entry.soort, got.entry.zeker] : null);
+
+describe("the measured cases", () => {
+  test("one home becomes five: a split, certain", () => {
+    const { entry } = classify(OLD, DAY, "0344100000041519", splitAfter, splitBefore);
+    expect(entry).toMatchObject({ datum: DAY, soort: "splitsing", zeker: true, document: "PV_BAG_2020_0165", pand: "0344100000041519" });
+    expect(entry?.objecten).toHaveLength(6);
+    expect(entry?.objecten[0]).toEqual({ identificatie: OLD, adres: "3512HJ 28", was: USE, wasM2: 308, werd: GONE, werdM2: 308, gebruiksdoelen: "woonfunctie" });
+    expect(entry?.objecten[1]).toMatchObject({ was: PLANNED, werd: USE, werdM2: 62 });
+    expect(entry?.meer).toBeUndefined();
+  });
+
+  test("200 to 93 m2 with two others in the same document: unclear", () => {
+    const got = classify("0344010000144874", "2019-10-15", "0344100000077012", pandOn("pand-2019-10-15"), pandOn("pand-2019-10-14"));
+    expect(soort(got)).toEqual(["onduidelijk", false]);
+    expect(got.entry?.objecten.map((o) => [o.identificatie, o.wasM2, o.werdM2])).toEqual([
+      ["0344010000195047", null, 137],
+      ["0344010000144874", 200, 93],
+      ["0344010000067447", 41, 132],
+    ]);
+  });
+});
+
+describe("the rules", () => {
+  test.each([
+    ["one ended, two started", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 50]], b: [null, [USE, 50]] }, ["splitsing", true]],
+    ["one shrunk, a new one of about the lost area", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 40]] }, ["splitsing", true]],
+    ["one shrunk, a new one of twice the lost area", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 80]] }, ["onduidelijk", false]],
+    ["two ended, one started", { me: [[USE, 50], [GONE, 50]], a: [[USE, 50], [GONE, 50]], b: [null, [USE, 100]] }, ["samenvoeging", true]],
+    ["one ended, one grown", { me: [[USE, 50], [USE, 100]], a: [[USE, 50], [GONE, 50]] }, ["samenvoeging", true]],
+    ["one ended, one started", { me: [[USE, 50], [GONE, 50]], a: [[PLANNED, 55], [USE, 55]] }, ["vervanging", true]],
+    ["something ended in another mix", { me: [[USE, 50], [GONE, 50]], a: [[USE, 50], [GONE, 50]], b: [null, [USE, 30]], c: [null, [USE, 30]] }, ["onduidelijk", false]],
+    ["shrunk with a gain of three times the loss", { me: [[USE, 100], [USE, 90]], a: [[USE, 10], [USE, 40]] }, ["onduidelijk", false]],
+    ["shrunk with a gain of more than three times the loss", { me: [[USE, 100], [USE, 90]], a: [[USE, 10], [USE, 41]] }, null],
+    ["only started (a new building)", { me: [null, [USE, 50]], a: [null, [USE, 50]] }, null],
+    ["only ended", { me: [[USE, 50], [GONE, 50]], a: [[USE, 50], [GONE, 50]] }, null],
+    ["only shrunk", { me: [[USE, 50], [USE, 40]], a: [[USE, 50], [USE, 40]] }, null],
+    ["only grown (a re-measurement)", { me: [[USE, 50], [USE, 55]], a: [[USE, 50], [USE, 55]] }, null],
+    ["an area out of `niet ingemeten` is no change", { me: [["Verblijfsobject in gebruik (niet ingemeten)", 100], [USE, 60]], a: [null, [USE, 40]] }, null],
+    ["a placeholder area is no change", { me: [[USE, 1], [USE, 60]], a: [[USE, 999999], [USE, 40]] }, null],
+    ["a mistaken object is left out", { me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]], b: [[USE, 5], ["Verblijfsobject ten onrechte opgevoerd", 5]] }, ["vervanging", true]],
+    ["an object never built is left out", { me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]], b: [[PLANNED, 5], ["Niet gerealiseerd verblijfsobject", 5]] }, ["vervanging", true]],
+  ] as const)("%s", (_label, states, want) => {
+    expect(soort(invented(states as any))).toEqual(want as any);
+  });
+
+  test("an object that came from another pand is neither started nor planned", () => {
+    expect(invented({ me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]] }, { a: { versie: 4 } }).entry).toBeNull();
+  });
+
+  test("another document only: never certain", () => {
+    const got = invented({ me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]] }, { a: { document: "other" } });
+    expect(soort(got)).toEqual(["vervanging", false]);
+  });
+
+  test("objects with another document stay out when the object's own document has more", () => {
+    const got = invented({ me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]], b: [null, [USE, 20]] }, { b: { document: "other" } });
+    expect(soort(got)).toEqual(["vervanging", true]);
+    expect(got.entry?.objecten.map((o) => o.identificatie)).toEqual(["me", "a"]);
+  });
+
+  test("a version that did not begin that day is not touched", () => {
+    const got = invented({ me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]] }, { a: { begin: "2019-01-01" } });
+    expect(got).toMatchObject({ entry: null, reden: "alleen" });
+  });
+
+  test("the planned homes of a withdrawn object, at most five", () => {
+    const states: Record<string, [State | null, State]> = { me: [[USE, 50], [GONE, 50]] };
+    for (let i = 1; i <= 7; i++) states[`g${i}`] = [null, [PLANNED, 20]];
+    expect(invented(states)).toMatchObject({ entry: null, reden: "geen", gepland: ["g1", "g2", "g3", "g4", "g5"] });
+  });
+
+  test("at most 20 rows, ended ones first", () => {
+    const states: Record<string, [State | null, State]> = {};
+    for (let i = 1; i <= 25; i++) states[`n${i}`] = [null, [USE, 20]];
+    states.me = [[USE, 500], [GONE, 500]];
+    const { entry } = invented(states);
+    expect(entry?.objecten).toHaveLength(20);
+    expect(entry?.objecten[0]?.identificatie).toBe("me");
+    expect(entry?.meer).toBe(6);
+  });
+});
+
+function row(vanaf: string | null, facts: Partial<ObjectFacts> = {}, geregistreerd = "2013-01-01"): Row<ObjectFacts> {
+  return { vanaf, tot: null, nu: false, gewijzigd: "", document: "d", geregistreerd, inOnderzoek: [], facts: { status: USE, oppervlakteM2: 50, gebruiksdoelen: [], panden: ["p"], hoofdadres: "", ...facts } };
+}
+
+const days = (rows: Row<ObjectFacts>[]) => candidateDays(rows, TODAY).dagen.map((d) => [d.dag, d.reden]);
+
+describe("candidate days", () => {
+  test("the measured objects", () => {
+    const rows = (name: string) => timeline(objectHistory("verblijfsobject", "x", fixture(name)).versies, TODAY).rows;
+    expect(candidateDays(rows("lvc-vbo-gebruik"), TODAY)).toEqual({ dagen: [{ dag: "2020-01-10", pand: "0344100000077012", reden: "oppervlakte" }, { dag: "2019-10-15", pand: "0344100000077012", reden: "oppervlakte" }], meer: 0 });
+    expect(candidateDays(rows("lvc-vbo-split"), TODAY).dagen).toEqual([{ dag: DAY, pand: "0344100000041519", reden: "ingetrokken" }]);
+    // the area of 1 m2 was no area, so its end is no change
+    expect(candidateDays(rows("lvc-vbo-dam1"), TODAY).dagen).toEqual([]);
+  });
+
+  test("withdrawn before taken into use before area, then the newest; two days, the rest counted", () => {
+    const got = candidateDays([row("2014-01-01", { status: PLANNED }), row("2015-01-01"), row("2016-01-01", { oppervlakteM2: 60 }), row("2017-01-01", { status: GONE })], TODAY);
+    expect(got.dagen.map((d) => [d.dag, d.reden])).toEqual([["2017-01-01", "ingetrokken"], ["2015-01-01", "in gebruik genomen"]]);
+    expect(got.meer).toBe(1);
+  });
+
+  test("a first row counts as new use only when it was registered from 2012 on", () => {
+    expect(days([row("2012-03-01")])).toEqual([["2012-03-01", "in gebruik genomen"]]);
+    expect(days([row("2009-03-01", {}, "2010-11-01")])).toEqual([]);
+  });
+
+  test("no day: a placeholder area, out of niet ingemeten, a mistake, no pand, the future", () => {
+    expect(days([row("2010-01-01", { oppervlakteM2: 999999 }, ""), row("2015-01-01")])).toEqual([]);
+    expect(days([row("2010-01-01", { status: "Verblijfsobject in gebruik (niet ingemeten)" }, ""), row("2015-01-01", { oppervlakteM2: 60 })])).toEqual([]);
+    expect(days([row("2010-01-01", {}, ""), row("2015-01-01", { status: "Verblijfsobject ten onrechte opgevoerd" })])).toEqual([]);
+    expect(days([row("2010-01-01", { panden: [] }, ""), row("2015-01-01", { status: "Plaats ingetrokken", panden: [] }), row("2028-01-01", { oppervlakteM2: 60 })])).toEqual([]);
+    expect(days([row(null, {}, "2013-01-01")])).toEqual([]);
+  });
+
+  test("a withdrawn row without a pand takes the pand it was in", () => {
+    expect(candidateDays([row("2010-01-01", {}, ""), row("2015-01-01", { status: GONE, panden: [] })], TODAY).dagen).toEqual([{ dag: "2015-01-01", pand: "p", reden: "ingetrokken" }]);
+  });
+});
+
+describe("the lists of a day", () => {
+  const day = { dag: "2019-10-15", pand: "0344100000077012", reden: "oppervlakte" as const };
+  const run = (route: (geldigOp: string) => unknown) => runDriven(changesOn("0344010000144874", day), { env: { KADASTER_BAG_API_KEY: "fake-key-0123456789" }, route: (u) => json(route(u.searchParams.get("geldigOp") ?? "")) });
+
+  test("the day and the day before", async () => {
+    const got = await run((d) => fixture(`pand-${d}`));
+    expect(got).toMatchObject({ dag: "2019-10-15", pand: "0344100000077012", entry: { soort: "onduidelijk" } });
+    expect(world().calls).toHaveLength(2);
+  });
+
+  test("nothing else began that day: the day before is not asked", async () => {
+    const got = await run(() => fixture("leeg"));
+    expect(got).toMatchObject({ entry: null, reden: "alleen" });
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test.each(["2019-10-15", "2019-10-14"])("a list that is not complete on %s gives no classification", async (cut) => {
+    const got = await run((d) => ({ ...fixture(`pand-${d}`), ...(d === cut ? { _links: { next: { href: "u" } } } : {}) }));
+    expect(got).toMatchObject({ entry: null, reden: "onvolledig" });
+  });
+});
