@@ -2,4 +2,4 @@
 "@j3lte/dutch-data": patch
 ---
 
-`overheid_get` reads text and CSV from servers that have no JSON at that address. They refused the request with HTTP 406 before.
+`overheid_get` now also reads text and CSV from servers that refused it with HTTP 406 because they have no JSON at that address.
