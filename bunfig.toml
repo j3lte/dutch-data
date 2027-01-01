@@ -1,6 +1,6 @@
 [test]
 root = "test"
-preload = ["./test/support/lag-monitor.ts"]
+preload = ["./test/support/lag-monitor.ts", "./test/support/shifted-clock.ts"]
 
 [install]
 exact = false

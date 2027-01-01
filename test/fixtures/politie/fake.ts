@@ -96,8 +96,11 @@ function feature(props: Record<string, string>, x: number, y: number): Record<st
   return { type: "Feature", properties: props, geometry: { type: "Polygon", coordinates: square(x, y, 0.05, 100) } };
 }
 
+/** The day the politie tests run on (pinned by `useSession`): the fixture tables end in March 2026. */
+export const FAKE_NOW = "2026-12-18T10:00:00Z";
+
 /** Newest PDOK releases: gebiedsindelingen of the current year, wijkenbuurten a year older (as on the real service). */
-export const PDOK_YEARS = { gebiedsindelingen: new Date().getUTCFullYear(), wijkenbuurten: new Date().getUTCFullYear() - 1 };
+export const PDOK_YEARS = { gebiedsindelingen: 2026, wijkenbuurten: 2025 };
 
 function wfs(url: URL): Response {
   const [, , service = "", year = ""] = url.pathname.split("/");

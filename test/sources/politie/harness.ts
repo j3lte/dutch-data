@@ -2,14 +2,14 @@
  * Shared test harness of the politie tool tests: one session per test (one cache, one fake fetch), a route that a
  * test may swap mid-way, tool calls decoded like the CLI and the MCP server do.
  */
-import { afterEach, beforeEach, expect } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime } from "bun:test";
 import { Effect, Schema } from "effect";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/politie/index.ts";
-import { fakePolitie } from "../../fixtures/politie/fake.ts";
+import { FAKE_NOW, fakePolitie } from "../../fixtures/politie/fake.ts";
 import { drive, testSession, type FetchCall, type Route, type TestSession } from "../../support/effect.ts";
 
 export const h: { session: TestSession; route: Route; calls: FetchCall[] } = {
@@ -18,14 +18,18 @@ export const h: { session: TestSession; route: Route; calls: FetchCall[] } = {
   calls: [],
 };
 
-/** A fresh session and the full fake before each test of the importing file. */
+/** A fresh session, the full fake and the day of the fixtures (`FAKE_NOW`) before each test of the importing file. */
 export function useSession(): void {
   beforeEach(() => {
+    setSystemTime(new Date(FAKE_NOW));
     h.route = fakePolitie();
     h.session = testSession({ route: (u, c) => h.route(u, c), clock: "test" });
     h.calls = h.session.world.calls;
   });
-  afterEach(() => h.session.dispose());
+  afterEach(async () => {
+    setSystemTime();
+    await h.session.dispose();
+  });
 }
 
 /** Swap the fake mid-test; the call log starts over (the cache does not). */

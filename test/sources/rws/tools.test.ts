@@ -250,11 +250,18 @@ describe("rws_water_series summary", () => {
     expect(r.let.join(" ")).toContain("No data from 2024-01-01");
     expect(r.let.join(" ")).toContain("covers only 2024-04-01");
   });
-  test("meting with tot in the future: the period ends now, said in let (no future slots counted as missing)", async () => {
-    const day = (d: number): string => amsterdamIso(Date.now() + d * 86_400_000).slice(0, 10);
-    const r = (await call("rws_water_series", { locatie: "hoekvanholland", van: day(-2), tot: day(30), samenvatting: true }, yearRoute)) as { tot: string; let: string[]; series: Obj[] };
-    const end = Date.parse(periods()[0]?.Einddatumtijd ?? "");
-    expect(end).toBeLessThanOrEqual(Date.now());
+  test.each([
+    ["within a quarter", "2026-12-18T12:00:00Z", 1],
+    ["two days after a quarter began: a request per quarter", "2027-01-01T12:00:00Z", 2],
+  ])("meting with tot in the future: the period ends now, said in let (no future slots counted as missing), %s", async (_name, at, requests) => {
+    const now = Date.parse(at);
+    const day = (d: number): string => amsterdamIso(now + d * 86_400_000).slice(0, 10);
+    const input = { locatie: "hoekvanholland", van: day(-2), tot: day(30), samenvatting: true };
+    const r = (await runDriven(Effect.andThen(TestClock.setTime(now), callE("rws_water_series", input)), { route: yearRoute })) as { tot: string; let: string[]; series: Obj[] };
+    expect(periods()).toHaveLength(requests);
+    const end = Date.parse(periods().at(-1)?.Einddatumtijd ?? "");
+    expect(end).toBeLessThanOrEqual(now + 60_000);
+    expect(end).toBeGreaterThan(now - 600_000);
     expect(Date.parse(r.tot)).toBe(end);
     expect(r.let.join(" ")).toContain("future");
     expect(r.series[0]?.samenvatting).toMatchObject({ ontbrekend: 0 });

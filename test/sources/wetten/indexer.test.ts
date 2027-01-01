@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { join } from "node:path";
 import { Clock, Effect, Fiber } from "effect";
 import { TestClock } from "effect/testing";
@@ -13,6 +13,10 @@ import { type Route, runDriven, runTest, text, world } from "../../support/effec
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+
+// A day in the middle of a half-year: on 1 and 2 January and July an index from yesterday gets a full rebuild, no catch-up.
+beforeEach(() => void setSystemTime(new Date("2026-12-18T10:00:00Z")));
+afterEach(() => void setSystemTime());
 
 function record(id: string, titel: string): string {
   return `<record><recordData><gzd><originalData><overheidbwb:meta>
@@ -314,19 +318,21 @@ describe("catchUp", () => {
     expect(out.hit?.bwbId).toBe("BWBR0000009");
   });
 
-  test("a full rebuild after crossing 1 July", async () => {
-    const now = Date.parse("2026-07-01T08:00:00Z");
+  test.each(["2026-07-01", "2027-01-01"])("a full rebuild after crossing %s, and only once", async (day) => {
+    const now = Date.parse(`${day}T08:00:00Z`);
     const single = page(["BWBR0000001"], 1);
     const result = await runTest(
       Effect.gen(function* () {
         yield* TestClock.setTime(now);
         yield* seed(now - DAY);
-        return yield* catchUp("me");
+        const first = yield* catchUp("me");
+        yield* TestClock.adjust("25 hours");
+        return [first, yield* catchUp("me")];
       }),
       { clock: "test", route: (u) => (u.hostname === "zoekservice.overheid.nl" ? text(single) : undefined) },
     );
-    expect(result).toBe("built");
-    expect(sruCalls().map(query)).toEqual(["overheidbwb.geldigheidsdatum=2026-07-01"]);
+    expect(result).toEqual(["built", "caught-up"]);
+    expect(sruCalls().map(query)).toEqual([`overheidbwb.geldigheidsdatum=${day}`, `dcterms.modified>=${day}`]);
   });
 });
 

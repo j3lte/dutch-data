@@ -2,7 +2,7 @@
  * Data and analysis tools end to end against the fake (test/fixtures/politie): table choice per geo level, one
  * filtered request per query, padded keys, month sums, per-1000 rates from CBS population, rankings, maps, profile.
  */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
 import { source } from "../../../src/sources/politie/index.ts";
 import type { FakeTable } from "../../fixtures/cbs/fake.ts";
@@ -537,6 +537,16 @@ describe("analyses", () => {
     expect((o.overlastBuurt as Row).totaal).toBe(3 * 5 * 2 * 12);
     expect(o.wijkagenten).toEqual([{ naam: "Agent Dam", werkgebied: "Wallen Noord", url: "https://www.politie.nl/mijn-buurt/wijkagenten/dam" }]);
     await inputError("politie_neighbourhood_profile", { location: "Utrecht" });
+  });
+
+  test("politie_neighbourhood_profile in January: last year's published months, labelled as incomplete", async () => {
+    setSystemTime(new Date("2027-01-01T10:00:00Z"));
+    const o = await call<Row>("politie_neighbourhood_profile", { location: "Dam 1, Amsterdam" });
+    const crimes = o.misdrijvenBuurt as { periode: string; top: Row[] };
+    expect(crimes.periode).toMatch(/^2026 \(t\/m \w+\)$/);
+    // the fixture has 2 months of 2026 (×3) against 12 of 2025 (×2): 2·3 / 12·2 of the whole year's 288
+    expect(crimes.top[0]).toEqual({ soort: "Diefstal van brom-, snor-, fietsen", aantal: 72 });
+    expect((o.overlastBuurt as Row).periode).toMatch(/^2026 \(t\/m \w+\)$/);
   });
 });
 
