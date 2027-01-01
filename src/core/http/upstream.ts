@@ -89,7 +89,7 @@ export interface RequestSpec {
   /** Breaker key; default `source`. */
   breakerKey?: string;
   /**
-   * Only `Upstream.text` applies it; ignored by json/bytes/request. A 2xx body that fails this check (an HTML page
+   * Only `Upstream.text` and `reply` apply it; ignored by json/bytes/request. A 2xx body that fails this check (an HTML page
    * where data was promised) fails the exchange inside the breaker's guard as `reason: "status"`, status 503: counted,
    * stale-fallback-eligible, and NOT retried (the same page would come back). A status let through by `allowStatus`
    * is never checked. The message is `acceptBodyMessage`.
@@ -106,6 +106,13 @@ export interface RequestSpec {
 }
 
 export type CacheOption<A> = Omit<CacheRoute<A>, "source">;
+
+/** What `reply` gives of one exchange; header names are in lower case. */
+export interface Reply {
+  status: number;
+  headers: Readonly<Record<string, string>>;
+  body: string;
+}
 
 /** What `scan` read: bytes pushed, whether `push` stopped it, whether it stopped past `maxBytes`. */
 export interface Scanned {
@@ -173,6 +180,12 @@ export class Upstream extends Context.Service<
      * some PDFs) is not found, nor one in another encoding (base64, HTML entities). `contentType` has it as `***`.
      */
     open(spec: RequestSpec): Effect.Effect<Opened, Errors, Scope.Scope>;
+    /**
+     * The status, headers and body as text of one exchange, for a caller that reads them all and must judge the body:
+     * `acceptBody` runs inside the breaker's guard, so that a page with status 200 is counted and does not pass as a
+     * success.
+     */
+    reply(spec: RequestSpec): Effect.Effect<Reply, Errors>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
     /**
      * Count `error` for the spec's breaker key as if an exchange had failed with it: for a failure seen outside one
@@ -717,6 +730,11 @@ function readChecked(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
   });
 }
 
+/** `reply`: `readChecked`, with the status and headers of the response beside the body. */
+function readReply(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<Reply>, UpstreamError> {
+  return readChecked(x, res).pipe(Effect.map((r) => (r._tag === "value" ? { _tag: "value", value: { status: res.status, headers: res.headers, body: r.value } } : r)));
+}
+
 /** Invalid JSON (an HTML error page) is a refusal naming the host, as `src/lib/json.ts` words it. */
 function readJson<A>(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<A>, UpstreamError> {
   return Effect.flatMap(readText(x, res), (r) => {
@@ -938,6 +956,7 @@ const make = Effect.gen(function* () {
     },
     text: (spec) => routed(cache, spec, spec.cache, body(spec, readChecked)),
     bytes: (spec) => body(spec, readBody),
+    reply: (spec) => body(spec, readReply),
     read: (res, spec) => readResponse(ctx, res, spec),
     scan: (res, spec, push) => scanResponse(ctx, res, spec, push),
     stats: () => Effect.sync(() => Object.fromEntries([...ctx.stats].map(([k, v]) => [k, { ...v }]))),

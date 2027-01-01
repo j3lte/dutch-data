@@ -23,7 +23,10 @@ function calls(): string[] {
   return world().calls.map((c) => c.url);
 }
 
-const ok: Route = () => json({});
+/** The smallest history the client accepts, under every key that is read. */
+const ONE = { status: "s", voorkomen: { versie: 1, beginGeldigheid: "2010-01-01" } };
+const HISTORY = { _embedded: { voorkomens: [{ verblijfsobject: ONE, ligplaats: ONE, standplaats: ONE, pand: ONE, nummeraanduiding: ONE, openbareRuimte: ONE }] } };
+const ok: Route = (u) => json(u.pathname.endsWith("/lvc") ? HISTORY : {});
 
 describe("requests", () => {
   test("one GET per function, with the key and the RD coordinate system", async () => {
@@ -88,7 +91,7 @@ describe("requests", () => {
   });
 
   test("a 200 without _embedded is nothing", async () => {
-    expect(await run(streetsNamed("Amsterdam", "Nergens"), () => json(fixture("leeg")))).toEqual({ straten: [], meer: false });
+    expect(await run(streetsNamed("Amsterdam", "Nergens"), () => json(fixture("leeg")))).toEqual({ straten: [] });
   });
 
   test("no key: nothing is sent", async () => {
@@ -186,7 +189,7 @@ describe("429", () => {
         yield* getPand("3");
         return (yield* Clock.currentTimeMillis) - from;
       }),
-      () => (n++ === 0 ? json({}, 429, { "Kadaster-RateLimit-DayLimit-Remaining": "4000" }) : json({})),
+      () => (n++ === 0 ? json({}, 429, { "Kadaster-RateLimit-DayLimit-Remaining": "4000" }) : json(HISTORY)),
     );
     expect(world().calls).toHaveLength(2);
     expect(waited).toBeGreaterThanOrEqual(1100);
@@ -197,5 +200,63 @@ describe("429", () => {
     expect(errors[0]).toMatchObject({ reason: "status", status: 429, message: "more requests a second than this key may make" });
     expect(errors[5]).toBeInstanceOf(SourceUnavailable);
     expect(world().calls).toHaveLength(10);
+  });
+});
+
+describe("a 200 that is not what was asked", () => {
+  test.each([
+    ["null", null],
+    ["an empty object", {}],
+    ["a list", []],
+    ["no versions", { _embedded: { voorkomens: [] } }],
+    ["versions that are no list", { _embedded: { voorkomens: {} } }],
+    ["another object", { melding: "onderhoud" }],
+  ] as const)("a history with %s is an outage, and is not cached", async (_label, body) => {
+    const errors = await run(Effect.forEach([1, 2], () => Effect.flip(getPand("3"))), () => json(body));
+    expect(errors[1]).toMatchObject({ _tag: "UpstreamError", reason: "status", status: 503 });
+    expect(world().calls).toHaveLength(2);
+  });
+
+  test.each([
+    ["null", null],
+    ["a list", []],
+    ["a string", "ok"],
+    ["another key", { melding: "onderhoud" }],
+    ["another key beside the links", { _links: {}, melding: "onderhoud" }],
+  ] as const)("a search with %s is an outage, not nothing found", async (_label, body) => {
+    const e = await failure<unknown, unknown>(streetsNamed("a", "b"), () => json(body));
+    expect(e).toMatchObject({ reason: "status", status: 503 });
+  });
+
+  test.each([
+    ["only links", { _links: { self: { href: "u" } } }],
+    ["nothing", {}],
+    ["an empty _embedded", { _embedded: {} }],
+  ] as const)("a search with %s found nothing", async (_label, body) => {
+    expect(await run(streetsNamed("a", "b"), () => json(body))).toEqual({ straten: [] });
+  });
+});
+
+describe("outages and the cutoff", () => {
+  const eight = [1, 2, 3, 4, 5, 6, 7, 8];
+
+  test.each([
+    ["gateway 404s", () => text("<html>not found</html>", 404)],
+    ["pages with status 200", () => text("<html>maintenance</html>")],
+    ["replies of another shape", () => json({ melding: "onderhoud" })],
+    ["server errors", () => text("down", 500)],
+  ] as const)("eight %s in a row open it, each counted once", async (label, route) => {
+    const errors = await run(Effect.forEach(eight, (n) => Effect.flip(getPand(String(n)))), route);
+    expect(errors[4]).toMatchObject({ _tag: "UpstreamError" });
+    expect(errors[5]).toBeInstanceOf(SourceUnavailable);
+    expect(errors[7]).toBeInstanceOf(SourceUnavailable);
+    // a server error is also tried again, each try a request of its own
+    if (label !== "server errors") expect(world().calls).toHaveLength(5);
+  });
+
+  test("an id the BAG does not have is no outage", async () => {
+    const errors = await run(Effect.forEach(eight, (n) => Effect.flip(getPand(String(n)))), () => json(fixture("onbekend"), 404));
+    expect(errors[7]).toMatchObject({ _tag: "ToolInputError" });
+    expect(world().calls).toHaveLength(8);
   });
 });

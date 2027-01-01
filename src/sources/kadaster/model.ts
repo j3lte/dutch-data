@@ -337,8 +337,8 @@ function streetHit(o: RawObject): StreetHit {
   return { id: o.identificatie ?? "", naam: o.naam ?? "", status: o.status, woonplaatsId: o.ligtIn ?? "", begin: o.voorkomen.beginGeldigheid, eind: o.voorkomen.eindGeldigheid ?? null };
 }
 
-export function streetHits(raw: unknown): { straten: StreetHit[]; meer: boolean } {
-  return { straten: itemsOf(raw, "openbareruimten").map((item) => streetHit(objectIn(item, "openbareRuimte"))), meer: hasMore(raw) };
+export function streetHits(raw: unknown): { straten: StreetHit[] } {
+  return { straten: itemsOf(raw, "openbareruimten").map((item) => streetHit(objectIn(item, "openbareRuimte"))) };
 }
 
 function pandHit(o: RawObject): PandHit {

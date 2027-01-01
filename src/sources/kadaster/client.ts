@@ -7,9 +7,8 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { AppConfig, type Config } from "../../core/config.ts";
 import { inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
-import { requestParsed } from "../../core/http/request-parsed.ts";
 import type { ThrottleSpec } from "../../core/http/throttle.ts";
-import { INVALID_JSON, Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { keyRefused, withKey } from "../../core/keys.ts";
 import { BAG_KEY } from "./keys.ts";
 import * as model from "./model.ts";
@@ -28,6 +27,8 @@ const DAY_LIMIT = 50_000;
 /** What is left is counted by several servers and goes up and down by a few: stop a little early. */
 const DAY_MARGIN = 5;
 const TOO_FAST = "more requests a second than this key may make";
+/** Put in the message of a 404 whose body says `notFound`: the body itself is not in the error. */
+const NOT_FOUND_MARK = "the reply says notFound";
 
 const PLURAL = { verblijfsobject: "verblijfsobjecten", ligplaats: "ligplaatsen", standplaats: "standplaatsen", pand: "panden", nummeraanduiding: "nummeraanduidingen", openbareruimte: "openbareruimten" } as const;
 
@@ -40,6 +41,8 @@ interface Request {
   path: string;
   /** What a 404 `notFound` means; without it such a reply is an outage. */
   what?: string;
+  /** The reply is a history: it has at least one version. */
+  lvc?: boolean;
   headers?: Record<string, string>;
 }
 
@@ -60,17 +63,31 @@ function outage(url: string, message: string): UpstreamError {
   return new UpstreamError({ source: SOURCE, status: 503, message, url, reason: "status" });
 }
 
-function replyOf(body: string): { code?: unknown; detail?: unknown } {
+function parsed(body: string): unknown {
   try {
-    return (JSON.parse(body) ?? {}) as { code?: unknown; detail?: unknown };
+    return JSON.parse(body);
   } catch {
-    return {};
+    return undefined;
   }
 }
 
-function notFound(url: string, body: string, what: string | undefined): ToolInputError | UpstreamError {
-  if (what === undefined || replyOf(body).code !== "notFound") return outage(url, "the API answered 404 without saying that it does not have this");
-  return inputError(`the BAG has no ${what}`, "Check the 16 digits, or give the address. An object that was withdrawn or demolished keeps its id.");
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Whether a 200 has the shape that was asked for. An empty search has no key but `_links`. */
+function isData(lvc: boolean): (body: string) => boolean {
+  return (body) => {
+    const raw = parsed(body);
+    if (!isRecord(raw)) return false;
+    const embedded = raw._embedded;
+    if (lvc) return isRecord(embedded) && Array.isArray(embedded.voorkomens) && embedded.voorkomens.length > 0;
+    return "_embedded" in raw ? isRecord(embedded) : Object.keys(raw).every((key) => key === "_links");
+  };
+}
+
+function replyOf(body: string): { code?: unknown; detail?: unknown } {
+  return (parsed(body) ?? {}) as { code?: unknown; detail?: unknown };
 }
 
 /** A used-up day is not retried or counted; anything else that is too much is a matter of the second. */
@@ -84,17 +101,28 @@ function tooMany(url: string, headers: Readonly<Record<string, string>>): Upstre
   return new UpstreamError({ ...spec, message, reason: "overloaded" });
 }
 
-function refusal(config: Config, url: string, what: string | undefined) {
+function refusal(config: Config, url: string) {
   return (status: number, body: string, headers: Readonly<Record<string, string>>): ToolInputError | UpstreamError | undefined => {
     const spec = { source: SOURCE, url };
     if (status === 401 || status === 403) return keyRefused(config, BAG_KEY, spec, status);
-    if (status === 404) return notFound(url, body, what);
     if (status === 429) return tooMany(url, headers);
     if (status !== 400) return undefined;
     const { detail } = replyOf(body);
     return new UpstreamError({ ...spec, status, message: `our request was refused as bad: ${typeof detail === "string" ? detail : body.slice(0, 300)}`, reason: "refused" });
   };
 }
+
+/**
+ * A 404 is a failure of the exchange and not a success, so that it does not wipe the counted failures. One that does
+ * not say `notFound` about the thing asked is an outage, and counted here: the cutoff counts no 4xx by itself.
+ */
+const missing = Effect.fn("kadaster.missing")(function* (spec: RequestSpec, what: string | undefined, e: UpstreamError): Effect.fn.Return<never, ToolInputError | UpstreamError, Upstream> {
+  if (what !== undefined && e.message.endsWith(NOT_FOUND_MARK))
+    return yield* inputError(`the BAG has no ${what}`, "Check the 16 digits, or give the address. An object that was withdrawn or demolished keeps its id.");
+  const error = outage(spec.url, "the API answered 404 without saying that it does not have this");
+  yield* Upstream.use((up) => up.count(spec, error));
+  return yield* error;
+});
 
 function isTooFast(e: unknown): e is UpstreamError {
   return e instanceof UpstreamError && e.message === TOO_FAST;
@@ -104,16 +132,33 @@ function isTooFast(e: unknown): e is UpstreamError {
 const send = Effect.fn("kadaster.send")(function* (request: Request): Effect.fn.Return<unknown, KadasterError, Upstream | AppConfig> {
   const url = `${BASE}/${request.path}`;
   const headers = { accept: "application/hal+json", "accept-crs": RD, ...request.headers };
-  const spec: RequestSpec = yield* withKey({ source: SOURCE, url, headers, throttle: THROTTLE, allowStatus: [400, 401, 403, 404, 429] }, BAG_KEY);
-  const config = yield* AppConfig;
-  const once = requestParsed<unknown>(spec, refusal(config, url, request.what)).pipe(
-    // a page instead of data: `requestParsed` calls that a refusal, which no stored answer may replace
-    Effect.catchIf(
-      (e) => e instanceof UpstreamError && e.message.startsWith(INVALID_JSON),
-      () => Effect.fail(outage(url, "the API answered with something else than data")),
-    ),
+  const spec: RequestSpec = yield* withKey(
+    {
+      source: SOURCE,
+      url,
+      headers,
+      throttle: THROTTLE,
+      allowStatus: [400, 401, 403, 429],
+      report: (body) => (replyOf(body).code === "notFound" ? NOT_FOUND_MARK : undefined),
+      acceptBody: isData(request.lvc ?? false),
+      acceptBodyMessage: "the API answered with something else than the data that was asked",
+    },
+    BAG_KEY,
   );
-  const again = once.pipe(Effect.catchIf(isTooFast, (e) => Upstream.use((up) => up.count(spec, e)).pipe(Effect.andThen(Effect.fail(e)))));
+  const config = yield* AppConfig;
+  const up = yield* Upstream;
+  const refuse = refusal(config, url);
+  const once = up.reply(spec).pipe(
+    Effect.catchIf(
+      (e) => e instanceof UpstreamError && e.status === 404,
+      (e) => missing(spec, request.what, e as UpstreamError),
+    ),
+    Effect.flatMap((reply) => {
+      const error = refuse(reply.status, reply.body, reply.headers);
+      return error ? Effect.fail(error) : Effect.succeed(parsed(reply.body));
+    }),
+  );
+  const again = once.pipe(Effect.catchIf(isTooFast, (e) => up.count(spec, e).pipe(Effect.andThen(Effect.fail(e)))));
   return yield* once.pipe(Effect.catchIf(isTooFast, () => Effect.sleep("1100 millis").pipe(Effect.andThen(again))));
 });
 
@@ -123,7 +168,7 @@ function read<A>(request: Request, reduce: (raw: unknown) => A): Effect.Effect<A
 }
 
 function history<A>(kind: Kind, id: string, reduce: (raw: unknown) => A) {
-  return read({ path: `${PLURAL[kind]}/${encodeURIComponent(id)}/lvc`, what: `${kind} ${id}` }, reduce);
+  return read({ path: `${PLURAL[kind]}/${encodeURIComponent(id)}/lvc`, what: `${kind} ${id}`, lvc: true }, reduce);
 }
 
 export const getObject = Effect.fn("kadaster.object")(function* (type: model.ObjectType, id: string) {
