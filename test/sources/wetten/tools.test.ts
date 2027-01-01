@@ -1122,8 +1122,7 @@ describe("wetten_search at the edges", () => {
 
 describe("opgehaald_op", () => {
   const HOUR = 3_600_000;
-  // both after the wall clock, so the driven clock is not moved forward from them
-  // ahead of the wall clock: the driven clock is moved forward to it
+  // far ahead of the wall clock: `drive` moves a clock that is behind it forward, which would replace these dates
   const WINTER = Date.parse("2099-01-15T12:00:00Z");
   const SUMMER = Date.parse("2099-07-15T12:00:00Z");
 

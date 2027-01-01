@@ -264,8 +264,9 @@ const inlineCatchUp = Effect.fn("wetten.inlineCatchUp")(function* (): Effect.fn.
 /** Refresh a usable index when due; never blocks on a build. */
 const refresh = Effect.fn("wetten.refresh")(function* (st: IndexState): Effect.fn.Return<void, never, Needs | Background> {
   const now = yield* Clock.currentTimeMillis;
-  if (st.building || !catchUpDue(st, now)) return;
   const rebuild = rebuildDue(st.builtAt, now);
+  // a rebuild does not wait for the daily catch-up: on 1 January and 1 July the index may miss what took effect that day
+  if (st.building || !(rebuild || catchUpDue(st, now))) return;
   // the old index keeps answering "ready": without this a failed rebuild or catch-up would restart on every call
   if (tooSoon(rebuild ? st.buildStartedAt : st.catchUpStartedAt, now)) return;
   // a full rebuild or a long gap never fits the CLI's 5 s budget: the child runs catchUp (a rebuild when due)
