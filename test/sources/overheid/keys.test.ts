@@ -163,7 +163,7 @@ describe("a source with keys", () => {
 
 describe("sources without keys", () => {
   test("say what the registry says, whatever is configured", () => {
-    for (const b of BRONNEN.filter((x) => x.id !== "dso")) {
+    for (const b of BRONNEN.filter((x) => x.id !== "dso" && x.id !== "kadaster")) {
       expect(b.keyed, b.id).toBeUndefined();
       for (const config of [cfg("none"), cfg("both", { hosted: true, processMode: "server" })]) {
         expect(bronView(b, config)).toMatchObject({ tools: b.skill?.tools ?? null, voorbeelden: b.skill?.voorbeelden ?? null, let: b.let ?? null, api: { sleutel: b.api.sleutel } });

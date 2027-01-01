@@ -44,6 +44,7 @@ const SHORT_FORMS: Readonly<Record<string, string>> = {
   roo: "Register van Overheidsorganisaties",
   cbg: "CBG registered medicines",
   dso: "Omgevingswet",
+  kadaster: "Kadaster",
   bodem: "BRO (ondergrond)",
   overheid: "data.overheid.nl",
 };

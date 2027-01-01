@@ -74,6 +74,8 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   cbg: 3_100, // 2 749
   // four tools on the Omgevingswet and the old plans, with when to take which
   dso: 3_000, // 2 682
+  // one tool: kadaster_history says what of the past it answers, and that the present is pdok_address's
+  kadaster: 900, // 777
   // bodem_nearby has 7 parameters for three kinds of objects
   // raised 2026-12-25: bodem_geotop, whose description has to say "model" and TNO's terms before the call
   // raised 2026-12-30: bodem_pointcloud, the download links of the AHN laser points (#220)

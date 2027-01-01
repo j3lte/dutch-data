@@ -12,6 +12,7 @@
  */
 import type { Source } from "../../core/tool.ts";
 import { source as dso } from "../dso/index.ts";
+import { source as kadaster } from "../kadaster/index.ts";
 
 /** A topic with a known map: the ready `point` call that overheid_route gives for it. */
 export interface KaartOnderwerp {
@@ -427,6 +428,15 @@ const MATERIALS = [
 /** These say that it is about the ground all the same, such as the ground under a floor. */
 const OF_THE_GROUND = ["ondergrond", "van de bodem", "van de grond", "van het zand", "van de klei", "subsurface", "of the ground", "of the soil", ...HYDRAULIC];
 
+// Words about the past of a place. Alone they say little ("uitgesplitst per regeling", "vroeger was het kouder"), so
+// they count beside a thing that has an address, and never in a count, a monument or a permit.
+const PAST = ["gesplitst", "splitsing", "samengevoegd", "gesloopt", "geschiedenis", "vroeger", "voorheen", "heette", "history", "split", "merged", "demolished", "former", "formerly"];
+const ADDRESSED = [
+  "adres", "adressen", "pand", "panden", "gebouw", "gebouwen", "woning", "woningen", "huis", "appartement", "appartementen", "verblijfsobject", "straat", "straatnaam", "laan", "plein", "gracht", "kade", "boulevard",
+  "address", "building", "home", "house", "apartment", "apartments", "flat", "property", "street",
+];
+const NOT_ONE_PAST = ["hoeveel woningen", "hoeveel panden", "hoeveel huizen", "hoeveel gebouwen", "hoeveel adressen", "how many", "monument", "monumenten", "rijksmonument", "rijksmonumenten", "vergunning", "sloopvergunning", "permit"];
+
 export const BRONNEN: readonly Bron[] = [
   {
     id: "cbs",
@@ -571,6 +581,20 @@ export const BRONNEN: readonly Bron[] = [
     geverifieerd: "live",
     skill: { naam: "omgevingswet", tools: "dso_*", voorbeelden: ["dso_documents: welke plannen en regels op een adres gelden, ook ontwerpen ter inzage", "dso_rules: welke artikelen van het omgevingsplan op een adres gelden", "dso_zoning: bestemming, bouwvlak en maximale hoogte in oude bestemmingsplannen", "dso_text: de tekst van een artikel of plan lezen"] },
     keyed: dso,
+  },
+  {
+    id: "kadaster",
+    naam: "BAG-historie (Kadaster)",
+    beheerder: "Kadaster",
+    wat: "Wat een adres, pand of straat vroeger was, uit de BAG: eerdere oppervlakte, gebruiksdoel en status, splitsing of samenvoeging, sloop en wat er nu op die plek staat, en eerdere straatnamen, ook op een datum. Voor de gegevens van nu: pdok.",
+    // what it says when nothing of the past is asked stays with bag-brk
+    trefwoorden: ["vroegere straatnaam", "oude straatnaam", "voormalige straatnaam"],
+    heleWoorden: [...PAST, "wat stond hier", "wat stond er eerst", "what stood here", "former street name", "former street names", "old street name"],
+    tellenNiet: [{ trefwoorden: PAST, zonder: ADDRESSED, bij: NOT_ONE_PAST }],
+    api: { type: "REST (HAL+JSON), BAG API Individuele Bevragingen", basis: "https://api.bag.kadaster.nl/lvbag/individuelebevragingen/v2", docs: "https://lvbag.github.io/BAG-API/", sleutel: "eigen sleutel" },
+    geverifieerd: "live",
+    skill: { naam: "kadaster", tools: "kadaster_*", voorbeelden: ["kadaster_history: wat een adres of pand vroeger was: oppervlakte, gebruik, splitsing, sloop", "kadaster_history met datum: hoe het op die dag geregistreerd stond"] },
+    keyed: kadaster,
   },
   {
     id: "bodem",
@@ -719,7 +743,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=Dam%201%20Amsterdam&fq=type:adres&rows=1",
     },
     geverifieerd: "live",
-    let: "De pdok_* tools beantwoorden dit: pdok_address (adres → bouwjaar, oppervlakte, gebruiksdoel, panden, percelen, gebied), pdok_locate (punt → gemeente/wijk/buurt/perceel), pdok_parcel (adres, punt of aanduiding → perceel), pdok_features (panden, verblijfsobjecten of percelen in een klein gebied). BAG: Public Domain Mark 1.0; kadastrale kaart: CC BY 4.0 (bron Kadaster). Bouwjaar 1005 in de BAG betekent onbekend. Geen eigenaren of koopprijzen.",
+    let: "De pdok_* tools beantwoorden dit: pdok_address (adres → bouwjaar, oppervlakte, gebruiksdoel, panden, percelen, gebied), pdok_locate (punt → gemeente/wijk/buurt/perceel), pdok_parcel (adres, punt of aanduiding → perceel), pdok_features (panden, verblijfsobjecten of percelen in een klein gebied). BAG: Public Domain Mark 1.0; kadastrale kaart: CC BY 4.0 (bron Kadaster). Bouwjaar 1005 in de BAG betekent onbekend. Geen eigenaren of koopprijzen. Wat een adres of pand vroeger was (splitsing, sloop, oude straatnaam): kadaster_history.",
   },
   {
     id: "pdok",

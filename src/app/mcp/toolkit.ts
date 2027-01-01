@@ -61,6 +61,7 @@ const SOURCE_PHRASE: Record<string, string> = {
   roo: "ROO: government organisations, their codes, addresses, mergers.",
   cbg: "CBG: geneesmiddelen/medicijnen (werkzame stof, hulpstoffen, zonder recept, firma), bijsluiter; list them from it, not memory.",
   dso: "DSO: building and planning rules at an address (omgevingsplan, bestemmingsplan).",
+  kadaster: "Kadaster: what an address or building was before.",
   bodem: "BRO: soil, groundwater, drillings, CPTs, GeoTOP, NAP height of ground, building, tree; AHN LAZ.",
   overheid: "data.overheid.nl: other government datasets and APIs.",
 };
