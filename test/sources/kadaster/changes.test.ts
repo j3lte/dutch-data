@@ -73,6 +73,7 @@ describe("the measured cases", () => {
 
 describe("the rules", () => {
   test.each([
+    ["one ended, two started and one grown: no split", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 30]], b: [null, [USE, 30]], c: [[USE, 40], [USE, 80]] }, ["onduidelijk", false]],
     ["one ended, two started", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 50]], b: [null, [USE, 50]] }, ["splitsing", true]],
     ["one shrunk, a new one of about the lost area", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 40]] }, ["splitsing", true]],
     ["one shrunk, a new one of twice the lost area", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 80]] }, ["onduidelijk", false]],

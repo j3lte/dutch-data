@@ -424,6 +424,11 @@ describe("the asked address on another day", () => {
     expect(note(r)).toEqual(["On 2012-01-01 the main address of the object was Voorbeeldstraat 30, 3512HJ; the asked address was not its address on that day."]);
   });
 
+  test("another nummeraanduiding with the same number is another address too", async () => {
+    const r = await ask(moved({ begin: "2009-01-01", street: STREET }, OTHER), "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(note(r)).toHaveLength(1);
+  });
+
   test("the same nummeraanduiding with another number then", async () => {
     const fake = split();
     const lijn = [num(NEW_NUM, "Naamgeving uitgegeven", { begin: "2019-02-04", end: "2020-01-01", nr: 26, street: STREET }), num(NEW_NUM, "Naamgeving uitgegeven", { begin: "2020-01-01", street: STREET, versie: 2 })];
