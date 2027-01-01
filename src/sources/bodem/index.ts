@@ -26,7 +26,7 @@ export const source: Source = {
   homepage: "https://www.broloket.nl",
   licence: "CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO",
   licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.nl",
-  description: "BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), drillings with layers, groundwater levels, TNO's 3D model GeoTOP, and download links of the AHN point cloud",
+  description: "BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, TNO's 3D model GeoTOP, and download links of the AHN point cloud",
   defaultTtlSeconds: 86_400,
   cacheMaxMb: 50,
   tools,

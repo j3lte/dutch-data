@@ -6,7 +6,7 @@ import { Effect, Result } from "effect";
 import { inputError, type SourceUnavailable, type UpstreamError } from "../../core/errors.ts";
 import { boundRows } from "../../lib/output.ts";
 import { puntFromWgs84, type Punt } from "../shared/point.ts";
-import { drillingObject, objectUrl } from "./bro.ts";
+import { broObject, objectUrl } from "./bro.ts";
 import { BRON_BRO } from "./client.ts";
 import { blocks, chooseLog, mergeLayers, parseLogs, value, type Layer, type Log } from "./layers.ts";
 import type { BodemFn } from "./types.ts";
@@ -67,9 +67,9 @@ interface Found {
 const find = Effect.fn("bodem.drillingFind")(function* (id: string, registers: readonly DrillingRegister[]): BodemFn<Found | undefined> {
   let failure: UpstreamError | SourceUnavailable | undefined;
   for (const register of registers) {
-    const r = yield* Effect.result(drillingObject(KEY[register], id));
+    const r = yield* Effect.result(broObject(KEY[register], id));
     if (Result.isFailure(r)) {
-      // drillingObject has no input errors: every failure is BRO's
+      // broObject has no input errors: every failure is BRO's
       failure ??= r.failure as UpstreamError | SourceUnavailable;
     } else if (r.success !== undefined) return { register, xml: r.success };
   }
@@ -82,7 +82,7 @@ function inBlock(xml: string, block: string, name: string): string | undefined {
   return value(blocks(xml, block)[0] ?? "", name);
 }
 
-function placeOf(xml: string): Punt | null {
+export function placeOf(xml: string): Punt | null {
   const [lat, lon] = (inBlock(xml, "standardizedLocation", "pos") ?? "").split(/\s+/).map(Number);
   return Number.isFinite(lat) && Number.isFinite(lon) ? puntFromWgs84(lat as number, lon as number) : null;
 }
@@ -139,8 +139,9 @@ function facts(xml: string) {
 
 type Facts = ReturnType<typeof facts>;
 
-function heightNotes(f: Facts): string[] {
-  if (f.hoogteMNAP === null) return ["hoogteMNAP: BRO gives no height for this drilling."];
+/** Also for a CPT: `what` names the object. */
+export function heightNotes(f: Pick<Facts, "hoogteMNAP" | "hoogteMethode">, what = "drilling"): string[] {
+  if (f.hoogteMNAP === null) return [`hoogteMNAP: BRO gives no height for this ${what}.`];
   const notes: string[] = [];
   if (f.hoogteMethode === "onbekend") notes.push("hoogteMNAP: the positioning method is unknown, so the value may be filled in and not measured.");
   if (f.hoogteMNAP === 0) notes.push("hoogteMNAP 0.00 can be a filled-in value and not a measured height.");
@@ -158,7 +159,7 @@ function factNotes(f: Facts): string[] {
 }
 
 /** bodem_nearby drops these; asked for by id the object still comes, so say what it is. */
-function withdrawnNotes(xml: string): string[] {
+export function withdrawnNotes(xml: string): string[] {
   return value(xml, "deregistered") === "ja" ? ["This record was withdrawn from the BRO (deregistered): bodem_nearby leaves it out, and it may be wrong or replaced."] : [];
 }
 

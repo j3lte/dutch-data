@@ -2519,5 +2519,34 @@
         "BHR000000378640"
       ]
     ]
+  },
+  {
+    "id": "task-bod-03",
+    "vraag": "Wat is de hoogste elektrische geleidbaarheid (in S/m) die in sondering CPT000000044567 uit de Basisregistratie Ondergrond is gemeten, en op hoeveel meter diepte?",
+    "skills": [
+      "bodem"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 1.001,
+          "tolerance": 0.002
+        },
+        {
+          "value": 18.1,
+          "tolerance": 0.02
+        }
+      ],
+      "tools": [
+        "bodem_cpt"
+      ]
+    },
+    "check": [
+      [
+        "bodem",
+        "cpt",
+        "CPT000000044567"
+      ]
+    ]
   }
 ]

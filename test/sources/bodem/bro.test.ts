@@ -1,7 +1,7 @@
 /** bro: the circle search and the object request against publiek.broservices.nl. */
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
-import { drillingObject, searchCircle } from "../../../src/sources/bodem/bro.ts";
+import { broObject, conductiveCpts, searchCircle } from "../../../src/sources/bodem/bro.ts";
 import { runTest, testSession, world } from "../../support/effect.ts";
 import { fixture, refused, searches, searchXml, xml } from "./helpers.ts";
 
@@ -67,12 +67,35 @@ describe("searchCircle", () => {
   });
 });
 
-describe("drillingObject", () => {
-  test("an object far above the size of a real one (15 to 30 kB) is refused", async () => {
-    const big = () => xml(`<dispatchDataResponse><brocom:responseType>dispatch</brocom:responseType>${" ".repeat(2_100_000)}</dispatchDataResponse>`);
-    const e = await runTest(flip(drillingObject("bhrgt", "BHR000000378640")), { route: searches({ bhrgt: big }) });
+describe("conductiveCpts", () => {
+  test("POSTs the box of the country with the filter, and is cached", async () => {
+    const s = testSession({ route: searches({ cpt: searchXml("cpt", [OBJ]) }) });
+    try {
+      expect(await s.run(conductiveCpts())).toHaveLength(1);
+      await s.run(conductiveCpts());
+      expect(s.world.calls).toHaveLength(1);
+      expect(s.world.calls[0]?.url).toBe("https://publiek.broservices.nl/sr/cpt/v1/characteristics/searches");
+      expect(s.world.calls[0]?.body).toBe(
+        '{"area":{"boundingBox":{"lowerCorner":{"lat":50.7,"lon":3.3},"upperCorner":{"lat":53.6,"lon":7.3}}},"parameters":{"electricalConductivity":"JA"}}',
+      );
+    } finally {
+      await s.dispose();
+    }
+  });
+
+  test("more than 2000 is an upstream error: no straalM would help", async () => {
+    const e = await runTest(flip(conductiveCpts()), { route: searches({ cpt: refused }) });
     expect(e).toMatchObject({ _tag: "UpstreamError" });
-    expect((e as { message: string }).message).toContain("2000000");
+    expect((e as { message: string }).message).not.toContain("straalM");
+  });
+});
+
+describe("broObject", () => {
+  test("an object far above the size of a real one (a CPT up to 600 kB) is refused", async () => {
+    const big = () => xml(`<dispatchDataResponse><brocom:responseType>dispatch</brocom:responseType>${" ".repeat(5_100_000)}</dispatchDataResponse>`);
+    const e = await runTest(flip(broObject("bhrgt", "BHR000000378640")), { route: searches({ bhrgt: big }) });
+    expect(e).toMatchObject({ _tag: "UpstreamError" });
+    expect((e as { message: string }).message).toContain("5000000");
   });
 
   const ID = "BHR000000378640";
@@ -80,8 +103,8 @@ describe("drillingObject", () => {
   test("GETs the object once and caches it", async () => {
     const s = testSession({ route: () => xml(fixture("object-bhrgt.xml")) });
     try {
-      expect(await s.run(drillingObject("bhrgt", ID))).toContain("BHR_GT_O");
-      await s.run(drillingObject("bhrgt", ID));
+      expect(await s.run(broObject("bhrgt", ID))).toContain("BHR_GT_O");
+      await s.run(broObject("bhrgt", ID));
       expect(s.world.calls.map((c) => [c.method, c.url])).toEqual([["GET", `https://publiek.broservices.nl/sr/bhrgt/v2/objects/${ID}`]]);
     } finally {
       await s.dispose();
@@ -91,8 +114,8 @@ describe("drillingObject", () => {
   test("an unknown id is undefined and not cached", async () => {
     const s = testSession({ route: () => xml(fixture("object-unknown.xml"), 400) });
     try {
-      expect(await s.run(drillingObject("bhrp", ID))).toBeUndefined();
-      expect(await s.run(drillingObject("bhrp", ID))).toBeUndefined();
+      expect(await s.run(broObject("bhrp", ID))).toBeUndefined();
+      expect(await s.run(broObject("bhrp", ID))).toBeUndefined();
       expect(s.world.calls).toHaveLength(2);
     } finally {
       await s.dispose();
@@ -100,7 +123,7 @@ describe("drillingObject", () => {
   });
 
   test("another refusal is an upstream error", async () => {
-    const e = await runTest(flip(drillingObject("bhrg", ID)), { route: () => xml(fixture("object-unknown.xml").replace(/Registratieobject[^<]*/, "Ongeldig verzoek."), 400) });
+    const e = await runTest(flip(broObject("bhrg", ID)), { route: () => xml(fixture("object-unknown.xml").replace(/Registratieobject[^<]*/, "Ongeldig verzoek."), 400) });
     expect(e).toMatchObject({ _tag: "UpstreamError" });
   });
 });

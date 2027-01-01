@@ -94,5 +94,11 @@
     "vraag": "Ik zoek de laserpunten van het AHN (LAZ-bestand) voor het gebied rond Domplein 29 in Utrecht, waar download ik die?",
     "verwacht": "bodem",
     "soort": "raak"
+  },
+  {
+    "id": "bod-raak-12",
+    "vraag": "Is er rond Middelburg met een sondering gemeten hoe goed de bodem stroom geleidt?",
+    "verwacht": "bodem",
+    "soort": "raak"
   }
 ]

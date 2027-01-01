@@ -2672,5 +2672,35 @@
     "eerste_tool": [
       "bodem_pointcloud"
     ]
+  },
+  {
+    "id": "route-276",
+    "vraag": "Zijn er binnen 10 kilometer van Middelburg sonderingen waarbij ook de elektrische geleidbaarheid is gemeten?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_nearby"
+    ]
+  },
+  {
+    "id": "route-277",
+    "vraag": "Geef het verloop van de elektrische geleidbaarheid over de diepte in sondering CPT000000044567.",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_cpt"
+    ]
+  },
+  {
+    "id": "route-278",
+    "vraag": "At what depth does the electrical conductivity measured in CPT000000044597 go up?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_cpt"
+    ]
   }
 ]
