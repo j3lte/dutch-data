@@ -1,0 +1,104 @@
+[
+  {
+    "id": "kad-raak-01",
+    "vraag": "Is BAG-object 0344010000063882 in Utrecht ooit gesplitst, en welke adressen kwamen daarvoor in de plaats?",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-02",
+    "vraag": "Waarvoor stond Dam 1 in Amsterdam op 1 juli 2012 geregistreerd, en met welke oppervlakte?",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-03",
+    "vraag": "Hoe heette de Johan Cruijff Boulevard in Amsterdam vroeger?",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-04",
+    "vraag": "Het pand met BAG-nummer 0344100000131504 is gesloopt. Wanneer was dat en wat staat er nu?",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-05",
+    "vraag": "Sinds wanneer staat het object 0344010000144874 als woning in de BAG, en wat was het daarvoor?",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-06",
+    "vraag": "Laat zien wat er sinds 2010 veranderd is aan de BAG-registratie van Stadsplateau 1 in Utrecht.",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-07",
+    "vraag": "Was BAG object 0344010000192353 already a home in 2019, and what was there before?",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-08",
+    "vraag": "When did the street name Arena boulevard in Amsterdam disappear, and what replaced it?",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-09",
+    "vraag": "Welke status had pand 0344100000130004 in 2016?",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-raak-10",
+    "vraag": "Zijn er in dit gebouw appartementen samengevoegd? Het BAG-id is 0344010000195047.",
+    "verwacht": "kadaster",
+    "soort": "raak"
+  },
+  {
+    "id": "kad-bijna-01",
+    "vraag": "Wat is nu de gebruiksoppervlakte van Dam 1 in Amsterdam?",
+    "verwacht": "pdok",
+    "soort": "bijna"
+  },
+  {
+    "id": "kad-bijna-02",
+    "vraag": "Uit welk jaar is het stadhuis op Coolsingel 40 in Rotterdam?",
+    "verwacht": "pdok",
+    "soort": "bijna"
+  },
+  {
+    "id": "kad-bijna-03",
+    "vraag": "Mag Stadsplateau 1 in Utrecht als hotel gebruikt worden?",
+    "verwacht": "omgevingswet",
+    "soort": "bijna"
+  },
+  {
+    "id": "kad-bijna-04",
+    "vraag": "Is er een sloopvergunning aangevraagd voor een gebouw aan de Coolsingel in Rotterdam?",
+    "verwacht": "bekendmakingen",
+    "soort": "bijna"
+  },
+  {
+    "id": "kad-bijna-05",
+    "vraag": "Wat is de geschiedenis van het rijksmonument Domplein 29 in Utrecht?",
+    "verwacht": "rijksmonumenten",
+    "soort": "bijna"
+  },
+  {
+    "id": "kad-bijna-06",
+    "vraag": "Hoeveel woningen zijn er sinds 2012 bijgekomen in Utrecht?",
+    "verwacht": "cbs-data",
+    "soort": "bijna"
+  },
+  {
+    "id": "kad-bijna-07",
+    "vraag": "Welke gemeenten zijn in 2023 opgegaan in Voorne aan Zee?",
+    "verwacht": "overheidsorganisaties",
+    "soort": "bijna"
+  }
+]

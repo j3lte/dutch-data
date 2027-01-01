@@ -7,7 +7,7 @@
 
 Dutch public data for LLM agents: **CBS StatLine** statistics, **Politie** crime data, **Tweede Kamer**
 (parliament), **Rechtspraak** (court rulings), **wetten** (laws in force), **Rijkswaterstaat** (water levels, road
-accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen), **Luchtmeetnet** (air quality), **KNMI** (weather history per station), **TenderNed** (public tenders), **Officiële bekendmakingen** (Gemeenteblad, Staatscourant, permits), **Raadsinformatie** (council documents, moties, votes), **Algoritmeregister** (government algorithms), **Rijksfinanciën** (rijksbegroting, subsidies), **Woo documents** (published government documents), **DUO** (schools, exam results, students), **RIVM** (health per neighbourhood, vaccination, causes of death), **Kiesraad** (election results), **Rijksmonumenten** (national monuments), **Register van Overheidsorganisaties** (government bodies, mergers), **CBG registered medicines** (substances, excipients, leaflets), **Omgevingswet** (building and planning rules per address), **BRO (ondergrond)** (soil type, groundwater, height of the ground, a building or a tree, drillings, CPTs) and **data.overheid.nl** (every other government dataset and API), as MCP
+accidents), **NDW** (road traffic now), **RDW** (vehicles, APK, parking), **PDOK** (addresses, buildings, kadastrale percelen), **Luchtmeetnet** (air quality), **KNMI** (weather history per station), **TenderNed** (public tenders), **Officiële bekendmakingen** (Gemeenteblad, Staatscourant, permits), **Raadsinformatie** (council documents, moties, votes), **Algoritmeregister** (government algorithms), **Rijksfinanciën** (rijksbegroting, subsidies), **Woo documents** (published government documents), **DUO** (schools, exam results, students), **RIVM** (health per neighbourhood, vaccination, causes of death), **Kiesraad** (election results), **Rijksmonumenten** (national monuments), **Register van Overheidsorganisaties** (government bodies, mergers), **CBG registered medicines** (substances, excipients, leaflets), **Omgevingswet** (building and planning rules per address), **Kadaster** (history of an address, building or street), **BRO (ondergrond)** (soil type, groundwater, height of the ground, a building or a tree, drillings, CPTs) and **data.overheid.nl** (every other government dataset and API), as MCP
 tools, a CLI and Claude skills.
 
 [![ci](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml/badge.svg)](https://github.com/j3lte/dutch-data/actions/workflows/ci.yml)
@@ -157,7 +157,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | Variable | Default | |
 |---|---|---|
 | `OUTPUT_FORMAT` | `toon` | Tool result encoding: `toon` or `json` |
-| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,lucht,knmi,tenderned,bekendmakingen,raad,algoritmes,rijksfin,woo,duo,rivm,kiesraad,rce,roo,cbg,dso,bodem,overheid`): fewer sources, fewer tool tokens |
+| `SOURCES` | all | Comma-separated sources to load (`cbs,politie,tk,rechtspraak,wetten,rws,ndw,rdw,pdok,lucht,knmi,tenderned,bekendmakingen,raad,algoritmes,rijksfin,woo,duo,rivm,kiesraad,rce,roo,cbg,dso,kadaster,bodem,overheid`): fewer sources, fewer tool tokens |
 | `RAW_TOOLS` | `true` | Register the raw passthrough tools (`cbs_raw`, `tk_raw`, …) for queries the other tools don't cover |
 | `CACHE_DIR` | `$DUTCH_DATA_CACHE_DIR` → `$XDG_CACHE_HOME/dutch-data` → `~/.cache/dutch-data` | One SQLite file per source |
 | `CACHE_DISABLED` | `false` | Fetch everything live |
@@ -165,6 +165,7 @@ All settings are environment variables. Invalid values stop the server with a me
 | `RDW_APP_TOKEN` (or `DUTCH_DATA_RDW_APP_TOKEN`) | unset | Optional Socrata app token, higher rate limit for the `rdw_*` tools only (see [API keys](#api-keys)) |
 | `DSO_API_KEY` (or `DUTCH_DATA_DSO_API_KEY`) | unset | Key for the `dso_*` tools on documents of the Omgevingswet (see [API keys](#api-keys)) |
 | `DSO_PLANNEN_API_KEY` (or `DUTCH_DATA_DSO_PLANNEN_API_KEY`) | unset | Key for the `dso_*` tools on old bestemmingsplannen (see [API keys](#api-keys)) |
+| `KADASTER_BAG_API_KEY` (or `DUTCH_DATA_KADASTER_BAG_API_KEY`) | unset | Key for `kadaster_history`, the history of addresses and buildings (see [API keys](#api-keys)) |
 | `KEYS_FROM_PROXY` | unset | Comma-separated key variables that a proxy adds to the requests; their tools work without the variable (see [API keys](#api-keys)) |
 | `WETTEN_INDEX` | `on` | Build the local legislation search index (`wetten-index.db` in `CACHE_DIR`) in the background; `off`, `false` or `0`: wetten tools answer live only |
 | `LOG_LEVEL` | `info` (`warn` for CLI runs) | `error`, `warn`, `info`, `debug`; logs go to stderr |
@@ -208,7 +209,8 @@ A parameter that fails the input schema (wrong type, out of range) is reported b
 
 ## API keys
 
-Only the `dso` source needs a key: the Omgevingswet and Ruimtelijke plannen APIs each have their own, and both are free.
+Two sources need a key, and all their keys are free. `dso` has two: one for the Omgevingswet API and one for the
+Ruimtelijke plannen API. `kadaster` has one, for the history in the BAG.
 Every other source works without one. The table lists the keys that the tools can use.
 
 <!-- keys:start -->

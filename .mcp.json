@@ -9,7 +9,8 @@
         "SOURCES": "${user_config.sources}",
         "DUTCH_DATA_RDW_APP_TOKEN": "${user_config.rdw_app_token}",
         "DUTCH_DATA_DSO_API_KEY": "${user_config.dso_api_key}",
-        "DUTCH_DATA_DSO_PLANNEN_API_KEY": "${user_config.dso_plannen_api_key}"
+        "DUTCH_DATA_DSO_PLANNEN_API_KEY": "${user_config.dso_plannen_api_key}",
+        "DUTCH_DATA_KADASTER_BAG_API_KEY": "${user_config.kadaster_bag_api_key}"
       }
     }
   }

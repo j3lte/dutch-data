@@ -16,12 +16,14 @@ Sources: **CBS StatLine** (`cbs`), **Politie** (`politie`), **data.overheid.nl +
 bodies, their codes and addresses, mergers; GET only, no people), **CBG medicines** (`cbg`: registered medicines from
 the one CSV the Geneesmiddeleninformatiebank publishes; no medical advice), **Omgevingswet** (`dso`: omgevingsplan,
 verordeningen, drafts and old bestemmingsplannen at a place; two free keys, one per API, no legal advice),
+**Kadaster (BAG history)** (`kadaster`: what an address, building or street was before, from the BAG API; one free key,
+no owners, sale prices or WOZ values),
 **BRO (ondergrond)** (`bodem`: soil map, groundwater model, ground height and the height of a building or tree at a
 point, drillings, CPTs (with the electrical conductivity some of them measured), measured groundwater levels and the
 electrical resistance of the ground along wells near it, over publiek.broservices.nl and PDOK; TNO's models GeoTOP and REGIS II
 on www.dinodata.nl are experimental and their files refer to other terms, which every answer names; no advice on
 foundations or pollution).
-All read-only and public. Only `dso` needs API keys; RDW's app token (`RDW_APP_TOKEN`, a higher request limit for the
+All read-only and public. Only `dso` and `kadaster` need API keys; RDW's app token (`RDW_APP_TOKEN`, a higher request limit for the
 `rdw_*` tools) is optional; every other source has no key. An API that needs a key (DNB, KNMI Data Platform, KVK, …) gets its own source and skill, with
 its key, rather than a key on a raw tool.
 
@@ -432,4 +434,8 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
   keep the reduced text of that version for 30 days. Nothing is fetched in the background. Both APIs are only read
   (`GET`, and `POST` only to `_zoek` searches), each with its own throttle: Presenteren 10 requests per second,
   Ruimtelijke plannen 4 per second with at most 3 open, download links 1 per second with at most 2 open.
+- **The kadaster BAG API** is for one or a few objects that are used at once (the Kadaster's own guidelines), not for
+  filling a database. `kadaster_history` follows one address, building or street in 4 to 10 requests, about 25 at most,
+  with a throttle of 5 per second and 3 open. Answers are kept for 10 minutes and nothing is fetched in the background. A
+  key may make 50,000 requests a day: never use it for a scan, in a test or a script either.
 - No other source may bulk download without the same written exception here.

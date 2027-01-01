@@ -266,6 +266,7 @@ const PUBLIC_SOURCES = [
   "Overheidsorganisaties",
   "Geneesmiddelen (CBG)",
   "Omgevingswet",
+  "Kadaster (BAG history)",
   "BRO (ondergrond)",
   "data.overheid.nl",
 ];

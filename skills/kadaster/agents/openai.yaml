@@ -1,0 +1,4 @@
+# Codex skill metadata (picker name and description). Model-invoked: no policy block.
+interface:
+  display_name: "Kadaster (BAG history)"
+  short_description: "What an address, building or street was before"

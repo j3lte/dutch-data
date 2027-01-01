@@ -54,7 +54,7 @@ the chat.
 - Is a new version of the omgevingsplan in ontwerp → `dso_documents` with `soort` `ontwerp`
 - The text of an article, a chapter or an old plan → `dso_text`
 - Not this source: permits, omgevingsvergunningen and published besluiten → `bekendmakingen`; parcels, bouwjaar and
-  BAG → `pdok`; national law (the Omgevingswet itself, Bbl, Bal) → `wetten`; court rulings → `rechtspraak`; council
+  BAG → `pdok`; what an address was registered as before → `kadaster`; national law (the Omgevingswet itself, Bbl, Bal) → `wetten`; court rulings → `rechtspraak`; council
   papers and debates → `raadsinformatie`; protected monuments → `rijksmonumenten`; how high a building or tree is now →
   `bodem` (`bodem_place`)
 

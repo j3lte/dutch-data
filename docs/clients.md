@@ -15,8 +15,8 @@ Settings (see the README):
 
 - Local: put them in the `env` block of the config.
 - Remote: put them in the server's environment.
-- [API keys](../README.md#api-keys) are settings too. Only the Omgevingswet source (`dso`) needs one; all other
-  sources work without a key.
+- [API keys](../README.md#api-keys) are settings too. Only the sources `dso` (Omgevingswet) and `kadaster` (BAG
+  history) need one; all other sources work without a key.
 - `OUTPUT_FORMAT=json` switches tool output from TOON to JSON.
 
 Entries marked *(unverified)* follow the client's documentation but were not tested end to end.
@@ -50,7 +50,7 @@ We have not tested dutch-data in a cloud session. This section follows Anthropic
   leaves the VM. Give it the hosts and the header of the API, for RDW `opendata.rdw.nl` and `X-App-Token` without a
   prefix.
 - The program cannot see such a key. For a key that a tool needs, also set the environment variable `KEYS_FROM_PROXY`
-  to the names of those keys, comma-separated. Without it, those tools stay hidden. The `dso_*` tools need it. For RDW the
+  to the names of those keys, comma-separated. Without it, those tools stay hidden. The `dso_*` and `kadaster_*` tools need it. For RDW the
   network secret alone is enough, because its key is optional.
 
 The documentation does not state these points:

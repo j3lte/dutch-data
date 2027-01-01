@@ -1,7 +1,7 @@
 {
   "name": "dutch-data",
   "version": "0.14.0",
-  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders), Officiële bekendmakingen (Gemeenteblad, Staatscourant, permits), Raadsinformatie (council documents, moties), Algoritmeregister (government algorithms), Rijksfinanciën (rijksbegroting, subsidies), Woo documents (open.overheid.nl), DUO education (schools, exam results, students), RIVM (health per neighbourhood, vaccination), Kiesraad (election results), Rijksmonumenten (national monuments), Register van Overheidsorganisaties (government bodies, mergers), CBG registered medicines, Omgevingswet (building and planning rules per address), BRO (ondergrond) soil type, groundwater, height of the ground, a building or a tree, drillings and CPTs and data.overheid.nl",
+  "description": "Query Dutch public data from Claude Code: CBS StatLine statistics, Politie crime data, Tweede Kamer (parliament), Rechtspraak (court rulings), wetten (laws in force), Rijkswaterstaat (water, road accidents), NDW (road traffic now), RDW (vehicles by kenteken, APK, parking), PDOK (addresses, buildings, parcels), Luchtmeetnet (air quality), KNMI (weather history), TenderNed (public tenders), Officiële bekendmakingen (Gemeenteblad, Staatscourant, permits), Raadsinformatie (council documents, moties), Algoritmeregister (government algorithms), Rijksfinanciën (rijksbegroting, subsidies), Woo documents (open.overheid.nl), DUO education (schools, exam results, students), RIVM (health per neighbourhood, vaccination), Kiesraad (election results), Rijksmonumenten (national monuments), Register van Overheidsorganisaties (government bodies, mergers), CBG registered medicines, Omgevingswet (building and planning rules per address), Kadaster (history of an address, building or street), BRO (ondergrond) soil type, groundwater, height of the ground, a building or a tree, drillings and CPTs and data.overheid.nl",
   "author": {
     "name": "Jelte Lagendijk",
     "url": "https://github.com/j3lte"
@@ -43,6 +43,7 @@
     "algoritmeregister",
     "omgevingswet",
     "bestemmingsplan",
+    "kadaster",
     "ondergrond",
     "grondwater",
     "bag",
@@ -68,7 +69,7 @@
     "sources": {
       "type": "string",
       "title": "Sources",
-      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, cbg, dso, bodem, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
+      "description": "Comma-separated sources to load (cbs, politie, tk, rechtspraak, wetten, rws, ndw, rdw, pdok, lucht, knmi, tenderned, bekendmakingen, raad, algoritmes, rijksfin, woo, duo, rivm, kiesraad, rce, roo, cbg, dso, kadaster, bodem, overheid); empty = all. Fewer sources = fewer tool definitions in every prompt",
       "default": ""
     },
     "rdw_app_token": {
@@ -89,6 +90,13 @@
       "type": "string",
       "title": "Ruimtelijke plannen API key",
       "description": "Key for the Ruimtelijke plannen API: needed for the dso_* tools on old bestemmingsplannen. Request it at developer.omgevingswet.overheid.nl. Empty = not set",
+      "sensitive": true,
+      "default": ""
+    },
+    "kadaster_bag_api_key": {
+      "type": "string",
+      "title": "Kadaster BAG API key",
+      "description": "Key for the Kadaster's BAG API: needed for kadaster_history, the history of addresses, buildings and streets. Request your own at formulieren.kadaster.nl/aanvraag_bag_api_individuele_bevragingen_productie. Empty = not set",
       "sensitive": true,
       "default": ""
     }

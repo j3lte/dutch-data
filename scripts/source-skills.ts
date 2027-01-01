@@ -24,6 +24,7 @@ export const SOURCE_SKILLS: Readonly<Record<string, string>> = {
   roo: "overheidsorganisaties",
   cbg: "geneesmiddelen",
   dso: "omgevingswet",
+  kadaster: "kadaster",
   bodem: "bodem",
   overheid: "overheid-data",
 };

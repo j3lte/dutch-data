@@ -38,7 +38,7 @@ The sections below give the details: [when a source is down](#when-a-source-is-d
 
 ## Size budgets
 
-Each source's file has a budget. The budgets add up to 1555 MB of stored bodies.
+Each source's file has a budget. The budgets add up to 1565 MB of stored bodies.
 
 | Source | Budget |
 |---|---|
@@ -48,11 +48,12 @@ Each source's file has a budget. The budgets add up to 1555 MB of stored bodies.
 | `lucht`, `algoritmes` | 20 MB each |
 | `tenderned`, `rce`, `cbg` | 30 MB each |
 | `dso` | 200 MB |
+| `kadaster` | 10 MB |
 
-- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty-six to N MB instead.
+- `CACHE_MAX_MB=N` (a positive whole number) sets all twenty-seven to N MB instead.
 - `dutch-data cache stats` and the `cache` block of `dutch_data_sources` (`details: true`) show each source's `maxMb`.
 - Worst case on disk, wetten index included: about 1.9 GB by default.
-- With `CACHE_MAX_MB=N`: 26 × N MB plus about 415 MB.
+- With `CACHE_MAX_MB=N`: 27 × N MB plus about 415 MB.
 
 ## Lifetimes
 
@@ -114,6 +115,7 @@ Each source's file has a budget. The budgets add up to 1555 MB of stored bodies.
 | `dso` one document's data and its annotations at a place | 1 day | |
 | `dso` bestemming and maten of one plan at a place | 7 days | |
 | `dso` text of a document version or an old plan | 30 days | Reduced to type, number, heading and text; a version does not change. Download links are never cached |
+| `kadaster` versions of an address, home, building or street, and its searches | 10 minutes | Reduced to the fields that the history shows. Short, because the Kadaster offers this data for immediate use; stale up to 1 hour |
 | `bodem` circle searches (CPTs, drillings) and wells in a box | 1 day | Stored as compact rows. A refusal (over 2000 objects) is not stored |
 | `bodem` list of all CPTs with electrical conductivity | 1 day | One search for the whole country (about 560 kB), stored as compact rows |
 | `bodem` one drilling or CPT object | 7 days | An id a register does not hold is not stored |
