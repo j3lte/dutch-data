@@ -12,8 +12,11 @@
  *
  * GeoTOP (bodem_geotop): the national register lists it as CC0 without restrictions, but the file on TNO's server refers
  * to www.dinoloket.nl, whose disclaimer allows personal, non-commercial use, otherwise permission of TNO (both read
- * 2026-12-25). So it is a tool of its own that says so in its description and in every answer, and no other tool reads
- * it. docs/sources/bodem.md quotes both.
+ * 2026-12-25). So it is a tool of its own that says so in its description and in every answer, and no other tool
+ * of this source reads it. docs/sources/bodem.md quotes both.
+ *
+ * REGIS II (bodem_regis): the same two statements. The register lists it as CC0 without restrictions; the file has the
+ * licence "cc-by-", cut off, and names www.dinoloket.nl as its source (both read 2027-01-01). It is treated as GeoTOP is.
  *
  * No raw tool: overheid_get is the passthrough for anything the bodem_* tools do not cover.
  */
@@ -24,9 +27,9 @@ export const source: Source = {
   id: "bodem",
   name: "BRO (ondergrond)",
   homepage: "https://www.broloket.nl",
-  licence: "CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP has two statements: CC0 in the national register, and the file refers to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO",
+  licence: "CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP and REGIS II have two statements: CC0 in the national register, and the files refer to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO",
   licenceUrl: "https://creativecommons.org/publicdomain/zero/1.0/deed.nl",
-  description: "BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, TNO's 3D model GeoTOP, and download links of the AHN point cloud",
+  description: "BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, TNO's 3D model GeoTOP, hydraulic conductivity per layer (REGIS II), and download links of the AHN point cloud",
   defaultTtlSeconds: 86_400,
   cacheMaxMb: 50,
   tools,

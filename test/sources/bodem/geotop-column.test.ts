@@ -1,6 +1,7 @@
 /** geotop-column: the .das, the cell of a point, the ASCII reply and the layers cut from a column. Pure, synthetic data. */
 import { describe, expect, test } from "bun:test";
-import { cellOf, layersOf, parseColumn, parseMeta, type Column, type Meta, type Profile } from "../../../src/sources/bodem/geotop-column.ts";
+import { layersOf, parseColumn, parseMeta, type Column, type Meta, type Profile } from "../../../src/sources/bodem/geotop-column.ts";
+import { cellOf } from "../../../src/sources/bodem/tno-grid.ts";
 import { arrays, ascii, das, type Arrays, type Run } from "./geotop-helpers.ts";
 
 const META: Meta = { titel: "geotop v01r6s1 (100.0m * 100.0m * 0.5m", versie: "1.6.1", x0: 13600, y0: 338500, z0: -50, nx: 2646, ny: 2811, nz: 313 };

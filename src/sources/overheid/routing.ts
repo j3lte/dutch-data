@@ -488,6 +488,12 @@ function mapSearchTip(m: Match, ws: readonly string[]): string | undefined {
   return `Kaartlaag (WMS), zoek eerst de kaart met alleen onderwerpwoorden (geen adres): overheid_search_datasets {query: "${words}", formats: ["WMS"]} → dan overheid_query met dataset en point`;
 }
 
+/** The example of the tool that the question's words are about, or the first one. */
+function exampleFor({ bron, op }: Match, voorbeelden: readonly string[]): string | undefined {
+  const about = bron.skill?.voorbeeldBij?.find((r) => r.trefwoorden.some((k) => op.includes(k)));
+  return (about && voorbeelden.find((v) => v.startsWith(`${about.tool}:`))) ?? voorbeelden[0];
+}
+
 /** The top source: its covering sibling skill with a filled-in example call, or its API (not for data.overheid itself). */
 function topTip(top: Match | undefined, ws: readonly string[], config: Config): string | undefined {
   if (!top) return undefined;
@@ -497,7 +503,7 @@ function topTip(top: Match | undefined, ws: readonly string[], config: Config): 
   const skill = skillHere(bron, config);
   if (skill && !SKILL_NOT_PRIMARY.has(bron.id)) {
     const words = ws.filter((t) => !YEAR.test(t)).join(" ") || "<woorden>";
-    const example = skill.voorbeelden[0]?.replace("<woorden>", words);
+    const example = exampleFor(top, skill.voorbeelden)?.replace("<woorden>", words);
     return `Gedekt door skill ${skill.naam} (tools ${skill.tools})${example ? `: ${example}` : ""}`;
   }
   const map = mapTopicTip(top) ?? mapSearchTip(top, ws);

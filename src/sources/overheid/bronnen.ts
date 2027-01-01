@@ -41,7 +41,13 @@ export interface Bron {
    * Sibling source that already wraps this one: skill name, tool-name prefix and example tasks for those tools.
    * `<woorden>` in the first example is replaced by the question's content words.
    */
-  skill?: { naam: string; tools: string; voorbeelden: string[] };
+  skill?: {
+    naam: string;
+    tools: string;
+    voorbeelden: string[];
+    /** The tool whose example the advice gives when one of these words counted, instead of the first example. */
+    voorbeeldBij?: readonly { tool: string; trefwoorden: readonly string[] }[];
+  };
   api: { type: string; basis: string; docs?: string; sleutel: string; voorbeeld?: string };
   /** data.overheid.nl organization slug, when the catalog mirrors this source's datasets */
   catalogusOrg?: string;
@@ -331,6 +337,36 @@ const GROUND_MODEL = [
   "3d model ondergrond", "3d-model ondergrond", "3d-model van de ondergrond", "3d-modellen van de ondergrond",
 ];
 
+/** The layers that carry or hold back groundwater. */
+const AQUIFERS = [
+  "watervoerend pakket", "watervoerende pakket", "watervoerende pakketten", "watervoerende laag", "watervoerende lagen", "waterscheidende laag", "waterscheidende lagen", "aquifer", "aquifers", "aquitard", "aquitards",
+];
+/** How well water flows through the layers: REGIS II. Not the electrical kind: "conductivity" and "geleidbaarheid" alone say too little. */
+const HYDRAULIC = [
+  ...AQUIFERS, "doorlaatvermogen", "doorlaatfactor", "kd-waarde", "kd-waarden", "kh en kv", "kh and kv", "hydraulic conductivity", "hydraulic conductivities", "weerstand in dagen", "resistance in days", "regis ii", "regis-ii",
+  "hydrogeologie", "hydrogeologisch", "hydrogeologische", "hydrogeology", "hydrogeological", "geohydrologie", "geohydrologisch", "geohydrologische", "geohydrology", "geohydrological",
+];
+/** Mostly about the ground, so an address beside it is enough, but also said of materials (`MATERIALS`). */
+const PERMEABLE = [
+  "doorlatendheid", "doorlatendheden", "waterdoorlatendheid", "doorlatende laag", "doorlatende lagen", "waterdoorlatende laag", "waterdoorlatende lagen", "permeability", "permeabiliteit", "transmissiviteit", "transmissivity",
+];
+/** Just as often about glass, walls, pipes and rivers: these count only beside a word of `IN_THE_GROUND`. */
+const HYDRAULIC_LOOSE = [
+  "k-waarde", "k-waarden", "c-waarde", "c-waarden", "hydraulic resistance", "hydraulische weerstand", "scheidende laag", "scheidende lagen",
+];
+/** Words that say that the question is about the ground. */
+const IN_THE_GROUND = [
+  ...HYDRAULIC, ...LAYERS, "ondergrond", "bodem", "grond", "grondwater", "pakket", "pakketten", "deklaag", "zand", "klei", "veen", "zandgrond", "kleigrond", "veengrond", "diepte",
+  "subsurface", "underground", "ground", "soil", "groundwater", "sand", "clay", "peat", "depth", "formatie",
+];
+/** What else has a k-value or lets water through. */
+const MATERIALS = [
+  "asfalt", "asphalt", "beton", "concrete", "baksteen", "regenjas", "regenjassen", "jas", "tent", "textiel", "glas", "glass", "raam", "ramen", "window", "windows", "gevel", "muur", "wall", "dak", "roof", "vloer", "vloeren", "vloerisolatie", "isolatie", "insulation",
+  "membraan", "membrane", "magnetic", "magnetische", "leiding", "leidingen", "pipe", "pipes", "verf", "paint", "coffee", "bestrating", "klinkers", "tegels", "paving",
+];
+/** These say that it is about the ground all the same, such as the ground under a floor. */
+const OF_THE_GROUND = ["ondergrond", "van de bodem", "van de grond", "van het zand", "van de klei", "subsurface", "of the ground", "of the soil", ...HYDRAULIC];
+
 export const BRONNEN: readonly Bron[] = [
   {
     id: "cbs",
@@ -480,7 +516,7 @@ export const BRONNEN: readonly Bron[] = [
     id: "bodem",
     naam: "BRO (ondergrond)",
     beheerder: "TNO Geologische Dienst Nederland",
-    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT, sommige met de elektrische geleidbaarheid over de diepte) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, en de lagen van het 3D-model GeoTOP. Geen advies over fundering, bouwen of verontreiniging.",
+    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT, sommige met de elektrische geleidbaarheid over de diepte) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, de lagen van het 3D-model GeoTOP, en per laag hoe goed die water doorlaat (doorlatendheid, kD, weerstand; model REGIS II). Geen advies over fundering, bouwen of verontreiniging.",
     trefwoorden: [
       "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
       "in de grond", "onder de grond", "voor ondergrond", ...WHICH_GROUND, "what is underground",
@@ -495,7 +531,7 @@ export const BRONNEN: readonly Bron[] = [
       "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT, ...POINTS,
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
       "water table", "cone penetration", ...CONDUCTIVITY, "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
-      ...[...LAYERS, ...GROUND_MODEL].filter((w) => w.includes(" ")),
+      ...[...LAYERS, ...GROUND_MODEL, ...HYDRAULIC, ...HYDRAULIC_LOOSE, ...PERMEABLE].filter((w) => w.includes(" ")),
     ],
     // the bare words "bodem", "grond", "ground" and "peil" are the start of these and say too little
     heleWoorden: [
@@ -504,7 +540,7 @@ export const BRONNEN: readonly Bron[] = [
       "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "geleidbaarheid", "bodemgeleidbaarheid", "maaiveldhoogtes", "ahn", "elevation",
       // as written only: loose, "gebouwhoogte" would match every "gebouw"
       ...OBJECT_HEIGHT_WORDS, ...POINT_WORDS, ...AHN_VERSIONS, "lidar",
-      "geotop", ...[...LAYERS, ...GROUND_MODEL].filter((w) => !w.includes(" ")),
+      "geotop", ...[...LAYERS, ...GROUND_MODEL, ...HYDRAULIC, ...HYDRAULIC_LOOSE, ...PERMEABLE].filter((w) => !w.includes(" ")),
     ],
     // KLIC, the constitution and a floor of a building
     uitsluiten: ["kabels en leidingen", "grondwet", "grondwettelijk", "begane grond", "ground floor"],
@@ -513,12 +549,15 @@ export const BRONNEN: readonly Bron[] = [
       // what is in the soil or the groundwater is not in the BRO tools
       {
         trefwoorden: [
-          "soil", "in de grond", "onder de grond", ...WHICH_GROUND, "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells", ...LAYERS,
+          "soil", "in de grond", "onder de grond", ...WHICH_GROUND, "grondwater", "grondwaterstand", "grondwaterpeil", "grondwatertrap", "groundwater", "grondonderzoek", "monitoring well", "monitoring wells", ...LAYERS, ...AQUIFERS,
         ],
         bij: [...POLLUTION, "kwaliteit", "quality"],
       },
       // not beside "quality": a question on the quality of a level series or of the model is still about these
-      { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand", ...GROUND_MODEL], bij: POLLUTION },
+      { trefwoorden: ["groundwater level", "groundwater levels", "hoe diep is het grondwater", "hoe diep zit het grondwater", "is er veen", "is er klei", "zit er veen", "zit er klei", "zit er zand", "is there peat", "is there clay", "is there sand", ...GROUND_MODEL, ...HYDRAULIC, ...HYDRAULIC_LOOSE, ...PERMEABLE], bij: POLLUTION },
+      // the resistance of a layer that parts two aquifers needs no other word for the ground
+      { trefwoorden: HYDRAULIC_LOOSE, zonder: IN_THE_GROUND, behalve: ["weerstand van de scheidende laag", "weerstand van de scheidende lagen"] },
+      { trefwoorden: [...PERMEABLE, ...HYDRAULIC_LOOSE], bij: MATERIALS, behalve: OF_THE_GROUND },
       { trefwoorden: ["soil", ...SOILS], bij: PRICE },
       // not beside "bodemdaling": which layers lie there is a question for the model
       { trefwoorden: LAYERS, bij: [...PRICE, ...PIPES, ...PLAN], behalve: LIES_UNDER },
@@ -568,9 +607,18 @@ export const BRONNEN: readonly Bron[] = [
       { trefwoorden: ["boringen", "drillings", "in de grond", "in the ground", "under the ground", "onder de grond", "meter onder nap"], bij: ["tunnel", "tunnels", "maastunnel", "metro", "parkeergarage"] },
       { trefwoorden: ["ghg"], bij: ["emissions", "emissie", "emissies", "uitstoot", "greenhouse", "broeikasgas", "broeikasgassen", "co2"] },
     ],
-    api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc (GeoTOP, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
+    api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc and https://www.dinodata.nl/opendap/REGIS/REGIS.nc (GeoTOP and REGIS II, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
     geverifieerd: "live",
-    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_cpt: elektrische geleidbaarheid over de diepte van één sondering", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"] },
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen (ook alleen die met elektrische geleidbaarheid) of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_cpt: elektrische geleidbaarheid over de diepte van één sondering", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_regis: doorlatendheid (kh, kv), kD en weerstand c per laag volgens het model REGIS II van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"],
+      // the first that fits: how high the groundwater is, then measurements, whatever layer they are in, then the models
+      voorbeeldBij: [
+        { tool: "bodem_place", trefwoorden: ["onder de grond", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "hoe diep is het grondwater", "hoe diep zit het grondwater", "groundwater level", "groundwater levels", "water table"] },
+        { tool: "bodem_nearby", trefwoorden: ["peilbuis", "peilbuizen", "boringen", "grondboring", "grondboringen", "sondering", "sonderingen", "drillings", "cpt", "cpts", "cone penetration", "monitoring well", "monitoring wells", ...CONDUCTIVITY] },
+        { tool: "bodem_regis", trefwoorden: [...HYDRAULIC, ...HYDRAULIC_LOOSE, ...PERMEABLE] },
+        { tool: "bodem_geotop", trefwoorden: ["geotop", ...LAYERS, ...GROUND_MODEL] },
+        { tool: "bodem_pointcloud", trefwoorden: [...POINTS, ...POINT_WORDS] },
+      ],
+    },
   },
   {
     id: "bag-brk",

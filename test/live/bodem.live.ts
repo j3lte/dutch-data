@@ -226,6 +226,57 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "REGIS II in Delft: sand with kh, clay with c, the top without values",
+    async run() {
+      const r = await call("bodem_regis", { locatie: "84500,447500" });
+      assert(r.model.versie === "2.2.3", `version ${r.model.versie}: check the names, the year of the citation and the notes`);
+      assert(r.model.cel.xVan === 84500 && r.model.cel.yVan === 447500, `cell: ${JSON.stringify(r.model.cel)}`);
+      const [top] = r.lagen;
+      assert(r.lagen.every((l: Json) => l.naam !== null), "a unit without a name");
+      assert(top.eenheid === "NUhlc" && top.khMPerDag === null && top.cDagen === null && top.totM > 5, JSON.stringify(top));
+      const sand = r.lagen.filter((l: Json) => /zandige/.test(l.naam));
+      const clay = r.lagen.filter((l: Json) => /kleiige/.test(l.naam));
+      assert(sand.length > 2 && sand.every((l: Json) => l.khMPerDag > 0 && l.cDagen === null), JSON.stringify(sand));
+      assert(clay.length > 2 && clay.every((l: Json) => l.kvMPerDag > 0 && l.cDagen > 0 && l.khMPerDag === null), JSON.stringify(clay));
+      assert(clay.every((l: Json) => Math.abs((l.cDagen * l.kvMPerDag) / (l.totM - l.vanM) - 1) < 0.25 || l.totM - l.vanM < 0.1), "c is no longer thickness / kv");
+      assert(/disclaimer/.test(r.voorwaarden) && /REGIS II v2/.test(r.bron), "terms or citation missing");
+    },
+  },
+  {
+    name: "REGIS II in Maastricht: limestone has kD only",
+    async run() {
+      const r = await call("bodem_regis", { locatie: "176050,317550" });
+      const stone = r.lagen.filter((l: Json) => /kalksteen/.test(l.naam));
+      assert(stone.length > 0 && stone.every((l: Json) => l.kDM2PerDag > 0 && l.khMPerDag === null && l.kvMPerDag === null), JSON.stringify(stone));
+    },
+  },
+  {
+    name: "REGIS II at sea: no model",
+    async run() {
+      const r = await call("bodem_regis", { locatie: "50000,500000" });
+      assert(r.lagen.length === 0 && /not modelled/.test(r.reden) && r.model.cel !== undefined, `${r.reden}, ${r.lagen.length} layers`);
+    },
+  },
+  {
+    // TNO knows a few such cells since 2017; when this one is mended, the tool needs nothing
+    name: "REGIS II where a unit has its top below its bottom",
+    async run() {
+      const r = await call("bodem_regis", { locatie: "165050,460250" });
+      assert(r.lagen.length > 15 && r.lagen.every((l: Json) => l.totMNAP <= l.vanMNAP), `${r.lagen.length} layers`);
+    },
+  },
+  {
+    // the coordinates of the file are corners: were it off by a cell, this slope would show it
+    name: "REGIS II's cell is the cell the AHN ground is in",
+    async run() {
+      const { x, y } = SLOPE;
+      const [own, east] = [await call("bodem_regis", { locatie: `${x + 50},${y + 50}`, diepteM: 1 }), await call("bodem_regis", { locatie: `${x + 150},${y + 50}`, diepteM: 1 })];
+      const ground = await heightOfCell(x, y);
+      const [off, nextOff] = [Math.abs(own.bovenkantMNAP - ground), Math.abs(east.bovenkantMNAP - ground)];
+      assert(off + 5 < nextOff, `AHN ${ground.toFixed(2)}: own cell ${own.bovenkantMNAP}, the cell east ${east.bovenkantMNAP}`);
+    },
+  },
+  {
     name: "the AHN point cloud: links that exist, and a square that holds the point",
     async run() {
       const r = await call("bodem_pointcloud", { locatie: "92769.9,436407.3" });
