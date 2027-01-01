@@ -114,8 +114,9 @@ describe("a 364-day list on the clock", () => {
     const again = listFilters(calls);
     expect(again.length).toBeGreaterThan(0);
     expect(again.length).toBeLessThanOrEqual(3);
+    // not settled: the last day is at most 31 days ago, so the exclusive upper day is at most 30 days ago
     const recent = addDays(start, -30);
-    for (const f of again) expect(chunkEnd(f) > recent).toBe(true);
+    for (const f of again) expect(chunkEnd(f) >= recent).toBe(true);
   });
 
   // tk_questions groupBy without since: the year up to today (read from the clock), one chunk per month
