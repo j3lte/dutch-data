@@ -1,0 +1,44 @@
+/** The texts of an answer that depend on what was left out and on how a thing ended. */
+import { describe, expect, test } from "bun:test";
+import { administratief, registerNotes, stateNotes } from "../../../src/sources/kadaster/answer.ts";
+import type { PandFacts } from "../../../src/sources/kadaster/model.ts";
+import type { Row } from "../../../src/sources/kadaster/timeline.ts";
+
+const TODAY = "2026-07-01";
+
+function row(vanaf: string, tot: string | null, status: string, geregistreerd = vanaf): Row<PandFacts> {
+  return { vanaf, tot, nu: tot === null, facts: { status, bouwjaar: 1893 }, gewijzigd: "status", document: "DOC-1", geregistreerd, inOnderzoek: [] };
+}
+
+describe("administratief: what was left out, and why", () => {
+  test("nothing left out gives no text", () => {
+    expect(administratief({ aantal: 0, anders: [] })).toBeUndefined();
+  });
+
+  test("one version is no plural", () => {
+    expect(administratief({ aantal: 1, anders: ["document"] })).toBe("1 version left out: differing in document only");
+  });
+
+  test("the reasons: what differs, only the registration, or valid for no day", () => {
+    expect(administratief({ aantal: 2, anders: [] })).toBe("2 versions left out: differing in the registration only");
+    expect(administratief({ aantal: 2, anders: ["zelfde dag"] })).toBe("2 versions left out: valid for no day");
+    expect(administratief({ aantal: 3, anders: ["document", "zelfde dag"] })).toBe("3 versions left out: differing in document only, or valid for no day");
+  });
+});
+
+describe("how a thing ended and when it began", () => {
+  const rows = [row("2010-06-10", "2018-03-13", "Pand in gebruik"), row("2018-03-13", null, "Pand gesloopt")];
+
+  test("the end counts on the days asked, without naming values the thing does not have", () => {
+    const pand = { id: "0344100000131504", rows };
+    expect(stateNotes("pand", pand, ["2015-01-01"])).toEqual([]);
+    const [text] = stateNotes("pand", pand, [TODAY]);
+    expect(text).toContain("is gone from the register since 2018-03-13");
+    expect(text).not.toMatch(/area|use\b/);
+  });
+
+  test("a first row from before the register says nothing about the start", () => {
+    expect(registerNotes(rows).some((n) => n.includes("before its `vanaf`"))).toBe(true);
+    expect(registerNotes([row("2019-02-04", null, "Pand in gebruik")])).toEqual([]);
+  });
+});

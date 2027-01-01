@@ -89,10 +89,11 @@ export function addressName(names: Names, nummeraanduiding: string, today: strin
 
 export function administratief({ aantal, anders }: Tijdlijn<unknown>["administratief"]): string | undefined {
   if (!aantal) return undefined;
+  const head = `${aantal} version${aantal === 1 ? "" : "s"} left out`;
   const parts = anders.filter((deel) => deel !== "zelfde dag");
-  const differ = parts.length ? `only ${parts.join(", ")} differ` : "only the registration differs";
-  const short = anders.includes("zelfde dag") ? "; some counted for no day" : "";
-  return `${aantal} versions left out: ${anders.length === 1 && anders[0] === "zelfde dag" ? "they counted for no day" : differ + short}`;
+  const noDay = anders.length > parts.length;
+  if (noDay && !parts.length) return `${head}: valid for no day`;
+  return `${head}: differing in ${parts.join(", ") || "the registration"} only${noDay ? ", or valid for no day" : ""}`;
 }
 
 export function objectOn(id: string, rows: readonly Row<ObjectFacts>[], datum: string) {

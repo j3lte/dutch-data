@@ -70,7 +70,7 @@ function replyOf(body: string): { code?: unknown; detail?: unknown } {
 
 function notFound(url: string, body: string, what: string | undefined): ToolInputError | UpstreamError {
   if (what === undefined || replyOf(body).code !== "notFound") return outage(url, "the API answered 404 without saying that it does not have this");
-  return inputError(`the BAG has no ${what}`);
+  return inputError(`the BAG has no ${what}`, "Check the 16 digits, or give the address. An object that was withdrawn or demolished keeps its id.");
 }
 
 /** A used-up day is not retried or counted; anything else that is too much is a matter of the second. */

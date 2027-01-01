@@ -152,6 +152,7 @@ describe("refusals of the object itself", () => {
     const e = await refusal({ bag: { [`verblijfsobjecten/${OLD}/lvc`]: notFound("verblijfsobject") } }, OLD);
     expect(e).toBeInstanceOf(ToolInputError);
     expect(e.message).toBe(`the BAG has no verblijfsobject ${OLD}`);
+    expect(e.hint).toContain("Check the 16 digits");
   });
 
   test("ids of another type, and digits that are none", async () => {

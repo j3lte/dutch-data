@@ -3,7 +3,7 @@
 export const REGISTER_DATES =
   "Dates are those of the register, mostly the date of a document. They are not the date of building work or of a move. A changed area or use can be a correction, and the register does not say which.";
 export const FILLED_2009 =
-  "The register was filled in 2009-2011. The first row is how the object was registered then, not since when it exists or is used so.";
+  "The register was filled in 2009-2011. The first row is what was registered then: it can have existed, or been used so, before its `vanaf`.";
 export const PLACEHOLDER_AREA = "An area of 1 m2 or an unknown area is a placeholder of the register. A step from it to a real area is not building work.";
 export const UNKNOWN_DATE = "A `vanaf` of null means that the register has no date.";
 export const UNKNOWN_BOUWJAAR = "A bouwjaar of null is unknown in the register (1005 in the BAG).";
@@ -44,7 +44,7 @@ export function ended(soort: string, id: string, status: string, since: string |
   if (status.includes("ten onrechte")) return `The ${soort} ${id} was registered by mistake ("${status}"${when}).`;
   if (status.startsWith("Niet gerealiseerd")) return `The ${soort} ${id} was planned and never built ("${status}"${when}).`;
   if (!/ingetrokken|gesloopt/.test(status)) return undefined;
-  return `The ${soort} ${id} is gone from the register${when} ("${status}"). Its area and use are the last registered ones.`;
+  return `The ${soort} ${id} is gone from the register${when} ("${status}"). The other values of that row are the last registered ones.`;
 }
 
 export function inResearch(soort: string, id: string, kenmerken: readonly string[]): string {

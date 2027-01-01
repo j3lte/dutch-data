@@ -11,6 +11,28 @@ Gemeenten (municipalities) write this register; the Kadaster publishes it. Read 
 
 Never tell the history of an address from memory — query it.
 
+## Data access: MCP tools first, direct API as fallback
+
+1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for
+   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and
+   periods, page, cache, and keep results small.
+2. **The tool does not cover the question:** there is no raw tool for the BAG API, because its key only goes with this
+   source's own tool. Say what is not covered, and go to the source that has it ("When to use" below).
+3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the
+   public API yourself with what you have (a web fetch tool, `curl`). "Direct API fallback" at the end of this
+   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,
+   filters), respect the rate limits, and cite the URL you used.
+4. Never answer from memory. Always give the source (id or link) so the user can check it. Neither the tool
+   nor the model can guarantee the data: for a decision that matters, the user should check the source itself.
+
+Connect the server:
+- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`
+- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`
+  (or `npx -y @j3lte/dutch-data mcp`)
+- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server
+- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md
+- What this source offers, for people: https://github.com/j3lte/dutch-data/blob/main/docs/sources/kadaster.md
+
 ## When to use
 
 - Was this home split or merged, and which addresses came or went → `kadaster_history` with the address
