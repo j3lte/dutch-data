@@ -88,12 +88,14 @@ const namePart = Effect.fn("kadaster.history.names")(function* (gathered: Gather
 function reasonNote({ reden }: Uitkomst, dag: string): string | undefined {
   if (reden === "alleen") return notes.alone(dag);
   if (reden === "geen") return notes.noKind(dag);
+  if (reden === "ontbreekt") return notes.missing(dag);
   return reden === "onvolledig" ? notes.incomplete(dag) : undefined;
 }
 
 const changePart = Effect.fn("kadaster.history.changes")(function* (gathered: Gathered, id: string, rows: readonly Row<ObjectFacts>[], day: string) {
   const { dagen, meer } = candidateDays(rows, day);
   if (meer) gathered.notities.push(notes.leftOut(meer, "days of change"));
+  for (const k of dagen) if (k.meer) gathered.notities.push(notes.leftOut(k.meer, `panden of the change on ${k.dag}`));
   const found = yield* Effect.forEach(dagen, (k: Kandidaat) => part(gathered, `wijzigingen op ${k.dag}`, changesOn(id, k)), { concurrency: CONCURRENCY });
   const entries = [];
   for (const [i, u] of found.entries()) {

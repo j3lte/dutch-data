@@ -26,6 +26,10 @@ export function incomplete(dag: string): string {
   return `The building holds too many objects to list, so what changed together on ${dag} was not worked out.`;
 }
 
+export function missing(dag: string): string {
+  return `The object itself is not in the list of its building on ${dag}, so what changed together with it was not worked out.`;
+}
+
 export function planned(ids: readonly string[]): string {
   return `Planned objects in the same building on the day it was withdrawn: ${ids.join(", ")}.`;
 }

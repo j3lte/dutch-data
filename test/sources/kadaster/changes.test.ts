@@ -137,11 +137,45 @@ function row(vanaf: string | null, facts: Partial<ObjectFacts> = {}, geregistree
 
 const days = (rows: Row<ObjectFacts>[]) => candidateDays(rows, TODAY).dagen.map((d) => [d.dag, d.reden]);
 
+describe("the areas of every kind", () => {
+  const NOT_MEASURED = "Verblijfsobject in gebruik (niet ingemeten)";
+  test.each([
+    ["a split whose new objects are less than half", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 20]], b: [null, [USE, 20]] }, ["onduidelijk", false]],
+    ["a split whose new objects are more than one and a half", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 80]], b: [null, [USE, 80]] }, ["onduidelijk", false]],
+    ["a split of exactly half", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 25]], b: [null, [USE, 25]] }, ["splitsing", true]],
+    ["a split with an unmeasured new object", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 1]], b: [null, [USE, 20]] }, ["splitsing", false]],
+    ["a split with a new object that is not measured by its status", { me: [[USE, 100], [GONE, 100]], a: [null, [NOT_MEASURED, 10]], b: [null, [USE, 20]] }, ["splitsing", false]],
+    ["a split of an unmeasured object", { me: [[USE, 1], [GONE, 1]], a: [null, [USE, 50]], b: [null, [USE, 50]] }, ["splitsing", false]],
+    ["a merger that does not add up", { me: [[USE, 50], [GONE, 50]], a: [[USE, 50], [GONE, 50]], b: [null, [USE, 300]] }, ["onduidelijk", false]],
+    ["a merger of an unmeasured object", { me: [[USE, 50], [GONE, 50]], a: [[USE, 999999], [GONE, 999999]], b: [null, [USE, 300]] }, ["samenvoeging", false]],
+    ["a grown object that gained little", { me: [[USE, 50], [USE, 60]], a: [[USE, 50], [GONE, 50]] }, ["onduidelijk", false]],
+    ["a replacement of another size", { me: [[USE, 50], [GONE, 50]], a: [null, [USE, 200]] }, ["onduidelijk", false]],
+    ["a replacement that is not measured", { me: [[USE, 50], [GONE, 50]], a: [null, [USE, 1]] }, ["vervanging", false]],
+    ["a shrunk object beside an unmeasured new one", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 40]], b: [null, [USE, 1]] }, ["onduidelijk", false]],
+    ["a shrunk object with a new one of less than half the loss", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 19]] }, ["onduidelijk", false]],
+    ["ended and shrunk beside two new ones", { me: [[USE, 50], [GONE, 50]], a: [[USE, 100], [USE, 60]], b: [null, [USE, 45]], c: [null, [USE, 45]] }, ["onduidelijk", false]],
+    ["two ended and one shrunk beside one new one", { me: [[USE, 50], [GONE, 50]], a: [[USE, 50], [GONE, 50]], b: [[USE, 100], [USE, 60]], c: [null, [USE, 140]] }, ["onduidelijk", false]],
+  ] as const)("%s", (_label, states, want) => {
+    expect(soort(invented(states as any))).toEqual(want as any);
+  });
+
+  test("an unchanged version of a neighbour under the same document does not hide a split under another", () => {
+    const got = invented({ me: [[USE, 100], [USE, 50]], n: [[USE, 40], [USE, 40]], a: [null, [USE, 50]] }, { a: { document: "other" } });
+    expect(soort(got)).toEqual(["splitsing", false]);
+    expect(got.entry?.objecten.map((o) => o.identificatie)).toEqual(["a", "me"]);
+  });
+
+  test("an object that is not in the lists", () => {
+    const got = invented({ a: [null, [USE, 50]], b: [null, [USE, 50]] });
+    expect(got).toEqual({ entry: null, reden: "ontbreekt", gepland: [] });
+  });
+});
+
 describe("candidate days", () => {
   test("the measured objects", () => {
     const rows = (name: string) => timeline(objectHistory("verblijfsobject", "x", fixture(name)).versies, TODAY).rows;
-    expect(candidateDays(rows("lvc-vbo-gebruik"), TODAY)).toEqual({ dagen: [{ dag: "2020-01-10", pand: "0344100000077012", reden: "oppervlakte" }, { dag: "2019-10-15", pand: "0344100000077012", reden: "oppervlakte" }], meer: 0 });
-    expect(candidateDays(rows("lvc-vbo-split"), TODAY).dagen).toEqual([{ dag: DAY, pand: "0344100000041519", reden: "ingetrokken" }]);
+    expect(candidateDays(rows("lvc-vbo-gebruik"), TODAY)).toEqual({ dagen: [{ dag: "2020-01-10", panden: ["0344100000077012"], reden: "oppervlakte" }, { dag: "2019-10-15", panden: ["0344100000077012"], reden: "oppervlakte" }], meer: 0 });
+    expect(candidateDays(rows("lvc-vbo-split"), TODAY).dagen).toEqual([{ dag: DAY, panden: ["0344100000041519"], reden: "ingetrokken" }]);
     // the area of 1 m2 was no area, so its end is no change
     expect(candidateDays(rows("lvc-vbo-dam1"), TODAY).dagen).toEqual([]);
   });
@@ -166,12 +200,19 @@ describe("candidate days", () => {
   });
 
   test("a withdrawn row without a pand takes the pand it was in", () => {
-    expect(candidateDays([row("2010-01-01", {}, ""), row("2015-01-01", { status: GONE, panden: [] })], TODAY).dagen).toEqual([{ dag: "2015-01-01", pand: "p", reden: "ingetrokken" }]);
+    expect(candidateDays([row("2010-01-01", {}, ""), row("2015-01-01", { status: GONE, panden: [] })], TODAY).dagen).toEqual([{ dag: "2015-01-01", panden: ["p"], reden: "ingetrokken" }]);
   });
 });
 
+test("the panden of the row and of the one before it, at most three and the rest counted", () => {
+  const two = candidateDays([row("2010-01-01", { panden: ["p1", "p2"] }, ""), row("2015-01-01", { panden: ["p3"], oppervlakteM2: 60 })], TODAY).dagen;
+  expect(two).toEqual([{ dag: "2015-01-01", panden: ["p3", "p1", "p2"], reden: "oppervlakte" }]);
+  const five = candidateDays([row("2010-01-01", { panden: ["p1", "p2"] }, ""), row("2015-01-01", { panden: ["p2", "p3", "p4", "p5"], oppervlakteM2: 60 })], TODAY).dagen;
+  expect(five).toEqual([{ dag: "2015-01-01", panden: ["p2", "p3", "p4"], meer: 2, reden: "oppervlakte" }]);
+});
+
 describe("the lists of a day", () => {
-  const day = { dag: "2019-10-15", pand: "0344100000077012", reden: "oppervlakte" as const };
+  const day = { dag: "2019-10-15", panden: ["0344100000077012"], reden: "oppervlakte" as const };
   const run = (route: (geldigOp: string) => unknown) => runDriven(changesOn("0344010000144874", day), { env: { KADASTER_BAG_API_KEY: "fake-key-0123456789" }, route: (u) => json(route(u.searchParams.get("geldigOp") ?? "")) });
 
   test("the day and the day before", async () => {
@@ -181,9 +222,36 @@ describe("the lists of a day", () => {
   });
 
   test("nothing else began that day: the day before is not asked", async () => {
-    const got = await run(() => fixture("leeg"));
+    const own = (fixture("pand-2019-10-15") as any)._embedded.verblijfsobjecten.filter((o: any) => o.verblijfsobject.identificatie === "0344010000144874");
+    const got = await run(() => ({ _embedded: { verblijfsobjecten: own } }));
     expect(got).toMatchObject({ entry: null, reden: "alleen" });
     expect(world().calls).toHaveLength(1);
+  });
+
+  test("the object is not in the list: said so, and the day before is not asked", async () => {
+    const got = await run(() => fixture("leeg"));
+    expect(got).toMatchObject({ entry: null, reden: "ontbreekt" });
+    expect(world().calls).toHaveLength(1);
+  });
+
+  test("two panden: the lists are merged by id", async () => {
+    const two = { ...day, panden: ["0344100000077012", "0344100000000002"] };
+    const got = await runDriven(changesOn("0344010000144874", two), {
+      env: { KADASTER_BAG_API_KEY: "fake-key-0123456789" },
+      route: (u) => json(fixture(`pand-${u.searchParams.get("geldigOp")}`)),
+    });
+    expect(got.entry?.pand).toBe("0344100000077012, 0344100000000002");
+    expect(got.entry?.objecten).toHaveLength(3);
+    expect(world().calls).toHaveLength(4);
+  });
+
+  test("one list of two that is cut gives no classification", async () => {
+    const two = { ...day, panden: ["0344100000077012", "0344100000000002"] };
+    const got = await runDriven(changesOn("0344010000144874", two), {
+      env: { KADASTER_BAG_API_KEY: "fake-key-0123456789" },
+      route: (u) => json({ ...fixture("pand-2019-10-15"), ...(u.searchParams.get("pandIdentificatie") === "0344100000000002" ? { _links: { next: { href: "u" } } } : {}) }),
+    });
+    expect(got).toMatchObject({ entry: null, reden: "onvolledig" });
   });
 
   test.each(["2019-10-15", "2019-10-14"])("a list that is not complete on %s gives no classification", async (cut) => {

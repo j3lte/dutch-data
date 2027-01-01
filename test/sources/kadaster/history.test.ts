@@ -363,6 +363,30 @@ describe("limits and odd objects", () => {
     expect(r.notities).toContain(notes.incomplete("2020-07-10"));
   });
 
+  const inUse = (begin: string, end: string | undefined, area: number, panden: string[], versie: number) => {
+    const item = vbo(NEW, "Verblijfsobject in gebruik", { begin, ...(end ? { end } : {}), area, versie });
+    return { verblijfsobject: { ...item.verblijfsobject, maaktDeelUitVan: panden } };
+  };
+  const listOf = (pandId: string, day: string) => `verblijfsobjecten?pandIdentificatie=${pandId}&geldigOp=${day}&expand=heeftAlsHoofdAdres&pageSize=100`;
+
+  test("an object in more than three panden: three lists, and the rest said", async () => {
+    const panden = [1, 2, 3, 4].map((i) => `034410000000000${i}`);
+    const fake: Fake = { bag: { [`verblijfsobjecten/${NEW}/lvc`]: lvc(inUse("2010-01-01", "2015-01-01", 50, panden, 1), inUse("2015-01-01", undefined, 60, panden, 2)) } };
+    for (const id of panden) fake.bag[listOf(id, "2015-01-01")] = {};
+    const r = await ask(fake, NEW);
+    expect(bagCalls().filter((c) => c.startsWith("verblijfsobjecten?"))).toHaveLength(3);
+    expect(r.notities).toContain("1 more panden of the change on 2015-01-01 were left out.");
+    expect(r.notities).toContain("The object itself is not in the list of its building on 2015-01-01, so what changed together with it was not worked out.");
+  });
+
+  test("more days of change than two are said", async () => {
+    const versions = [1, 2, 3, 4, 5].map((i) => inUse(`201${i + 2}-01-01`, i < 5 ? `201${i + 3}-01-01` : undefined, 50 + i, ["0344100000000001"], i));
+    const fake: Fake = { bag: { [`verblijfsobjecten/${NEW}/lvc`]: lvc(...versions) } };
+    const r = await ask(fake, NEW);
+    // the first version was registered too early to be a new use; 2014 to 2017 are new areas
+    expect(r.notities).toContain("2 more days of change were left out.");
+  });
+
   test("a ligplaats without a pand: no changes, no footprint", async () => {
     const id = "0363020000000001";
     const ligplaats = { ligplaats: { identificatie: id, status: "Plaats aangewezen", voorkomen: { versie: 1, beginGeldigheid: "2010-01-01" } } };

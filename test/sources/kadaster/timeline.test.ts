@@ -33,6 +33,11 @@ describe("rows", () => {
     expect(administratief).toEqual({ aantal: 1, anders: ["document", "woonplaats"] });
   });
 
+  test("two versions that begin on one day come in the order of their number", () => {
+    const versies = [version("2010-01-01", null, { oppervlakteM2: 60 }, { versie: 2 }), version("2010-01-01", "2011-01-01", {}, { versie: 1 })];
+    expect(timeline(versies, TODAY).rows.map((r) => r.facts.oppervlakteM2)).toEqual([50, 60]);
+  });
+
   test("a gap stays visible", () => {
     const { rows } = timeline([version("2010-01-01", "2011-01-01"), version("2012-01-01", null, {}, { versie: 2 })], TODAY);
     expect(rows.map((r) => [r.vanaf, r.tot, r.gewijzigd])).toEqual([["2010-01-01", "2011-01-01", "eerste versie"], ["2012-01-01", null, "onderbreking"]]);
