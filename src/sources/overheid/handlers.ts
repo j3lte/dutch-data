@@ -532,13 +532,16 @@ function wholeReply(r: Reply, cmd: string): string {
   return `Open or download it directly: ${r.url} (in a browser or with any download tool). Or, ${shell}`;
 }
 
+/** JSON where the server has it, else whatever it does have: on `application/json` alone some servers of text or CSV answer 406. */
+const GET_ACCEPT = "application/json, */*;q=0.5";
+
 /**
  * GET, or POST when a body is given (query APIs that take their parameters in the body, like Rijkswaterstaat's
  * DD-API). A POST is not retried: a generic endpoint may not be idempotent.
  */
 function getSpec(url: string, body: string | undefined): RequestSpec {
-  if (body === undefined) return requestSpec(url, { headers: { accept: "application/json" }, timeoutMs: 30_000 });
-  const spec = requestSpec(url, { headers: { accept: "application/json", "content-type": bodyType(body) }, timeoutMs: 30_000, retries: 0 });
+  if (body === undefined) return requestSpec(url, { headers: { accept: GET_ACCEPT }, timeoutMs: 30_000 });
+  const spec = requestSpec(url, { headers: { accept: GET_ACCEPT, "content-type": bodyType(body) }, timeoutMs: 30_000, retries: 0 });
   return { ...spec, method: "POST", body };
 }
 
