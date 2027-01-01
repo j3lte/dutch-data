@@ -305,8 +305,10 @@ This code processes tables with 10⁵–10⁶ observations. Every pass over data
   advances about 100 ms per event-loop turn even while real I/O is pending: give real work inside a virtual timeout a
   large limit (see `pdfJsTimeoutMs`).
 - A test passes on every day of the year. One whose outcome depends on the date (a year or half-year boundary, a fixture
-  with a fixed period) pins it: `setSystemTime` (reset it in `afterEach`) or `TestClock.setTime`. Check with a shifted
-  clock: `TEST_DATE=2027-01-01 bun test` (`test/support/shifted-clock.ts`).
+  with a fixed period) pins it: `setSystemTime` (reset it in `afterEach`), or `TestClock.setTime` inside the driven
+  effect (`drive` moves a clock that is behind the wall clock forward). Check with a shifted clock
+  (`test/support/shifted-clock.ts`): `TEST_DATE=2027-01-01 bun test`, or a time at which the UTC and Amsterdam dates
+  differ, such as `TEST_DATE=2026-12-31T23:30:00Z`.
 - MCP behaviour goes through `McpTest.makeClient` from `effect/ai` (in memory, real JSON-RPC encoding) over
   `toolRegistrations` (`src/app/mcp/toolkit.ts`).
 - Every tool: input schema accepts the documented examples and keeps parity with 0.2.0 (`expectParity`,

@@ -252,7 +252,7 @@ describe("rws_water_series summary", () => {
   });
   test.each([
     ["within a quarter", "2026-12-18T12:00:00Z", 1],
-    ["two days after a quarter began: a request per quarter", "2027-01-01T12:00:00Z", 2],
+    ["a period that crosses into a new quarter: a request per quarter", "2027-01-01T12:00:00Z", 2],
   ])("meting with tot in the future: the period ends now, said in let (no future slots counted as missing), %s", async (_name, at, requests) => {
     const now = Date.parse(at);
     const day = (d: number): string => amsterdamIso(now + d * 86_400_000).slice(0, 10);

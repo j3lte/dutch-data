@@ -1,8 +1,11 @@
 /**
  * Preloaded by bunfig.toml for every `bun test`, active only when `TEST_DATE` is set: the suite then runs as if it
  * started at that time (`TEST_DATE=2028-02-29 bun test`; a bare day starts at noon UTC). The clock keeps running, so
- * tests that wait in real time still work. It finds tests that only pass on some days of the year. Child processes
- * keep the real clock.
+ * tests that wait in real time still work. It finds tests that only pass on some days of the year.
+ *
+ * Limits: child processes and `Intl.DateTimeFormat().format()` without an argument keep the real clock, and
+ * `spyOn(Date, "now")` has no effect. A pinned time is recognised by its distance from the process's own timer, so
+ * when the machine's clock is changed (or the machine sleeps) during a run, the shift can stop: run it again.
  */
 const RealDate = globalThis.Date;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
