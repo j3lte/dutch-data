@@ -400,6 +400,17 @@ describe("overheid_get: SSRF guard, no credentials", () => {
     expect(calls()[0]!.headers["content-type"]).toBe("application/json");
     expect(Object.keys(calls()[0]!.headers).sort()).toEqual(["accept", "content-type", "user-agent"]);
   });
+  test.each([["GET", undefined], ["POST", "{}"]])("%s: a server that has no JSON there gives its text, one that has both gives JSON", async (_method, body) => {
+    /** Content negotiation: the preferred type first, 406 when nothing fits (as www.dinodata.nl and www.dinoloket.nl do). */
+    const negotiating: Route = (u, c) => {
+      const ranges = (c?.headers.accept ?? "").split(",").map((r) => r.trim());
+      if (u.pathname === "/both" && ranges[0] === "application/json") return json({ ok: true });
+      return ranges.some((r) => r.startsWith("*/*")) ? text("a;b\n1;2\n", 200, "text/csv") : text("Not Acceptable", 406);
+    };
+    const input = (path: string) => ({ url: `${PUBLIC}${path}`, ...(body === undefined ? {} : { body }) });
+    expect(await call("overheid_get", input("/csv"), negotiating)).toMatchObject({ status: 200, contentType: "text/csv", tekst: "a;b\n1;2\n" });
+    expect(await call("overheid_get", input("/both"), negotiating)).toEqual({ ok: true });
+  });
   test("a body that is not JSON is sent as a form", async () => {
     await call("overheid_get", { url: `${PUBLIC}/query`, body: "q=water&rows=5" }, () => json({}));
     expect(calls()[0]!.method).toBe("POST");
