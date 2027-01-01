@@ -1,0 +1,1 @@
+{"status":400,"title":"Een of meerdere parameters zijn niet correct.","type":"https://tools.ietf.org/html/rfc7231#section-6.5.1","detail":"Bad request.","code":"paramsValidation","invalidParams":[{"name":"identificatie","code":"pattern","reason":"Waarde voldoet niet aan patroon ^[0-9]{4}01[0-9]{10}$."}]}
