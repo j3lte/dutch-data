@@ -743,7 +743,7 @@ export const BRONNEN: readonly Bron[] = [
       voorbeeld: "https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?q=Dam%201%20Amsterdam&fq=type:adres&rows=1",
     },
     geverifieerd: "live",
-    let: "De pdok_* tools beantwoorden dit: pdok_address (adres → bouwjaar, oppervlakte, gebruiksdoel, panden, percelen, gebied), pdok_locate (punt → gemeente/wijk/buurt/perceel), pdok_parcel (adres, punt of aanduiding → perceel), pdok_features (panden, verblijfsobjecten of percelen in een klein gebied). BAG: Public Domain Mark 1.0; kadastrale kaart: CC BY 4.0 (bron Kadaster). Bouwjaar 1005 in de BAG betekent onbekend. Geen eigenaren of koopprijzen. Wat een adres of pand vroeger was (splitsing, sloop, oude straatnaam): kadaster_history.",
+    let: "De pdok_* tools beantwoorden dit: pdok_address (adres → bouwjaar, oppervlakte, gebruiksdoel, panden, percelen, gebied), pdok_locate (punt → gemeente/wijk/buurt/perceel), pdok_parcel (adres, punt of aanduiding → perceel), pdok_features (panden, verblijfsobjecten of percelen in een klein gebied). BAG: Public Domain Mark 1.0; kadastrale kaart: CC BY 4.0 (bron Kadaster). Bouwjaar 1005 in de BAG betekent onbekend. Geen eigenaren of koopprijzen. Wat een adres, pand of straat vroeger was (splitsing, sloop, oude naam): bron kadaster, met een eigen sleutel.",
   },
   {
     id: "pdok",

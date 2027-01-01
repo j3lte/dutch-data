@@ -171,6 +171,13 @@ describe("sources without keys", () => {
       }
     }
   });
+
+  test("name no tool that a missing key can hide", () => {
+    const hidden = BRONNEN.flatMap((b) => b.keyed?.tools.map((t) => t.name) ?? []);
+    expect(hidden.length).toBeGreaterThan(0);
+    const said = BRONNEN.filter((b) => !b.keyed).map((b) => [b.id, hidden.filter((name) => `${b.wat} ${b.let ?? ""}`.includes(name))]);
+    expect(said.filter(([, names]) => names?.length)).toEqual([]);
+  });
 });
 
 describe("keyHint for a source with keys", () => {
