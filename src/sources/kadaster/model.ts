@@ -167,8 +167,13 @@ export function addressText(postcode: string | null, nummer: string): string {
   return postcode ? `${postcode} ${nummer}` : nummer;
 }
 
+/** House number with its letter and toevoeging: "28A", "12-bis". */
+export function houseNumber(huisnummer: number | undefined, huisletter: string | undefined, toevoeging: string | undefined): string {
+  return `${huisnummer ?? ""}${huisletter ?? ""}${toevoeging ? `-${toevoeging}` : ""}`;
+}
+
 function numberText(o: RawObject): string {
-  return `${o.huisnummer ?? ""}${o.huisletter ?? ""}${o.huisnummertoevoeging ? `-${o.huisnummertoevoeging}` : ""}`;
+  return houseNumber(o.huisnummer, o.huisletter, o.huisnummertoevoeging);
 }
 
 function yearOf(text: string | undefined): number | null {

@@ -8,7 +8,8 @@ import { objectsOfPand } from "./client.ts";
 import type { ObjectFacts, ObjectHit } from "./model.ts";
 import { isPlaceholderArea, type Row } from "./timeline.ts";
 
-const ALIVE = new Set(["Verblijfsobject in gebruik", "Verblijfsobject in gebruik (niet ingemeten)", "Verbouwing verblijfsobject", "Verblijfsobject buiten gebruik", "Plaats aangewezen"]);
+/** The statuses of an object that is there and can be used. */
+export const ALIVE = new Set(["Verblijfsobject in gebruik", "Verblijfsobject in gebruik (niet ingemeten)", "Verbouwing verblijfsobject", "Verblijfsobject buiten gebruik", "Plaats aangewezen"]);
 const PLANNED = "Verblijfsobject gevormd";
 const WITHDRAWN = new Set(["Verblijfsobject ingetrokken", "Plaats ingetrokken"]);
 /** Registered by mistake, or planned and never built: left out of every rule. */
