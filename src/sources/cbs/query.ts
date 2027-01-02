@@ -215,8 +215,10 @@ function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?: numbe
   }
   of.push(`${q.measures.length} ${q.measures.length === 1 ? "measure" : "measures"}`);
   const hint = askLess(q, p, shape, maxRows);
-  assertValues(values, of.join(" x "), hint, max);
-  assertValues(part, `one request of ${of.join(" x ")}`, hint);
+  // the factors multiply to the values of the whole question, so they are named only with that number
+  assertValues(values, of.join(" x "), hint, part === values ? MAX_VALUES : max);
+  // what is left is one request of several that is too large
+  throw inputError(`one request of this question reads about ${part} values; one answer reads at most ${MAX_VALUES}`, hint);
 }
 
 /** The hint of the maxRows refusal: above the highest maxRows, raising it is no way out. */

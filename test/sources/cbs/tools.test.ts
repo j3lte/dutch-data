@@ -766,6 +766,8 @@ describe("cells counted before reading", () => {
     ["shares by origin", "cbs_origin", { regions: "Rotterdam,Amsterdam" }],
     ["migration saldos", "cbs_migration", { level: "gemeente", period: "2023..2024", measures: "Immigratie,Emigratie" }],
     ["migration by country", "cbs_migration_by_country", { level: "gemeente" }],
+    // the gemeente name of a wijk is a measure of the table, so it is counted with the others
+    ["wijken of a gemeente with their gemeente name", "cbs_neighbourhood", { within: "Amsterdam", year: "2026" }],
   ])("%s: a row has no more columns than were counted", async (_n, name, input) => {
     const { counted, answered } = await columns(name, input);
     expect(answered).toBeLessThanOrEqual(counted);

@@ -674,8 +674,8 @@ describe("ages added up per request on a v3 table", () => {
   test("one period of three sexes of every gemeente is more than one request may hold", async () => {
     serve([{ ...ageTable(835), backend: "v3" }]);
     const e = await refused("cbs_population", { level: "gemeente", sex: "totaal,m,v", period: "2012..2014", gemiddeldeLeeftijd: true, maxRows: 100_000 });
-    expect(e.message).toContain("reads about 270540 values");
-    expect(e.message).toContain("at most 200000");
+    // three sexes, three periods and 108 ages multiply to far more than this, so the refusal names no factors
+    expect(e.message).toBe("one request of this question reads about 270540 values; one answer reads at most 200000");
   });
 
   describe.each([300, 835])("%d gemeenten", (regions) => {
