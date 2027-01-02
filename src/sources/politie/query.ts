@@ -546,6 +546,13 @@ export function sumRows(data: readonly RawRow[], x: SumContext): Sums {
 /** The stored form of Sums: one [id, cell, running sums, first row ID] per cell (JSON has no Map). */
 export interface StoredSums {
   entries: [string, Cell, Acc, number][];
+  /** The source rows summed into the entries. */
+  rows?: number;
+}
+
+/** The source rows behind a stored part; a value stored without the count has at least one row per entry. */
+export function storedRows(st: StoredSums): number {
+  return st.rows ?? st.entries.length;
 }
 
 export function packSums(s: Sums): StoredSums {
@@ -688,21 +695,29 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const stamp = yield* tableStamp(t);
   const stamped = stamp !== NO_STAMP;
   const urlOf = (part: QuerySpec): string => rowsUrl(t, "TypedDataSet", { $filter: and(geoClause(gk, part), cc, pf), $select: sel });
-  const derive = (data: RawRow[]): StoredSums => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys }));
+  const derive = (data: RawRow[]): StoredSums => ({ ...packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys })), rows: data.length });
   // the fetch sends `'` as %27: the length that counts against the host limit is the normalised URL's
   const wireOf = (part: QuerySpec): string => new URL(urlOf(part)).href;
   const split = splitRegions(q, wireOf);
   yield* fromPure(() => checkPartUrls(split.map((part) => wireOf(part).length)));
   const limit = { maxRows: MAX_ROWS, refusal: tooManyRead };
-  const read = Effect.forEach(
-    split,
-    (part) => {
-      const apiUrl = urlOf(part);
-      const route = { feed: useFeed(part, keys.length, cats), ...limit, ...(stamped ? { staleSeconds: DATA_STALE_S } : {}) };
-      return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), stamped ? DATA_TTL : UNSTAMPED_DATA_TTL, derive, route);
-    },
-    { concurrency: 4 },
-  ).pipe(Effect.map((parts) => unpackSums(mergeParts(parts), tkeys)));
+  const read = Effect.suspend(() => {
+    // the limit is one of the whole call: the parts of a split read add up
+    let seen = 0;
+    return Effect.forEach(
+      split,
+      (part) => {
+        const apiUrl = urlOf(part);
+        const route = { feed: useFeed(part, keys.length, cats), ...limit, ...(stamped ? { staleSeconds: DATA_STALE_S } : {}) };
+        const rows = derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), stamped ? DATA_TTL : UNSTAMPED_DATA_TTL, derive, route);
+        return Effect.tap(rows, (st) => {
+          seen += storedRows(st);
+          return seen > MAX_ROWS ? Effect.fail(tooManyRead()) : Effect.void;
+        });
+      },
+      { concurrency: 4 },
+    );
+  }).pipe(Effect.map((parts) => unpackSums(mergeParts(parts), tkeys)));
   // a large read waits for its turn; titles and population are asked outside it
   const sums = yield* inTurn(Math.ceil(source * VALUES_PER_ROW), read, SOURCE);
   const titles = yield* regionTitles(t, q, sums.cells.values());

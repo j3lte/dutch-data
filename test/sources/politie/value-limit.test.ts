@@ -9,7 +9,7 @@ import { inputError as refusal, ToolInputError } from "../../../src/core/errors.
 import { inTurn, NO_WAIT, PLACES } from "../../../src/core/value-limit.ts";
 import { derivedRows } from "../../../src/sources/politie/client.ts";
 import type { DimItem, Prop } from "../../../src/sources/politie/meta.ts";
-import { checkFeedBudget, checkSize, estimateRows, MAX_ROWS, useFeed, type QuerySpec } from "../../../src/sources/politie/query.ts";
+import { checkFeedBudget, checkSize, estimateRows, MAX_ROWS, query, storedRows, useFeed, type QuerySpec } from "../../../src/sources/politie/query.ts";
 import type { Geo } from "../../../src/sources/politie/regions.ts";
 import { fakePolitie } from "../../fixtures/politie/fake.ts";
 import { drive, json } from "../../support/effect.ts";
@@ -224,6 +224,40 @@ describe("more rows than estimated", () => {
     useRoute(ok);
     await call("politie_ranking", { level: "buurt", period: "2025" });
     expect(dataCalls().length).toBeGreaterThan(0);
+  });
+});
+
+describe("a read split on its regions", () => {
+  const spec: QuerySpec = { ds: "misdrijven", geos: geos(400), periode: "2025" };
+  /** The rows of each region that together make exactly MAX_ROWS. */
+  const EACH = MAX_ROWS / 400;
+
+  /** As many rows per asked region, so that every part is far below the limit of the call. */
+  function serveParts(perRegion: number): void {
+    const ok = fakePolitie();
+    useRoute((u) => {
+      if (!u.pathname.endsWith("/TypedDataSet")) return ok(u);
+      const regions = (u.searchParams.get("$filter") ?? "").split("WijkenEnBuurten eq ").length - 1;
+      return json({ value: Array.from({ length: regions * perRegion }, (_, i) => ({ ID: i, WijkenEnBuurten: "BU03440001", Perioden: "2025JJ00" })) });
+    });
+  }
+
+  test("the rows of the parts add up: one row per region too many is refused", async () => {
+    serveParts(EACH + 1);
+    const e = await h.session.run(drive(Effect.flip(query(spec))));
+    expect(dataCalls().length).toBeGreaterThan(1);
+    expect(e).toMatchObject({ message: `this selection reads more than ${MAX_ROWS} rows from the source, the most one answer reads` });
+  });
+
+  test("exactly the limit over the parts passes", async () => {
+    serveParts(EACH);
+    await h.session.run(drive(query(spec)));
+    expect(dataCalls().length).toBeGreaterThan(1);
+  });
+
+  test("a part stored without its count of rows counts its cells", () => {
+    expect(storedRows({ entries: [], rows: 5 })).toBe(5);
+    expect(storedRows({ entries: [["a", { regio: "", code: "a", periode: "2025" }, { months: 1, filled: [], pairNum: [], pairDen: [], pairMonths: [] }, 0]] })).toBe(1);
   });
 });
 
