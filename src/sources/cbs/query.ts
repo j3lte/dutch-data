@@ -229,11 +229,19 @@ function maxRowsHint(q: Query, p: Planned, shape: Shape, rows: number, maxRows: 
   return q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
 }
 
+const STATLINE = "https://opendata.cbs.nl/statline/";
+
+/** Where the user can get a whole table that has a StatLine page. */
+function statlineSentence(bron: string): string | undefined {
+  return bron.startsWith(STATLINE) ? `If the user wants the whole table as a file, they can select and download it on StatLine: ${bron}` : undefined;
+}
+
 /** The checks of planWithin, the values first: raising maxRows would not help there. */
 function assertWithin(q: Query, p: Planned, maxRows: number, shape: Shape): void {
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
-  const more = shape.sentence ? ` ${shape.sentence}` : "";
+  const sentence = shape.sentence ?? statlineSentence(q.meta.bron);
+  const more = sentence ? ` ${sentence}` : "";
   if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows) + more);
   const columns = countedColumns(q, p, shape);
   if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows) + more);

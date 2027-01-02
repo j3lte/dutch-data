@@ -203,7 +203,7 @@ describe("cells", () => {
     serve([four4(45)]);
     const e = await refused("cbs_query", input);
     expect(e.message).toBe("this answer would hold about 405000 cells (45000 rows of 9 columns); one answer holds at most 400000");
-    expect(e.hint).toBe("Ask for less, for example at most 44 of the 45 D, or at most 9 of the 10 A, or at most 9 of the 10 B.");
+    expect(e.hint).toBe("Ask for less, for example at most 44 of the 45 D, or at most 9 of the 10 A, or at most 9 of the 10 B. If the user wants the whole table as a file, they can select and download it on StatLine: https://opendata.cbs.nl/statline/#/CBS/nl/dataset/CELLS/table");
   });
 });
 
