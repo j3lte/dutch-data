@@ -6,6 +6,7 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { MAX_VALUES } from "../../core/value-limit.ts";
 import { latestTable } from "./catalog.ts";
 import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
@@ -83,7 +84,7 @@ export const neighbourhood = Effect.fn("cbs.neighbourhood")(function* (input: Ne
   // rankings: if the newest table has no values yet, use the most recent table that has
   const { r, jaar, note } = !profile && isEmpty(first) && !input.year ? yield* olderWithValues(kq, first) : { r: first, jaar: yearOfTable(t), note: undefined };
   const out = withYear(r, jaar, note);
-  if (profile && r.rijen.length && !input.year) addFilled(out, yield* fillFromOlder(r, g.id, jaar, missingProfile));
+  if (profile && r.rijen.length && !input.year) addFilled(out, yield* fillFromOlder(out, g.id, jaar, missingProfile));
   return out;
 });
 
@@ -122,7 +123,7 @@ const askedMeasures = Effect.fn("cbs.askedMeasures")(function* (kq: KwbQuery, me
   // every asked name answered with values: the older tables' metadata would cost requests for nothing
   const have = presentTitles(r);
   const complete = parts.every((p) => found.has(p)) && here.every((m) => have.has(norm(m.title)));
-  if (r.rijen.length && !complete) addFilled(out, yield* fillFromOlder(r, g.id, jaar, wanted, () => parts.every((p) => found.has(p))));
+  if (r.rijen.length && !complete) addFilled(out, yield* fillFromOlder(out, g.id, jaar, wanted, () => parts.every((p) => found.has(p))));
   for (const p of parts) if (!found.has(p)) yield* fromPure(() => resolveMeasures(meta, p));
   return out;
 });
@@ -265,6 +266,8 @@ function missingProfile(pm: Meta, have: ReadonlySet<string>): Measure[] {
   );
 }
 
+const OLDER_NOT_READ = `older tables not read: the answer would pass ${MAX_VALUES} values`;
+
 /** One older table to fill `missing` from. */
 interface OlderFill {
   table: CatEntry;
@@ -286,6 +289,11 @@ const fillFrom = Effect.fn("cbs.fillFrom")(function* (r: Result, o: OlderFill): 
     if (prevCodes.has(c)) known.push(c); // indeling changes between years
   }
   if (!known.length) return undefined;
+  // these values join the ones already in the answer, under the same limit
+  if (r.rijen.length * Object.keys(r.kolommen).length + known.length * o.missing.length > MAX_VALUES) {
+    if (!r.let?.includes(OLDER_NOT_READ)) addNote(r, OLDER_NOT_READ);
+    return undefined;
+  }
   const r2 = yield* run(yield* buildQuery(o.table.id, { [gid]: known.join(",") }, o.missing.map((m) => m.id).join(","), { loaded: { meta: o.meta, cls: { [gid]: pcl } } }));
   const prevJaar = yearOfTable(o.table);
   mergeColumns(r, r2, { geoId: o.geoId, fixed: o.fixed, gid, first: known[0] }, prevJaar);

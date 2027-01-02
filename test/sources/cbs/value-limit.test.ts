@@ -307,6 +307,48 @@ describe("demographic shortcuts", () => {
   });
 });
 
+// ---------- cbs_neighbourhood ----------
+
+function buurten(n: number): FakeDim {
+  return { id: "WijkenEnBuurten", kind: "GeoDetailDimension", codes: [{ id: "GM0363", title: "Amsterdam" }, ...codes(n, (i) => `BU0363${four(i)}`)] };
+}
+
+describe("cbs_neighbourhood", () => {
+  const topics = measures(99);
+  const asked = (more: readonly FakeMeasure[]) => [...topics, ...more].map((m) => m.title).join(",");
+  const older: FakeMeasure[] = [
+    { id: "X1", title: "Zonnepanelen" },
+    { id: "X2", title: "Laadpalen" },
+  ];
+  function kwb(n: number): FakeTable[] {
+    return [
+      { ...KWB_2026, backend: "v3", dims: [buurten(n)], measures: topics, value: () => 1 },
+      { ...KWB_2025, backend: "v3", dims: [buurten(n)], measures: older, value: () => 2 },
+    ];
+  }
+  const input = { within: "Amsterdam", level: "buurt" };
+
+  test("a profile of too many areas and measures is refused before any data request", async () => {
+    serve([{ ...KWB_2026, dims: [buurten(2_001)], measures: measures(100) }]);
+    const e = await refused("cbs_neighbourhood", { ...input, measures: measures(100).map((m) => m.title).join(",") });
+    expect(e.message).toContain("reads about 200100 values");
+  });
+  test("an older table that still fits is read", async () => {
+    serve(kwb(1_900), (u, c) => route(u, c));
+    const r = await call<{ aangevuld?: string; let?: string }>("cbs_neighbourhood", { ...input, measures: asked(older) });
+    expect(r.aangevuld).toContain("86165NED");
+    expect(r.let ?? "").not.toContain("older tables not read");
+  });
+  test("an older table that no longer fits is skipped, and the answer says so", async () => {
+    serve(kwb(2_000), (u, c) => route(u, c));
+    const r = await call<{ aangevuld?: string; let?: string; rijen: unknown[] }>("cbs_neighbourhood", { ...input, measures: asked(older) });
+    expect(r.rijen.length).toBe(2_000);
+    expect(r.aangevuld).toBeUndefined();
+    expect(r.let).toContain("older tables not read: the answer would pass 200000 values");
+    expect(dataCalls().filter((u) => u.includes("86165NED"))).toEqual([]);
+  });
+});
+
 // ---------- ages added up per request ----------
 
 /** 1988 to 2014 of the real table have no single years from 95 up, only "95 jaar of ouder"; here the years before 2015 do. */
