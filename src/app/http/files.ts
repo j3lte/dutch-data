@@ -37,9 +37,9 @@ export interface FileLimits {
 
 /**
  * A row of one measure with its codes and names is about 38 bytes (table 03759ned), so one file of `FILE_BYTES` holds
- * about 330,000 of them: this limit stops a file of one or two measures, not the number of its values. In 128 MB the
- * eight transfers at once and the file being written always fit. `keepFree` is twice that, so that files alone never
- * leave a machine without room for the cache, the logs or the system.
+ * about 330,000 of them: this limit stops a file of one measure before the limit on its values does, and not a file of
+ * two measures or more. In 128 MB the eight transfers at once and the file being written always fit. `keepFree` is twice
+ * that, so that files alone never leave a machine without room for the cache, the logs or the system.
  */
 export const FILES: FileLimits = { maxBytes: FILE_BYTES, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, perClient: 2, keepFree: 256 * MB, totalInMemory: 32 * MB };
 

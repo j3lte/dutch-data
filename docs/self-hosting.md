@@ -213,10 +213,13 @@ starts just before the 15 minutes are over can keep the file up to 5 minutes lon
   the file, and also when the server crashes or is killed. A crash while a file is being made can leave a folder
   `dutch-data-…` that is empty or holds one empty file.
 - **How much:** at most 500 000 values and 12 MB per file, 128 MB and 32 files in all. The server makes no file when
-  less than 256 MB would stay free on that disk. A row of one measure takes about 40 bytes, so a file of one or two
-  measures reaches 12 MB before it reaches 500 000 values. A call may read up to 1 000 000 values for its file, because
-  combinations without a value are read and left out.
-- **How long:** a large export takes about half a minute for 500 000 values, and one file is made at a time.
+  less than 256 MB would stay free on that disk. A row of one measure takes about 40 bytes, so a file of one measure
+  reaches 12 MB before it reaches 500 000 values; a file of two measures does not. A call may read up to 1 000 000 values
+  for its file, because combinations without a value are read and left out. A table that by its code lists would become
+  more than twice 12 MB is refused before reading, also when most of it is empty.
+- **How long:** 500 000 values take about half a minute, and up to a minute and a half for an old (v3) table of one
+  measure or a table that is mostly empty. One file is made at a time, and a call waits at most a minute for another
+  file; then it is told that the server is busy.
 - **Places:** one file is made at a time and three calls can wait for it. One client has at most 2 of these 4 places;
   its next call is told that the server is busy.
 - **Who loses a link when there is no room:** the client that holds the largest share of the files, counted by number or

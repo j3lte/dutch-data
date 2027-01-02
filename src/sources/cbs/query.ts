@@ -234,7 +234,9 @@ export function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?
 
 /**
  * What to ask instead, where the caller says what passes: a question with fewer codes or measures, and its plan with
- * the rows that are left. `passes` holds for any smaller question when it holds for one.
+ * the rows that are left. `passes` holds for any smaller question when it holds for one. The numbers it names pass by
+ * that estimate: a choice of the codes with the longest names can still be too large, and then the next refusal names a
+ * smaller number.
  */
 export function askFewer(q: Query, p: Planned, passes: (q: Query, p: Plan) => boolean): string {
   const factors = factorsOf(q, p, []);
