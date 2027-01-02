@@ -241,7 +241,7 @@ dutch-data bodem place <locatie> [flags]
 
 ### `bodem_nearby`
 
-Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT, cone penetration test), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_cpt for the cone resistance and friction of a sondering, bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true. put also lists formation resistance dossiers (FRD) in the circle; to look for formatieweerstand itself: bodem_resistivity. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
+Start here for the subsurface (ondergrond) near an address or point; it takes the address itself. Lists nearest first: sondering (CPT), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_cpt for the cone resistance and friction of a sondering, bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true. put also lists formation resistance dossiers (FRD) in the circle; to look for formatieweerstand itself: bodem_resistivity. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
 
 ```text
 dutch-data bodem nearby <locatie> <soort> [flags]
@@ -288,7 +288,7 @@ dutch-data bodem drilling <bhr> [flags]
 
 ### `bodem_cpt`
 
-What one cone penetration test (CPT, sondering, id CPT…) measured, per depth step: cone resistance (conusweerstand, MPa), local friction (plaatselijke wrijving, MPa) and friction ratio (wrijvingsgetal, %), and the electrical conductivity (elektrische geleidbaarheid, EC, S/m) where measured. Also the web page to view the CPT, with a tab for its graph (sondeergrafiek). Get the id from bodem_nearby soort=sondering. EC is rare (geleidbaarheid=true there finds it) and of soil and pore water together, not of the groundwater alone; along a well and over time, formatieweerstand or an FRD id: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis). Numbers only. They do not say which soil this is, what it can bear (draagkracht) or which foundation fits: give no verdict on that, not even a probable one.
+One CPT (sondering) by its id (CPT…); which cone penetration tests are near an address: bodem_nearby soort=sondering. Measured per depth step: cone resistance (conusweerstand, MPa), local friction (plaatselijke wrijving, MPa) and friction ratio (wrijvingsgetal, %), and the electrical conductivity (elektrische geleidbaarheid, EC, S/m) where measured. Also the web page to view the CPT, with a tab for its graph (sondeergrafiek). EC is rare (bodem_nearby geleidbaarheid=true finds it) and of soil and pore water together, not of the groundwater alone; along a well and over time, formatieweerstand or an FRD id: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis). Numbers only. They do not say which soil this is, what it can bear (draagkracht) or which foundation fits: give no verdict on that, not even a probable one.
 
 ```text
 dutch-data bodem cpt <cpt> [flags]
