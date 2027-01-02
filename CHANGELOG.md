@@ -1,5 +1,27 @@
 # @j3lte/dutch-data
 
+## 0.15.0
+
+### Minor Changes
+
+- [#234](https://github.com/j3lte/dutch-data/pull/234) [`e0fd9a3`](https://github.com/j3lte/dutch-data/commit/e0fd9a3e59f5fe52d56d5f821494d63bcd3ea692) - Electrical conductivity of the ground (elektrische geleidbaarheid), as measured in CPTs: `bodem_nearby` finds the CPTs that have it (`geleidbaarheid=true`, up to 50 km) and names the nearest one when the circle is empty, and the new tool `bodem_cpt` gives it per depth step in S/m, with levels in m NAP.
+
+- [#236](https://github.com/j3lte/dutch-data/pull/236) [`62e8b9a`](https://github.com/j3lte/dutch-data/commit/62e8b9aa5a822c74d264417ff579c873eb796cf3) - New tool `bodem_resistivity`: the electrical resistance of the ground along groundwater wells, which can show where the groundwater turns salt, from the BRO's formation resistance dossiers (FRD).
+  
+  - Find the dossiers near a place, or read one: the latest value per depth and its course over time.
+  - `bodem_nearby` with `soort=put` names the dossiers in its circle.
+  - Not hydraulic conductivity. Few wells have a dossier.
+
+- [#237](https://github.com/j3lte/dutch-data/pull/237) [`481e71a`](https://github.com/j3lte/dutch-data/commit/481e71ac40ca5dc6935a322a07da2709e84945e7) - New source `kadaster` with the tool `kadaster_history`: what an address, home, building or street was before, from the BAG API of the Kadaster (free key `KADASTER_BAG_API_KEY`). It gives the dates on which area, use, status or name changed, the state on a date, a split or merged home, and what stands on the place of a demolished building. Also: the server instructions stay under their limit with only one of the keys set.
+
+- [#235](https://github.com/j3lte/dutch-data/pull/235) [`8f63007`](https://github.com/j3lte/dutch-data/commit/8f630076e4264b1f26984b5f8813764a3fa24f8b) - New tool `bodem_regis`: how well water flows through the layers under an address or point, from TNO's model REGIS II. Per layer the depth, horizontal and vertical hydraulic conductivity, kD and resistance, and why a value is missing. It names TNO's terms in every answer.
+
+### Patch Changes
+
+- [#232](https://github.com/j3lte/dutch-data/pull/232) [`467ad33`](https://github.com/j3lte/dutch-data/commit/467ad33d5a5c89ac187e9831d7dac088844f4ea7) - `overheid_get` now also reads text and CSV from servers that refused it with HTTP 406 because they have no JSON at that address.
+
+- [#231](https://github.com/j3lte/dutch-data/pull/231) [`db88abb`](https://github.com/j3lte/dutch-data/commit/db88abb65cdca3aea6b7eb86a77b6954bd553942) - `wetten_search` starts renewing its local index at the first use on 1 January and 1 July, when many new laws take effect. Before, that could start up to a day later.
+
 ## 0.14.0
 
 ### Minor Changes
