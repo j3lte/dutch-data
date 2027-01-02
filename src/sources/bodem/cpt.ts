@@ -83,7 +83,7 @@ const ACCURACY = 0.1;
 
 const NOTE_SOIL = "This is the conductivity of soil and pore water together. Clay conducts too. So this alone does not show whether the water is fresh or salt.";
 const NOTE_CONTROL = "A control reading before or after the test is at least half the median conductivity reading. The zero point may be off, so low values are uncertain.";
-const NOTE_PAGE = "pagina is the page of TNO (DINOloket) for this CPT, with its graph. TNO does not document this address, so it may change. link is the XML of the BRO.";
+const NOTE_PAGE = "pagina is the page of TNO (DINOloket) for this CPT, with a tab for its graph. TNO does not document this address, so it may change. link is the XML of the BRO.";
 const NO_EC = "This CPT did not measure electrical conductivity. Few do: bodem_nearby soort=sondering geleidbaarheid=true finds those.";
 
 type Facts = ReturnType<typeof facts>;
@@ -357,7 +357,7 @@ const rowsAnswer = Effect.fn("bodem.cptRows")(function* (c: Cpt, p: Placed, aske
   const height = hasNAP(c.facts, p) ? (c.facts.hoogteMNAP as number) : undefined;
   const cone = coneValues(p, c.measured, asked, height);
   const ec = c.measured[CONDUCTIVITY] ? yield* conductivityPart(c, p, { asked, height, saidFiner: cone.saidFiner }) : without(NO_EC);
-  const notes = [...cone.rangeNotes, ...ec.rangeNotes, ...positionNotes(c.facts, p), ...cone.notes, ...ec.notes, ...cone.standing];
+  const notes = [...cone.rangeNotes, ...ec.rangeNotes, ...cone.first, ...positionNotes(c.facts, p), ...cone.notes, ...ec.notes, ...cone.standing];
   return answer(c, { sondeerwaarden: cone.sondeerwaarden, geleidbaarheid: ec.geleidbaarheid, stappen: ec.stappen, reden: ec.reden }, notes);
 });
 
@@ -374,13 +374,18 @@ const askedOf = Effect.fn("bodem.cptAsked")(function* (input: CptInput): BodemFn
   return asked;
 });
 
+/** An FRD id is from the same register, so a caller who has one is sent to the tool that reads it. */
+function idHint(id: string): string {
+  if (id.startsWith("FRD")) return `An FRD id is a formation resistance dossier, not a CPT: bodem_resistivity reads it with frd=${id}.`;
+  return "A CPT id is CPT and 12 digits. Find one with bodem_nearby soort=sondering.";
+}
+
 export const cptValues = Effect.fn("bodem.cpt")(function* (input: CptInput): BodemFn<CptResult> {
   const id = input.cpt.trim().toUpperCase();
-  const hint = "Find one with bodem_nearby soort=sondering.";
-  if (!ID.test(id)) return yield* inputError(`not a CPT id: ${input.cpt}`, `A CPT id is CPT and 12 digits. ${hint}`);
+  if (!ID.test(id)) return yield* inputError(`not a CPT id: ${input.cpt}`, idHint(id));
   const asked = yield* askedOf(input);
   const xml = yield* broObject("cpt", id);
-  if (xml === undefined) return yield* inputError(`${id} does not exist in the CPT register`, `Check the id. ${hint}`);
+  if (xml === undefined) return yield* inputError(`${id} does not exist in the CPT register`, "Check the id. Find one with bodem_nearby soort=sondering.");
   const unknown = (why: string): UpstreamError => unreadable(objectUrl("cpt", id), `BRO gave ${id} in a shape that is not known: ${why}`);
   const measured = measuredColumns(xml);
   if (typeof measured === "string") return yield* unknown(measured);

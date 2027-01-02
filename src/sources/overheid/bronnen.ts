@@ -416,7 +416,7 @@ const FLOW = [...HYDRAULIC.filter((w) => !AQUIFERS.includes(w)), ...PERMEABLE, .
 /** Holes in the ground that are named as such: bodem_nearby finds them. */
 const HOLES = ["boringen", "grondboring", "grondboringen", "sondering", "sonderingen", "drillings", "cpt", "cpts", "cone penetration"];
 /** What a CPT measures, without the word CPT: bodem_nearby finds one, bodem_cpt has the values. */
-const CONE = ["conusweerstand", "conusweerstanden", "wrijvingsgetal", "wrijvingsgetallen", "sondeergrafiek", "sondeergrafieken", "plaatselijke wrijving", "cone resistance"];
+const CONE = ["conusweerstand", "conusweerstanden", "wrijvingsgetal", "wrijvingsgetallen", "sondeergrafiek", "sondeergrafieken", "plaatselijke wrijving", "lokale wrijving", "cone resistance", "friction ratio", "local friction", "sleeve friction"];
 /** Words that say that the question is about the ground. */
 const IN_THE_GROUND = [
   ...HYDRAULIC, ...LAYERS, "ondergrond", "bodem", "grond", "grondwater", "pakket", "pakketten", "deklaag", "zand", "klei", "veen", "zandgrond", "kleigrond", "veengrond", "diepte",

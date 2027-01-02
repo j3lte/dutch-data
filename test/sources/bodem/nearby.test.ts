@@ -42,7 +42,7 @@ describe("nearbyInvestigations", () => {
     expect(r).not.toHaveProperty("onvolledig");
   });
 
-  const VIEW = "To view a CPT, put its bron in registers.pagina: the page of TNO (DINOloket) with its graph. TNO does not document this address.";
+  const VIEW = "To view a CPT, put its bron in registers.pagina: the page of TNO (DINOloket), with a tab for its graph. TNO does not document this address.";
 
   test.each<[string, Partial<NearbyInput>, number]>([
     ["items", {}, 10],

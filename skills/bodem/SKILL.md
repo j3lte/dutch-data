@@ -233,7 +233,7 @@ view a CPT, put its id in `registers.pagina` in the place of `{bron}`. There is 
 **Cone resistance or friction of a CPT:** `bodem_cpt` with the id, from `bodem_nearby` with `soort` `sondering` when only a
 place is known. Give the mean with the lowest and highest per step: a mean hides a thin layer. For one range use `vanM` and
 `totM`; `grootheden` then has its mean, lowest and highest. Say how far the CPT is from the place, and give `pagina` for the
-graph. Report numbers and stop there: no soil type, no bearing capacity, no "strong enough".
+graph. Report numbers and stop there: no soil type, no bearing capacity, no "strong enough" and no "probably not" either.
 
 **A CPT does not name its report.** Search `woo_search` by road, project or place plus "sondering", not by CPT id, and
 expect few hits. Curves in a report are pictures: `woo_document` reads only the text. A report often holds foundation

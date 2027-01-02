@@ -34,7 +34,7 @@ const nearbyTool = defineTool({
     "with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. " +
     "Then bodem_cpt for the cone resistance and friction of a sondering, bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. " +
     "CPTs with electrical conductivity: geleidbaarheid=true. " +
-    "put also lists formation resistance dossiers (FRD) in the circle. " +
+    "put also lists formation resistance dossiers (FRD) in the circle; to look for formatieweerstand itself: bodem_resistivity. " +
     "Not for drinking water, pollution or foundation advice; river water levels: rws_*.",
   parameters: Schema.Struct({
     locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
@@ -85,12 +85,12 @@ const drillingTool = defineTool({
 
 const cptTool = defineTool({
   name: "bodem_cpt",
-  title: "Measured values over depth of one CPT (BRO)",
+  title: "Cone resistance, friction and conductivity of one CPT (BRO)",
   description:
-    "What one cone penetration test (CPT, sondering) measured, per depth step: cone resistance (conusweerstand, MPa), local friction (plaatselijke wrijving, MPa) and friction ratio (wrijvingsgetal, %), " +
-    "and the electrical conductivity (elektrische geleidbaarheid, EC, S/m) where measured. Also the web page to view the CPT and its graph (sondeergrafiek). Get the id from bodem_nearby soort=sondering. " +
-    "EC is rare (geleidbaarheid=true there finds it) and of soil and pore water together, not of the groundwater alone; along a well and over time: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis). " +
-    "Numbers only: no soil type, bearing capacity (draagkracht) or foundation advice.",
+    "What one cone penetration test (CPT, sondering, id CPT…) measured, per depth step: cone resistance (conusweerstand, MPa), local friction (plaatselijke wrijving, MPa) and friction ratio (wrijvingsgetal, %), " +
+    "and the electrical conductivity (elektrische geleidbaarheid, EC, S/m) where measured. Also the web page to view the CPT, with a tab for its graph (sondeergrafiek). Get the id from bodem_nearby soort=sondering. " +
+    "EC is rare (geleidbaarheid=true there finds it) and of soil and pore water together, not of the groundwater alone; along a well and over time, formatieweerstand or an FRD id: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis). " +
+    "Numbers only. They do not say which soil this is, what it can bear (draagkracht) or which foundation fits: give no verdict on that, not even a probable one.",
   parameters: Schema.Struct({
     cpt: str("CPT id, e.g. CPT000000044567.", { trim: true, min: 1 }),
     vanM: optNum("From, m below the reference point.", { min: 0, max: 200 }),

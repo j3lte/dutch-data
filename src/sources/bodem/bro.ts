@@ -26,7 +26,7 @@ export function objectUrl(register: Register, id: string): string {
 }
 
 /**
- * The page of TNO's DINOloket for a CPT, with its graph. TNO does not document this address, and only CPTs were
+ * The page of TNO's DINOloket for a CPT, with a tab for its graph. TNO does not document this address, and only CPTs were
  * checked, not the other registers.
  */
 export function cptPage(id: string): string {

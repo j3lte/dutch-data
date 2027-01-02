@@ -10,14 +10,16 @@ interface Quantity {
   column: number;
   grootheid: "conusweerstand" | "plaatselijke wrijving" | "wrijvingsgetal";
   eenheid: "MPa" | "%";
+  /** The name in a note that is written in English words. */
+  english: "cone resistance" | "friction" | "friction ratio";
   /** 10 to the number of decimals of the catalogue. */
   scale: number;
 }
 
 /** In the order of the answer. */
-const CONE: Quantity = { key: "qc", column: CONE_RESISTANCE, grootheid: "conusweerstand", eenheid: "MPa", scale: 1000 };
-const SLEEVE: Quantity = { key: "fs", column: FRICTION, grootheid: "plaatselijke wrijving", eenheid: "MPa", scale: 1000 };
-const RATIO: Quantity = { key: "rf", column: FRICTION_RATIO, grootheid: "wrijvingsgetal", eenheid: "%", scale: 10 };
+const CONE: Quantity = { key: "qc", column: CONE_RESISTANCE, grootheid: "conusweerstand", english: "cone resistance", eenheid: "MPa", scale: 1000 };
+const SLEEVE: Quantity = { key: "fs", column: FRICTION, grootheid: "plaatselijke wrijving", english: "friction", eenheid: "MPa", scale: 1000 };
+const RATIO: Quantity = { key: "rf", column: FRICTION_RATIO, grootheid: "wrijvingsgetal", english: "friction ratio", eenheid: "%", scale: 10 };
 const QUANTITIES = [CONE, SLEEVE, RATIO];
 
 export interface ConeSummary {
@@ -60,7 +62,9 @@ export interface ConeAnswer {
   /** Stands before the notes on the positions. */
   rangeNotes: string[];
   notes: string[];
-  /** What the values are, and what they are not. */
+  /** What the numbers cannot tell. First of the notes: put last, models still gave a verdict on a foundation (evals, #238). */
+  first: string[];
+  /** What the values are. */
   standing: string[];
   /** `notes` holds the sentence on a finer step. */
   saidFiner: boolean;
@@ -73,7 +77,9 @@ export interface ConeAsked {
   step?: number;
 }
 
-export const m = (mm: number) => mm / 1000;
+export function m(mm: number): number {
+  return mm / 1000;
+}
 
 export function between(first: number, last: number): string {
   return first === last ? `at ${m(first)} m` : `between ${m(first)} and ${m(last)} m`;
@@ -98,7 +104,9 @@ interface Span {
   last: number;
 }
 
-const noSpan = (): Span => ({ n: 0, first: 0, last: 0 });
+function noSpan(): Span {
+  return { n: 0, first: 0, last: 0 };
+}
 
 function add(s: Span, mm: number): void {
   if (s.n === 0) s.first = mm;
@@ -131,7 +139,9 @@ interface Found {
   open: Span;
 }
 
-const noneFound = (quantity: Quantity): Found => ({ quantity, whole: noSpan(), used: noSpan(), zonderWaarde: 0, sum: 0, atOrBelow0: noSpan(), gap: noSpan(), open: noSpan() });
+function noneFound(quantity: Quantity): Found {
+  return { quantity, whole: noSpan(), used: noSpan(), zonderWaarde: 0, sum: 0, atOrBelow0: noSpan(), gap: noSpan(), open: noSpan() };
+}
 
 function addValue(f: Found, value: number, mm: number): void {
   add(f.used, mm);
@@ -155,7 +165,9 @@ function take(f: Found, p: Point, inRange: boolean): void {
   if (inRange) addValue(f, value, p.mm);
 }
 
-const inside = (mm: number, asked: ConeAsked) => mm >= (asked.from ?? -Infinity) && mm <= (asked.to ?? Infinity);
+function inside(mm: number, asked: ConeAsked): boolean {
+  return mm >= (asked.from ?? -Infinity) && mm <= (asked.to ?? Infinity);
+}
 
 /** `points` are sorted by position; three quantities, so the inner loop is a constant. */
 function summarise(points: readonly Point[], quantities: readonly Quantity[], asked: ConeAsked): Found[] {
@@ -167,7 +179,9 @@ function summarise(points: readonly Point[], quantities: readonly Quantity[], as
   return found;
 }
 
-const rounded = (x: number, { scale }: Quantity) => Math.round(x * scale) / scale;
+function rounded(x: number, { scale }: Quantity): number {
+  return Math.round(x * scale) / scale;
+}
 
 function toSummary(f: Found): ConeSummary {
   const n = f.used.n;
@@ -269,9 +283,9 @@ function thinned(points: readonly Point[], measured: readonly Quantity[], asked:
 
 const NOTHING_THINNED: Thinned = { stapM: null, stappen: [], readings: 0, filled: 0 };
 
-/** "a", "a and b" or "a, b and c". */
-function listed(words: readonly string[]): string {
-  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+/** "a", "a and b" or "a, b and c", or the same with "or". */
+function listed(words: readonly string[], last: "and" | "or" = "and"): string {
+  return words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} ${last} ${words.at(-1)}`;
 }
 
 function notMeasuredNotes(measured: readonly Quantity[]): string[] {
@@ -291,7 +305,11 @@ function zeroNotes(found: readonly Found[], hasRatio: boolean): string[] {
 
 function gapNotes(found: readonly Found[]): string[] {
   return found.flatMap(({ quantity, gap }) =>
-    gap.n === 0 ? [] : [`${quantity.grootheid}: ${gap.n === 1 ? "1 reading is" : `${gap.n} readings are`} missing ${between(gap.first, gap.last)}, so the numbers there are of the other readings only. Missing is not 0.`],
+    gap.n === 0
+      ? []
+      : [
+          `${quantity.grootheid}: ${gap.n === 1 ? "1 reading is" : `${gap.n} readings are`} missing ${between(gap.first, gap.last)}, not counting the start and end of the test. A mean there is of the readings that remain; null means there are none. Missing is not 0.`,
+        ],
   );
 }
 
@@ -312,17 +330,25 @@ function thinnedNotes(t: Thinned, measured: readonly Quantity[], more: string): 
   return [`sondeerwaarden: ${t.readings} readings are thinned to ${steps}.${extremesOf(measured)}${more}`];
 }
 
-const NOTE_RATIO = "wrijvingsgetal is the friction ratio as BRO delivers it, not recalculated; wrijvingsgetalGem is the mean of those ratios. ";
-const NOTE_NUMBERS = "These are measurements, not a soil type, bearing capacity or foundation advice.";
+const NOTE_RATIO = "wrijvingsgetal is the friction ratio as BRO delivers it, not recalculated; wrijvingsgetalGem is the mean of those ratios.";
+const NOTE_NUMBERS =
+  "These are measurements. They do not say which soil this is, what it can bear or which foundation fits. Asked for that, give the numbers and no verdict, not even a probable one: a geotechnical engineer judges it, with the load and an investigation on the spot.";
 
 function none(why: string): ConeAnswer {
-  return { sondeerwaarden: null, rangeNotes: [], notes: [why], standing: [], saidFiner: false };
+  return { sondeerwaarden: null, first: [], rangeNotes: [], notes: [why], standing: [], saidFiner: false };
 }
 
 function extentOf(found: readonly Found[]): [number, number] | undefined {
   const spans = found.map((f) => f.whole).filter((s) => s.n > 0);
   if (spans.length === 0) return undefined;
   return [Math.min(...spans.map((s) => s.first)), Math.max(...spans.map((s) => s.last))];
+}
+
+/** Says what the CPT does have. A quantity without any reading is not named, because the CPT holds it nowhere. */
+function outsideNote(found: readonly Found[], [first, last]: [number, number]): string {
+  const names = found.filter((f) => f.whole.n > 0).map((f) => f.quantity.english);
+  const where = first === last ? `at ${m(first)} m` : `from ${m(first)} to ${m(last)} m`;
+  return `There is no ${listed(names, "or")} in the range asked. This CPT has ${names.length === 1 ? "it" : "them"} ${where}.`;
 }
 
 /** `flags` says per column what the object measured; `height` is that of the reference point, for m NAP. */
@@ -339,9 +365,10 @@ export function coneValues(placed: Placed, flags: readonly boolean[], asked: Con
   const [gemetenVanM, gemetenTotM] = [m(extent[0]), m(extent[1])];
   return {
     sondeerwaarden: { langs: placed.langs, gemetenVanM, gemetenTotM, stapM: t.stapM, grootheden: found.map(toSummary), stappen: t.stappen },
-    rangeNotes: inRange ? [] : [`There is no cone resistance or friction in the range asked. This CPT has them from ${gemetenVanM} to ${gemetenTotM} m.`],
+    rangeNotes: inRange ? [] : [outsideNote(found, extent)],
     notes: [...notMeasuredNotes(measured), ...zeroNotes(found, measured.includes(RATIO)), ...gapNotes(found), ...stepNotes(asked.step, t.stapM), ...thinnedNotes(t, measured, more)],
-    standing: [`${measured.includes(RATIO) ? NOTE_RATIO : ""}${NOTE_NUMBERS}`],
+    first: [NOTE_NUMBERS],
+    standing: measured.includes(RATIO) ? [NOTE_RATIO] : [],
     saidFiner: more !== "",
   };
 }

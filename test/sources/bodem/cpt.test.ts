@@ -62,8 +62,8 @@ function line(from: number, to: number, ec: (m: number) => number | null = () =>
 }
 
 const SOIL = "This is the conductivity of soil and pore water together.";
-const PAGE = "pagina is the page of TNO (DINOloket) for this CPT, with its graph. TNO does not document this address, so it may change. link is the XML of the BRO.";
-const NUMBERS = "These are measurements, not a soil type, bearing capacity or foundation advice.";
+const PAGE = "pagina is the page of TNO (DINOloket) for this CPT, with a tab for its graph. TNO does not document this address, so it may change. link is the XML of the BRO.";
+const NUMBERS = "These are measurements. They do not say which soil this is, what it can bear or which foundation fits. Asked for that, give the numbers and no verdict, not even a probable one: a geotechnical engineer judges it, with the load and an investigation on the spot.";
 const RATIO = "wrijvingsgetal is the friction ratio as BRO delivers it, not recalculated; wrijvingsgetalGem is the mean of those ratios.";
 
 describe("a real CPT", () => {
@@ -124,7 +124,8 @@ describe("a real CPT", () => {
     expect(r.opmerkingen).toContain("plaatselijke wrijving: 11 readings are 0 or lower, between 0.1 and 0.3 m. They count as delivered; the friction ratio beside them says little.");
     expect(r.opmerkingen).toContain("The rows end at 0.3 m, above the end depth of 29.34 m.");
     expect(r.opmerkingen).toContain("sondeerwaarden: 16 readings are thinned to 15 steps. Min and Max of the cone resistance and the friction ratio keep a thin layer visible.");
-    expect(r.opmerkingen).toContain(`${RATIO} ${NUMBERS}`);
+    expect(r.opmerkingen).toContain(RATIO);
+    expect(r.opmerkingen).toContain(NUMBERS);
     expect(r.opmerkingen).toContain(PAGE);
     expect(notes(r)).not.toContain("are missing");
   });
@@ -163,6 +164,18 @@ describe("input", () => {
     expect(e).toMatchObject({ _tag: "ToolInputError" });
     expect((e as { hint?: string }).hint).toBeString();
     expect(world().calls).toHaveLength(0);
+  });
+
+  test("an FRD id is sent to bodem_resistivity", async () => {
+    const e = await runTest(flip(cptValues({ cpt: " frd000000000002 " })));
+    expect(e).toMatchObject({ _tag: "ToolInputError" });
+    expect((e as { hint?: string }).hint).toBe("An FRD id is a formation resistance dossier, not a CPT: bodem_resistivity reads it with frd=FRD000000000002.");
+    expect(world().calls).toHaveLength(0);
+  });
+
+  test("another wrong id is sent to bodem_nearby", async () => {
+    const e = await runTest(flip(cptValues({ cpt: "BHR000000378640" })));
+    expect((e as { hint?: string }).hint).toBe("A CPT id is CPT and 12 digits. Find one with bodem_nearby soort=sondering.");
   });
 
   test("an unknown id is an input error", async () => {
@@ -462,7 +475,7 @@ describe("sondeerwaarden", () => {
 
   test("missing between the first and last value is named per quantity", async () => {
     const r = await plain({ rows: cone([1, 1, 0.1, 1], [1.02, 1, 0.1, null], [1.04, 1, 0.1, 1], [1.06, 1, 0.1, null], [1.08, 1, 0.1, 1], [1.1, 1, 0.1, null]) });
-    expect(r.opmerkingen).toContain("wrijvingsgetal: 2 readings are missing between 1.02 and 1.06 m, so the numbers there are of the other readings only. Missing is not 0.");
+    expect(r.opmerkingen).toContain("wrijvingsgetal: 2 readings are missing between 1.02 and 1.06 m, not counting the start and end of the test. A mean there is of the readings that remain; null means there are none. Missing is not 0.");
     expect(notes(r)).not.toContain("conusweerstand:");
   });
 
@@ -503,7 +516,7 @@ describe("sondeerwaarden", () => {
     const r = await plain({ rows: even(1, 2), finalDepth: "2" }, { vanM: 5, totM: 6 });
     expect(r.sondeerwaarden).toMatchObject({ stapM: null, stappen: [], gemetenVanM: 1, gemetenTotM: 2 });
     expect(r.sondeerwaarden?.grootheden.map((g) => [g.metingen, g.gem])).toEqual([[0, null], [0, null], [0, null]]);
-    expect(r.opmerkingen[0]).toBe("There is no cone resistance or friction in the range asked. This CPT has them from 1 to 2 m.");
+    expect(r.opmerkingen[0]).toBe("There is no cone resistance, friction or friction ratio in the range asked. This CPT has them from 1 to 2 m.");
   });
 
   test("an own step keeps a row for a gap", async () => {
@@ -562,5 +575,93 @@ describe("sondeerwaarden", () => {
     expect(r.reden).toContain("did not measure electrical conductivity");
     expect(r.ookGemeten).toContain("conusweerstand");
     expect(notes(r)).toMatch(/The values of this CPT could not be read: .+\. So sondeerwaarden is null\./);
+  });
+});
+
+const GAP = (name: string, count: string, where: string) => `${name}: ${count} missing ${where}, not counting the start and end of the test. A mean there is of the readings that remain; null means there are none. Missing is not 0.`;
+/** The friction ratio is missing at 1.02, 1.04 and 1.08 m; the other two are everywhere. */
+const HOLES = cone([1, 1, 0.1, 1], [1.02, 1, 0.1, null], [1.04, 1, 0.1, null], [1.06, 1, 0.1, 1], [1.08, 1, 0.1, null], [1.1, 1, 0.1, 1]);
+const edges = (r: { sondeerwaarden: { stappen: { vanM: number; totM: number }[] } | null }) => r.sondeerwaarden?.stappen.map((s) => [s.vanM, s.totM]);
+const thinnedOf = (r: { opmerkingen: string[] }) => r.opmerkingen.filter((n) => n.includes("are thinned to"));
+
+describe("sondeerwaarden: what is missing", () => {
+  test("a part without any reading says so without claiming other readings", async () => {
+    const r = await plain({ rows: HOLES }, { vanM: 1.02, totM: 1.04 });
+    expect(r.sondeerwaarden?.grootheden[2]).toMatchObject({ metingen: 0, gem: null });
+    expect(r.opmerkingen).toContain(GAP("wrijvingsgetal", "2 readings are", "between 1.02 and 1.04 m"));
+  });
+
+  test("one missing reading is said in the singular", async () => {
+    const r = await plain({ rows: HOLES }, { vanM: 1.08 });
+    expect(r.opmerkingen).toContain(GAP("wrijvingsgetal", "1 reading is", "at 1.08 m"));
+  });
+
+  test("a gap that closes after the range asked is still a gap", async () => {
+    const r = await plain({ rows: HOLES }, { totM: 1.02 });
+    expect(r.opmerkingen).toContain(GAP("wrijvingsgetal", "1 reading is", "at 1.02 m"));
+  });
+
+  test("gaps outside the range asked are not counted", async () => {
+    expect(notes(await plain({ rows: HOLES }, { vanM: 1.1 }))).not.toContain("missing");
+    expect(notes(await plain({ rows: HOLES }, { totM: 1 }))).not.toContain("missing");
+  });
+});
+
+describe("sondeerwaarden: the steps", () => {
+  test("the edges count from vanM", async () => {
+    const r = await plain({ rows: even(1, 2), finalDepth: "2" }, { vanM: 1.01, stapM: 0.5 });
+    expect(edges(r)).toEqual([[1.01, 1.51], [1.51, 2.01]]);
+  });
+
+  test("the last step stops at totM", async () => {
+    const r = await plain({ rows: even(1, 2), finalDepth: "2" }, { vanM: 1, totM: 1.7, stapM: 0.5 });
+    expect(edges(r)).toEqual([[1, 1.5], [1.5, 1.7]]);
+  });
+
+  test("a row without any of the three values is not a reading", async () => {
+    const r = await plain({ rows: cone([1, 1], [1.02], [1.04, 1]) }, { stapM: 1 });
+    expect(thinnedOf(r)).toEqual(["sondeerwaarden: 2 readings are thinned to 1 step. Min and Max of the cone resistance and the friction ratio keep a thin layer visible. A smaller stapM shows more detail, if needed with a smaller range."]);
+  });
+
+  test("a step without values is not counted as one the readings are thinned to", async () => {
+    const r = await plain({ rows: cone([1, 1], [1.02, 1], [2.1, 1]), finalDepth: "2.1" }, { stapM: 0.5 });
+    expect(r.sondeerwaarden?.stappen).toHaveLength(3);
+    expect(thinnedOf(r)[0]).toStartWith("sondeerwaarden: 3 readings are thinned to 2 steps with values. ");
+  });
+
+  test("one reading in every step is not thinned", async () => {
+    const r = await plain({ rows: cone([1.1, 1], [1.6, 1], [2.1, 1]), finalDepth: "2.1" }, { stapM: 0.5 });
+    expect(r.sondeerwaarden?.stappen).toHaveLength(3);
+    expect(thinnedOf(r)).toEqual([]);
+  });
+});
+
+describe("sondeerwaarden: notes on the values", () => {
+  test("a friction ratio of 0 has no note of its own", async () => {
+    const r = await plain({ rows: cone([1, 1, 0.1, 0], [1.02, 1, 0.1, 0]) });
+    expect(notes(r)).not.toContain("0 or lower");
+  });
+
+  test("the friction ratio is not mentioned when it was not measured", async () => {
+    const r = await plain({ rows: cone([1, 1, 0]), measured: ["penetrationLength", "depth", "coneResistance", "localFriction"] });
+    expect(r.opmerkingen).toContain("plaatselijke wrijving: 1 reading is 0 or lower, at 1 m. It counts as delivered.");
+  });
+
+  test("the note on what the numbers cannot tell stands once, after the range notes and before the positions", async () => {
+    const r = await run({ rows: even(1, 2), measured: WITH_EC, finalDepth: "9" }, { vanM: 5, totM: 6 });
+    const starts = ["There is no cone resistance", "There is no conductivity reading", "These are measurements.", "The rows end"];
+    expect(r.opmerkingen.slice(0, 4).map((n, i) => n.startsWith(starts[i] as string))).toEqual([true, true, true, true]);
+    expect(r.opmerkingen[2]).toBe(NUMBERS);
+    expect(r.opmerkingen.filter((n) => n === NUMBERS)).toHaveLength(1);
+  });
+
+  test.each<[string, string[], Row, string]>([
+    ["one quantity at one position", ["coneResistance"], [1, 1], "There is no cone resistance in the range asked. This CPT has it at 1 m."],
+    ["two quantities", ["coneResistance", "frictionRatio"], [1, 1, null, 1], "There is no cone resistance or friction ratio in the range asked. This CPT has them at 1 m."],
+    ["three quantities", ["coneResistance", "localFriction", "frictionRatio"], [1, 1, 0.1, 1], "There is no cone resistance, friction or friction ratio in the range asked. This CPT has them at 1 m."],
+    ["a quantity without any value is not said to be there", ["coneResistance", "localFriction"], [1, 1], "There is no cone resistance in the range asked. This CPT has it at 1 m."],
+  ])("a range outside what was measured: %s", async (_name, quantities, row, said) => {
+    const r = await plain({ rows: cone(row), measured: ["penetrationLength", "depth", ...quantities] }, { vanM: 5 });
+    expect(r.opmerkingen[0]).toBe(said);
   });
 });

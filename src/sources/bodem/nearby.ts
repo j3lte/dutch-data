@@ -78,7 +78,7 @@ const BHRP_DEEPEST_M = 5;
 const DRILLINGS: readonly Register[] = ["bhrgt", "bhrg", "bhrp"];
 
 const NOTE_ZERO_HEIGHT = "hoogteMNAP 0.00 can be a filled-in value and not a measured height.";
-const NOTE_PAGE = "To view a CPT, put its bron in registers.pagina: the page of TNO (DINOloket) with its graph. TNO does not document this address.";
+const NOTE_PAGE = "To view a CPT, put its bron in registers.pagina: the page of TNO (DINOloket), with a tab for its graph. TNO does not document this address.";
 const NOTE_PARTIAL_DATE = "Some dates are only a year or month: they pass vanaf when any day of that period could be on or after it.";
 const NOTE_CPT_DEPTH = "For CPTs BRO applies minDiepteM itself: CPTs without a known end depth are not counted.";
 const NOTE_NO_DEEPEST = "The deepest CPT in the circle is not given: BRO did not answer the search without minDiepteM (with many CPTs it refuses; shrink straalM).";

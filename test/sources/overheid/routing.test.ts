@@ -329,6 +329,8 @@ describe("routing to the BRO (bodem)", () => {
     "wrijvingsgetal per diepte in Gouda",
     "waar kan ik een sondeergrafiek bekijken",
     "cone resistance below 10 m near Goes",
+    "friction ratio at 10 m depth near Gouda",
+    "local friction below 10 m near Goes",
     "geleidbaarheid van de ondergrond op 15 meter diepte",
     "electrical conductivity of the soil near Middelburg",
     "CPTs with electrical conductivity near Goes",
