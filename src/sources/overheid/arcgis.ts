@@ -8,6 +8,7 @@
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { countIn } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { setKey } from "../../lib/keys.ts";
@@ -184,7 +185,7 @@ function arcgisQuery(u: string): Effect.Effect<ArcgisQuery, ToolFailure, Upstrea
 
 function arcgisCount(l: Layer): Effect.Effect<Result, ToolFailure, Upstream> {
   const u = `${l.url}/query?${new URLSearchParams({ ...l.base, returnCountOnly: "true" })}`;
-  return Effect.map(arcgisQuery(u), (j) => ({ request: u, totaal: j.count ?? 0, rijen: [], ...laagOf(l.laag) }));
+  return Effect.flatMap(arcgisQuery(u), (j) => Effect.map(countIn(j.count, u, SOURCE), (totaal) => ({ request: u, totaal, rijen: [], ...laagOf(l.laag) })));
 }
 
 function statistics(l: Layer, agg: Agg): string {
@@ -322,7 +323,7 @@ function takeNew(rows: Row[], seen: Set<unknown>, got: readonly Row[], idOf: (r:
   return repeated ? { fresh: 0, dupes: got.length } : take(rows, seen, got, idOf, limit);
 }
 
-/** The count, or undefined when the server refuses it: the rows already read must not be lost for it. */
+/** The count, or undefined when the server refuses it or leaves it out: the rows already read must not be lost for it. */
 function countOrUnknown(l: Layer): Effect.Effect<number | undefined, never, Upstream> {
   return arcgisCount(l).pipe(
     Effect.map((r) => r.totaal),

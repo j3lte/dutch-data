@@ -355,6 +355,7 @@ describe("votes", () => {
       if (entity(url) === "Activiteit") return json({ value: [{ Datum: "2026-12-15T00:00:00+01:00" }] });
       if (entity(url) === "Besluit")
         return json({
+          "@odata.count": 2,
           value: [
             { ...ZAAK.Besluit[0], Zaak: [{ Nummer: "2026Z2", Soort: "Motie", Onderwerp: "B" }] },
             {
@@ -424,6 +425,7 @@ describe("votes", () => {
       if (entity(url) !== "Besluit") return undefined;
       if (param(url, "$filter").includes("Hoofdelijk"))
         return json({
+          "@odata.count": 1,
           value: [
             {
               Soort: "Stemmen - aangenomen",
@@ -442,6 +444,7 @@ describe("votes", () => {
       const lt = Date.parse(/Datum lt (\S+)/.exec(f)?.[1] ?? "");
       const hit = [1, 2, 3, 4, 5, 6].filter((d) => Date.parse(`2026-12-0${d}T12:00:00+01:00`) >= ge && Date.parse(`2026-12-0${d}T12:00:00+01:00`) < lt);
       return json({
+        "@odata.count": hit.length,
         value: hit.map(() => ({
           Soort: "Stemmen - verworpen",
           Stemming: [

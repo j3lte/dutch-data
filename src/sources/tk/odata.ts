@@ -11,6 +11,7 @@
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { countIn } from "../../core/http/count.ts";
 import { followNextLinks, getJson, getPage, type ODataSpec } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { MAX_DEPTH } from "../../lib/depth.ts";
@@ -209,10 +210,10 @@ const TK_SPEC: ODataSpec<ToolInputError> = {
   badRequest: (_body, message) => inputError(`Tweede Kamer OData rejected the query: ${message}`, HINT_400),
 };
 
-/** What `fetch` gets from `url`, with ttl > 0 served from / stored in the tk cache. */
-function kept<T>(url: string, ttl: number, fetch: Effect.Effect<T, TkError, Upstream>): Tk<T> {
+/** What `fetch` gets, with ttl > 0 served from / stored in the tk cache under `key`. */
+function kept<T>(key: string, ttl: number, fetch: Effect.Effect<T, TkError, Upstream>): Tk<T> {
   if (ttl <= 0) return fetch;
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE_ID, key: url, ttlSeconds: ttl }, fetch));
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE_ID, key, ttlSeconds: ttl }, fetch));
 }
 
 /** One request that is no list (entity by key, a path ending in `/$count`). With ttl > 0 served from / stored in the tk cache. */
@@ -325,7 +326,8 @@ function dayOf(v: string | null | undefined): string | undefined {
 /** Server-side count ($count=true&$top=0). ttl > 0 caches it. */
 export function count(set: string, filter?: string, ttl = 0): Tk<number> {
   const url = buildUrl(set, { $filter: filter, $count: "true", $top: 0 });
-  return Effect.map(kept(url, ttl, getPage<unknown, ToolInputError>(url, TK_SPEC)), (page) => page["@odata.count"] ?? 0);
+  const asked = Effect.flatMap(getPage<unknown, ToolInputError>(url, TK_SPEC), (page) => countIn(page["@odata.count"], url, SOURCE_ID));
+  return kept(`count:${url}`, ttl, asked);
 }
 
 /** $apply results are paged at 250 rows like collections; more than this many pages is not a tool's job. */
