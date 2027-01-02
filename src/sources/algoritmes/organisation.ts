@@ -15,7 +15,7 @@ const EVERYTHING: Body = { page: 1, limit: 1 };
 
 /** The facet counts of the whole register: one request a day. */
 export const facets = Effect.fn("algoritmes.facets")(function* (): Effect.fn.Return<Counts, AlgError, Upstream | Cache> {
-  return yield* query("facets", EVERYTHING, (a: Answer) => countsOf(a, EVERYTHING), DAY_S);
+  return yield* query("facets", EVERYTHING, (a) => countsOf(a, EVERYTHING), DAY_S);
 });
 
 /** The known filter values plus those the register uses today (a new category, a renamed ministry). */

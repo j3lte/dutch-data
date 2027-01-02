@@ -5,7 +5,7 @@
 import { Effect } from "effect";
 import { inputError } from "../../core/errors.ts";
 import { lit, or } from "../../lib/odata.ts";
-import { base, norm, splitList } from "../../lib/text.ts";
+import { called, norm, splitList } from "../../lib/text.ts";
 import { anyKey, codes, type Code, type RivmError, type RivmFn, type RivmServices } from "./client.ts";
 
 export const DIM = "WijkenEnBuurten";
@@ -61,14 +61,6 @@ export function gemeenten(table: string): Effect.Effect<Area[], RivmError, RivmS
   return Effect.map(codes(table, DIM, "startswith(Key,'GM')"), (cs) => cs.map(toArea));
 }
 
-function byName(list: readonly Area[], name: string): Area[] {
-  const n = norm(name);
-  const exact = list.filter((a) => norm(a.naam) === n);
-  if (exact.length) return exact;
-  const b = base(name);
-  return list.filter((a) => base(a.naam) === b);
-}
-
 function choices(list: readonly Area[], gms: ReadonlyMap<string, string>): string {
   return list
     .slice(0, 10)
@@ -81,7 +73,7 @@ function closestTitles(list: readonly Area[], name: string): { named: Area[]; wh
   // "Wijk 07 Ter Apel" is called Ter Apel
   const n = norm(name);
   const titled = list.filter((a) => norm(a.naam) === n || norm(a.naam.replace(WIJK_NUMBER, "")) === n);
-  const exact = titled.length ? titled : byName(list, name);
+  const exact = titled.length ? titled : called(list, name);
   return exact.length ? { named: exact, whole: true } : { named: [...list], whole: false };
 }
 
@@ -117,7 +109,7 @@ const wijkBuurt = Effect.fn("rivm.wijkBuurt")(function* (table: string, name: st
 
 /** One gemeente by name; an ambiguous name ("Bergen") lists the choices. */
 export const gemeenteByName = Effect.fn("rivm.gemeenteByName")(function* (gms: readonly Area[], name: string): RivmFn<Area> {
-  const hits = byName(gms, name);
+  const hits = called(gms, name);
   if (hits.length === 1) return hits[0] as Area;
   if (hits.length > 1) return yield* inputError(`"${name}" matches several gemeenten`, `Use one of: ${hits.map((a) => `${a.naam} [${a.code}]`).join("; ")}.`);
   return yield* inputError(`no gemeente "${name}"`, "Check the spelling, or pass a GM code. A merged gemeente goes by its new name.");
@@ -125,10 +117,10 @@ export const gemeenteByName = Effect.fn("rivm.gemeenteByName")(function* (gms: r
 
 /** "Jordaan (Amsterdam)", a gemeente, or a wijk/buurt name. */
 const resolveName = Effect.fn("rivm.resolveName")(function* (table: string, input: string, gms: readonly Area[]): RivmFn<Area> {
-  const whole = byName(gms, input);
+  const whole = called(gms, input);
   if (whole.length) return yield* gemeenteByName(gms, input);
   const q = QUALIFIED.exec(input);
-  const within = q ? byName(gms, q[2] as string) : [];
+  const within = q ? called(gms, q[2] as string) : [];
   return yield* wijkBuurt(table, q && within.length ? (q[1] as string) : input, gms, within);
 });
 

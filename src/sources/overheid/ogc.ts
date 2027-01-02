@@ -10,11 +10,12 @@
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import { holding } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { sqlString } from "../../lib/sql.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
-import { cachedFor, DAY, getJson, isDeepReply } from "./http.ts";
+import { cachedFor, DAY, getJson, isDeepReply, SOURCE } from "./http.ts";
 import { aggregateOnly, condFilter, literal, LIKE_WILDCARD, needsScan, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 const OGC_BASE = /^(.*\/ogc\/v\d[^/]*)(?:\/collections\/([^/?#]+))?/;
@@ -56,8 +57,9 @@ interface Collection {
 
 function collections(base: string): Effect.Effect<Collection[], ToolFailure, Upstream | Cache> {
   const url = `${base}/collections?f=json`;
-  const fetch = Effect.map(getJson<{ collections?: { id?: string; title?: string }[] }>(url), (j) =>
-    (j.collections ?? []).map((c) => ({ id: c.id ?? "", title: c.title ?? "" })),
+  const fetch = getJson<{ collections?: { id?: string; title?: string }[] }>(url).pipe(
+    Effect.flatMap((j) => holding(j, { rows: "collections" }, url, SOURCE)),
+    Effect.map((j) => j.collections.map((c) => ({ id: c.id ?? "", title: c.title ?? "" }))),
   );
   return cachedFor("ogc-collections", url, DAY, fetch);
 }
@@ -168,9 +170,14 @@ function queryableProps(base: string, id: string): Effect.Effect<QueryableProp[]
 }
 
 interface FeaturePage {
-  features?: Row[];
+  features: Row[];
   numberMatched?: number;
   links?: { rel?: string; href?: string }[];
+}
+
+/** One page of a collection; an empty one has an empty list. */
+function featurePage(url: string): Effect.Effect<FeaturePage, ToolFailure, Upstream> {
+  return Effect.flatMap(getJson<Partial<FeaturePage>>(url, { timeoutMs: TIMEOUT_MS }), (j) => holding(j, { rows: "features" }, url, SOURCE));
 }
 
 function withLimit(href: string, limit: number): string {
@@ -276,7 +283,7 @@ function itemsUrl(col: { base: string; id: string }, s: Spec, caps: Caps, p: Pla
 /** Add one page; returns its feature count. */
 function addPage(st: Paged, j: FeaturePage, { check, strip }: Plan): number {
   st.matched ??= j.numberMatched;
-  const page = j.features ?? [];
+  const page = j.features;
   for (const f of page) {
     st.feats.push(strip ? { id: f.id, properties: f.properties } : f);
     if (!check) continue;
@@ -327,7 +334,7 @@ const fetchPages = Effect.fn("overheid.fetchPages")(function* (first: string, p:
   for (let next: string | undefined = first; next && st.feats.length < p.cap; ) {
     seen.add(next);
     // `next` comes from the server's response: fetched public-only like every other URL here
-    const j: FeaturePage = yield* getJson<FeaturePage>(next, { timeoutMs: TIMEOUT_MS });
+    const j: FeaturePage = yield* featurePage(next);
     // the re-check throws on an unknown field (an input error)
     const n = yield* fromPure(() => addPage(st, j, p));
     if (pageDone(st, n, p)) break;
@@ -427,7 +434,7 @@ export const ogcSchema = Effect.fn("overheid.ogcSchema")(function* (endpoint: st
   const { base, id } = yield* ogcCollection(endpoint, laag);
   const props = yield* queryableProps(base, id);
   if (props) return { collectie: id, velden: props };
-  const j = yield* getJson<FeaturePage>(`${base}/collections/${encodeURIComponent(id)}/items?f=json&limit=1`, { timeoutMs: TIMEOUT_MS });
-  const f = j.features?.[0] as { properties?: Row } | undefined;
+  const j = yield* featurePage(`${base}/collections/${encodeURIComponent(id)}/items?f=json&limit=1`);
+  const f = j.features[0] as { properties?: Row } | undefined;
   return { collectie: id, velden: Object.keys(f?.properties ?? {}).map((k) => ({ veld: k, type: null, titel: null })) };
 });

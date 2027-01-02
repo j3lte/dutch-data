@@ -11,7 +11,8 @@
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
-import { followNextLinks, getJson, type ODataSpec } from "../../core/http/odata.ts";
+import { countIn } from "../../core/http/count.ts";
+import { followNextLinks, getJson, getPage, type ODataSpec } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { MAX_DEPTH } from "../../lib/depth.ts";
 import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
@@ -88,17 +89,16 @@ const HINT_400 =
 
 export type Params = Record<string, string | number | undefined>;
 
-export interface Page<T> {
-  value?: T[];
-  "@odata.count"?: number;
-  "@odata.nextLink"?: string;
-}
-
 export interface ListResult<T> {
   rows: T[];
   count?: number;
   /** More rows exist upstream than `max` let through (cut, or a nextLink left unfollowed). */
   more?: true;
+}
+
+/** A list with how many rows there are in all, as the server counted them. */
+export interface CountedList<T> extends ListResult<T> {
+  count: number;
 }
 
 // ---------- literals ----------
@@ -215,12 +215,16 @@ const TK_SPEC: ODataSpec<ToolInputError> = {
   badRequest: (_body, message) => inputError(`Tweede Kamer OData rejected the query: ${message}`, HINT_400),
 };
 
-/** One request (entity by key, $count, $apply). With ttl > 0 served from / stored in the tk cache. */
+/** What `fetch` gets, with ttl > 0 served from / stored in the tk cache under `key`. */
+function kept<T>(key: string, ttl: number, fetch: Effect.Effect<T, TkError, Upstream>): Tk<T> {
+  if (ttl <= 0) return fetch;
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE_ID, key, ttlSeconds: ttl }, fetch));
+}
+
+/** One request that is no list (entity by key, a path ending in `/$count`). With ttl > 0 served from / stored in the tk cache. */
 export const one = Effect.fn("tk.one")(function* <T>(path: string, p: Params = {}, ttl = 0): TkFn<T> {
   const url = buildUrl(path, p);
-  if (ttl <= 0) return yield* getJson<T, ToolInputError>(url, TK_SPEC);
-  const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE_ID, key: url, ttlSeconds: ttl }, getJson<T, ToolInputError>(url, TK_SPEC));
+  return yield* kept(url, ttl, getJson<T, ToolInputError>(url, TK_SPEC));
 });
 
 /**
@@ -259,11 +263,21 @@ function listRoute(key: string, c: ListCache) {
  * `ListCache` with ttl 0 stores it only as a fallback for a failed fetch (its `staleSeconds` says for how long).
  */
 export const list = Effect.fn("tk.list")(function* <T>(path: string, p: Params = {}, max = 25, cache: number | ListCache = 0): TkFn<ListResult<T>> {
-  const c = typeof cache === "number" ? { ttl: cache } : cache;
-  if (c.ttl <= 0 && c.staleSeconds === undefined) return yield* fetchList<T>(path, p, max);
-  const store = yield* Cache;
-  return yield* store.cached(listRoute(`list:${max}:${buildUrl(path, p)}`, c), fetchList<T>(path, p, max));
+  return yield* keptList(path, p, max, cache, fetchList<T>(path, p, max));
 });
+
+/** `list` with the count of all rows. An answer without it is refused: the rows read here are no total. */
+export const counted = Effect.fn("tk.counted")(function* <T>(path: string, p: Params, max: number, cache: number | ListCache = 0): TkFn<CountedList<T>> {
+  const asked: Params = { ...p, $count: "true" };
+  const fetch = Effect.flatMap(fetchList<T>(path, asked, max), (r) => Effect.map(countIn(r.count, buildUrl(path, asked), SOURCE_ID), (count) => ({ ...r, count })));
+  return yield* keptList(path, asked, max, cache, fetch);
+});
+
+function keptList<A>(path: string, p: Params, max: number, cache: number | ListCache, fetch: Effect.Effect<A, TkError, Upstream>): Tk<A> {
+  const c = typeof cache === "number" ? { ttl: cache } : cache;
+  if (c.ttl <= 0 && c.staleSeconds === undefined) return fetch;
+  return Effect.flatMap(Cache, (store) => store.cached(listRoute(`list:${max}:${buildUrl(path, p)}`, c), fetch));
+}
 
 export interface ChunkOptions<T> {
   /** Chunks paged at the same time (default 6). */
@@ -326,7 +340,10 @@ function dayOf(v: string | null | undefined): string | undefined {
 
 /** Server-side count ($count=true&$top=0). ttl > 0 caches it. */
 export function count(set: string, filter?: string, ttl = 0): Tk<number> {
-  return Effect.map(one<Page<unknown>>(set, { $filter: filter, $count: "true", $top: 0 }, ttl), (page) => page["@odata.count"] ?? 0);
+  const url = buildUrl(set, { $filter: filter, $count: "true", $top: 0 });
+  const asked = Effect.flatMap(getPage<unknown, ToolInputError>(url, TK_SPEC), (page) => countIn(page["@odata.count"], url, SOURCE_ID));
+  // `count:` because the stored value is a number; older versions kept the whole page under the URL alone
+  return kept(`count:${url}`, ttl, asked);
 }
 
 /** $apply results are paged at 250 rows like collections; more than this many pages is not a tool's job. */

@@ -190,11 +190,34 @@ describe("politie_crimes", () => {
     ["Groningen (PV)", "PV20"],
     ["Amsterdam (RE)", "RE05"],
     ["Bergen (NH.)", "GM0373"],
+    // without its dot too: the gemeente goes before the woonplaats "Bergen (NH)", as for "Utrecht"
+    ["Bergen (NH)", "GM0373"],
+    ["Bergen (L)", "GM0893"],
+    ["Bergen (LI)", "GM0893"],
+    ["Rijswijk (ZH)", "GM0603"],
     ["Utrecht (gemeente)", "GM0344"],
     ["Centrum (Alkmaar)", "WK036100"],
   ])("'Name (Gemeente)': %s → %s", async (regions, code) => {
     const o = await call<{ rijen: Row[] }>("politie_crimes", { regions, period: "2025" });
     expect(o.rijen[0]?.code).toBe(code);
+  });
+
+  test("the woonplaats with the name of a gemeente: by level", async () => {
+    const o = await call<{ rijen: Row[] }>("politie_crimes", { regions: "Bergen (NH)", level: "woonplaats", period: "2025" });
+    expect(o.rijen[0]?.code).toBe("WP3047");
+  });
+
+  test("the hint searches a name without its brackets: the town is called \"Bergen L\"", async () => {
+    const e = await inputError("politie_crimes", { regions: "Bergen (L)", level: "woonplaats", period: "2025" });
+    expect(e.hint).toContain('politie_find_region ("Bergen")');
+  });
+
+  test("the suffix of another provincie is no match", async () => {
+    // level gemeente: no wijk "Rijswijk (NB)" can answer, and Rijswijk (ZH.) is another place
+    const e = await inputError("politie_crimes", { regions: "Rijswijk (NB)", level: "gemeente", period: "2025" });
+    expect(e.message).toContain('"Rijswijk (NB)"');
+    const o = await call<{ rijen: Row[] }>("politie_crimes", { regions: "Rijswijk (Zuid-Holland)", level: "gemeente", period: "2025" });
+    expect(o.rijen[0]?.code).toBe("GM0603");
   });
 
   test("'Name (Gemeente)' never falls back to a same-named region elsewhere", async () => {

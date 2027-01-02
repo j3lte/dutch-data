@@ -5,7 +5,6 @@
  * hidden counts can be (percentages are never averaged).
  */
 import { Clock, Effect } from "effect";
-import type { Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
@@ -117,15 +116,14 @@ function fileSpec(endYear: number, missing: () => void): RequestSpec {
 }
 
 /** One five-year window; undefined only when DUO says it has no such file. Anything else that is not the file fails. */
-const fetchWindow = Effect.fn("duo.examWindow")(function* (endYear: number): Effect.fn.Return<ExamData | undefined, DuoError, Upstream | Scope.Scope> {
+const fetchWindow = Effect.fn("duo.examWindow")(function* (endYear: number): Effect.fn.Return<ExamData | undefined, DuoError, Upstream> {
   const up = yield* Upstream;
   let missing = false;
   const spec = fileSpec(endYear, () => (missing = true));
-  const file = Effect.flatMap(up.request(spec), (res) => up.read(res, spec));
-  const csv = yield* file.pipe(Effect.catchTag("UpstreamError", (e) => (missing ? Effect.succeed(undefined) : Effect.fail(e))));
+  const csv = yield* up.text(spec).pipe(Effect.catchTag("UpstreamError", (e) => (missing ? Effect.succeed(undefined) : Effect.fail(e))));
   if (csv === undefined) return undefined;
   return parseExams(csv) ?? (yield* Effect.fail(changed(`the exam file of ${endYear} is not the CSV it was; see ${EXAM_PAGE}`)));
-}, Effect.scoped);
+});
 
 /** The newest window: try the one ending this year, then up to two older ones. */
 const fetchExams = Effect.fn("duo.fetchExams")(function* (thisYear: number): Effect.fn.Return<ExamData, DuoError, Upstream> {

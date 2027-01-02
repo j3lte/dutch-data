@@ -80,7 +80,7 @@ describe("passthrough tools under their v4 keys", () => {
   });
 
   test("tk_dossier: the dossier row", async () => {
-    mock((url) => (entity(url) === "Kamerstukdossier" ? json({ value: [{ Nummer: 36600, Toevoeging: "VII", AantalDocumenten: 120 }] }) : json({ value: [] })));
+    mock((url) => (entity(url) === "Kamerstukdossier" ? json({ value: [{ Nummer: 36600, Toevoeging: "VII", AantalDocumenten: 120 }] }) : json({ "@odata.count": 0, value: [] })));
     const r = (await call("tk_dossier", { dossier: "36600-VII" })) as { dossier: unknown };
     expect(r.dossier).toEqual({ Nummer: 36600, Toevoeging: "VII", HoogsteVolgnummer: 120 });
   });

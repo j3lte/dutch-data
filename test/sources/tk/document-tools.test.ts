@@ -292,6 +292,7 @@ describe("documents", () => {
       if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 37097, Toevoeging: null, Titel: "Rookverbod" }] });
       if (e === "Document")
         return json({
+          "@odata.count": 1,
           value: [{ Nummer: "2026D1", Ondernummer: 2, Soort: "Voorstel van wet", Onderwerp: "Voorstel", Datum: "2026-12-14T00:00:00+01:00" }],
         });
       if (e === "Zaak")
@@ -471,7 +472,7 @@ describe("tk_dossier cap", () => {
     return mock((url) => {
       const e = entity(url);
       if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: null }] });
-      if (e === "Document") return json({ value: [] });
+      if (e === "Document") return json({ "@odata.count": 0, value: [] });
       if (e !== "Zaak") return undefined;
       if (param(url, "$filter").includes("'Wetgeving'")) return json({ value: [wet] });
       const top = Number(param(url, "$top")) || 250;
@@ -519,7 +520,7 @@ describe("tk_dossier outcome", () => {
     const calls = mock((url) => {
       const e = entity(url);
       if (e === "Kamerstukdossier") return json({ value: [{ Nummer: 36600, Toevoeging: "XXIII" }] });
-      if (e === "Document") return json({ value: [] });
+      if (e === "Document") return json({ "@odata.count": 0, value: [] });
       if (e === "Zaak")
         return zakenFor(url, [
             {

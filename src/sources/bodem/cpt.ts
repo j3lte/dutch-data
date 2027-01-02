@@ -254,6 +254,14 @@ interface Asked {
   step?: number;
 }
 
+/** For a range without a reading other than 0: where the nearest ones are, as the range can lie between two. */
+function emptyRangeNote(range: Conductivity, whole: Conductivity, { from = -Infinity, to = Infinity }: Asked): string {
+  const near = [whole.used.findLast((x) => x.mm < from), whole.used.find((x) => x.mm > to)].flatMap((x) => (x ? [`${m(x.mm)} m`] : []));
+  // not "above 0": a reading below 0 is one too
+  const not0 = (zeros: readonly Point[]) => (zeros.length ? " other than 0" : "");
+  return `There is no conductivity reading${not0(range.zeros)} in the range asked. The nearest${not0(whole.zeros)} ${near.length === 1 ? "is" : "are"} at ${near.join(" and ")}.`;
+}
+
 interface Thinned {
   stappen: Step[];
   stapM: number | null;
@@ -342,7 +350,7 @@ const conductivityPart = Effect.fn("bodem.cptMeasured")(function* (c: Cpt, p: Pl
   return {
     geleidbaarheid,
     stappen: toRows(thinned.stappen, height),
-    rangeNotes: range.used.length ? [] : [`There is no conductivity reading above 0 in the range asked. This CPT has conductivity readings from ${gemetenVanM} to ${gemetenTotM} m.`],
+    rangeNotes: range.used.length ? [] : [emptyRangeNote(range, whole, asked)],
     notes: [
       ...highNotes(range, gaps),
       ...leftOutNotes(range, gaps),

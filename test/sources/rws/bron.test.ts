@@ -85,7 +85,7 @@ describe("WFS calls", () => {
     expect(u.searchParams.get("outputFormat")).toBe("application/json");
   });
   test("officialGemeente: PDOK's gemeentenaam for a common name", async () => {
-    const name = await runDriven(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ gemeentenaam: "'s-Gravenhage" }, { gemeentenaam: "De Bilt" }] } }) : undefined) });
+    const name = await runDriven(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { numFound: 1, docs: [{ gemeentenaam: "'s-Gravenhage" }, { gemeentenaam: "De Bilt" }] } }) : undefined) });
     expect(name).toBe("'s-Gravenhage");
     expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fq")).toBe("type:gemeente");
   });
@@ -94,6 +94,9 @@ describe("WFS calls", () => {
     expect(await runDriven(officialGemeente("sudwest fryslan"), { route: pdok(["Súdwest-Fryslân"]) })).toBe("Súdwest-Fryslân");
     expect(await runDriven(officialGemeente("Hengelo"), { route: pdok(["Hengelo (O)"]) })).toBe("Hengelo (O)");
     expect(await runDriven(officialGemeente("Den Bosch"), { route: pdok(["'s-Hertogenbosch", "De Bilt"]) })).toBe("'s-Hertogenbosch");
+    const bergens = ["Bergen (NH)", "Bergen (L)", "Bergen op Zoom"];
+    for (const [asked, name] of [["Bergen (NH.)", "Bergen (NH)"], ["Bergen (LI)", "Bergen (L)"], ["Bergen (L.)", "Bergen (L)"]] as const)
+      expect(await runDriven(officialGemeente(asked), { route: pdok(bergens) })).toBe(name);
     const bergen = await runDriven(Effect.flip(officialGemeente("Bergen")), { route: pdok(["Bergen (L)", "Bergen (NH)", "Bergen op Zoom"]) });
     expect(bergen).toBeInstanceOf(ToolInputError);
     expect(bergen.message).toContain("Bergen (L)");

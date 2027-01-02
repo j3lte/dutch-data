@@ -733,6 +733,11 @@ describe("rechtspraak_values, rechtspraak_info, rechtspraak_raw", () => {
 });
 
 describe("HTTP behaviour", () => {
+  test("the byte order mark before an XML document is left out", async () => {
+    const route = () => new Response(new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode("<feed/>")]));
+    expect(await runTest(getXml("https://data.rechtspraak.nl/uitspraken/zoeken?x"), { route })).toBe("<feed/>");
+  });
+
   test(`the throttle spaces request starts (≤ ${REQUESTS_PER_SECOND}/s, service max 10/s)`, async () => {
     // TestClock: each request's start is read off the clock the throttle schedules with, so the gaps are its own
     const times = await runTest(

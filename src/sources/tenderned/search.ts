@@ -4,7 +4,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { resolveBuyers, type Resolved } from "./buyers.ts";
-import { PERSON_S, tnGet, type TnError, tnToday } from "./client.ts";
+import { PAGE_NEEDS, PERSON_S, tnGet, type Page, type TnError, tnToday } from "./client.ts";
 import { NOTICE_TYPES } from "./codes.ts";
 import { codesOf, filterEntries, rangeOf, type Entries, type Filters } from "./filters.ts";
 import { listRow } from "./shape.ts";
@@ -65,11 +65,6 @@ function stateNotes(i: SearchInput, rows: readonly Obj[], today: string): string
   return [...new Set([...openNotes(i.open), ...terminatedNotes(rows), ...(tenders ? [MOVED_NOTE] : [])])];
 }
 
-interface Page {
-  content?: Obj[];
-  totalElements?: number;
-}
-
 /** The 400/422 answer of a list route: the upstream message, or for an empty 400 the likely culprit. */
 export function badList(hadBuyerIds: boolean): (message: string | undefined) => ToolInputError {
   return (message) => {
@@ -79,8 +74,8 @@ export function badList(hadBuyerIds: boolean): (message: string | undefined) => 
 }
 
 /** One list page of the filters (cached 15 minutes, never served older than an hour: raw rows). `size` 1 is a count. */
-export const listPage = Effect.fn("tenderned.listPage")(function* (entries: Entries, page: number, size: number, hadBuyerIds: boolean, ttlSeconds = LIST_TTL_S): Effect.fn.Return<Page, TnError, Upstream | Cache> {
-  return yield* tnGet<Page>("/publicaties", [...entries, ["page", String(page)], ["size", String(size)]], { ttlSeconds, staleSeconds: PERSON_S, badRequest: badList(hadBuyerIds) });
+export const listPage = Effect.fn("tenderned.listPage")(function* (entries: Entries, page: number, size: number, hadBuyerIds: boolean, ttlSeconds = LIST_TTL_S): Effect.fn.Return<Page<Obj>, TnError, Upstream | Cache> {
+  return yield* tnGet<Page<Obj>>("/publicaties", [...entries, ["page", String(page)], ["size", String(size)]], { ttlSeconds, staleSeconds: PERSON_S, badRequest: badList(hadBuyerIds), need: PAGE_NEEDS });
 });
 
 /** Buyers resolved to ids, or none; the filters are checked first so bad input costs no request. */
@@ -124,9 +119,9 @@ export const tnSearch = Effect.fn("tenderned.search")(function* (input: SearchIn
   const sort = yield* fromPure(() => sortEntries(input));
   const page = yield* fromPure(() => pageIndex(input));
   const list = yield* listPage([...entries, ...sort], page, input.limit, resolved !== undefined);
-  const rows = (list.content ?? []).map(listRow);
-  const totaal = list.totalElements ?? rows.length;
-  const n = [...stateNotes(input, list.content ?? [], yield* tnToday()), ...notes(input, totaal, rows.length, resolved)];
+  const rows = list.content.map(listRow);
+  const totaal = list.totalElements;
+  const n = [...stateNotes(input, list.content, yield* tnToday()), ...notes(input, totaal, rows.length, resolved)];
   return {
     totaal,
     getoond: rows.length,

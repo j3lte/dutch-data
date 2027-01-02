@@ -21,8 +21,8 @@ function route(features: unknown[], count = 7, more = false): Route {
   return (u, call) => {
     if (u.hostname === "api.pdok.nl") {
       const q = u.searchParams.get("q") ?? "";
-      if (u.searchParams.get("fl")?.includes("geometrie_ll")) return json({ response: { docs: [{ type: "gemeente", weergavenaam: "Gemeente Utrecht", geometrie_ll: SQUARE }] } });
-      return json({ response: { docs: [{ type: "woonplaats", weergavenaam: q, centroide_ll: "POINT(5.1 52.1)" }] } });
+      if (u.searchParams.get("fl")?.includes("geometrie_ll")) return json({ response: { numFound: 1, docs: [{ type: "gemeente", weergavenaam: "Gemeente Utrecht", geometrie_ll: SQUARE }] } });
+      return json({ response: { numFound: 1, docs: [{ type: "woonplaats", weergavenaam: q, centroide_ll: "POINT(5.1 52.1)" }] } });
     }
     if (!u.pathname.includes("/disk_beheerobjecten/MapServer/")) return undefined;
     return json(form(call).get("returnCountOnly") ? { count } : { features, exceededTransferLimit: more });

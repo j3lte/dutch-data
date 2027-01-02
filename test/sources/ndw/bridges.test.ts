@@ -32,7 +32,7 @@ const vild: Route = (u) =>
     ? json({ features: [{ attributes: { loc_nr: 4242, roadnumber: "N201", roadname: " ", first_name: "Hefbrug Uithoorn", secnd_name: "x" }, geometry: { x: 4.8, y: 52.2 } }], exceededTransferLimit: false })
     : undefined;
 
-const pdok: Route = (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ type: "woonplaats", weergavenaam: "Haarlem", centroide_ll: "POINT(4.636 52.381)" }] } }) : undefined);
+const pdok: Route = (u) => (u.hostname === "api.pdok.nl" ? json({ response: { numFound: 1, docs: [{ type: "woonplaats", weergavenaam: "Haarlem", centroide_ll: "POINT(4.636 52.381)" }] } }) : undefined);
 
 /** One planned opening as DATEX II, optionally with an AlertC point instead of a usable FIS neighbour. */
 function opening(id: string, ris: string, start: string, end: string, lat: number, lon: number, alertc?: number): string {

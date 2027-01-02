@@ -10,7 +10,7 @@ import { META_TTL, rows, type Pol, type PolFn } from "./client.ts";
 import { dim, geoKey, tableStamp } from "./meta.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { and, lit, or } from "../../lib/odata.ts";
-import { base, norm, splitList } from "../../lib/text.ts";
+import { base, called, inOtherProvince, nameKey, norm, splitList } from "../../lib/text.ts";
 import { pad } from "./text.ts";
 
 export type DatasetName = "misdrijven" | "overlast" | "opheldering" | "reactietijd";
@@ -266,14 +266,11 @@ const qualifiedName = Effect.fn("politie.qualifiedName")(function* (input: strin
   return gm && { name, gm: gm.code };
 });
 
-/** Gemeenten whose title is `name`, or whose title without its suffix is ("Bergen" → Bergen (NH.) and Bergen (L.)). */
+/** Gemeenten whose title is `name`, else those whose title without its suffix is ("Bergen" → Bergen (NH.) and Bergen (L.)). */
 function gemeentenNamed(names: ReadonlyMap<string, string>, name: string): Geo[] {
-  const n = norm(name);
-  const b = base(name);
-  const out: Geo[] = [];
-  for (const [code, title] of names)
-    if (code.startsWith("GM") && (norm(title) === n || base(title) === b)) out.push({ code, naam: title, kind: "GM" });
-  return out;
+  const all: Geo[] = [];
+  for (const [code, title] of names) if (code.startsWith("GM")) all.push({ code, naam: title, kind: "GM" });
+  return called(all, name);
 }
 
 /** One wijk among the hits and only buurten inside it (a village wijk and its same-named buurt): that wijk. */
@@ -320,8 +317,9 @@ const oneWijkBuurt = Effect.fn("politie.oneWijkBuurt")(function* (input: string,
   return yield* pickWijkBuurt(yield* searchWijkBuurtTiered(input, kind, ds), input, kind, isRegio);
 });
 
+/** The search goes without what stands in brackets: the woonplaats "Bergen L" is not found with "Bergen (L)". */
 function noRegion(input: string): ToolInputError {
-  return inputError(`no region matches "${input}"`, `Search with politie_find_region ("${input}").`);
+  return inputError(`no region matches "${input}"`, `Search with politie_find_region ("${QUALIFIED.exec(input.trim())?.[1] ?? input}").`);
 }
 
 /** Whether an input is a code (GM0363, WK0363AB, …) rather than a name. */
@@ -349,18 +347,20 @@ const geosByCode = Effect.fn("politie.geosByCode")(function* (codes: readonly st
   return codes.map((code, i) => ({ code, naam: titlesOf.get(tableOf[i] as string)?.get(code) ?? code, kind: code.slice(0, 2) }));
 });
 
-/** A name to resolve: as typed (for messages), normalised, and its base form. */
+/** A name to resolve: as typed (for messages), normalised, as a whole name (`nameKey`), and its base form. */
 interface NameQuery {
   input: string;
   q: string;
+  key: string;
   b: string;
   want: string | undefined;
 }
 
-/** The entries of one code list at the wanted level, with their normalised titles (same index). */
+/** The entries of one code list at the wanted level, with their normalised titles and name keys (same index). */
 interface Entries {
   list: Geo[];
   normed: string[];
+  keys: string[];
 }
 
 /** A code list to search: its table, whether fragments must be unambiguous, and its entries (read once per call). */
@@ -374,13 +374,15 @@ function entriesOf(items: readonly { Key: string; Title: string }[], want: strin
   // each title normalised once, reused by the exact and the fuzzy pass
   const list: Geo[] = [];
   const normed: string[] = [];
+  const keys: string[] = [];
   for (const x of items) {
     const g = { code: x.Key, naam: x.Title, kind: x.Key.slice(0, 2) };
     if (want && g.kind !== want) continue;
     list.push(g);
     normed.push(norm(g.naam));
+    keys.push(nameKey(g.naam));
   }
-  return { list, normed };
+  return { list, normed, keys };
 }
 
 /**
@@ -402,13 +404,13 @@ const makePools = Effect.fn("politie.makePools")(function* (D: Dataset, want: st
  * the name. Several candidates are an error; for fragments only in the region table (`strict`).
  */
 function matchPool(pool: Pool, nq: NameQuery): Pol<Geo | undefined> {
-  return Effect.flatMap(pool.entries, ({ list, normed }) => fromPure(() => pickFromPool(list, normed, nq, pool.strict)));
+  return Effect.flatMap(pool.entries, (entries) => fromPure(() => pickFromPool(entries, nq, pool.strict)));
 }
 
-function pickFromPool(list: readonly Geo[], normed: readonly string[], nq: NameQuery, strict: boolean): Geo | undefined {
-  const ei = normed.indexOf(nq.q);
+function pickFromPool({ list, normed }: Entries, nq: NameQuery, strict: boolean): Geo | undefined {
+  const ei = normed.indexOf(nq.q); // a name with brackets is found before, by its key (exactRegion)
   if (ei >= 0) return list[ei] as Geo;
-  const bm = list.filter((g) => base(g.naam) === nq.b).sort((x, y) => prefRank(x.kind) - prefRank(y.kind));
+  const bm = list.filter((g) => base(g.naam) === nq.b && !inOtherProvince(nq.input, g.naam)).sort((x, y) => prefRank(x.kind) - prefRank(y.kind));
   const best = bm.filter((g) => g.kind === bm[0]?.kind);
   if (best.length === 1) return best[0] as Geo;
   if (best.length > 1) throw inputError(`"${nq.input}" is ambiguous`, `Candidates: ${options(best)}. Pass a code.`);
@@ -428,11 +430,11 @@ const regionByName = Effect.fn("politie.regionByName")(function* (nq: NameQuery,
   return undefined;
 });
 
-/** A region or woonplaats whose whole title is the input ("Bergen (NH.)", "Utrecht (PV)"). */
+/** A region or woonplaats whose whole title is the input ("Bergen (NH.)", also without its dot, "Utrecht (PV)"). */
 const exactRegion = Effect.fn("politie.exactRegion")(function* (nq: NameQuery, pools: readonly Pool[]): PolFn<Geo | undefined> {
   for (const pool of pools) {
-    const { list, normed } = yield* pool.entries;
-    const i = normed.indexOf(nq.q);
+    const { list, keys } = yield* pool.entries;
+    const i = keys.indexOf(nq.key);
     if (i >= 0) return list[i];
   }
   return undefined;
@@ -483,7 +485,7 @@ const wijkBuurtByName = Effect.fn("politie.wijkBuurtByName")(function* (input: s
 const resolveName = Effect.fn("politie.resolveName")(function* (input: string, ds: DatasetName, want: string | undefined, pools: readonly Pool[]): PolFn<Geo> {
   const D = DATASETS[ds];
   if (want === "WK" || want === "BU") return yield* oneWijkBuurt(input, want, ds, false);
-  const nq: NameQuery = { input, q: norm(input), b: base(input), want };
+  const nq: NameQuery = { input, q: norm(input), key: nameKey(input), b: base(input), want };
   const hit = (QUALIFIED.test(input.trim()) ? yield* bracketed(nq, ds, D, pools) : undefined) ?? (yield* regionByName(nq, pools));
   if (hit) return hit;
   if (D.wijkMaand && !want) return yield* wijkBuurtByName(input, ds, pools);

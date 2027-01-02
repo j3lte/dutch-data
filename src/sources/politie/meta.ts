@@ -3,7 +3,7 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError } from "../../core/errors.ts";
 import { Memo } from "../../core/memo.ts";
-import { API, CATALOG, CATALOG_TTL, META_TTL, SOURCE, derdenCached, derdenJson, url, type Pol, type PolFn } from "./client.ts";
+import { API, CATALOG, CATALOG_TTL, META_TTL, SOURCE, derdenCached, derdenRows, url, type Pol, type PolFn } from "./client.ts";
 
 export interface Prop {
   Key: string;
@@ -45,7 +45,7 @@ const TABLE_ID = /^\d{5}NED$/;
 
 function catalogRows(): Pol<CatalogRow[]> {
   const u = url(CATALOG, { $filter: "Catalog eq 'Politie'", $select: "Identifier,ShortTitle,Summary,Frequency,Period,Modified,RecordCount" });
-  return Effect.map(derdenCached<{ value: CatalogRow[] }>(u, CATALOG_TTL), (j) => j.value);
+  return derdenCached<CatalogRow>(u, CATALOG_TTL);
 }
 
 /** How long a failed catalog call is remembered: the rest of the call and the next calls use the sentinel at once. */
@@ -111,9 +111,9 @@ export function props(t: string): Pol<Prop[]> {
   return metaCached(
     `props:${t}`,
     t,
-    Effect.map(derdenJson<{ value: Prop[] }>(url(`${API}/${t}/DataProperties`)), (j) => {
+    Effect.map(derdenRows<Prop>(url(`${API}/${t}/DataProperties`)), (rows) => {
       const out: Prop[] = [];
-      for (const p of j.value) {
+      for (const p of rows) {
         if (!p.Key) continue;
         const x: Prop = { Key: p.Key, Type: p.Type, Title: p.Title.trim() };
         if (p.Unit) x.Unit = p.Unit;
@@ -130,8 +130,8 @@ export function dim(t: string, d: string): Pol<DimItem[]> {
   return metaCached(
     `dim:${t}:${d}`,
     t,
-    Effect.map(derdenJson<{ value: DimItem[] }>(url(`${API}/${t}/${d}`, { $select: "Key,Title" })), (j) =>
-      j.value.map((x) => ({ Key: x.Key.trim(), Title: x.Title.trim() })),
+    Effect.map(derdenRows<DimItem>(url(`${API}/${t}/${d}`, { $select: "Key,Title" })), (rows) =>
+      rows.map((x) => ({ Key: x.Key.trim(), Title: x.Title.trim() })),
     ),
   );
 }
@@ -165,8 +165,7 @@ export interface TableInfo {
 }
 
 export const tableInfo = Effect.fn("politie.tableInfo")(function* (t: string): PolFn<TableInfo> {
-  const j = yield* derdenCached<{ value: TableInfo[] }>(url(`${API}/${t}/TableInfos`, { $select: "Title,Modified,Frequency,Period,Description" }), CATALOG_TTL);
-  const ti = j.value[0];
+  const [ti] = yield* derdenCached<TableInfo>(url(`${API}/${t}/TableInfos`, { $select: "Title,Modified,Frequency,Period,Description" }), CATALOG_TTL);
   if (!ti) return yield* inputError(`no TableInfos for ${t}`);
   return ti;
 });

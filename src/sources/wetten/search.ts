@@ -6,7 +6,7 @@
  */
 import { Clock, Effect } from "effect";
 import { AppConfig } from "../../core/config.ts";
-import { inputError, UpstreamError } from "../../core/errors.ts";
+import { inputError } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure, ToolServices } from "../../core/tool.ts";
 import { dayAt } from "../../lib/dates.ts";
@@ -15,7 +15,7 @@ import { type ArtikelHit, type IndexState, indexDb } from "./index-db.ts";
 import { checkIndex, type IndexNote } from "./indexer.ts";
 import { refOf, targetOf } from "./toestand.ts";
 import { jciUrl, versionId } from "./refs.ts";
-import { isSruBody, liveFind, type LiveFound, liveSearch, liveVersion, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
+import { isSruBody, liveFind, type LiveFound, liveSearch, liveVersion, parseRecords, refusal, SOURCE, sruDiagnostic, sruUrl, THROTTLE, uniqueRegelingen } from "./sru.ts";
 import type { BwbVersion } from "./types.ts";
 
 const DAY_S = 86_400;
@@ -237,7 +237,8 @@ export const rawSru = Effect.fn("wetten.rawSru")(function* (input: { query: stri
   // a refused query is the caller's CQL: say which indexes exist
   const diag = sruDiagnostic(body);
   if (diag) return yield* inputError(`SRU weigert de zoekopdracht: ${diag}`, SRU_INDEXES);
-  if (!isSruBody(body)) return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Geen SRU-antwoord van de zoekservice", url, reason: "status" });
+  const refused = refusal(url, body);
+  if (refused) return yield* refused;
   const p = parseRecords(body);
   return { url, totaal: p.total, ...(p.next ? { volgende: p.next } : {}), records: p.versions.map(rawRow) };
 });

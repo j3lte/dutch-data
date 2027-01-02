@@ -414,6 +414,10 @@ describe("cbs_raw", () => {
       expect(r.totaal).toBe(108_210);
       expect(r.let).toBe("first 3 of 108210 rows: page with $skip=3 in params and a fixed $orderby (Id on Observations), or narrow with $filter/$select (or use cbs_query)");
     });
+    test("an error beside the rows is an error, not a short list", async () => {
+      route = () => json({ value: rows(2), error: { message: "time limit" } });
+      await expect(call("cbs_raw", { path: OBS, limit: 3 })).rejects.toThrow("error in the answer from datasets.cbs.nl: time limit");
+    });
     test("an uncut result keeps today's shape: no totaal from our count, one request", async () => {
       route = () => json({ value: rows(2), "@odata.count": 2 });
       const r = await call<Raw>("cbs_raw", { path: OBS, params: { $filter: "x eq 1" }, limit: 3 });
@@ -916,6 +920,31 @@ describe("cbs_region", () => {
     const lwd = await call<Record<string, unknown>>("cbs_region", { name: "Ljouwert", year: "2024" });
     expect(lwd).toMatchObject({ code: "GM0080", naam: "Leeuwarden", provincies: { code: "PV21" } });
   });
+  describe("gemeenten of one name", () => {
+    const BERGENS: [string, [string, string][]][] = [
+      ["2026", [["GM0373", "Bergen (NH.)"], ["GM0893", "Bergen (L.)"]]],
+      ["2027", [["GM0373", "Bergen (NH)"], ["GM0893", "Bergen (LI)"]]],
+    ];
+    const withBergens = (gemeenten: [string, string][]) => {
+      const row = { PV0001: "PV27", PV0002: "Noord-Holland", INW: 30_000 };
+      const rows = Object.fromEntries(gemeenten.map(([code]) => [code, row]));
+      route = fakeCbs([...ALL_TABLES, gebiedenTable("85000NED", "2024", { ...GEBIEDEN_ROWS, ...rows }, gemeenten.map(([id, title]) => ({ id, title })))]);
+    };
+    test.each(BERGENS)("in the spelling of %s, the suffix picks one with or without its dots", async (_year, gemeenten) => {
+      withBergens(gemeenten);
+      for (const [name, code] of [["Bergen (NH)", "GM0373"], ["Bergen (NH.)", "GM0373"], ["Bergen (L)", "GM0893"], ["Bergen (L.)", "GM0893"], ["Bergen (LI)", "GM0893"]])
+        expect(await call<Record<string, unknown>>("cbs_region", { name, year: "2024" })).toMatchObject({ code });
+      const both = await call<{ gemeenten: { code: string }[] }>("cbs_region", { name: "Bergen", year: "2024" });
+      expect(both.gemeenten.map((g) => g.code)).toEqual(["GM0373", "GM0893"]);
+    });
+    test("cbs_codes finds the suffix with or without its dots, and a dot outside brackets still counts", async () => {
+      withBergens(BERGENS[0]![1]);
+      const found = async (search: string) => (await call<{ codes: { id: string }[] }>("cbs_codes", { table: "85000NED", dimension: "RegioS", search })).codes.map((c) => c.id);
+      for (const search of ["Bergen (NH)", "Bergen (NH.)", "NH."]) expect(await found(search)).toEqual(["GM0373"]);
+      expect(await found("Bergen (LI)")).toEqual(["GM0893"]);
+      expect(await found("Bergen")).toEqual(["GM0373", "GM0893"]);
+    });
+  });
   test("no name: every gemeente with its provincie; cached (second call 0 requests)", async () => {
     const r = await call<{ gemeenten: Record<string, unknown>[] }>("cbs_region", {});
     expect(r.gemeenten[0]).toEqual({ code: "GM0344", naam: "Utrecht (gemeente)", provincie: "Utrecht" });
@@ -1136,10 +1165,14 @@ describe("degraded metadata is never stored", () => {
     await codes();
     expect(abolishedCalls()).toBe(2);
   });
-  test("a body that is not JSON on an optional part is partial, not stored", async () => {
+  test.each([
+    ["that is not JSON", "<html>maintenance</html>"],
+    ["with an error", JSON.stringify({ error: { message: "time limit" } })],
+    ["without its rows", "{}"],
+  ])("a body %s on an optional part is partial, not stored", async (_name, body) => {
     const healthy = fakeRoute();
-    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("<html>maintenance</html>", { status: 200, headers: { "content-type": "text/html" } }) : healthy(u, c));
-    await info();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response(body, { status: 200 }) : healthy(u, c));
+    expect((await info()).measures.every((m) => m.groep === null)).toBe(true);
     route = healthy;
     await info();
     expect(groupCalls("MeasureGroups")).toBe(2);

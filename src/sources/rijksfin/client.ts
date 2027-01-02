@@ -16,7 +16,6 @@
  * of person-like ontvangers already removed (see privacy.ts).
  */
 import { Effect } from "effect";
-import type { Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { parse } from "../../core/http/odata.ts";
@@ -37,17 +36,13 @@ const SLOW_MS = 30_000;
 export type RfError = UpstreamError | SourceUnavailable;
 
 /** GET `url`: the parsed body, or null for a 404 (the API's "no such year, hoofdstuk or referrer"). */
-export const fetchJson = Effect.fn("rijksfin.fetchJson")(
-  function* (url: string, timeoutMs?: number): Effect.fn.Return<unknown, RfError, Upstream | Scope.Scope> {
-    const up = yield* Upstream;
-    const spec: RequestSpec = { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/json" }, allowStatus: [404], ...(timeoutMs === undefined ? {} : { timeoutMs }) };
-    const res = yield* up.request(spec);
-    const body = yield* up.read(res, spec);
-    if (res.status === 404) return null;
-    return yield* parse<unknown>(body, url, SOURCE, res.status);
-  },
-  Effect.scoped,
-);
+export const fetchJson = Effect.fn("rijksfin.fetchJson")(function* (url: string, timeoutMs?: number): Effect.fn.Return<unknown, RfError, Upstream> {
+  const up = yield* Upstream;
+  const spec: RequestSpec = { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/json" }, allowStatus: [404], ...(timeoutMs === undefined ? {} : { timeoutMs }) };
+  const { status, body } = yield* up.reply(spec);
+  if (status === 404) return null;
+  return yield* parse<unknown>(body, url, SOURCE, status);
+});
 
 // ── budget ──────────────────────────────────────────────────────────────────────────────────────────────────────
 

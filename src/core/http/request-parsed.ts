@@ -5,22 +5,20 @@
  * cached.
  */
 import { Effect } from "effect";
-import type { Scope } from "effect";
 import type { SourceUnavailable, ToolInputError, UpstreamError } from "../errors.ts";
 import { parse } from "./odata.ts";
-import { Upstream, type RequestSpec } from "./upstream.ts";
+import { type ReplySpec, Upstream } from "./upstream.ts";
 
 type Refusal = ToolInputError | UpstreamError;
 
 /** Request `spec` (list the statuses `refuse` handles in `allowStatus`), read the body and parse it as JSON. */
-export const requestParsed = Effect.fn("core.requestParsed")(
-  function* <T>(spec: RequestSpec, refuse?: (status: number, body: string, headers: Readonly<Record<string, string>>) => Refusal | undefined): Effect.fn.Return<T, Refusal | SourceUnavailable, Upstream | Scope.Scope> {
-    const up = yield* Upstream;
-    const res = yield* up.request(spec);
-    const body = yield* up.read(res, spec);
-    const refusal = refuse?.(res.status, body, res.headers);
-    if (refusal) return yield* Effect.fail(refusal);
-    return yield* parse<T>(body, spec.url, spec.source, res.status);
-  },
-  Effect.scoped,
-);
+export const requestParsed = Effect.fn("core.requestParsed")(function* <T>(
+  spec: ReplySpec,
+  refuse?: (status: number, body: string, headers: Readonly<Record<string, string>>) => Refusal | undefined,
+): Effect.fn.Return<T, Refusal | SourceUnavailable, Upstream> {
+  const up = yield* Upstream;
+  const { status, headers, body } = yield* up.reply(spec);
+  const refusal = refuse?.(status, body, headers);
+  if (refusal) return yield* Effect.fail(refusal);
+  return yield* parse<T>(body, spec.url, spec.source, status);
+});

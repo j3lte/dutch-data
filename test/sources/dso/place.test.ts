@@ -294,10 +294,18 @@ describe("resolvePlace: a gemeente", () => {
   test.each([
     ["Sudwest-Fryslan", "Súdwest-Fryslân"],
     ["Bergen (NH.)", "Bergen (NH)"],
+    ["Bergen (LI)", "Bergen (L)"],
+    ["Bergen (L.)", "Bergen (LI)"],
   ])("%s is the official %s", async (typed, official) => {
     const doc = { ...utrecht, weergavenaam: `Gemeente ${official}`, gemeentenaam: official };
     const r = await runTest(resolvePlace(`gemeente ${typed}`), { route: server(adres, [], [doc]) });
     expect(r.naam).toBe(`Gemeente ${official}`);
+  });
+
+  test("a gemeente in Limburg is asked in both spellings", async () => {
+    const doc = { ...utrecht, weergavenaam: "Gemeente Bergen (L)", gemeentenaam: "Bergen (L)" };
+    await runTest(resolvePlace("gemeente Bergen (LI)"), { route: server(adres, [], [doc]) });
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fq")).toBe('type:gemeente AND (gemeentenaam:"Bergen (LI)" OR gemeentenaam:"Bergen (L)")');
   });
 
   test("one gemeente under another name is not taken", async () => {

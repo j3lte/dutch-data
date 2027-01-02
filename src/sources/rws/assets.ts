@@ -9,7 +9,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { boxAround, inPoly, nearest } from "../../lib/geo.ts";
 import { sqlString } from "../../lib/sql.ts";
-import { type GdrFeature, type GdrQuery, gdrQuery, trimmed } from "../shared/gdr.ts";
+import { gdrCount, type GdrFeature, type GdrQuery, gdrQuery, trimmed } from "../shared/gdr.ts";
 import { locate, locateArea } from "../shared/pdok.ts";
 import { coord, GEO, parseRoad } from "./roads.ts";
 
@@ -124,10 +124,10 @@ const nearPlace = Effect.fn("rws.assetsNear")(function* (i: AssetInput, where: s
 
 const listed = Effect.fn("rws.assetsListed")(function* (i: AssetInput, where: string): Effect.fn.Return<Out, Err, Upstream | Cache> {
   const base = baseQuery(i.soort, where);
-  const count = gdrQuery(GEO, { ...base, countOnly: true }, { ttlSeconds: DAY_S });
-  if (i.alleenAantal) return { soort: i.soort, aantal: (yield* count).count ?? 0, objecten: [], bron: BRON, url: ASSETS_URL };
-  const [c, page] = yield* Effect.all([count, gdrQuery(GEO, { ...base, limit: i.limit }, { ttlSeconds: DAY_S })], { concurrency: 2 });
-  return { soort: i.soort, aantal: c.count ?? page.features.length, objecten: page.features.map(asset), bron: BRON, url: ASSETS_URL };
+  const count = gdrCount(GEO, base, { ttlSeconds: DAY_S });
+  if (i.alleenAantal) return { soort: i.soort, aantal: yield* count, objecten: [], bron: BRON, url: ASSETS_URL };
+  const [aantal, page] = yield* Effect.all([count, gdrQuery(GEO, { ...base, limit: i.limit }, { ttlSeconds: DAY_S })], { concurrency: 2 });
+  return { soort: i.soort, aantal, objecten: page.features.map(asset), bron: BRON, url: ASSETS_URL };
 });
 
 export const findAssets = Effect.fn("rws.findAssets")(function* (i: AssetInput): Effect.fn.Return<Out, Err, Upstream | Cache> {

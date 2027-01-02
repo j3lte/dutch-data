@@ -46,7 +46,7 @@ function caps(types: readonly string[], attrs = ""): Response {
 function route(resources: CkanResource[], services: Record<string, string[]>): Route {
   return (u) => {
     if (u.pathname.endsWith("/package_show")) return json({ success: true, result: { name: "d", title: "D", resources } });
-    if (u.host === "api.pdok.nl") return json({ response: { docs: [{ type: "gemeente", weergavenaam: "Gemeente Test", geometrie_ll: AREA }] } });
+    if (u.host === "api.pdok.nl") return json({ response: { numFound: 1, docs: [{ type: "gemeente", weergavenaam: "Gemeente Test", geometrie_ll: AREA }] } });
     if (u.searchParams.get("request") === "GetCapabilities") {
       const types = services[u.pathname];
       return types ? caps(types) : undefined;

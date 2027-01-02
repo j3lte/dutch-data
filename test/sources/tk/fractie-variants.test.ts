@@ -274,7 +274,7 @@ describe("tk_agreement_matrix", () => {
 describe("tk_motions", () => {
   const zaak = { Id: "z1", Nummer: "2026Z1", Soort: "Motie", Onderwerp: "Stikstof", Datum: "2026-12-01T00:00:00+01:00" };
   const route = (url: URL) => {
-    if (entity(url) === "Zaak") return json({ value: param(url, "$filter").includes("FractieNaam eq 'GroenLinks-PvdA'") ? [zaak] : [] });
+    if (entity(url) === "Zaak") return json(param(url, "$filter").includes("FractieNaam eq 'GroenLinks-PvdA'") ? { "@odata.count": 1, value: [zaak] } : { "@odata.count": 0, value: [] });
     return nameLookup(url);
   };
 
@@ -293,7 +293,7 @@ describe("tk_motions", () => {
   });
 
   test("a working call sends no name lookup", async () => {
-    const calls = mock((url) => (entity(url) === "Zaak" ? json({ value: [zaak] }) : nameLookup(url)));
+    const calls = mock((url) => (entity(url) === "Zaak" ? json({ "@odata.count": 1, value: [zaak] }) : nameLookup(url)));
     await call("tk_motions", { party: "PVV" });
     // the Fractie rows carry the start and end days for the period note (cached a day)
     expect(lookups(calls)).toEqual(["Fractie"]);

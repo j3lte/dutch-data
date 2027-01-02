@@ -240,7 +240,7 @@ function planPure(f: Filters, by: GroupBy, today: string, ids: readonly string[]
 
 const countOf = Effect.fn("tenderned.count1")(function* (entries: Entries): Effect.fn.Return<number, TnError, Upstream | Cache> {
   const page = yield* listPage(entries, 0, 1, entries.some((e) => e[0] === "aanbestedendeDienstId"), COUNT_TTL_S);
-  return page.totalElements ?? 0;
+  return page.totalElements;
 });
 
 function singleNotes(f: Filters): string[] {

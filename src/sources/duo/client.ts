@@ -10,6 +10,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { holding, lacking } from "../../core/http/count.ts";
 import { requestParsed } from "../../core/http/request-parsed.ts";
 import type { RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
@@ -56,19 +57,21 @@ export interface Query {
 }
 
 interface RawPackages {
-  result: { results: { name: string; title: string; resources: { id: string; name: string; datastore_active?: boolean; last_modified?: string | null }[] }[] };
+  result?: { results?: { name: string; title: string; resources: { id: string; name: string; datastore_active?: boolean; last_modified?: string | null }[] }[] };
 }
 
+type RawPackage = NonNullable<NonNullable<RawPackages["result"]>["results"]>[number];
+
 interface RawRecords {
-  result: { total: number; fields: { id: string }[]; records: Row[] };
+  result?: { total?: number; fields?: { id: string }[]; records?: Row[] };
 }
 
 function spec(url: string): RequestSpec {
   return { source: SOURCE, url, throttle: THROTTLE, allowStatus: [404, 409], timeoutMs: 30_000 };
 }
 
-function shapePackages(raw: RawPackages): Dataset[] {
-  return raw.result.results.map((d) => ({
+function shapePackages(results: readonly RawPackage[]): Dataset[] {
+  return results.map((d) => ({
     name: d.name,
     title: d.title,
     resources: d.resources.map((r) => ({ id: r.id, name: r.name, datastore: r.datastore_active === true, modified: r.last_modified?.slice(0, 10) ?? null })),
@@ -77,10 +80,12 @@ function shapePackages(raw: RawPackages): Dataset[] {
 
 export const datasets = Effect.fn("duo.datasets")(function* (): Effect.fn.Return<Dataset[], DuoError, DuoServices> {
   const cache = yield* Cache;
-  return yield* cache.cached(
-    { source: SOURCE, key: "datasets", ttlSeconds: TTL_DAY },
-    Effect.map(requestParsed<RawPackages>(spec(`${API}/package_search?rows=200`)), shapePackages),
+  const address = `${API}/package_search?rows=200`;
+  const fetch = requestParsed<RawPackages>(spec(address)).pipe(
+    Effect.flatMap((raw) => holding(raw.result, { rows: "results" }, address, SOURCE)),
+    Effect.map((r) => shapePackages(r.results)),
   );
+  return yield* cache.cached({ source: SOURCE, key: "datasets", ttlSeconds: TTL_DAY }, fetch);
 });
 
 export function changed(what: string): UpstreamError {
@@ -101,7 +106,8 @@ function refusal(status: number, body: string): ToolInputError | UpstreamError |
   if (status === 404) return changed("the table is gone (404); try again tomorrow or use duo_query to list datasets");
   if (status !== 409) return undefined;
   const bad = /invalid value \\?"([^"\\]{1,80})/.exec(body)?.[1];
-  return inputError(bad ? `DUO refused "${bad}": unknown column` : "DUO refused the query: a value does not fit its column type", "duo_query with schema=true lists the columns and a sample row");
+  const why = body ? "a value does not fit its column type" : "no reason given";
+  return inputError(bad ? `DUO refused "${bad}": unknown column` : `DUO refused the query: ${why}`, "duo_query with schema=true lists the columns and a sample row");
 }
 
 function url(id: string, q: Query): string {
@@ -121,17 +127,18 @@ function rowsRoute(address: string) {
   return { source: SOURCE, key: cacheKey("rows", address), ttlSeconds: TTL_DAY };
 }
 
+/** One page of a table: an unknown value gives `total` 0, no records and still the fields. */
+const fetchRecords = Effect.fn("duo.fetchRecords")(function* (address: string): Effect.fn.Return<Records, DuoError, Upstream> {
+  const raw = yield* requestParsed<RawRecords>(spec(address), refusal);
+  const { total, records, fields } = yield* holding(raw.result, { rows: "records", count: "total" }, address, SOURCE);
+  if (!fields) return yield* lacking("no fields", address, SOURCE);
+  return { total, fields: fields.map((f) => f.id).filter((f) => f !== "_id"), records };
+});
+
 export const search = Effect.fn("duo.search")(function* (id: string, q: Query): Effect.fn.Return<Records, DuoError, DuoServices> {
   const cache = yield* Cache;
   const address = url(id, q);
-  return yield* cache.cached(
-    rowsRoute(address),
-    Effect.map(requestParsed<RawRecords>(spec(address), refusal), (r) => ({
-      total: r.result.total,
-      fields: r.result.fields.map((f) => f.id).filter((f) => f !== "_id"),
-      records: r.result.records,
-    })),
-  );
+  return yield* cache.cached(rowsRoute(address), fetchRecords(address));
 });
 
 /** Every matching row of a named table: what gets summed must be complete. */

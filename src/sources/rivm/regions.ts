@@ -1,7 +1,7 @@
 /** NL, the 25 GGD regions and the gemeenten: the RegioS dimension of the vaccination and mortality tables. */
 import { Effect } from "effect";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
-import { base, norm, splitList } from "../../lib/text.ts";
+import { called, norm, splitList } from "../../lib/text.ts";
 import { codes, type Code, type RivmFn } from "./client.ts";
 
 export const DIM = "RegioS";
@@ -33,10 +33,7 @@ function words(list: readonly Region[], name: string): Region[] {
 function byName(list: readonly Region[], input: string): Region[] {
   const ggd = list.filter((r) => r.code.startsWith("GG"));
   if (GGD_PREFIX.test(input)) return words(ggd, input.replace(GGD_PREFIX, ""));
-  const gm = list.filter((r) => r.code.startsWith("GM"));
-  const n = norm(input);
-  const exact = gm.filter((r) => norm(r.naam) === n);
-  const hits = exact.length ? exact : gm.filter((r) => base(r.naam) === base(input));
+  const hits = called(list.filter((r) => r.code.startsWith("GM")), input);
   return hits.length ? hits : words(ggd, input);
 }
 

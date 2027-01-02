@@ -7,15 +7,15 @@ import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { Downloads, FILE_BYTES, safeFilename, wholeDocument, type FileWriter } from "../../core/downloads.ts";
 import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
-import { getJson, type PageLike } from "../../core/http/odata.ts";
+import { getPage, isMalformed } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { inTurn, MAX_VALUES } from "../../core/value-limit.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { csvLine } from "../../lib/csv-write.ts";
-import { lit, qs, type RawRow } from "../../lib/odata.ts";
+import { lit, qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
 import { csvColumns, csvFooter, csvHeader, csvRows } from "./csv.ts";
-import { CBS, cbsJson, SOURCE_ID, V3_CBS, V4, type CbsError } from "./http.ts";
+import { CBS, cbsRows, SOURCE_ID, V3_CBS, V4, type CbsError } from "./http.ts";
 import { gewijzigdOf, type MetaError } from "./meta.ts";
 import { askFewer, dropEmptyRows, madeOf, ownFiles, plan, selCodes, splitDims, toResult, valuesRead, wideRows, type DimSplit, type Plan, type Planned } from "./query.ts";
 import { seenRows } from "./seen.ts";
@@ -121,14 +121,9 @@ function refusal(q: Query, message: string): UpstreamError {
   return new UpstreamError({ source: SOURCE_ID, status: 0, message: `${q.meta.id}: ${message}`, reason: "refused" });
 }
 
-/** A page of data: a CBS that fails while it answers can send an error with status 200, in place of rows or after them. */
-type Page = PageLike<RawRow> & { error?: unknown; "odata.error"?: unknown };
-
-function rowsOfPage(q: Query, page: Page | null): RawRow[] {
-  if (!Array.isArray(page?.value) || page.error !== undefined || page["odata.error"] !== undefined) {
-    throw refusal(q, "CBS answered without the rows of the table, so the file was not made; ask again later");
-  }
-  return page.value;
+/** A reply of CBS that is no page of data, said for the file it was meant for. */
+function noPage(q: Query, e: CbsError): CbsError {
+  return isMalformed(e) ? refusal(q, "CBS answered without the rows of the table, so the file was not made; ask again later") : e;
 }
 
 /** Notes that `url` is asked now. A next link to a page that was already asked would go round for ever. */
@@ -143,8 +138,7 @@ const modifiedNow = Effect.fn("cbs.modifiedNow")(function* (q: Query): Effect.fn
   const $filter = `Identifier eq ${lit(q.meta.id)}`;
   const $select = "Identifier,Modified";
   const url = q.meta.backend === "v4" ? `${V4}/CBS/Datasets${qs({ $filter, $select })}` : `${V3_CBS}/ODataCatalog/Tables${qs({ $format: "json", $filter, $select })}`;
-  const list = yield* cbsJson<{ value?: { Modified?: string }[] }>(url);
-  return list.value?.[0]?.Modified;
+  return (yield* cbsRows<{ Modified?: string }>(url))[0]?.Modified;
 });
 
 /** The state of one export. `first` says of a combination whether it was not written yet, so that none is twice. */
@@ -219,8 +213,8 @@ const writeRequest = Effect.fn("cbs.writeRequest")(function* <E, R>(
     const address: string = url;
     yield* fromPure(() => askOnce(s.q, asked, address));
     s.requests++;
-    const page: Page = yield* getJson<Page, UpstreamError>(address, options);
-    const got = yield* fromPure(() => rowsOfPage(s.q, page));
+    const page: ODataPage<RawRow> = yield* getPage<RawRow, UpstreamError>(address, options).pipe(Effect.mapError((e) => noPage(s.q, e)));
+    const got = page.value;
     url = page["@odata.nextLink"] ?? page["odata.nextLink"] ?? (yield* fromPure(() => nextPart(s.q, start, address, got.length)));
     // a v3 row holds every measure
     s.read += got.length * (v3 ? s.q.measures.length : 1);

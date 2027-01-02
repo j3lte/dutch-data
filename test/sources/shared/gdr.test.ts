@@ -3,7 +3,7 @@ import { Clock, Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { GDR, gdrForm, gdrQuery, trimmed } from "../../../src/sources/shared/gdr.ts";
+import { GDR, gdrCount, gdrForm, gdrQuery, trimmed } from "../../../src/sources/shared/gdr.ts";
 import { json, runDriven, runTest, world } from "../../support/effect.ts";
 
 const C = { source: "rws", breakerKey: "rws-geo" };
@@ -28,9 +28,9 @@ describe("gdrQuery", () => {
     expect(f.get("resultRecordCount")).toBe("5");
     expect(f.get("resultOffset")).toBe("10");
   });
-  test("countOnly, envelope and statistics parameters", async () => {
-    const r = await runTest(gdrQuery(C, { service: "disk_beheerobjecten", layer: 4, where: "route='A7'", outFields: [], countOnly: true, envelope: [4.9, 52.0, 5.2, 52.2] }, CACHE), { route: () => json({ count: 12 }) });
-    expect(r.count).toBe(12);
+  test("gdrCount: the count of the same query, with its envelope", async () => {
+    const n = await runTest(gdrCount(C, { service: "disk_beheerobjecten", layer: 4, where: "route='A7'", outFields: [], envelope: [4.9, 52.0, 5.2, 52.2] }, CACHE), { route: () => json({ count: 12 }) });
+    expect(n).toBe(12);
     const f = form();
     expect(f.get("returnCountOnly")).toBe("true");
     expect(f.get("geometry")).toBe("4.9,52,5.2,52.2");
@@ -81,6 +81,11 @@ describe("gdrQuery", () => {
     expect(e).toBeInstanceOf(UpstreamError);
     expect((e as UpstreamError).status).toBe(502);
     expect(e.message).toContain("400");
+  });
+  test("a count and the features of one query are stored apart, also under one key", async () => {
+    const q = { service: "vild", layer: 1, where: "x", outFields: ["loc_nr"] };
+    const r = await runTest(Effect.all([gdrCount(C, q, CACHE), gdrQuery(C, q, CACHE)]), { route: (_u, call) => json(call.body?.includes("returnCountOnly") ? { count: 1 } : { features: [{ attributes: { loc_nr: 4 } }] }) });
+    expect(r).toEqual([1, { features: [{ attributes: { loc_nr: 4 }, lat: null, lon: null }], more: false }]);
   });
   test("a row an older version stored under gdr: (the raw ArcGIS body) is ignored", async () => {
     const q = { service: "vild", layer: 1, where: "x", outFields: ["loc_nr"] };

@@ -8,7 +8,7 @@ import { dayVerslagen, type ParsedVerslag, parsedVerslag, vergaderingById, verga
 import { speechVideo, type TranscriptVideo } from "../transcript-video.ts";
 import { actorLabel } from "../analysis.ts";
 import type { Activiteit, Actor, Toezegging, Vergadering } from "../model.ts";
-import { dateRange, isGuid, list, lower, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
+import { counted, dateRange, isGuid, list, lower, ND, trim, TTL, type Tk, type TkFn } from "../odata.ts";
 import { ACTIVITEIT_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, nlDate, today } from "../../../lib/dates.ts";
@@ -43,7 +43,7 @@ const agenda = defineTool({
     const van = o.since ?? today();
     const tot = o.until ?? addDays(van, o.days - 1);
     const c = o.committee;
-    const { rows, count: n } = yield* list<Activiteit>(
+    const { rows, count: n } = yield* counted<Activiteit>(
       "Activiteit",
       {
         $filter: and(
@@ -53,7 +53,6 @@ const agenda = defineTool({
           c && `(VoortouwCommissieAfkorting eq ${lit(c)} or contains(tolower(VoortouwCommissieNaam),${lower(c)}))`,
           o.kind && `contains(tolower(Soort),${lower(o.kind)})`,
         ),
-        $count: "true",
         // Aanvangstijd nulls sort first; Nummer keeps the order stable
         $orderby: "Datum,Aanvangstijd,Nummer",
         $select: "Nummer,Soort,Onderwerp,Datum,Aanvangstijd,Eindtijd,Locatie,Status,Besloten,VoortouwCommissieAfkorting",
@@ -65,7 +64,7 @@ const agenda = defineTool({
     return {
       van,
       tot,
-      totaal: n ?? rows.length,
+      totaal: n,
       getoond: rows.length,
       items: rows.map((a) => {
         const row = {
@@ -100,12 +99,11 @@ const debate = defineTool({
   handler: Effect.fn("tk.tk_debate")(function* ({ query, since: s, until: u, top: n }) {
     const q = query.trim();
     const byNr = ACTIVITEIT_NR.test(q);
-    const { rows, count: c } = yield* list<Activiteit>(
+    const { rows, count: c } = yield* counted<Activiteit>(
       "Activiteit",
       {
         $filter: and(ND, byNr ? `Nummer eq ${lit(q.toUpperCase())}` : `contains(tolower(Onderwerp),${lower(q)})`, ...(byNr ? [] : dateRange("Datum", s, u))),
         $orderby: "Datum desc,Id desc",
-        $count: "true",
         $select: "Nummer,Soort,Onderwerp,Datum,Status,VoortouwCommissieNaam",
         $expand:
           `ActiviteitActor($filter=${ND};$orderby=Volgorde;$select=Naam,FractieNaam,Rol,Functie,Spreektijd),` +
@@ -114,7 +112,7 @@ const debate = defineTool({
       byNr ? 1 : n,
     );
     if (!rows.length) return yield* inputError(`no activiteit matches "${query}"`, "Try a shorter word, or find the date with tk_agenda.");
-    return { totaal: c ?? rows.length, items: rows.map(debateRow) };
+    return { totaal: c, items: rows.map(debateRow) };
   }),
 });
 
@@ -350,7 +348,7 @@ const commitments = defineTool({
   handler: Effect.fn("tk.tk_commitments")(function* (o) {
     const laat = Boolean(o.overdue);
     const ids = o.member ? yield* personIds(o.member) : undefined;
-    const { rows, count: c } = yield* list<Toezegging>(
+    const { rows, count: c } = yield* counted<Toezegging>(
       "Toezegging",
       {
         $filter: and(
@@ -362,7 +360,6 @@ const commitments = defineTool({
           ids && `ToegezegdAan/any(t: ${idIn("t/Persoon_Id", ids)})`,
           ...dateRange("Aanmaakdatum", o.since, o.until),
         ),
-        $count: "true",
         $orderby: laat ? "DatumNakoming,Id" : "Aanmaakdatum desc,Id desc",
         $select: "Nummer,Aanmaakdatum,Naam,Functie,Ministerie,Status,DatumNakoming,Tekst",
         // where it was promised, and the letter(s) that fulfilled it
@@ -371,7 +368,7 @@ const commitments = defineTool({
       o.top,
     );
     return {
-      totaal: c ?? rows.length,
+      totaal: c,
       getoond: rows.length,
       items: rows.map((t) => ({
         Nummer: t.Nummer ?? null,

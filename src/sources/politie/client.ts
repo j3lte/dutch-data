@@ -7,14 +7,15 @@
  * (the ODataFeed variant pages by 10 000 via `odata.nextLink`), `$skip` only works on the Feed, `$orderby` and filters
  * on topics are silently ignored, and every error is an HTTP 500 with a plain-text body.
  */
-import { Effect, type Scope } from "effect";
+import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
-import { getJson, parse, type ODataSpec } from "../../core/http/odata.ts";
+import { getPage, parse, type ODataSpec } from "../../core/http/odata.ts";
+import { rowsIn } from "../../core/http/count.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { atMost } from "../../core/value-limit.ts";
-import { odataMessage, qs, type RawRow } from "../../lib/odata.ts";
+import { odataMessage, qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
 import { capAsUpstream, V3_CAP, v3Fetch } from "../cbs/lib.ts";
 
 export const SOURCE = "politie";
@@ -96,9 +97,13 @@ export function url(base: string, p: Params = {}, odata = true): string {
 
 export type { RawRow } from "../../lib/odata.ts";
 
-/** GET JSON from dataderden (OData errors with the server's message; the row cap is a refusal). */
-export function derdenJson<T>(u: string): Effect.Effect<T, PolitieError, Upstream> {
-  return getJson<T, UpstreamError>(u, DERDEN);
+function derdenPage<T>(u: string): Effect.Effect<ODataPage<T>, PolitieError, Upstream> {
+  return getPage<T, UpstreamError>(u, DERDEN);
+}
+
+/** The rows of a list on dataderden that fits in one page (OData errors with the server's message; the row cap is a refusal). */
+export function derdenRows<T>(u: string): Effect.Effect<T[], PolitieError, Upstream> {
+  return Effect.map(derdenPage<T>(u), (page) => page.value);
 }
 
 export interface RowsOptions {
@@ -151,12 +156,15 @@ export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, deri
   return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }) }, load));
 }
 
-/** One OData document (TableInfos, catalog), cached. */
-export function derdenCached<T>(u: string, ttl: number): Effect.Effect<T, PolitieError, Upstream | Cache> {
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `json:${u}`, ttlSeconds: ttl }, derdenJson<T>(u)));
+/** `derdenRows` (TableInfos, catalog), cached: the whole page, as the stored answers of older versions hold it. */
+export function derdenCached<T>(u: string, ttl: number): Effect.Effect<T[], PolitieError, Upstream | Cache> {
+  const page = Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `json:${u}`, ttlSeconds: ttl }, derdenPage<T>(u)));
+  return Effect.map(page, (p) => p.value);
 }
 
-export interface PapiOptions {
+export interface PapiOptions<T = unknown> {
+  /** The list a 200 must hold: nothing found is a 204, so an answer without it is a refusal. */
+  rows?: keyof T;
   /** Cache for this many seconds; 0 or unset = uncached. */
   ttl?: number;
   /** 400/404 → null (a case id of the other kind). */
@@ -165,30 +173,27 @@ export interface PapiOptions {
   staleSeconds?: number;
 }
 
-const papiGet = Effect.fn("politie.papiGet")(
-  function* <T>(u: string, path: string, missingOk: boolean): Effect.fn.Return<T | null, PolitieError, Upstream | Scope.Scope> {
-    const up = yield* Upstream;
-    const spec: RequestSpec = { source: SOURCE, url: u, headers: HEADERS, timeoutMs: 30_000, allowStatus: [400, 404] };
-    const res = yield* up.request(spec);
-    if (res.status === 204) return null;
-    const body = yield* up.read(res, spec);
-    if (res.status === 400 || res.status === 404) {
-      if (missingOk) return null;
-      return yield* new UpstreamError({ source: SOURCE, status: res.status, message: `api.politie.nl refused ${path}: ${odataMessage(body)}`, url: u, reason: "status" });
-    }
-    if (!body.trim()) return null;
-    return yield* parse<T>(body, u, SOURCE, res.status);
-  },
-  Effect.scoped,
-);
+const papiGet = Effect.fn("politie.papiGet")(function* <T>(u: string, path: string, { missingOk, rows }: PapiOptions<T>): Effect.fn.Return<T | null, PolitieError, Upstream> {
+  const up = yield* Upstream;
+  const { status, body } = yield* up.reply({ source: SOURCE, url: u, headers: HEADERS, timeoutMs: 30_000, allowStatus: [400, 404] });
+  if (status === 400 || status === 404) {
+    if (missingOk) return null;
+    return yield* new UpstreamError({ source: SOURCE, status, message: `api.politie.nl refused ${path}: ${odataMessage(body) || "no reason given"}`, url: u, reason: "status" });
+  }
+  // a 204 has no body
+  if (!body.trim()) return null;
+  const answer = yield* parse<T | null>(body, u, SOURCE, status);
+  if (rows !== undefined) yield* rowsIn(answer?.[rows] as unknown[] | undefined, u, SOURCE);
+  return answer;
+});
 
 /**
  * GET api.politie.nl. 204 No Content (nothing found, e.g. no urgent message) → null. `missingOk`: 400/404 → null too
  * (a case id of the other kind). Other 400s are the API's paging rules: maxnumberofitems ≤ 25, offset a multiple of it.
  */
-export const papi = Effect.fn("politie.papi")(function* <T>(path: string, p: Params = {}, o: PapiOptions = {}): Effect.fn.Return<T | null, PolitieError, Upstream | Cache> {
+export const papi = Effect.fn("politie.papi")(function* <T>(path: string, p: Params = {}, o: PapiOptions<T> = {}): Effect.fn.Return<T | null, PolitieError, Upstream | Cache> {
   const u = url(`${PAPI}/${path}`, p, false);
-  const get = papiGet<T>(u, path, !!o.missingOk);
+  const get = papiGet<T>(u, path, o);
   if (!o.ttl) return yield* get;
   const cache = yield* Cache;
   const route = { source: SOURCE, key: `papi:${u}`, ttlSeconds: o.ttl, ...(o.staleSeconds === undefined ? {} : { staleSeconds: o.staleSeconds }) };

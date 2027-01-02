@@ -139,6 +139,8 @@ describe("refusals", () => {
     const e = await failure(getPand("3"), () => json(fixture("fout"), 400));
     expect(e).toMatchObject({ reason: "refused", status: 400 });
     expect(e.message).toContain("our request was refused as bad: Bad request.");
+    const silent = await failure(getPand("3"), () => text("", 400));
+    expect(silent.message).toContain("our request was refused as bad: no reason given");
   });
 
   test.each([401, 403])("%i is a refused key, asked once", async (status) => {

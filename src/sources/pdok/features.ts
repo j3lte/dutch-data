@@ -11,6 +11,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
+import { holding } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { boxAround, distanceToGeometry, representativePoint, type Geometry, type Position } from "../../lib/geo.ts";
 import { round } from "../../lib/numbers.ts";
@@ -335,10 +336,10 @@ function ogcUrl(spec: CollectionSpec, box: Bbox, limit: number, cql: string | un
 }
 
 const fetchOgc = Effect.fn("pdok.featuresFetch")(function* (spec: CollectionSpec, url: string, where: Where, input: FeaturesInput): PdokFn<Shaped> {
-  const page = yield* Effect.flatMap(Upstream, (up) => up.json<Page>({ source: SOURCE, url, breakerKey: spec.breaker }));
-  const features = page.features ?? [];
+  const answer = yield* Effect.flatMap(Upstream, (up) => up.json<Page>({ source: SOURCE, url, breakerKey: spec.breaker }));
+  const { features, links } = yield* holding(answer, { rows: "features" }, url, SOURCE);
   const rows = features.map((f) => toRow(spec, f, { geometry: input.geometrie, crs: input.crs }));
-  const more = (page.links ?? []).some((l) => l.rel === "next");
+  const more = (links ?? []).some((l) => l.rel === "next");
   const notes = spec.notes(features);
   if (where.mode === "bbox") return { items: rows.slice(0, input.limit), onvolledig: more ? NOT_COMPLETE_BOX : null, notes, bron: [url] };
   const hits = withinRadius(features, rows, { centre: where.centre, radius: input.straalM, crs: input.crs });

@@ -6,6 +6,7 @@
  */
 import { Effect } from "effect";
 import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
+import { countIn, holding, holds } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 
 export const SOURCE = "lucht";
@@ -117,7 +118,18 @@ function pageOf(query: Query, n: number): Query {
 
 function pageCache<T>(opts: GetOptions<Page<T>>, n: number): GetOptions<Page<T>> {
   const { cache, ...rest } = opts;
-  return cache ? { ...rest, cache: { ...cache, key: `${cache.key}:p${n}` } } : rest;
+  if (!cache) return rest;
+  // only the first page is asked how many there are
+  const valid = (page: Page<T>) => holds(page, ROWS) && (n > 1 || holds(page.pagination, { count: "last_page" })) && (cache.valid?.(page) ?? true);
+  return { ...rest, cache: { ...cache, key: `${cache.key}:p${n}`, valid } };
+}
+
+/** An empty list has `data: []` and `last_page: 0`. */
+const ROWS = { rows: "data" } as const;
+
+/** Page `n` of a paged list, with its rows. */
+function getPage<T>(path: string, query: Query, n: number, opts: GetOptions<Page<T>>): Effect.Effect<Page<T>, UpstreamError | SourceUnavailable, Upstream> {
+  return Effect.flatMap(get<Page<T>>(path, pageOf(query, n), pageCache(opts, n)), (page) => holding(page, ROWS, apiUrl(path, pageOf(query, n)), SOURCE));
 }
 
 /**
@@ -125,13 +137,13 @@ function pageCache<T>(opts: GetOptions<Page<T>>, n: number): GetOptions<Page<T>>
  * `<key>:p<n>`. The rows come back in page order.
  */
 export const pages = Effect.fn("lucht.pages")(function* <T>(path: string, query: Query = {}, opts: GetOptions<Page<T>> = {}): Effect.fn.Return<T[], UpstreamError | SourceUnavailable, Upstream> {
-  const first = yield* get<Page<T>>(path, pageOf(query, 1), pageCache(opts, 1));
-  const last = first.pagination?.last_page ?? 0;
-  if (last <= 1) return first.data ?? [];
+  const first = yield* getPage(path, query, 1, opts);
+  const last = yield* countIn(first.pagination?.last_page, apiUrl(path, pageOf(query, 1)), SOURCE);
+  if (last <= 1) return first.data;
   const rest = yield* Effect.forEach(
     Array.from({ length: last - 1 }, (_, i) => i + 2),
-    (n) => get<Page<T>>(path, pageOf(query, n), pageCache(opts, n)),
+    (n) => getPage(path, query, n, opts),
     { concurrency: PAGE_CONCURRENCY },
   );
-  return [first, ...rest].flatMap((p) => p.data ?? []);
+  return [first, ...rest].flatMap((p) => p.data);
 });

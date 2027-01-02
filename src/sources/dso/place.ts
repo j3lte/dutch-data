@@ -10,8 +10,8 @@ import { inPoly, parseWktParts, polygonsOf, wktPoint, type Geometry, type Positi
 import { areaOf, gridInside } from "../../lib/grid.ts";
 import { round } from "../../lib/numbers.ts";
 import { inNetherlands, parsePoint, wgs84ToRd, type ParsedPoint } from "../../lib/rd.ts";
-import { normQuotes, placeAlias } from "../../lib/text.ts";
-import { linkedParcels, noHuisnummerMessage, quote, searchFree, type AdresDoc, type LinkedParcels, type ParcelDoc, type PdokCaller, type PdokDoc } from "../shared/pdok.ts";
+import { nameKey, normQuotes, placeAlias } from "../../lib/text.ts";
+import { linkedParcels, nameFq, noHuisnummerMessage, searchFree, type AdresDoc, type LinkedParcels, type ParcelDoc, type PdokCaller, type PdokDoc } from "../shared/pdok.ts";
 
 const CALLER: PdokCaller = { source: "dso", breakerKey: "dso-pdok" };
 const MAX_PARCELS = 10;
@@ -29,7 +29,6 @@ export const OFF_PARCEL = "the address point does not lie on its linked parcel";
 export const SWAPPED_NOTE = "read as lon,lat and swapped to lat,lon";
 const GEMEENTE_WORD = /^gemeente\s+/i;
 const DIGIT = /\d/;
-const DOTS = /\./g;
 
 type Xy = [number, number];
 
@@ -196,9 +195,9 @@ function pointPlace(naam: string, p: ParsedPoint): Effect.Effect<Place, ToolInpu
   return Effect.succeed({ naam, soort: "punt", punt: safePoint([rd.x, rd.y]), percelen: [], notities });
 }
 
-/** Gemeente names without diacritics and dots: "Sudwest-Fryslan" is "Súdwest-Fryslân", "Bergen (NH.)" is "Bergen (NH)". */
+/** Gemeente names as `nameKey` has them, with any quotes: "Sudwest-Fryslan" is "Súdwest-Fryslân", "Bergen (NH.)" is "Bergen (NH)", "Bergen (LI)" is "Bergen (L)". */
 function gemeenteKey(name: string): string {
-  return normQuotes(name).replace(DOTS, "");
+  return nameKey(normQuotes(name));
 }
 
 /** The one gemeente called `name`; "Bergen" is none of "Bergen (L)" and "Bergen (NH)" and is asked back. */
@@ -206,7 +205,7 @@ const gemeentePlace = Effect.fn("dso.gemeentePlace")(function* (input: string): 
   const typed = input.replace(GEMEENTE_WORD, "");
   const alias = placeAlias(typed);
   const name = alias ?? typed;
-  const { docs } = yield* searchFree<PlaceDoc>(CALLER, { q: "*:*", fq: `type:gemeente AND gemeentenaam:"${quote(name)}"`, fl: "weergavenaam,gemeentenaam,gemeentecode,centroide_rd", rows: MAX_PARCELS });
+  const { docs } = yield* searchFree<PlaceDoc>(CALLER, { q: "*:*", fq: `type:gemeente AND ${nameFq(["gemeentenaam"], name)}`, fl: "weergavenaam,gemeentenaam,gemeentecode,centroide_rd", rows: MAX_PARCELS });
   const asked = gemeenteKey(name);
   const exact = docs.filter((d) => gemeenteKey(d.gemeentenaam ?? "") === asked);
   // an alias can be written unlike the official name (no article): a single answer to it is the one meant

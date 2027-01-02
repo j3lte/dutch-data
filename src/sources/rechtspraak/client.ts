@@ -7,9 +7,10 @@
  * included (it documents no limit; sharing the throttle keeps us polite), and the tools cap pages and documents
  * per call (SCAN_MAX, DOC_MAX).
  */
-import { Effect, type Scope } from "effect";
+import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
+import { countIn, rowsIn } from "../../core/http/count.ts";
+import { Upstream } from "../../core/http/upstream.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 
 export const SOURCE = "rechtspraak";
@@ -79,29 +80,34 @@ function problemMessage(body: string): string {
  * GET an XML resource of data.rechtspraak.nl. Fails with UpstreamError (status 404 for an unknown ECLI; 400 with the
  * service's validation message).
  */
-export const getXml = Effect.fn("rechtspraak.getXml")(
-  function* (url: string): Effect.fn.Return<string, RechtspraakError, Upstream | Scope.Scope> {
-    const upstream = yield* Upstream;
-    const spec: RequestSpec = {
-      source: SOURCE,
-      url,
-      throttle: THROTTLE,
-      timeoutMs: TIMEOUT_MS,
-      headers: { accept: "application/xml, application/atom+xml" },
-      allowStatus: [400],
-    };
-    const res = yield* upstream.request(spec);
-    const body = yield* upstream.read(res, spec);
-    if (res.status === 400) return yield* new UpstreamError({ source: SOURCE, status: 400, message: problemMessage(body), url, reason: "status" });
-    return body.replace(BOM, "");
-  },
-  Effect.scoped,
-);
-
-/** GET a JSON route of Open Rechtspraak (`path` relative to /api/v1). Uncached: callers cache parsed results. */
-export const getOrsJson = Effect.fn("rechtspraak.getOrsJson")(function* <T>(path: string): Effect.fn.Return<T, RechtspraakError, Upstream> {
+export const getXml = Effect.fn("rechtspraak.getXml")(function* (url: string): Effect.fn.Return<string, RechtspraakError, Upstream> {
   const upstream = yield* Upstream;
-  return yield* upstream.json<T>({ source: SOURCE, url: `${ORS_BASE}/${path}`, throttle: THROTTLE, timeoutMs: TIMEOUT_MS });
+  const { status, body } = yield* upstream.reply({
+    source: SOURCE,
+    url,
+    throttle: THROTTLE,
+    timeoutMs: TIMEOUT_MS,
+    headers: { accept: "application/xml, application/atom+xml" },
+    allowStatus: [400],
+  });
+  if (status === 400) return yield* new UpstreamError({ source: SOURCE, status: 400, message: problemMessage(body) || "no reason given", url, reason: "status" });
+  return body.replace(BOM, "");
+});
+
+/** One page of a list of Open Rechtspraak, and how many items there are in all. */
+export interface OrsList<T> {
+  count: number;
+  data: T[];
+}
+
+/** GET a list route of Open Rechtspraak (`path` relative to /api/v1). Uncached: callers cache parsed results. */
+export const getOrsList = Effect.fn("rechtspraak.getOrsList")(function* <T>(path: string): Effect.fn.Return<OrsList<T>, RechtspraakError, Upstream> {
+  const upstream = yield* Upstream;
+  const url = `${ORS_BASE}/${path}`;
+  const answer = yield* upstream.json<{ count?: number; data?: T[] | null } | null>({ source: SOURCE, url, throttle: THROTTLE, timeoutMs: TIMEOUT_MS });
+  const count = yield* countIn(answer?.count, url, SOURCE);
+  // a search without judges sends []; a judge without rulings was never seen, and a count of 0 needs no list
+  return { count, data: count === 0 ? [] : yield* rowsIn(answer?.data, url, SOURCE) };
 });
 
 export function isNotFound(err: unknown): boolean {

@@ -9,6 +9,7 @@ import { UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { keyRefused, keyUsable, withOptionalKey } from "../../core/keys.ts";
 import { DATASETS, type DatasetKey } from "./datasets.ts";
+import { toNum } from "./fields.ts";
 import { RDW_APP_TOKEN } from "./keys.ts";
 
 export const SOURCE = "rdw";
@@ -30,6 +31,8 @@ export interface SoqlParams {
 }
 
 export interface SoqlOptions {
+  /** The column with `count(*)`: every row must hold a number there. */
+  counted?: string;
   /** Cache the answer under this key (per source) for `ttlSeconds`. */
   cache?: { key: string; ttlSeconds: number; staleSeconds?: number };
   /** Per attempt; the default fits a lookup by plate, a grouped count over millions of rows needs more. */
@@ -50,8 +53,8 @@ export function soqlUrl(dataset: DatasetKey, p: SoqlParams): string {
   return `${HOST}/resource/${DATASETS[dataset].id}.json${qs ? `?${qs}` : ""}`;
 }
 
-function isRows(v: unknown): v is Row[] {
-  return Array.isArray(v);
+function isRows(v: unknown, counted: string | undefined): v is Row[] {
+  return Array.isArray(v) && (counted === undefined || v.every((r: Row) => toNum(r[counted]) !== null));
 }
 
 const WITHOUT_TOKEN = "The rdw tools also work without a token.";
@@ -64,7 +67,7 @@ function tokenRefused(config: Config, e: UpstreamError): boolean {
   return e.status === 403 && keyUsable(config, RDW_APP_TOKEN.name) && e.message.includes("app_token");
 }
 
-/** Rows of one SoQL query. A 200 that is not an array (an error object) is refused, not cached. */
+/** Rows of one SoQL query. A 200 that is not an array (an error object), or lacks a count, is refused, not cached. */
 export const soql = Effect.fn("rdw.soql")(function* (dataset: DatasetKey, params: SoqlParams, opts: SoqlOptions = {}): Effect.fn.Return<Row[], UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const up = yield* Upstream;
   const url = soqlUrl(dataset, params);
@@ -74,14 +77,14 @@ export const soql = Effect.fn("rdw.soql")(function* (dataset: DatasetKey, params
     throttle: { key: SOURCE, perSecond: PER_SECOND },
     timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     ...(opts.retries === undefined ? {} : { retries: opts.retries }),
-    ...(opts.cache ? { cache: { ...opts.cache, valid: isRows } } : {}),
+    ...(opts.cache ? { cache: { ...opts.cache, valid: (v: unknown) => isRows(v, opts.counted) } } : {}),
   }, RDW_APP_TOKEN);
   const config = yield* AppConfig;
   const rows = yield* up.json<unknown>(spec).pipe(
     Effect.catchTag("UpstreamError", (e) => Effect.fail(tokenRefused(config, e) ? keyRefused(config, RDW_APP_TOKEN, spec, e.status, WITHOUT_TOKEN) : e)),
   );
-  if (!isRows(rows)) {
-    return yield* new UpstreamError({ source: SOURCE, status: 200, message: "unexpected answer: expected a list of rows", url, reason: "refused" });
+  if (!isRows(rows, opts.counted)) {
+    return yield* new UpstreamError({ source: SOURCE, status: 200, message: `unexpected answer: expected a list of rows${opts.counted === undefined ? "" : " with their counts"}`, url, reason: "refused" });
   }
   return rows;
 });

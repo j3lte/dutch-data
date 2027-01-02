@@ -8,6 +8,7 @@
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { countIn, holding, lacking } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { setKey } from "../../lib/keys.ts";
@@ -90,12 +91,18 @@ type LayerDoc = ArcgisError & {
   fields?: ArcgisField[];
 };
 
+/** The layers and tables of a service. An answer without either list says nothing to choose from, and is not stored. */
+function layersOf(svc: ServiceDoc, url: string): Effect.Effect<{ id: number; name: string }[], UpstreamError> {
+  if (!svc.layers && !svc.tables) return Effect.fail(lacking("no layers", url, SOURCE));
+  return Effect.succeed([...(svc.layers ?? []), ...(svc.tables ?? [])].map((x) => ({ id: x.id, name: x.name ?? "" })));
+}
+
 /** A FeatureServer/MapServer URL → its layer URL (by `layer` id or name, or the only one). */
 const layerUrl = Effect.fn("overheid.layerUrl")(function* (url: string, laag: string | undefined): Effect.fn.Return<string, ToolFailure, Upstream | Cache> {
   const svcUrl = `${url}?f=json`;
   const fetch = getJson<ServiceDoc>(svcUrl).pipe(
     Effect.flatMap((j) => check(j, svcUrl)),
-    Effect.map((svc) => [...(svc.layers ?? []), ...(svc.tables ?? [])].map((x) => ({ id: x.id, name: x.name ?? "" }))),
+    Effect.flatMap((svc) => layersOf(svc, svcUrl)),
   );
   const layers = yield* cachedFor("arcgis-service", svcUrl, DAY, fetch);
   const want = laag?.toLowerCase();
@@ -126,9 +133,11 @@ const arcgisLayer = Effect.fn("overheid.arcgisLayer")(function* (endpoint: strin
   return { url, info };
 });
 
-function attributes(features: ArcgisQuery["features"]): Row[] {
+type Features = NonNullable<ArcgisQuery["features"]>;
+
+function attributes(features: Features): Row[] {
   const out: Row[] = [];
-  for (const f of (features ?? []) as { attributes?: Row }[]) out.push(f.attributes ?? {});
+  for (const f of features as { attributes?: Row }[]) out.push(f.attributes ?? {});
   return out;
 }
 
@@ -182,9 +191,14 @@ function arcgisQuery(u: string): Effect.Effect<ArcgisQuery, ToolFailure, Upstrea
   return Effect.flatMap(getJson<ArcgisQuery>(u, { timeoutMs: TIMEOUT_MS }), (j) => check(j, u));
 }
 
+/** A query for rows, groups or statistics: a server without any sends an empty list. */
+function arcgisFeatures(u: string): Effect.Effect<ArcgisQuery & { features: Features }, ToolFailure, Upstream> {
+  return Effect.flatMap(arcgisQuery(u), (j) => holding(j, { rows: "features" }, u, SOURCE));
+}
+
 function arcgisCount(l: Layer): Effect.Effect<Result, ToolFailure, Upstream> {
   const u = `${l.url}/query?${new URLSearchParams({ ...l.base, returnCountOnly: "true" })}`;
-  return Effect.map(arcgisQuery(u), (j) => ({ request: u, totaal: j.count ?? 0, rijen: [], ...laagOf(l.laag) }));
+  return Effect.flatMap(arcgisQuery(u), (j) => Effect.map(countIn(j.count, u, SOURCE), (totaal) => ({ request: u, totaal, rijen: [], ...laagOf(l.laag) })));
 }
 
 function statistics(l: Layer, agg: Agg): string {
@@ -195,7 +209,7 @@ function statistics(l: Layer, agg: Agg): string {
 const arcgisAggregate = Effect.fn("overheid.arcgisAggregate")(function* (l: Layer, s: Spec, agg: Agg): Effect.fn.Return<Result, ToolFailure, Upstream> {
   const u = `${l.url}/query?${new URLSearchParams({ ...l.base, outStatistics: statistics(l, agg) })}`;
   const count = s.count ? Effect.map(arcgisCount(l), (r) => r.totaal) : Effect.succeed(undefined);
-  const [j, totaal] = yield* Effect.all([arcgisQuery(u), count], { concurrency: 2 });
+  const [j, totaal] = yield* Effect.all([arcgisFeatures(u), count], { concurrency: 2 });
   const rows = attributes(j.features);
   // over no features some servers answer no statistics row: the other backends answer one with null
   return { request: u, ...(totaal === undefined ? {} : { totaal }), rijen: rows.length ? rows : [{ [aggName(agg)]: null }], ...laagOf(l.laag) };
@@ -217,7 +231,7 @@ function arcgisGroup(l: Layer, s: Spec, group: readonly string[]): Effect.Effect
     orderByFields: `${s.order?.veld ?? aggName(agg)} ${s.order && !s.order.desc ? "ASC" : "DESC"}`,
   })}`;
   const from = s.offset ?? 0;
-  return Effect.map(arcgisQuery(u), (j) => {
+  return Effect.map(arcgisFeatures(u), (j) => {
     const all = attributes(j.features);
     const note = groupsNote(all.length, from + s.limit, Boolean(j.exceededTransferLimit));
     return { request: u, rijen: all.slice(from, from + s.limit), ...laagOf(l.laag), ...notesOf(note ? [note] : []) };
@@ -322,7 +336,7 @@ function takeNew(rows: Row[], seen: Set<unknown>, got: readonly Row[], idOf: (r:
   return repeated ? { fresh: 0, dupes: got.length } : take(rows, seen, got, idOf, limit);
 }
 
-/** The count, or undefined when the server refuses it: the rows already read must not be lost for it. */
+/** The count, or undefined when the server refuses it or leaves it out: the rows already read must not be lost for it. */
 function countOrUnknown(l: Layer): Effect.Effect<number | undefined, never, Upstream> {
   return arcgisCount(l).pipe(
     Effect.map((r) => r.totaal),
@@ -356,8 +370,8 @@ const fetchRows = Effect.fn("overheid.fetchRows")(function* (l: Layer, s: Spec, 
     const asked = l.oid ? Math.min(p.page, s.limit - rows.length) : p.page;
     const u = rowUrl(l, p, off, asked);
     first ||= u;
-    const j = yield* arcgisQuery(u);
-    const got: Row[] = s.geo ? ((j.features ?? []) as Row[]) : attributes(j.features);
+    const j = yield* arcgisFeatures(u);
+    const got: Row[] = s.geo ? (j.features as Row[]) : attributes(j.features);
     const page = contentKey(got, idOf);
     const taken = takeNew(rows, seen, got, idOf, s.limit, page !== undefined && page === last);
     last = page;

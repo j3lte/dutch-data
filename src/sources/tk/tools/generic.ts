@@ -1,9 +1,9 @@
 /** Generic OData access: counts, distributions, change counts, raw queries (read-only GETs on the gegevensmagazijn). */
 import { Effect, Schema } from "effect";
-import { inputError } from "../../../core/errors.ts";
+import { inputError, ToolInputError, UpstreamError } from "../../../core/errors.ts";
 import { optBool, optInt, optStr, optStrList, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
-import { applyPages, clean, count, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type Params, type TkFn } from "../odata.ts";
+import { applyPages, clean, count, counted, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type ListResult, type Params, type Tk, type TkFn } from "../odata.ts";
 import { isDay, nlDate } from "../../../lib/dates.ts";
 import { failOnV4Names } from "../v5-check.ts";
 
@@ -14,6 +14,10 @@ const ISO_OR_DAY = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/;
 const MAX_RAW = 1000;
 /** A key, a $count or a key at the end: one response, not a collection to page. */
 const SINGLE_PATH = /\(|\/\$count$|\/[0-9a-fA-F-]{36}$/;
+/** What hangs under one entity: a list (Persoon/<guid>/PersoonReis), one entity or one value, which only the answer tells. */
+const UNDER_ENTITY = /\/[0-9a-fA-F-]{36}\//;
+/** The address of a count, or of a later page of a list: a 204 there is no "nothing". */
+const COUNT_OR_LATER_PAGE = /\/\$count(?:\?|$)|skip(?:token)?=/i;
 
 const DEFAULT_SETS = [
   "Persoon",
@@ -157,16 +161,38 @@ const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown>
     $count: o.count ? "true" : undefined,
   };
   // a single entity or a $count is one response, not a collection to page
-  if (SINGLE_PATH.test(o.path) && !o.apply) return clean(yield* one<unknown>(o.path, p, RAW_TTL_S));
+  if (SINGLE_PATH.test(o.path) && !o.apply) return yield* orNone(Effect.map(one<unknown>(o.path, p, RAW_TTL_S), clean));
   if (o.apply) {
     // $top above 250 is an HTTP 400 with $apply too: larger tops are reached by following the pages
     if (o.top !== undefined && o.top <= PAGE) p.$top = o.top;
     const r = yield* applyPages<unknown>(o.path, p, o.top ?? MAX_RAW, RAW_TTL_S);
     return shaped(r.rows, undefined, r.afgekapt);
   }
-  const r = yield* list<unknown>(o.path, p, o.top ?? 25, RAW_TTL_S);
-  return shaped(r.rows, r.count, r.more === true);
+  const max = o.top ?? 25;
+  const under = UNDER_ENTITY.test(o.path);
+  // from 250 rows on no $top is sent, and a $count makes the server tell one entity from a list in its place
+  if (max >= PAGE && under) p.$count = "true";
+  const page: Tk<ListResult<unknown>> = (p.$count ? counted : list)(o.path, p, max, RAW_TTL_S);
+  const found = page.pipe(
+    Effect.map((r) => shaped(r.rows, o.count ? r.count : undefined, r.more === true)),
+    Effect.catchIf(isNoCollection, () => Effect.map(one<unknown>(o.path, { ...p, $count: o.count ? "true" : undefined }, RAW_TTL_S), clean)),
+  );
+  return yield* under ? orNone(found) : found;
 });
+
+/**
+ * The refusal of a page size on a path to one entity or value, such as `FractieZetelPersoon/<guid>/Persoon`: "The
+ * requested resource is not a collection. Query options $filter, $orderby, $count, $skip, and $top can be applied only
+ * on collections." (live 2027-01-02). Without it the same path gives what it leads to.
+ */
+function isNoCollection(e: unknown): boolean {
+  return e instanceof ToolInputError && e.message.includes("is not a collection");
+}
+
+/** What a path from one entity leads to; null for the 204 by which OData says that there is nothing. */
+function orNone(found: Tk<unknown>): Tk<unknown> {
+  return Effect.catchIf(found, (e) => e instanceof UpstreamError && e.status === 204 && !COUNT_OR_LATER_PAGE.test(e.url ?? ""), () => Effect.succeed(null));
+}
 
 /** Rows as is, or an object when there is a count or a truncation to report. */
 function shaped(rows: unknown[], c: number | undefined, more: boolean): unknown {

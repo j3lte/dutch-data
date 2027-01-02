@@ -61,7 +61,7 @@ interface RawStatus {
 
 /** Aggregates (`all_<supplier>`, type "verzameling") are no council. */
 export function reduceSources(raw: unknown): OrgSource[] {
-  const list = (raw as { sources?: RawSource[] } | null)?.sources ?? [];
+  const list = (raw as { sources: RawSource[] }).sources;
   const out: OrgSource[] = [];
   for (const s of list) {
     if (s.isAggregate === true || s.organizationType === "verzameling" || !s.key) continue;
@@ -86,7 +86,7 @@ function statusRow(s: RawStatus & { sourceKey: string }): StatusRow {
 }
 
 export function reduceStatus(raw: unknown): StatusRow[] {
-  const list = (raw as { sources?: RawStatus[] } | null)?.sources ?? [];
+  const list = (raw as { sources: RawStatus[] }).sources;
   const out: StatusRow[] = [];
   for (const s of list) if (s.sourceKey) out.push(statusRow({ ...s, sourceKey: s.sourceKey }));
   return out;
@@ -101,7 +101,7 @@ interface Node {
 
 /** JSON-LD: each Dataset (`…/api/dcat#<key>`) points to a PeriodOfTime node whose startDate is the oldest dated item. */
 export function reduceDcat(raw: unknown): Since {
-  const graph = (raw as { "@graph"?: Node[] } | null)?.["@graph"] ?? [];
+  const graph = (raw as { "@graph": Node[] })["@graph"];
   const starts = new Map<string, string>();
   for (const n of graph) {
     const start = n["dcat:startDate"]?.["@value"];
@@ -122,15 +122,15 @@ const DCAT_TIMEOUT_MS = 30_000;
 const LONG_S = 30 * 86_400;
 
 export const loadSources = Effect.fn("raad.loadSources")(function* (): OrgFn<OrgSource[]> {
-  return yield* raadGet(`${API}/sources`, { key: "sources:v1", ttlSeconds: TTL.sources, staleSeconds: LONG_S }, reduceSources);
+  return yield* raadGet(`${API}/sources`, { key: "sources:v1", ttlSeconds: TTL.sources, staleSeconds: LONG_S, need: { rows: "sources" } }, reduceSources);
 });
 
 export const loadStatus = Effect.fn("raad.loadStatus")(function* (): OrgFn<StatusRow[]> {
-  return yield* raadGet(`${API}/status`, { key: "status:v1", ttlSeconds: TTL.status, staleSeconds: STALE.status }, reduceStatus);
+  return yield* raadGet(`${API}/status`, { key: "status:v1", ttlSeconds: TTL.status, staleSeconds: STALE.status, need: { rows: "sources" } }, reduceStatus);
 });
 
 export const loadSince = Effect.fn("raad.loadSince")(function* (): OrgFn<Since> {
-  return yield* raadGet(`${API}/dcat`, { key: "dcat:v1", ttlSeconds: TTL.dcat, staleSeconds: LONG_S, timeoutMs: DCAT_TIMEOUT_MS }, reduceDcat);
+  return yield* raadGet(`${API}/dcat`, { key: "dcat:v1", ttlSeconds: TTL.dcat, staleSeconds: LONG_S, timeoutMs: DCAT_TIMEOUT_MS, need: { rows: "@graph" } }, reduceDcat);
 });
 
 export function statusByKey(rows: readonly StatusRow[]): Map<string, StatusRow> {

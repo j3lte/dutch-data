@@ -125,6 +125,51 @@ describe("selection", () => {
     expect(matchCode(geoDim, codes, "Weesp")).toBe("GM0457");
     expect(matchCode(geoDim, codes, "GM0877")).toBe("GM0877");
   });
+  describe("a suffix with or without its dots", () => {
+    const old = [
+      { id: "GM0373", title: "Bergen (NH.)", group: "GMPV27" },
+      { id: "GM0893", title: "Bergen (L.)", group: "GMPV31" },
+      { id: "GM0164", title: "Hengelo (O.)", group: "GMPV23" },
+      { id: "GM0248", title: "Hengelo (Gld.)", group: "GMPV25", opgeheven: true as const },
+    ];
+    const titles2027: Record<string, string> = { GM0373: "Bergen (NH)", GM0893: "Bergen (LI)", GM0164: "Hengelo (O)", GM0248: "Hengelo (Gld)" };
+    const renamed = old.map((c) => ({ ...c, title: titles2027[c.id] as string }));
+    test.each([
+      ["Bergen (NH)", "GM0373"],
+      ["Bergen (NH.)", "GM0373"],
+      ["bergen (l)", "GM0893"],
+      ["Bergen (L.)", "GM0893"],
+      ["Bergen (LI)", "GM0893"],
+      ["Hengelo (O)", "GM0164"],
+      ["Hengelo", "GM0164"],
+      // abolished, and not the other Hengelo
+      ["Hengelo (Gld)", "GM0248"],
+      ["Hengelo (Gld.)", "GM0248"],
+    ])("matchCode: %s, in the names of 2026 and of 2027", (name, code) => {
+      expect(matchCode(geoDim, old, name)).toBe(code);
+      expect(matchCode(geoDim, renamed, name)).toBe(code);
+    });
+    test("a suffix of another provincie is no match, in any spelling of it", () => {
+      const without = (codes: typeof old) => codes.filter((c) => c.id !== "GM0248");
+      for (const codes of [without(old), without(renamed)]) {
+        expect(matchCode(geoDim, codes, "Hengelo (Overijssel)")).toBe("GM0164");
+        for (const name of ["Hengelo (Gld)", "Hengelo (Gelderland)", "Bergen (Zeeland)"]) expect(() => matchCode(geoDim, codes, name)).toThrow();
+      }
+    });
+    test("Bergen alone stays ambiguous", () => {
+      for (const codes of [old, renamed]) expect(() => matchCode(geoDim, codes, "Bergen")).toThrow(/ambiguous/);
+    });
+    test("of two titles that differ in the dots only, the one as typed", () => {
+      const twins = [{ id: "A", title: "Totaal (excl. btw)" }, { id: "B", title: "Totaal (excl btw)" }];
+      expect(matchCode(plainDim, twins, "Totaal (excl. btw)")).toBe("A");
+      expect(matchCode(plainDim, twins, "totaal (excl btw)")).toBe("B");
+    });
+    test("a group by its title", () => {
+      const list: CodeList = { codes: [{ id: "WK037301", title: "Bergen", group: "GM0373" }, { id: "WK089301", title: "Well", group: "GM0893" }], groups: old.map((c) => ({ id: c.id, title: c.title, parent: null })) };
+      expect(groupCodes(list, "Bergen (NH)")).toEqual(["WK037301"]);
+      expect(groupCodes(list, "Bergen (L)")).toEqual(["WK089301"]);
+    });
+  });
   test("matchCode: ambiguous and unknown names are ToolInputErrors with candidates / a hint", () => {
     try {
       matchCode(geoDim, geo.codes, "Centrum");

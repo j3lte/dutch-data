@@ -355,6 +355,7 @@ describe("votes", () => {
       if (entity(url) === "Activiteit") return json({ value: [{ Datum: "2026-12-15T00:00:00+01:00" }] });
       if (entity(url) === "Besluit")
         return json({
+          "@odata.count": 2,
           value: [
             { ...ZAAK.Besluit[0], Zaak: [{ Nummer: "2026Z2", Soort: "Motie", Onderwerp: "B" }] },
             {
@@ -424,6 +425,7 @@ describe("votes", () => {
       if (entity(url) !== "Besluit") return undefined;
       if (param(url, "$filter").includes("Hoofdelijk"))
         return json({
+          "@odata.count": 1,
           value: [
             {
               Soort: "Stemmen - aangenomen",
@@ -442,6 +444,7 @@ describe("votes", () => {
       const lt = Date.parse(/Datum lt (\S+)/.exec(f)?.[1] ?? "");
       const hit = [1, 2, 3, 4, 5, 6].filter((d) => Date.parse(`2026-12-0${d}T12:00:00+01:00`) >= ge && Date.parse(`2026-12-0${d}T12:00:00+01:00`) < lt);
       return json({
+        "@odata.count": hit.length,
         value: hit.map(() => ({
           Soort: "Stemmen - verworpen",
           Stemming: [
@@ -596,6 +599,103 @@ describe("generic and errors", () => {
     });
     expect(await call("tk_raw", { path: "Persoon/$count" })).toBe(4484);
     await expect(call("tk_raw", { path: "Document/5273fd25-9818-4ab2-a0de-b5780250b094/resource" })).rejects.toBeInstanceOf(ToolInputError);
+  });
+
+  const PERSON = "FractieZetelPersoon/5273fd25-9818-4ab2-a0de-b5780250b094/Persoon";
+  const NO_COLLECTION = "The query specified in the URI is not valid. The requested resource is not a collection. Query options $filter, $orderby, $count, $skip, and $top can be applied only on collections.";
+  /** As the server answers for one entity or value (live 2027-01-02): the options of a list are a 400. */
+  const entityServer = (answer: () => Response) =>
+    mock((u) => (["$filter", "$orderby", "$count", "$skip", "$top"].some((o) => u.searchParams.has(o)) ? json({ error: { code: "", message: NO_COLLECTION } }, 400) : answer()));
+
+  describe.each([{}, { top: 249 }, { top: 250 }, { top: 300 }])("tk_raw under an entity, %j", (more) => {
+    test.each<[string, string, () => Response, unknown]>([
+      ["one entity", PERSON, () => json({ "@odata.context": "x", Achternaam: "Jansen" }), { Achternaam: "Jansen" }],
+      ["one value", `${PERSON}/Achternaam`, () => json({ "@odata.context": "x", value: "Jansen" }), { value: "Jansen" }],
+      ["nothing", PERSON, () => new Response(null, { status: 204 }), null],
+    ])("%s", async (_name, path, answer, want) => {
+      allowNonV5Names(); // the check takes a property in a path for an entity
+      entityServer(answer);
+      expect(await call("tk_raw", { path, ...more })).toEqual(want);
+    });
+
+    test.each([PERSON, PERSON.replace(/\/([0-9a-f-]{36})\//, "($1)/")])("nothing, from a server that looks at the options later: %s", async (path) => {
+      const calls = mock(() => new Response(null, { status: 204 }));
+      expect(await call("tk_raw", { path, ...more })).toBeNull();
+      expect(calls).toHaveLength(1);
+    });
+
+    test.each([{ rows: [] }, { rows: [{ Achternaam: "Jansen" }] }])("a list, $rows", async ({ rows }) => {
+      const calls = mock((u) => json({ value: rows, ...(u.searchParams.has("$count") ? { "@odata.count": rows.length } : {}) }));
+      expect(await call("tk_raw", { path: PERSON, ...more })).toEqual(rows);
+      expect(calls).toHaveLength(1);
+    });
+  });
+
+  test("tk_raw: a list under an entity without the count that was asked is refused, and not stored for a call that needs it", async () => {
+    const rows = [{ Achternaam: "Jansen" }];
+    mock(() => json({ value: rows }));
+    expect(await outcome("tk_raw", { path: PERSON, top: 300 })).toMatchObject({ isError: true, text: expect.stringContaining("no count in the answer") });
+    mock(() => json({ value: rows, "@odata.count": 1 }));
+    expect(await call("tk_raw", { path: PERSON, top: 300, count: true })).toEqual({ count: 1, rows, afgekapt: false });
+  });
+
+  test.each(["Zaak", "Zaak/$count", "Persoon/5273fd25-9818-4ab2-a0de-b5780250b094/PersoonReis/$count"])("tk_raw: a 204 for a whole collection or a count is an error: %s", async (path) => {
+    mock(() => new Response(null, { status: 204 }));
+    expect((await outcome("tk_raw", { path })).isError).toBe(true);
+  });
+
+  test.each([{}, { count: true }])("tk_raw: a 204 in place of the second page is an error, and the rows before it are not \"nothing\", %j", async (more) => {
+    const path = "Persoon/5273fd25-9818-4ab2-a0de-b5780250b094/PersoonReis";
+    const rows = Array.from({ length: 250 }, (_, i) => ({ Bestemming: `b${i}` }));
+    const next = `https://gegevensmagazijn.tweedekamer.nl/OData/v5/${path}?$count=true&$skiptoken=Id-x`;
+    const calls = mock((u) => (u.search.includes("skiptoken") ? new Response(null, { status: 204 }) : json({ value: rows, "@odata.count": 300, "@odata.nextLink": next })));
+    expect((await outcome("tk_raw", { path, top: 300, ...more })).isError).toBe(true);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("tk_raw: another refusal under an entity is not asked again", async () => {
+    const calls = mock(() => json({ error: { code: "", message: "The query is not valid" } }, 400));
+    expect(await outcome("tk_raw", { path: PERSON, select: "Achternaam" })).toMatchObject({ isError: true, text: expect.stringContaining("The query is not valid") });
+    expect(calls).toHaveLength(1);
+  });
+
+  test.each([{ count: true }, { filter: "Verwijderd eq false" }])("tk_raw: one entity has no %j, and the server says so", async (option) => {
+    entityServer(() => json({ Achternaam: "Jansen" }));
+    expect(await outcome("tk_raw", { path: PERSON, ...option })).toMatchObject({ isError: true, text: expect.stringContaining("can be applied only on collections") });
+  });
+
+  test.each<[string, string, unknown, string]>([
+    ["nothing, for a list", "Zaak", {}, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["an entity, for a list", "Zaak", { Nummer: "a" }, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["nothing, for one entity", "Zaak(5273fd25-9818-4ab2-a0de-b5780250b094)", {}, "no data in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["null, for one entity", "Zaak(5273fd25-9818-4ab2-a0de-b5780250b094)", null, "no data in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["nothing, under an entity", PERSON, {}, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["a count without its rows, under an entity", PERSON, { "@odata.count": 3 }, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["a next page without its rows, under an entity", PERSON, { "@odata.nextLink": "https://gegevensmagazijn.tweedekamer.nl/x" }, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["an error, under an entity", PERSON, { error: { message: "time limit" } }, "error in the answer from gegevensmagazijn.tweedekamer.nl: time limit"],
+  ])("tk_raw: an answer that holds %s, is a failure and is not stored", async (_name, path, body, said) => {
+    mock(() => json(body));
+    expect(await outcome("tk_raw", { path })).toMatchObject({ isError: true, text: expect.stringContaining(said) });
+    mock(() => json({ value: [{ Nummer: "b" }] }));
+    expect((await outcome("tk_raw", { path })).isError).toBe(false);
+  });
+
+  // the total of a list tool comes from the server; the rows read are no total
+  test.each<[string, Record<string, unknown>]>([
+    ["tk_agenda", {}],
+    ["tk_debate", { query: "zorg" }],
+    ["tk_commitments", {}],
+    ["tk_dossier", { dossier: "37097" }],
+    ["tk_search", { query: "zorg" }],
+    ["tk_questions", {}],
+    ["tk_motions", {}],
+    ["tk_register", { register: "geschenken" }],
+    ["tk_speaking_stats", {}],
+    ["tk_raw", { path: "Zaak", count: true }],
+    ["tk_raw", { path: PERSON, count: true }],
+  ])("%s: a list without its count is a failure", async (name, input) => {
+    mock(() => json({ value: [] }));
+    expect(await outcome(name, input)).toMatchObject({ isError: true, text: expect.stringContaining("no count in the answer from gegevensmagazijn.tweedekamer.nl") });
   });
 
   test("tk_raw: cached for 15 minutes by path, params and top; an error is not stored", async () => {
@@ -1010,7 +1110,7 @@ describe("soft-deleted rows and nested truncation", () => {
       const e = entity(url);
       if (e === "Zaak") return json({ value: [{ Nummer: "2026Z26558" }] });
       if (e === "Document") return json({ value: [{ Id: "d1", Nummer: "2026D61434" }] });
-      if (e === "Activiteit") return json({ value: [{ Nummer: "2026A00692", ActiviteitActor: [], Agendapunt: [], Zaak: [] }] });
+      if (e === "Activiteit") return json({ "@odata.count": 1, value: [{ Nummer: "2026A00692", ActiviteitActor: [], Agendapunt: [], Zaak: [] }] });
       return undefined;
     });
     // tk_case and tk_document: document-tools.test.ts

@@ -15,7 +15,7 @@ import { pushTo } from "../../lib/multimap.ts";
 import { GEBIEDEN, LEVEL_PREFIX, V4_DATA_FROM } from "./tables.ts";
 import type { Cell, CodeList, Dim, Loaded, Meta, Result } from "./types.ts";
 import { SOURCE_ID } from "./http.ts";
-import { base, norm } from "../../lib/text.ts";
+import { base, called } from "../../lib/text.ts";
 import { type Gebied, type GebiedColumn, gebiedColumns, gebiedFromColumns } from "./gebied.ts";
 import { normaliseV3Gebieden } from "./gebieden-v3.ts";
 
@@ -407,15 +407,11 @@ function asRegionName(naam: string): boolean {
   return REGION_SUFFIX.test(naam.trim()) || (!up.startsWith("GM") && REGION_CODE.test(up));
 }
 
-/** The gemeente by code or name (exact, else base name); several hits all listed; undefined when none. */
+/** The gemeente by code or name; several hits all listed; undefined when none. */
 function gemeenteHit(rows: readonly Gebied[], naam: string, bron: GebiedenBron): RegionLookup | undefined {
   const up = naam.toUpperCase().trim();
-  const n = norm(naam);
-  let hit = rows.filter((r) => r.code === up || norm(r.naam) === n);
-  if (!hit.length) {
-    const b = base(naam);
-    hit = rows.filter((r) => base(r.naam) === b);
-  }
+  const coded = rows.filter((r) => r.code === up);
+  const hit = coded.length ? coded : called(rows, naam);
   if (hit.length === 1) return { ...(hit[0] as Gebied), ...bron };
   if (hit.length > 1) return { gemeenten: hit, ...bron };
   return undefined;

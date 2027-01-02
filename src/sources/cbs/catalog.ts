@@ -10,9 +10,9 @@ import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
-import { and, lit, qs, type ODataPage } from "../../lib/odata.ts";
+import { and, lit, qs } from "../../lib/odata.ts";
 import { escapeRegExp, norm } from "../../lib/text.ts";
-import { cbsJson, SOURCE_ID, V3_CBS, V3_DERDEN, V4, type CbsError } from "./http.ts";
+import { cbsRows, SOURCE_ID, V3_CBS, V3_DERDEN, V4, type CbsError } from "./http.ts";
 import type { CatEntry } from "./types.ts";
 import { GEBIEDEN, WORD_SPLIT } from "./tables.ts";
 
@@ -81,8 +81,8 @@ function fetchCatalog(): Effect.Effect<CatEntry[], CbsError, Upstream> {
   return Effect.map(
     Effect.all(
       [
-        cbsJson<ODataPage<V3CatalogRow>>(`${V3_CBS}/ODataCatalog/Tables${qs({ $format: "json", $select: CATALOG_SELECT })}`),
-        cbsJson<ODataPage<V4DatasetRow>>(`${V4}/CBS/Datasets${qs({ $select: "Identifier,Modified,Status,ObservationCount" })}`),
+        cbsRows<V3CatalogRow>(`${V3_CBS}/ODataCatalog/Tables${qs({ $format: "json", $select: CATALOG_SELECT })}`),
+        cbsRows<V4DatasetRow>(`${V4}/CBS/Datasets${qs({ $select: "Identifier,Modified,Status,ObservationCount" })}`),
       ],
       { concurrency: "unbounded" },
     ),
@@ -91,12 +91,12 @@ function fetchCatalog(): Effect.Effect<CatEntry[], CbsError, Upstream> {
 }
 
 /** v3 catalog rows joined with the v4 dataset list: which tables v4 serves, and whether it lags v3. */
-function joinCatalogs(v3: ODataPage<V3CatalogRow>, v4: ODataPage<V4DatasetRow>): CatEntry[] {
+function joinCatalogs(v3: readonly V3CatalogRow[], v4: readonly V4DatasetRow[]): CatEntry[] {
   const in4 = new Map<string, V4DatasetRow>();
-  for (const r of v4.value) in4.set(r.Identifier.toLowerCase(), r);
+  for (const r of v4) in4.set(r.Identifier.toLowerCase(), r);
   const seen = new Set<string>();
   const out: CatEntry[] = [];
-  for (const r of v3.value) {
+  for (const r of v3) {
     const k = r.Identifier.toLowerCase();
     seen.add(k);
     const x = in4.get(k);
@@ -124,9 +124,9 @@ function joinCatalogs(v3: ODataPage<V3CatalogRow>, v4: ODataPage<V4DatasetRow>):
 
 /** Third-party catalogs on dataderden.cbs.nl (Politie, …). 1 call per 24 h. */
 function fetchDerden(): Effect.Effect<CatEntry[], CbsError, Upstream> {
-  return Effect.map(cbsJson<ODataPage<V3CatalogRow>>(`${V3_DERDEN}/ODataCatalog/Tables${qs({ $format: "json", $select: CATALOG_SELECT })}`), (j) => {
+  return Effect.map(cbsRows<V3CatalogRow>(`${V3_DERDEN}/ODataCatalog/Tables${qs({ $format: "json", $select: CATALOG_SELECT })}`), (rows) => {
     const out: CatEntry[] = [];
-    for (const r of j.value) out.push(fromV3(r, V3_DERDEN));
+    for (const r of rows) out.push(fromV3(r, V3_DERDEN));
     return out;
   });
 }
@@ -358,8 +358,8 @@ export const searchDescriptions = Effect.fn("cbs.searchDescriptions")(function* 
   const f = and(...terms.map((w) => `contains(tolower(Description),${lit(w)})`), !all && "Status eq 'Regulier'");
   const url = `${V4}/CBS/Datasets${qs({ $filter: f, $select: "Identifier,Title,Modified", $orderby: "Modified desc", $top: top })}`;
   const cache = yield* Cache;
-  const fetch = Effect.map(cbsJson<ODataPage<V4DatasetRow>>(url), (j) =>
-    j.value.map((r): DescriptionHit => ({ id: r.Identifier, title: (r.Title ?? r.Identifier).trim(), modified: String(r.Modified).slice(0, 10) })),
+  const fetch = Effect.map(cbsRows<V4DatasetRow>(url), (rows) =>
+    rows.map((r): DescriptionHit => ({ id: r.Identifier, title: (r.Title ?? r.Identifier).trim(), modified: String(r.Modified).slice(0, 10) })),
   );
   return yield* cache.cached({ source: SOURCE_ID, key: `descriptions:${url}`, ttlSeconds: DAY_S }, fetch);
 });

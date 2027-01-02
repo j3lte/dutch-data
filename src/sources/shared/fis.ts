@@ -8,6 +8,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
+import { countIn } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
 import { parseWkt, representativePoint } from "../../lib/geo.ts";
@@ -141,7 +142,7 @@ const fetchChunk = Effect.fn("shared.fis.chunk")(function* <B>(c: FisCaller, gen
   const url = `${FIS}/${gen}/${type}`;
   const p = yield* page(c, gen, type, index * PAGE);
   if (!Array.isArray(p.Result)) return yield* drift(c, url, `no Result list for ${type}`);
-  const total = Math.min(num(p.TotalCount) ?? p.Result.length, MAX_PAGES * PAGE);
+  const total = Math.min(yield* countIn(num(p.TotalCount), url, c.source), MAX_PAGES * PAGE);
   if (total === 0) return yield* drift(c, url, `empty ${type} list`);
   const expected = Math.min(PAGE, total - index * PAGE);
   if (p.Result.length < expected) return yield* drift(c, url, `${type} page ${index + 1} held ${p.Result.length} of ${expected} records`);

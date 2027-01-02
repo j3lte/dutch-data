@@ -3,6 +3,7 @@
  * `bun run test:live overheid [name filter]`. dutch-data sends no API keys: a keyed API answers 401 with a hint.
  */
 import { UpstreamError } from "../../src/core/errors.ts";
+import { today } from "../../src/lib/dates.ts";
 import { inPoly, parseWkt } from "../../src/lib/geo.ts";
 import { wmsLinks, type CkanPackage } from "../../src/sources/overheid/access.ts";
 import { BRON_BY_ID } from "../../src/sources/overheid/bronnen.ts";
@@ -372,7 +373,7 @@ export const cases: LiveCase[] = [
         const r = obj(await callTool("overheid_query", { dataset, point: "52.0907,5.1214", ...(layer ? { layer } : {}) }));
         assert(r.type === "wms" && (!layer || r.laag === layer) && ("waarde" in r || "waarden" in r || "objecten" in r), `${naam}: ${JSON.stringify(r).slice(0, 300)}`);
         const record = (await callTool("overheid_ckan", { action: "package_show", params: `id=${dataset}` })) as CkanPackage;
-        const newer = wmsLinks(record).flatMap((l) => [l.naam, ...l.lagen]).filter((n) => isNewer(n, String(r.laag), new Date().getFullYear()));
+        const newer = wmsLinks(record).flatMap((l) => [l.naam, ...l.lagen]).filter((n) => isNewer(n, String(r.laag), Number(today().slice(0, 4))));
         assert(!newer.length, `${naam}: the record names a newer layer (${newer.join(", ")}) than the topic's "${String(r.laag)}": update KAART_ONDERWERPEN and the SKILL.md table`);
       }
     },

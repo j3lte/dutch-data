@@ -18,7 +18,7 @@ const feeds: Route = (u) => {
   if (u.pathname === "/reistijden_meetgegevens.xml.gz") return gz(fixtureXml("reistijden_data.xml"));
   return undefined;
 };
-const pdok: Route = (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ type: "woonplaats", weergavenaam: "Weesp", centroide_ll: "POINT(5.10 52.31)" }] } }) : undefined);
+const pdok: Route = (u) => (u.hostname === "api.pdok.nl" ? json({ response: { numFound: 1, docs: [{ type: "woonplaats", weergavenaam: "Weesp", centroide_ll: "POINT(5.10 52.31)" }] } }) : undefined);
 const routes: Route = (u, c) => feeds(u, c) ?? pdok(u, c);
 
 const run = source.commands?.get("travel-times")?.run;

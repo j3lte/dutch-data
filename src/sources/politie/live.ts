@@ -159,7 +159,7 @@ const scanCases = Effect.fn("politie.scanCases")(function* (x: ScanSpec, f: Case
     if (!offsets.length) break;
     const pages = yield* Effect.forEach(
       offsets,
-      (off) => papi<CasePage>(`v5/${x.kind}`, { ...x.p, types: x.type, maxnumberofitems: PAGE, offset: off }, { ttl: LIVE_TTL, staleSeconds: PERSON_STALE_S }),
+      (off) => papi<CasePage>(`v5/${x.kind}`, { ...x.p, types: x.type, maxnumberofitems: PAGE, offset: off }, { rows: "documenten", ttl: LIVE_TTL, staleSeconds: PERSON_STALE_S }),
       { concurrency: BATCH },
     );
     addPages(s, pages, f);
@@ -181,7 +181,8 @@ function casesResult(x: { kind: string; loc: Loc | undefined; p: Params; filteri
   const shown = s.items.slice(0, x.top);
   const out: Record<string, unknown> = { bron: `${PAPI}/v5/${kind}` };
   addNear(out, loc, p);
-  out.totaal = s.total ?? 0;
+  // nothing found is a 204 without a total: 0. Cases without their total: not known
+  out.totaal = s.total ?? (s.scanned ? null : 0);
   out.getoond = shown.length;
   if (filtering) out.gescand = s.scanned;
   out.items = shown;
@@ -283,7 +284,7 @@ export const nieuws = Effect.fn("politie.nieuws")(function* (o: NewsInput): PolF
   const items: Record<string, unknown>[] = [];
   // pages stop at iterator.last, which only the previous page tells: sequential (top ≤ 100 → ≤ 4 pages)
   for (let offset = 0; items.length < o.top; offset += PAGE) {
-    const j = yield* papi<NewsPage>("v4/nieuws", { ...p, query: o.query?.trim() || undefined, fromdate, todate, maxnumberofitems: PAGE, offset }, { ttl: LIVE_TTL });
+    const j = yield* papi<NewsPage>("v4/nieuws", { ...p, query: o.query?.trim() || undefined, fromdate, todate, maxnumberofitems: PAGE, offset }, { rows: "nieuwsberichten", ttl: LIVE_TTL });
     if (!j) break;
     for (const n of j.nieuwsberichten) items.push(newsItem(n, loc));
     if (j.iterator.last || !j.nieuwsberichten.length) break;
@@ -377,7 +378,7 @@ interface Bureau {
 
 export const bureaus = Effect.fn("politie.bureaus")(function* (location: string, radiusKm: number | undefined, top: number): PolFn<Record<string, unknown>> {
   const loc = yield* locate(location);
-  const j = yield* papi<{ politiebureaus?: Bureau[] }>("v4/politiebureaus", { lat: loc.lat, lon: loc.lon, radius: radius(radiusKm), maxnumberofitems: 10 }, { ttl: SLOW_TTL });
+  const j = yield* papi<{ politiebureaus?: Bureau[] }>("v4/politiebureaus", { lat: loc.lat, lon: loc.lon, radius: radius(radiusKm), maxnumberofitems: 10 }, { rows: "politiebureaus", ttl: SLOW_TTL });
   return bureausOut(loc, j?.politiebureaus ?? [], top);
 });
 

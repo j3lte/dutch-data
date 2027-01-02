@@ -11,6 +11,7 @@ import { FILE_READ, FILE_VALUES, PAGE, writeTable, type Tally } from "../../../s
 import { buildQuery, plan, planWithin, run, type Planned } from "../../../src/sources/cbs/query.ts";
 import type { Query, Row } from "../../../src/sources/cbs/types.ts";
 import type { FakeCode, FakeDim, FakeMeasure, FakeTable, Obs } from "../../fixtures/cbs/fake.ts";
+import { resetMidBody } from "../../support/broken-bodies.ts";
 import { drive, json, testSession, type Route, type TestSession } from "../../support/effect.ts";
 import { holds, latch, until } from "../../support/latch.ts";
 import { pagedCbs, type PagedOptions } from "../../support/paged-cbs.ts";
@@ -252,6 +253,21 @@ test("a page that fails half-way fails the whole", async () => {
   pages(SMALL, [[obs("GM0001", "M0"), obs("GM0002", "M0")], new Response("{}", { status: 400 })]);
   const [q, p] = await query("T");
   expect(await failure(write(q, p))).toBeInstanceOf(UpstreamError);
+});
+
+test.each(["v4", "v3"] as const)("a page in the middle whose connection breaks is asked again: every row once (%s)", async (backend) => {
+  const t = table("T", backend, 4, 3, 3);
+  serve(backend === "v3" ? { ...t, capAt: 5 } : t, { pageSize: 5 });
+  const [q, p] = await query("T");
+  const want = await go(write(q, p));
+  const asked = dataCalls().map((c) => c.url);
+  expect(asked.length).toBeGreaterThan(2);
+  const whole = route;
+  let seen = 0;
+  route = (url, call) => (url.href === asked[1] && seen++ === 0 ? resetMidBody() : whole(url, call));
+  const got = await go(write(q, p));
+  expect(got).toEqual(want);
+  expect(dataCalls().slice(asked.length).map((c) => c.url)).toEqual([asked[0], asked[1], ...asked.slice(1)] as string[]);
 });
 
 test("the next page is not asked before the rows of this one are written", async () => {

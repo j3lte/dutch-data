@@ -56,7 +56,7 @@ const FEATURES: Obj[] = [
 /** The Locatieserver: the test area for an area query, nothing else. */
 function pdok(u: URL): Response | undefined {
   if (u.host !== "api.pdok.nl") return undefined;
-  return json({ response: { docs: [{ type: "gemeente", weergavenaam: "Gemeente Test", geometrie_ll: AREA }] } });
+  return json({ response: { numFound: 1, docs: [{ type: "gemeente", weergavenaam: "Gemeente Test", geometrie_ll: AREA }] } });
 }
 
 function ogcRoute(features: Obj[] = FEATURES): Route {

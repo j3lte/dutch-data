@@ -27,8 +27,15 @@ export function ddapiSpec(path: string, body: unknown, timeoutMs = 30_000): Requ
   };
 }
 
-function hasLocations(c: { LocatieLijst?: unknown } | null): boolean {
-  return Array.isArray(c?.LocatieLijst) && c.LocatieLijst.length > 0;
+/** The locations, what can be measured, and which location measures what. */
+const CATALOG_LISTS = ["LocatieLijst", "AquoMetadataLijst", "AquoMetadataLocatieLijst"] as const;
+type RawLists = Partial<Record<(typeof CATALOG_LISTS)[number], unknown>>;
+
+function isCatalog(c: RawLists | null): boolean {
+  return CATALOG_LISTS.every((k) => {
+    const list = c?.[k];
+    return Array.isArray(list) && list.length > 0;
+  });
 }
 
 function storedLocations(v: unknown): boolean {
@@ -39,9 +46,9 @@ function storedLocations(v: unknown): boolean {
 const fetchLocations = Effect.fn("rws.fetchLocations")(function* (): Effect.fn.Return<RwsLocation[], UpstreamError | SourceUnavailable, Upstream> {
   const up = yield* Upstream;
   const spec = ddapiSpec("/METADATASERVICES/OphalenCatalogus", CATALOG_BODY, 60_000);
-  const raw = yield* up.json<{ LocatieLijst?: unknown }>(spec);
+  const raw = yield* up.json<RawLists | null>(spec);
   // a refusal is no catalog: failing here keeps an empty list out of the store and the memo
-  if (!hasLocations(raw)) return yield* new UpstreamError({ source: "rws", status: 200, message: "DD-API catalog without locations", url: spec.url, reason: "refused" });
+  if (!isCatalog(raw)) return yield* new UpstreamError({ source: "rws", status: 200, message: "DD-API catalog without locations", url: spec.url, reason: "refused" });
   return parseLocations(raw);
 });
 
@@ -84,9 +91,10 @@ function refusal(body: string): string {
  * (e.g. "Locatie 'x' niet gevonden …", "De startdatum mag niet na de einddatum zijn …"), which is about the input.
  */
 export function ddapiAnswer(status: number, body: string, url: string): unknown {
-  if (status === 204 || body === "") return NO_DATA;
+  // before the empty body: the text of a refusal that broke off is "" too
   if (status === 400)
     throw inputError(`the DD-API refused the request: ${refusal(body) || "no reason given"}`, "Check the location code with rws_locations, the grootheid and the period (van before tot).");
+  if (status === 204 || body === "") return NO_DATA;
   try {
     return JSON.parse(body) as unknown;
   } catch {

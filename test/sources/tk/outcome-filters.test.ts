@@ -35,7 +35,7 @@ describe("tk_motions outcome", () => {
 
 describe("tk_success_rate", () => {
   test("says that an outcome means ever voted so", async () => {
-    mock(() => json({ value: [] }));
+    mock(() => json({ "@odata.count": 0, value: [] }));
     const r = (await call("tk_success_rate", { since: "2026-01-01" })) as { noot: string };
     expect(r.noot).toContain("ooit");
   });
@@ -63,7 +63,7 @@ describe("removed rows in lambdas", () => {
     ["tk_ranking", { since: "2026-01-01" }, "ZaakActor", "Zaak/Verwijderd eq false"],
     ["tk_success_rate", { since: "2026-01-01" }, "ZaakActor", "Zaak/Verwijderd eq false"],
   ])("%s %o", async (tool, input, entity, clause) => {
-    const calls = mock(() => json({ value: [] }));
+    const calls = mock(() => json({ "@odata.count": 0, value: [] }));
     await call(tool, input).catch(() => undefined);
     expect(filterOf(calls, entity)).toContain(clause);
   });
@@ -73,13 +73,13 @@ describe("withdrawn questions", () => {
   const INTREKKING = "Mededeling (intrekking schriftelijke vragen)";
 
   test("open: true leaves them out", async () => {
-    const calls = mock(() => json({ value: [] }));
+    const calls = mock(() => json({ "@odata.count": 0, value: [] }));
     await call("tk_questions", { open: true });
     expect(filterOf(calls, "Zaak")).toContain(`d/Soort eq '${INTREKKING}'`);
   });
 
   test("listed otherwise, they are marked and do not age", async () => {
-    mock(() => json({ value: [{ Nummer: "2026Z1", Datum: "2026-01-05T00:00:00+01:00", Document: [{ Soort: INTREKKING }] }] }));
+    mock(() => json({ "@odata.count": 1, value: [{ Nummer: "2026Z1", Datum: "2026-01-05T00:00:00+01:00", Document: [{ Soort: INTREKKING }] }] }));
     const r = (await call("tk_questions", {})) as { items: { beantwoord: unknown; dagenOpen: unknown }[] };
     expect(r.items[0]).toMatchObject({ beantwoord: "ingetrokken", dagenOpen: null });
   });

@@ -39,7 +39,7 @@ import { Memo } from "../../core/memo.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { type IndexDb, type IndexState, indexDb } from "./index-db.ts";
 import { type ChildTask, spawnIndexChild } from "./spawn.ts";
-import { isSruBody, parseRecords, SOURCE, sruDiagnostic, sruUrl, THROTTLE } from "./sru.ts";
+import { parseRecords, refusal, SOURCE, sruUrl, THROTTLE } from "./sru.ts";
 
 export type IndexNote = "ready" | "building" | "disabled" | "unavailable";
 /** "unavailable": the index file cannot be opened or written (CACHE_DISABLED, unusable CACHE_DIR); nothing ran. */
@@ -120,11 +120,8 @@ const fetchPage = Effect.fn("wetten.indexPage")(function* (cql: string, start: n
   const url = sruUrl(cql, start, PAGE);
   // not cached: the pages are only read once, and 70 MB would crowd out the cache
   const body = yield* (yield* Upstream).text({ source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/xml" }, timeoutMs: PAGE_TIMEOUT_MS, maxBytes: PAGE_MAX_BYTES });
-  if (!isSruBody(body)) {
-    const diag = sruDiagnostic(body);
-    return yield* new UpstreamError({ source: SOURCE, status: 200, message: diag ? `SRU weigert de zoekopdracht: ${diag}` : "Geen SRU-antwoord van de zoekservice", url, reason: "status" });
-  }
-  return parseRecords(body);
+  const refused = refusal(url, body);
+  return refused ? yield* refused : parseRecords(body);
 });
 
 /** The next start record, or undefined after the last page; aborts on a page sequence that cannot be complete. */

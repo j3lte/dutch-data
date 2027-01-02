@@ -5,12 +5,13 @@
 import { Effect } from "effect";
 import { Cache, type CacheRoute } from "../../core/cache/cache.ts";
 import { inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
+import { isMalformed } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
+import { qs, type RawRow } from "../../lib/odata.ts";
 import { slug } from "../../lib/text.ts";
 import { findTable } from "./catalog.ts";
-import { CBS, cbsJson, SOURCE_ID, V3_DERDEN, V4, v4All, type CbsError } from "./http.ts";
+import { CBS, cbsJson, cbsRows, SOURCE_ID, V3_DERDEN, V4, v4All, type CbsError } from "./http.ts";
 import { v3Fetch } from "./v3.ts";
 import type { CatEntry, Code, CodeList, Dim, Group, Loaded, Measure, Meta } from "./types.ts";
 
@@ -130,16 +131,14 @@ interface V4Group {
 
 /** Core's wording for a server that says it will not run the query (odata.ts `NOT_SUPPORTED`; src/core stays untouched). */
 const NOT_SUPPORTED = /not (allowed|supported|valid)/i;
-/** Core's refusal of a body that is not JSON (an HTML maintenance page): the server may be fine on the next try. */
-const INVALID_JSON = /^invalid JSON from /;
 
 /**
  * A definitive answer: the server says no (a 4xx other than 408/429, or a 500 that calls the query unsupported) or we
- * refused the request. Nothing a retry would change. A body that is not JSON is not definitive.
+ * refused the request. Nothing a retry would change. A body that is no answer (`isMalformed`) is not definitive.
  */
 function definitive(e: CbsError): boolean {
   if (!(e instanceof UpstreamError)) return false;
-  if (e.reason === "refused") return !INVALID_JSON.test(e.message);
+  if (e.reason === "refused") return !isMalformed(e);
   if (e.reason !== "status") return false;
   if (e.status === 500) return NOT_SUPPORTED.test(e.message);
   return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
@@ -164,13 +163,13 @@ const metaV4 = Effect.fn("cbs.metaV4")(function* (e: CatEntry): Effect.fn.Return
   const [props, dims, mcodes, mgroups] = yield* Effect.all(
     [
       cbsJson<V4Properties>(`${b}/Properties${qs({ $select: PROPERTIES_SELECT })}`),
-      cbsJson<ODataPage<V4Dimension>>(`${b}/Dimensions`),
-      cbsJson<ODataPage<V4MeasureCode>>(`${b}/MeasureCodes${qs({ $select: "Identifier,Title,Unit,Decimals,DataType,MeasureGroupId,PresentationType" })}`),
-      optional(cbsJson<ODataPage<V4Group>>(`${b}/MeasureGroups${qs({ $select: "Id,Title,ParentId" })}`), { value: [] }),
+      cbsRows<V4Dimension>(`${b}/Dimensions`),
+      cbsRows<V4MeasureCode>(`${b}/MeasureCodes${qs({ $select: "Identifier,Title,Unit,Decimals,DataType,MeasureGroupId,PresentationType" })}`),
+      optional(cbsRows<V4Group>(`${b}/MeasureGroups${qs({ $select: "Id,Title,ParentId" })}`), []),
     ],
     { concurrency: 4 },
   );
-  const meta = v4Meta(e, props, { dims: dims.value, mcodes: mcodes.value, mgroups: mgroups.value.value });
+  const meta = v4Meta(e, props, { dims, mcodes, mgroups: mgroups.value });
   if (mgroups.partial) meta.partial = true;
   return meta;
 });
@@ -262,11 +261,11 @@ export interface V3DataProperty {
 const metaV3 = Effect.fn("cbs.metaV3")(function* (e: CatEntry): Effect.fn.Return<Meta, CbsError, Upstream> {
   const p = `${e.host}/ODataApi/OData/${e.id}`;
   const [info, props] = yield* Effect.all(
-    [cbsJson<ODataPage<V3TableInfo>>(`${p}/TableInfos?$format=json`), cbsJson<ODataPage<V3DataProperty>>(`${p}/DataProperties?$format=json`)],
+    [cbsRows<V3TableInfo>(`${p}/TableInfos?$format=json`), cbsRows<V3DataProperty>(`${p}/DataProperties?$format=json`)],
     { concurrency: "unbounded" },
   );
-  const ti: V3TableInfo = info.value[0] ?? {};
-  const { dims, topics } = v3Properties(props.value);
+  const ti: V3TableInfo = info[0] ?? {};
+  const { dims, topics } = v3Properties(props);
   const meta: Meta = {
     id: e.id,
     backend: "v3",
@@ -391,7 +390,7 @@ function v3Select(d: Dim): string {
 
 /** The table's CategoryGroups (all dimensions), one cached entry: a table with five dimensions asks once, not five times. */
 function groupsV3(meta: Meta): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
-  const fetch = Effect.map(cbsJson<ODataPage<RawRow>>(`${meta.host}/ODataApi/OData/${meta.id}/CategoryGroups?$format=json`), (p) => ({ stamp: meta.stamp, rows: p.value }));
+  const fetch = Effect.map(cbsRows(`${meta.host}/ODataApi/OData/${meta.id}/CategoryGroups?$format=json`), (rows) => ({ stamp: meta.stamp, rows }));
   // a failure propagates out of the cached effect: nothing is stored, the caller classifies it. So a definitive failure
   // (404) is not stored under groups:v3: either: each dimension's cold code-list load asks once more, and then the
   // code lists themselves are stored.
@@ -407,7 +406,7 @@ const codesV3 = Effect.fn("cbs.codesV3")(function* (meta: Meta, d: Dim): Effect.
     [
       v3Fetch<RawRow>(`${api}/${d.id}${qs({ $select: v3Select(d), $format: "json" })}`, CBS),
       optional(groupsV3(meta), []),
-      abolished(d, Effect.map(cbsJson<ODataPage<RawRow>>(`${api}/${d.id}${qs({ $filter: ABOLISHED_FILTER, $select: "Key", $format: "json" })}`), (p) => p.value), "Key"),
+      abolished(d, cbsRows(`${api}/${d.id}${qs({ $filter: ABOLISHED_FILTER, $select: "Key", $format: "json" })}`), "Key"),
     ],
     { concurrency: "unbounded" },
   );
@@ -442,7 +441,7 @@ export function getDescription(meta: Meta): Effect.Effect<string, CbsError, Upst
   const fetch: Effect.Effect<string, CbsError, Upstream> =
     meta.backend === "v4"
       ? Effect.map(cbsJson<V4Properties>(`${v4Base(meta)}/Properties${qs({ $select: "LongDescription" })}`), (p) => p.LongDescription ?? "")
-      : Effect.map(cbsJson<ODataPage<V3TableInfo>>(`${meta.host}/ODataApi/OData/${meta.id}/TableInfos?$format=json`), (p) => p.value[0]?.Description ?? "");
+      : Effect.map(cbsRows<V3TableInfo>(`${meta.host}/ODataApi/OData/${meta.id}/TableInfos?$format=json`), (rows) => rows[0]?.Description ?? "");
   const stored = cachedMeta<{ stamp: string; text: string }, CbsError, Upstream>(
     `toelichting:${meta.backend}:${meta.id}`,
     (v) => v.stamp === meta.stamp,

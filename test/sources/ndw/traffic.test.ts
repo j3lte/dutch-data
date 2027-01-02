@@ -29,9 +29,9 @@ const vild: Route = (u) => {
 const GELDERLAND = "POLYGON((5.5 51.8,6.0 51.8,6.0 52.2,5.5 52.2,5.5 51.8))";
 const pdok: Route = (u) => {
   if (u.hostname !== "api.pdok.nl") return undefined;
-  if (u.searchParams.get("fl")?.includes("geometrie_ll")) return json({ response: { docs: [{ type: "provincie", weergavenaam: u.searchParams.get("q")?.includes("Fryslân") ? "Fryslân" : "Gelderland", geometrie_ll: GELDERLAND }] } });
+  if (u.searchParams.get("fl")?.includes("geometrie_ll")) return json({ response: { numFound: 1, docs: [{ type: "provincie", weergavenaam: u.searchParams.get("q")?.includes("Fryslân") ? "Fryslân" : "Gelderland", geometrie_ll: GELDERLAND }] } });
   // 's-Hertogenbosch: the A2/A59 jam at 51.7138, 5.3406 is ~4 km away
-  return json({ response: { docs: [{ type: "woonplaats", weergavenaam: "'s-Hertogenbosch", centroide_ll: "POINT(5.30 51.69)" }] } });
+  return json({ response: { numFound: 1, docs: [{ type: "woonplaats", weergavenaam: "'s-Hertogenbosch", centroide_ll: "POINT(5.30 51.69)" }] } });
 };
 
 const routes: Route = (u, c) => feeds()(u, c) ?? vild(u, c) ?? pdok(u, c);
@@ -171,7 +171,7 @@ const AREAS: Record<string, string> = {
 const provinces: Route = (u) => {
   if (u.hostname !== "api.pdok.nl" || !u.searchParams.get("fl")?.includes("geometrie_ll")) return undefined;
   const q = u.searchParams.get("q") ?? "";
-  return json({ response: { docs: [{ type: "provincie", weergavenaam: q, geometrie_ll: AREAS[q] ?? "POLYGON((3.0 50.0,3.1 50.0,3.1 50.1,3.0 50.1,3.0 50.0))" }] } });
+  return json({ response: { numFound: 1, docs: [{ type: "provincie", weergavenaam: q, geometrie_ll: AREAS[q] ?? "POLYGON((3.0 50.0,3.1 50.0,3.1 50.1,3.0 50.1,3.0 50.0))" }] } });
 };
 
 const BIG = bigFeed();

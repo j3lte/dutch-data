@@ -9,7 +9,8 @@
 import { Effect } from "effect";
 import type { SourceUnavailable } from "../errors.ts";
 import { UpstreamError } from "../errors.ts";
-import { odataMessage } from "../../lib/odata.ts";
+import { odataMessage, type ODataPage } from "../../lib/odata.ts";
+import { lacking, NO_ROWS, rowsIn } from "./count.ts";
 import { INVALID_JSON, Upstream, type RequestSpec } from "./upstream.ts";
 
 const NOT_SUPPORTED = /not (allowed|supported|valid)/i;
@@ -39,13 +40,10 @@ export interface ODataSpec<E = never> extends Pick<RequestSpec, "timeoutMs" | "m
 
 type Errors = UpstreamError | SourceUnavailable;
 
-/** A page as `followNextLinks` reads it (`value` may be missing on an empty page). */
-export interface PageLike<T> {
-  value?: T[];
-  "@odata.nextLink"?: string;
-  "odata.nextLink"?: string;
-  "@odata.count"?: number;
-}
+/** How the message of an answer without any data starts. */
+const NO_DATA = "no data";
+/** How the message of an error in a body with status 200 starts. */
+const ERROR_IN_ANSWER = "error in the answer from";
 
 export interface Followed<T> {
   rows: T[];
@@ -86,27 +84,27 @@ export function parse<T>(body: string, url: string, source: string, status: numb
   }
 }
 
-/** An error body for the message: unreadable bodies count as empty, but a spent deadline stays a deadline. */
-function errorBody(read: Effect.Effect<string, UpstreamError>): Effect.Effect<string, UpstreamError> {
-  return read.pipe(Effect.catchIf((e) => e.reason !== "deadline", () => Effect.succeed("")));
+/** A reply with status 200 that is no answer: not JSON, an error, nothing at all, or a page without its rows. The next try may be fine. */
+export function isMalformed(e: unknown): boolean {
+  return e instanceof UpstreamError && e.reason === "refused" && [INVALID_JSON, NO_DATA, NO_ROWS, ERROR_IN_ANSWER].some((start) => e.message.startsWith(start));
 }
 
-/**
- * GET JSON. OData errors (400/404/…) come back with the server's message and the decoded URL, so a caller can fix
- * its filter. A 500 the caller's `refuse` recognises fails as its error (no retries); any other 500 is retried
- * unless the server says the query is not supported (some servers send bad syntax as a 500 too).
- */
-export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<T, Errors | E, Upstream> {
+/** The body of a 200, or a refusal when it holds an error: a server that fails while it answers can send one in place of rows or after them. */
+function withoutError<T>(body: T, url: string, source: string): Effect.Effect<T, UpstreamError> {
+  const { error, "odata.error": v3 } = Object(body) as { error?: unknown; "odata.error"?: unknown };
+  const found = error ?? v3;
+  if (found === undefined || found === null) return Effect.succeed(body);
+  const said = typeof found === "string" ? found : odataMessage(JSON.stringify({ error, "odata.error": v3 }));
+  const message = `${ERROR_IN_ANSWER} ${new URL(url).host}: ${said}`;
+  return Effect.fail(new UpstreamError({ source, status: 200, message, url, reason: "refused" }));
+}
+
+const askJson = Effect.fn("core.askJson")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<T, Errors | E, Upstream> {
   const up = yield* Upstream;
   const spec: RequestSpec = { source: o.source, url, headers: o.headers ?? HEADERS, ...tuning(o) };
-  const got = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const res = yield* up.request({ ...spec, allowStatus: ERROR_BODY_STATUS });
-      if (res.status >= 200 && res.status < 300) return { _tag: "ok" as const, value: yield* parse<T>(yield* up.read(res, spec), url, o.source, res.status) };
-      return { _tag: "error" as const, status: res.status, body: yield* errorBody(up.read(res, spec)) };
-    }),
-  );
-  if (got._tag === "ok") return got.value;
+  // `reply` gives the body of an error, and asks again for a 2xx body that breaks off, as `Upstream.json` does
+  const got = yield* up.reply({ ...spec, allowStatus: ERROR_BODY_STATUS });
+  if (got.status >= 200 && got.status < 300) return yield* parse<T>(got.body, url, o.source, got.status);
   const message = odataMessage(got.body);
   if (got.status === 400) {
     const mapped = o.badRequest?.(got.body, message);
@@ -117,14 +115,46 @@ export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: s
     if (refused !== undefined) return yield* Effect.fail(refused);
     // other 500s: retried by Upstream's own policy (this time without reading the body ourselves); the first 500 was
     // inconclusive for the cutoff, this exchange is the one it counts. A follow-up the deadline cuts counts nothing,
-    // so the 500 is counted here: else an outage under tight deadlines would never open the cutoff.
+    // so the 500 is counted here: else an outage under tight deadlines would never open the cutoff. Tries that a
+    // broken body took before the 500 are not given again.
     if (!NOT_SUPPORTED.test(message)) {
       const error = new UpstreamError({ source: o.source, status: got.status, message, url, reason: "status" });
-      return yield* up.json<T>(spec).pipe(Effect.tapError((e) => (e instanceof UpstreamError && e.reason === "deadline" ? up.count(spec, error) : Effect.void)));
+      return yield* up.json<T>({ ...spec, retries: got.retriesLeft }).pipe(Effect.tapError((e) => (e instanceof UpstreamError && e.reason === "deadline" ? up.count(spec, error) : Effect.void)));
     }
   }
   const detail = `${message} (GET ${shortUrl(url)})`;
   return yield* Effect.fail(new UpstreamError({ source: o.source, status: got.status, message: detail, url, reason: "status" }));
+});
+
+/** The body of an answer that holds no error. */
+function askAnswer<T, E>(url: string, o: ODataSpec<E>): Effect.Effect<T, Errors | E, Upstream> {
+  return Effect.flatMap(askJson<T, E>(url, o), (body) => withoutError(body, url, o.source));
+}
+
+/** `null`, `{}`, or an object with nothing but the address of its description (v4 and v3). An empty list is an answer: none. */
+function isEmpty(body: unknown): boolean {
+  return body === null || (typeof body === "object" && !Array.isArray(body) && Object.keys(body).every((k) => k === "@odata.context" || k === "odata.metadata"));
+}
+
+/**
+ * GET JSON. OData errors (400/404/…) come back with the server's message and the decoded URL, so a caller can fix
+ * its filter. A 500 the caller's `refuse` recognises fails as its error (no retries); any other 500 is retried
+ * unless the server says the query is not supported (some servers send bad syntax as a 500 too). An error in a body
+ * with status 200 is a refusal, as a body that is not JSON is, and one that holds nothing (`null`, `{}`).
+ */
+export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<T, Errors | E, Upstream> {
+  const body = yield* askAnswer<T, E>(url, o);
+  return isEmpty(body) ? yield* lacking(NO_DATA, url, o.source) : body;
+});
+
+/**
+ * GET one page of a collection. A body without a `value` list is a refusal: taken for an empty page it would end an
+ * answer early without a word. The servers send `"value":[]` for an empty page (tk, CBS v3 and v4, dataderden; asked
+ * 2027-01-02).
+ */
+export const getPage = Effect.fn("core.getPage")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<ODataPage<T>, Errors | E, Upstream> {
+  const page = yield* askAnswer<ODataPage<T> | null, E>(url, o);
+  return { ...page, value: yield* rowsIn(page?.value, url, o.source) };
 });
 
 /**
@@ -142,9 +172,9 @@ export const followNextLinks = Effect.fn("core.followNextLinks")(function* <T, E
   let count: number | undefined;
   let url = first;
   for (let pages = 0; url !== undefined && rows.length < o.max && pages < maxPages; pages++) {
-    const page: PageLike<T> = yield* getJson<PageLike<T>, E>(url, o);
+    const page: ODataPage<T> = yield* getPage<T, E>(url, o);
     count ??= page["@odata.count"];
-    for (const r of page.value ?? []) rows.push(r);
+    for (const r of page.value) rows.push(r);
     url = page["@odata.nextLink"] ?? page["odata.nextLink"];
   }
   const res: Followed<T> = { rows };

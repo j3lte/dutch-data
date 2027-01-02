@@ -1,6 +1,7 @@
 // overheid_query `point`: one value of a WMS map layer at one place. Offline.
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
+import { TestClock } from "effect/testing";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { HostResolver } from "../../../src/core/http/public-url.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
@@ -8,7 +9,7 @@ import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
 import type { ToolDef } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/overheid/index.ts";
 import { PDOK_INDEX_URL } from "../../../src/sources/overheid/pdok-index.ts";
-import { json, runTest, text, world, type Route } from "../../support/effect.ts";
+import { json, runDriven, runTest, text, world, type Route } from "../../support/effect.ts";
 import { nested } from "../../support/nested.ts";
 import { INDEX_BODY } from "./pdok-fixture.ts";
 
@@ -60,6 +61,8 @@ interface Fakes {
   info?: unknown;
   geocode?: Obj;
   hits?: Obj[];
+  /** The time of the call; the real one when absent. */
+  now?: string;
 }
 
 function routes(f: Fakes): Route {
@@ -82,13 +85,13 @@ function routes(f: Fakes): Route {
 const tool = source.tools.find((t) => t.name === "overheid_query") as ToolDef;
 
 function outcome(input: Obj, f: Fakes = {}, name: ToolDef = tool): Promise<ToolOutcome> {
-  return runTest(
-    runTool(name, input, { decode: true, deadline: false, format: "json" }).pipe(
-      Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), backoffMs: 1 }),
-      Effect.provideService(HostResolver, async (host: string) => [{ address: host.startsWith("intern.") ? "10.0.0.5" : PUBLIC_IP, family: 4 }]),
-    ),
-    { route: routes(f) },
+  const call = runTool(name, input, { decode: true, deadline: false, format: "json" }).pipe(
+    Effect.provideService(UpstreamSettings, { ...UpstreamSettings.defaultValue(), backoffMs: 1 }),
+    Effect.provideService(HostResolver, async (host: string) => [{ address: host.startsWith("intern.") ? "10.0.0.5" : PUBLIC_IP, family: 4 }]),
   );
+  if (f.now === undefined) return runTest(call, { route: routes(f) });
+  // set inside the drive, which starts at the real time
+  return runDriven(Effect.andThen(TestClock.setTime(Date.parse(f.now)), call), { route: routes(f) });
 }
 
 async function answer(input: Obj, f: Fakes = {}): Promise<Obj> {
@@ -563,6 +566,36 @@ describe("the description belongs to the layer that was read", () => {
     const r = await answer(at(), { record: rec("Een mooie titel"), caps: drawn });
     expect(r.laag).toBe("heat_2020");
     expect(lets(r).includes("titel en datum zijn van de dataset als geheel")).toBe(said);
+  });
+});
+
+describe("the turn of the year, in Amsterdam", () => {
+  const DAYS = { "31 December": "2026-12-31T22:30:00Z", "1 January": "2026-12-31T23:30:00Z" };
+  const own = (name: string, queryable = true): LayerDef => ({ name, queryable, abstract: "Geluid." });
+  const here = (...names: string[]) => names.map((n) => res(n, "WMS", WMS));
+  const NONE = "no note";
+  const VERSION = "een andere versie";
+  const DATASET = "van de dataset als geheel";
+
+  // [case, layer read, layers of the service, resources of the record, note in December, note in January]
+  test.each<[string, string, LayerDef[], Obj[], string, string]>([
+    ["the map of the old year, alone", "noise_2026", [own("noise_2026")], here("noise_2026"), NONE, NONE],
+    ["beside an older one", "noise_2026", [own("noise_2026"), own("noise_2025")], here("noise_2026", "noise_2025"), NONE, NONE],
+    ["with an older one on another service", "noise_2026", [own("noise_2026")], [...here("noise_2026"), res("noise_2025", "WMS", OTHER)], NONE, NONE],
+    ["with an older one on a service that is gone", "noise_2026", [own("noise_2026")], [...here("noise_2026"), res("x", "WMS", "https://geodata.nationaalgeoregister.nl/x/wms?layers=noise_2025")], NONE, NONE],
+    ["of a record that names no layer", "noise_2026", [own("noise_2026"), own("noise_2025", false)], here("Een mooie titel"), NONE, NONE],
+    ["an older map beside that of the old year", "noise_2025", [own("noise_2026"), own("noise_2025")], here("noise_2026", "noise_2025"), VERSION, VERSION],
+    ["the map of the old year, when that of the new year is there", "noise_2026", [own("noise_2026"), own("noise_2027")], here("noise_2026", "noise_2027"), VERSION, VERSION],
+    // what does change: a year to come is a scenario, and that of this year is a version
+    ["the map of the new year", "noise_2027", [own("noise_2026"), own("noise_2027")], here("noise_2026", "noise_2027"), VERSION, NONE],
+    ["a map of the new year that is only drawn", "noise_2026", [own("noise_2026"), own("noise_2027", false)], here("Een mooie titel"), NONE, DATASET],
+  ])("%s", async (_case, layer, layers, resources, december, january) => {
+    const noteOn = async (now: string) => {
+      const r = await answer(at({ layer, resource: "1" }), { record: record(resources), caps: { "maps.example.nl": caps(layers) }, now });
+      expect(r).toMatchObject({ laag: layer, titel: "Een kaart" });
+      return [VERSION, DATASET].find((n) => lets(r).includes(n)) ?? NONE;
+    };
+    expect([await noteOn(DAYS["31 December"]), await noteOn(DAYS["1 January"])]).toEqual([december, january]);
   });
 });
 

@@ -68,7 +68,7 @@ describe("bodemPlace", () => {
   });
 
   test("an address goes through the Locatieserver", async () => {
-    const found = { response: { docs: [{ type: "adres", weergavenaam: "Domplein 29, 3512JE Utrecht", centroide_ll: "POINT(5.12141 52.09073)", id: "adr-1", score: 12 }] } };
+    const found = { response: { numFound: 1, docs: [{ type: "adres", weergavenaam: "Domplein 29, 3512JE Utrecht", centroide_ll: "POINT(5.12141 52.09073)", id: "adr-1", score: 12 }] } };
     const route: Route = (u, init) => (u.pathname.includes("locatieserver") ? json(found) : maps(RN_LAYERS)(u, init));
     const r = await runTest(bodemPlace({ locatie: "Domplein 29, Utrecht" }), { route });
     expect(r.locatie).toBe("Domplein 29, 3512JE Utrecht");

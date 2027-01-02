@@ -2,9 +2,10 @@
 // and paging caps that tk had with its own GET, so moving onto core changes none of them.
 import { describe, expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
+import { Cache } from "../../../src/core/cache/cache.ts";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { Upstream, type RequestSpec } from "../../../src/core/http/upstream.ts";
-import { applyPages, list, MAX_APPLY_PAGES, one } from "../../../src/sources/tk/odata.ts";
+import { applyPages, count, list, MAX_APPLY_PAGES, one } from "../../../src/sources/tk/odata.ts";
 import { json, text } from "../../support/effect.ts";
 import { allowNonV5Names, h, mock, run, useSession } from "./harness.ts";
 
@@ -116,6 +117,15 @@ describe("requests and paging", () => {
     expect(calls[0]?.headers.accept).toBe("application/json;odata.metadata=none");
   });
 
+  test("a count is not read from the page that an older version stored under the URL", async () => {
+    const calls = mock(() => json({ value: [], "@odata.count": 7 }));
+    expect(await run(count("Zaak"))).toBe(7);
+    const key = calls[0]?.url as string;
+    await run(Effect.flatMap(Cache, (c) => c.cached({ source: "tk", key, ttlSeconds: 600 }, Effect.succeed({ value: [], "@odata.count": 3 }))));
+    expect(await run(count("Zaak", undefined, 600))).toBe(7);
+    expect(calls).toHaveLength(2);
+  });
+
   test("a list follows nextLink, keeps the last page whole, reports the count of the first page that has one", async () => {
     mock((url) => {
       const t = Number(url.searchParams.get("$skiptoken") ?? 0);
@@ -140,9 +150,9 @@ describe("requests and paging", () => {
     const specs: RequestSpec[] = [];
     const spy = Effect.updateService(Upstream, (up) => ({
       ...up,
-      request: (spec: RequestSpec) => {
+      reply: (spec: RequestSpec) => {
         specs.push(spec);
-        return up.request(spec);
+        return up.reply(spec);
       },
     }));
     await run(Effect.all([one("Zaak"), list("Zaak", {}, 25), applyPages("Zaak", { $apply: "groupby((Soort))" })]).pipe(spy));

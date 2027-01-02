@@ -131,9 +131,12 @@ describe("ArcGIS without an object id", () => {
   });
 });
 
-test("ArcGIS: a failing count keeps the rows that were read", async () => {
+test.each([
+  ["a failing count", { error: { code: 400, message: "no" } }],
+  ["an answer without the count", {}],
+])("ArcGIS: %s keeps the rows that were read", async (_name, body) => {
   const rows = silent(5000, 30);
-  const route: Route = (u, call) => (u.searchParams.get("returnCountOnly") ? json({ error: { code: 400, message: "no" } }) : rows(u, call));
+  const route: Route = (u, call) => (u.searchParams.get("returnCountOnly") ? json(body) : rows(u, call));
   const r = await runTest(arcgis(LAYER, { filters: [], limit: 100 }), { route });
   expect(r.rijen).toHaveLength(30);
   expect(r.meer).toBe(true);

@@ -12,7 +12,7 @@ import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { day } from "../../lib/dates.ts";
-import { cachedFor, CONCURRENCY, getOrsJson, ORS_PAGE_MAX, ORS_TTL, SCAN_MAX, type RechtspraakError } from "./client.ts";
+import { cachedFor, CONCURRENCY, getOrsList, ORS_PAGE_MAX, ORS_TTL, SCAN_MAX, type RechtspraakError } from "./client.ts";
 import { splitTitle } from "./search.ts";
 import { normQuotes } from "../../lib/text.ts";
 
@@ -83,11 +83,6 @@ export interface OrsVerdict {
   issued?: string | null;
 }
 
-interface OrsList<T> {
-  count: number;
-  data?: T[] | null;
-}
-
 function functie(d: OrsDetail): Functie {
   return {
     functie: d.function || null,
@@ -150,13 +145,13 @@ export function zoekRechters(q: string, o: { alle?: boolean; max?: number; vanaf
   const p = new URLSearchParams({ q, limit: String(Math.min(o.max ?? 20, ORS_PAGE_MAX)), offset: String(o.vanaf ?? 0) });
   if (o.alle) p.set("former_judges", "true");
   const path = `person?${p}`;
-  const fetch = Effect.map(getOrsJson<OrsList<OrsPerson>>(path), (j) => ({ totaal: Number(j.count), rechters: (j.data ?? []).map(parseRechter) }));
+  const fetch = Effect.map(getOrsList<OrsPerson>(path), (j) => ({ totaal: j.count, rechters: j.data.map(parseRechter) }));
   return cachedFor(`ors:${path}`, ORS_TTL, fetch);
 }
 
 function verdictPage(id: string, limit: number, offset: number): OrsEffect<{ count: number; rows: RechterUitspraak[] }> {
   const path = `person/${encodeURIComponent(id)}/verdicts?limit=${limit}&offset=${offset}`;
-  const fetch = Effect.map(getOrsJson<OrsList<OrsVerdict>>(path), (j) => ({ count: Number(j.count), rows: (j.data ?? []).map(parseRechterUitspraak) }));
+  const fetch = Effect.map(getOrsList<OrsVerdict>(path), (j) => ({ count: j.count, rows: j.data.map(parseRechterUitspraak) }));
   return cachedFor(`ors:${path}`, ORS_TTL, fetch);
 }
 

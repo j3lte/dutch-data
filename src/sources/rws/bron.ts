@@ -7,9 +7,12 @@
  */
 import { Effect } from "effect";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { countIn, holds, rowsIn } from "../../core/http/count.ts";
+import { parse } from "../../core/http/odata.ts";
 import { type RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { qs } from "../../lib/odata.ts";
 import { sqlString } from "../../lib/sql.ts";
+import { nameKey } from "../../lib/text.ts";
 import { serviceException } from "../../lib/wms.ts";
 import { LOC } from "../shared/pdok.ts";
 import { normalise } from "./catalog.ts";
@@ -101,6 +104,8 @@ function wfsSpec(params: Record<string, string | number | undefined>): RequestSp
 
 const EXCEPTION = /<ows:ExceptionText>([^<]*)</;
 const MATCHED = /numberMatched="(\d+)"/;
+/** GeoJSON with its list of features, which is an empty one when nothing matched. */
+const FEATURES = /^\{[^]*?"features"\s*:\s*\[/;
 
 function wfsFailure(url: string, body: string): UpstreamError | undefined {
   const m = EXCEPTION.exec(body);
@@ -112,21 +117,16 @@ export const accidentHits = Effect.fn("rws.accidentHits")(function* (typeName: s
   const body = yield* (yield* Upstream).text({ ...spec, cache: { key: `hits:${spec.url}`, ttlSeconds: DAY_S, valid: (b) => MATCHED.test(b) } });
   const failed = wfsFailure(spec.url, body);
   if (failed) return yield* failed;
-  const n = MATCHED.exec(body)?.[1];
-  if (n === undefined) return yield* new UpstreamError({ source: "rws", status: 200, message: "BRON WFS: no numberMatched in the answer", url: spec.url, reason: "status" });
-  return Number(n);
+  return yield* countIn(Number(MATCHED.exec(body)?.[1]), spec.url, "rws");
 });
 
 export const accidentFeatures = Effect.fn("rws.accidentFeatures")(function* (typeName: string, cql: string, count: number): Effect.fn.Return<unknown[], UpstreamError | SourceUnavailable, Upstream> {
   const spec = wfsSpec({ typeNames: typeName, cql_filter: cql, count, outputFormat: "application/json", srsName: "EPSG:4326" });
-  const body = yield* (yield* Upstream).text({ ...spec, cache: { key: `features:${spec.url}`, ttlSeconds: DAY_S, valid: (b) => b.startsWith("{") } });
+  const body = yield* (yield* Upstream).text({ ...spec, cache: { key: `features:${spec.url}`, ttlSeconds: DAY_S, valid: (b) => FEATURES.test(b) } });
   const failed = wfsFailure(spec.url, body);
   if (failed) return yield* failed;
-  try {
-    return ((JSON.parse(body) as { features?: unknown[] }).features ?? []) as unknown[];
-  } catch {
-    return yield* new UpstreamError({ source: "rws", status: 200, message: "BRON WFS: the answer is not GeoJSON", url: spec.url, reason: "status" });
-  }
+  const answer = yield* parse<{ features?: unknown[] } | null>(body, spec.url, "rws", 200);
+  return yield* rowsIn(answer?.features, spec.url, "rws");
 });
 
 /** Common names whose official form PDOK only finds fuzzily. */
@@ -136,7 +136,7 @@ const SUFFIX = / \([^)]*\)$/;
 /** The hit that is this gemeente: exact, else the one "Name (X)", else the alias; undefined when nothing is. */
 function matchGemeente(name: string, hits: readonly string[]): string | undefined {
   const want = normalise(name);
-  const exact = hits.find((h) => normalise(h) === want);
+  const exact = hits.find((h) => normalise(h) === want || nameKey(h) === nameKey(name));
   if (exact) return exact;
   const suffixed = hits.filter((h) => normalise(h.replace(SUFFIX, "")) === want);
   if (suffixed.length > 1) throw inputError(`'${name}' is ${suffixed.length} gemeenten: ${suffixed.join(", ")}`, "Give the gemeente as written there.");
@@ -169,13 +169,13 @@ export interface Gemeente {
  */
 export const gemeenteOf = Effect.fn("rws.gemeenteOf")(function* (name: string): Effect.fn.Return<Gemeente, ToolInputError | UpstreamError | SourceUnavailable, Upstream> {
   const url = `${LOC}${qs({ q: name, fq: "type:gemeente", fl: "gemeentenaam,gemeentecode", rows: 5 })}`;
-  const r = yield* (yield* Upstream).json<{ response?: { docs?: PdokGemeente[] } }>({
+  const r = yield* (yield* Upstream).json<{ response?: { docs?: PdokGemeente[] } } | null>({
     source: "rws",
     url,
     breakerKey: "rws-pdok",
-    cache: { key: `gemeente:v3:${name.toLowerCase()}`, ttlSeconds: 30 * DAY_S },
+    cache: { key: `gemeente:v3:${name.toLowerCase()}`, ttlSeconds: 30 * DAY_S, valid: (v) => holds(v?.response, { rows: "docs" }) },
   });
-  const docs = r.response?.docs ?? [];
+  const docs = yield* rowsIn(r?.response?.docs, url, "rws");
   const hits = docs.map((d) => d.gemeentenaam).filter((g): g is string => typeof g === "string");
   const naam = yield* fromPure(() => pickGemeente(name, hits));
   const code = docs.find((d) => d.gemeentenaam === naam)?.gemeentecode;

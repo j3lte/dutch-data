@@ -19,7 +19,7 @@
  *   addresses it checked (`pinnedWire`: DNS rebinding cannot send the connection elsewhere).
  * - A spec's `secret` (an API key) is replaced by `***` in every error message and in every body read as text, and
  *   overwritten with `*` in the body `open` streams (`secret.ts`).
- * - `json`, `text` and `bytes` stream the body within what is left of the attempt's budget, refusing more than
+ * - `json`, `text`, `bytes` and `reply` stream the body within what is left of the attempt's budget, refusing more than
  *   `maxBytes` (a declared `content-length` over it before reading). A failing read (reset, timeout) retries the whole
  *   exchange like a network error; a read the deadline cuts short fails `reason: "deadline"`.
  * - `open` is `request` plus the body as a stream, read only as fast as the consumer pulls: one reader, one chunk in
@@ -115,7 +115,16 @@ export interface Reply {
   status: number;
   headers: Readonly<Record<string, string>>;
   body: string;
+  /** Retries of the spec this exchange did not use, for a caller that asks again itself. */
+  retriesLeft: number;
 }
+
+/**
+ * The body of an answer without a 2xx status (`allowStatus`) is only there for a message: one that breaks off or is too
+ * large is "", and not asked again; the deadline still ends the exchange. `wholeErrors` is for a caller to whom an error
+ * without a body means something of its own: one that breaks off is asked again then, as a 2xx is.
+ */
+export type ReplySpec = RequestSpec & { wholeErrors?: boolean };
 
 /** What `scan` read: bytes pushed, whether `push` stopped it, whether it stopped past `maxBytes`. */
 export interface Scanned {
@@ -186,9 +195,9 @@ export class Upstream extends Context.Service<
     /**
      * The status, headers and body as text of one exchange, for a caller that reads them all and must judge the body:
      * `acceptBody` runs inside the breaker's guard, so that a page with status 200 is counted and does not pass as a
-     * success.
+     * success. A body that breaks off is asked again, as by `json` and `text`.
      */
-    reply(spec: RequestSpec): Effect.Effect<Reply, Errors>;
+    reply(spec: ReplySpec): Effect.Effect<Reply, Errors>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
     /**
      * Count `error` for the spec's breaker key as if an exchange had failed with it: for a failure seen outside one
@@ -228,10 +237,12 @@ type Method = NonNullable<RequestSpec["method"]>;
 
 /** What one exchange carries across its tries. */
 interface Exchange {
-  spec: RequestSpec;
+  spec: ReplySpec;
   first: Hop;
   routeMs: number;
   retries: number;
+  /** Retries still to go after the current try. */
+  retriesLeft: number;
   stats: HttpStats;
   /** Clock time the current try's budget started: the body read gets what is left of it. */
   started: number;
@@ -324,12 +335,15 @@ function redirectHop(spec: RequestSpec, hop: Hop, status: number, location: stri
   return Effect.succeed(asGet ? { url, method: "GET", body: undefined, headers } : { ...hop, url, headers });
 }
 
+/** What Bun adds to the reason of a failed fetch, for whoever wrote the fetch: no use to who reads the message. */
+const ADVICE = / For more information, pass `verbose: true` in the second argument to fetch\(\)/;
+
 /** The fetch error's own message, as the old client reported it. */
 function transportMessage(e: HttpClientError.HttpClientError, completed: boolean): Outcome {
   const cause = transportCause(e);
   const err = cause instanceof Error ? cause : undefined;
   if (err?.name === "TimeoutError" || err?.name === "AbortError") return { _tag: "failed", reason: "timeout", message: "timeout" };
-  const message = certificateMessage(err, completed) ?? (err?.message || String(cause ?? e.message));
+  const message = certificateMessage(err, completed) ?? (err?.message || String(cause ?? e.message)).replace(ADVICE, "");
   return { _tag: "failed", reason: "network", message };
 }
 
@@ -564,6 +578,10 @@ export function retryAfterMs(header: string | undefined, now: number): number | 
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
 }
 
+function isOk(status: number): boolean {
+  return status >= 200 && status < 300;
+}
+
 function isRetryableStatus(status: number): boolean {
   return status === 429 || status >= 500;
 }
@@ -591,13 +609,14 @@ const backoffOrFail = Effect.fn("core.backoffOrFail")(function* (x: Exchange, ou
 function accepted(spec: RequestSpec, out: Outcome): HttpClientResponse.HttpClientResponse | undefined {
   if (out._tag !== "response") return undefined;
   const { status } = out.res;
-  return (status >= 200 && status < 300) || spec.allowStatus?.includes(status) ? out.res : undefined;
+  return isOk(status) || spec.allowStatus?.includes(status) ? out.res : undefined;
 }
 
 type Tried<A> = { _tag: "value"; value: A } | { _tag: "retry"; waitMs: number };
 
 /** Try `i`, read included; a final failure fails. */
 const tryOnce = Effect.fn("core.tryOnce")(function* <A>(ctx: Ctx, x: Exchange, consume: Consume<A>, i: number): Effect.fn.Return<Tried<A>, UpstreamError, Scope.Scope> {
+  x.retriesLeft = x.retries - i;
   const out = yield* attempt(ctx, x);
   const res = accepted(x.spec, out);
   const read = res ? yield* consume(x, res) : out;
@@ -632,6 +651,7 @@ function exchangeFor(ctx: Ctx, spec: RequestSpec, settings: Pick<UpstreamSetting
     first: firstHop(spec),
     routeMs: spec.timeoutMs ?? settings.timeoutMs,
     retries,
+    retriesLeft: retries,
     stats: statFor(ctx.stats, spec.source),
     started,
   };
@@ -656,7 +676,7 @@ const READ = "while reading the response body";
 function readFailure(error: unknown, secret: string | undefined): Failed {
   const e = error instanceof Error ? error : undefined;
   if (e?.name === "TimeoutError" || e?.name === "AbortError") return { _tag: "failed", reason: "timeout", message: `timeout ${READ}` };
-  const why = e?.message ? `: ${redact(e.message, secret).slice(0, 200)}` : "";
+  const why = e?.message ? `: ${redact(e.message.replace(ADVICE, ""), secret).slice(0, 200)}` : "";
   return { _tag: "failed", reason: "network", message: `connection failed ${READ}${why}` };
 }
 
@@ -727,15 +747,26 @@ function readText(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effe
 function readChecked(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<string>, UpstreamError> {
   return Effect.flatMap(readText(x, res), (r) => {
     const { acceptBody, acceptBodyMessage } = x.spec;
-    const ok = res.status >= 200 && res.status < 300;
+    const ok = isOk(res.status);
     if (r._tag !== "value" || !ok || !acceptBody || acceptBody(r.value)) return Effect.succeed(r);
     return fail(x.spec, "status", acceptBodyMessage ?? "2xx response body not accepted (unexpected content)", 503);
   });
 }
 
+/** An error body for a message: an unreadable one counts as empty, but a spent deadline stays a deadline. */
+function readErrorBody(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<string>, UpstreamError> {
+  const empty: Read<string> = { _tag: "value", value: "" };
+  return readText(x, res).pipe(
+    Effect.map((r) => (r._tag === "value" ? r : empty)),
+    Effect.catchIf((e) => e.reason !== "deadline", () => Effect.succeed(empty)),
+  );
+}
+
 /** `reply`: `readChecked`, with the status and headers of the response beside the body. */
 function readReply(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<Reply>, UpstreamError> {
-  return readChecked(x, res).pipe(Effect.map((r) => (r._tag === "value" ? { _tag: "value", value: { status: res.status, headers: res.headers, body: r.value } } : r)));
+  const read = isOk(res.status) || x.spec.wholeErrors ? readChecked(x, res) : readErrorBody(x, res);
+  const { status, headers } = res;
+  return Effect.map(read, (r) => (r._tag === "value" ? { _tag: "value", value: { status, headers, body: r.value, retriesLeft: x.retriesLeft } } : r));
 }
 
 /** Invalid JSON (an HTML error page) is a refusal naming the host, as `src/lib/json.ts` words it. */

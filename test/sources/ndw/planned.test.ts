@@ -25,7 +25,7 @@ const vild: Route = (u) =>
         exceededTransferLimit: false,
       })
     : undefined;
-const pdok: Route = (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ type: "woonplaats", weergavenaam: "Katwijk", centroide_ll: "POINT(4.40 52.20)" }] } }) : undefined);
+const pdok: Route = (u) => (u.hostname === "api.pdok.nl" ? json({ response: { numFound: 1, docs: [{ type: "woonplaats", weergavenaam: "Katwijk", centroide_ll: "POINT(4.40 52.20)" }] } }) : undefined);
 const feed: Route = (u) => (u.pathname === "/planningsfeed_wegwerkzaamheden_en_evenementen.xml.gz" ? gz(fixtureXml("planned.xml")) : undefined);
 const routes: Route = (u, c) => feed(u, c) ?? vild(u, c) ?? pdok(u, c);
 
