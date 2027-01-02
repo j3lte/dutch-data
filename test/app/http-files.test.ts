@@ -5,12 +5,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import * as fsp from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Cause, Effect, Exit, Fiber, Layer, Logger, References, type Context, type Scope } from "effect";
+import { Cause, Effect, Exit, Fiber, Layer, Logger, References, Scope, Stream, type Context } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { DOWNLOAD, downloadServer, type DownloadServer } from "../../src/app/http/downloads.ts";
-import { FILES, heldFiles, type FileLimits, type HeldFiles } from "../../src/app/http/files.ts";
+import { FILES, fileSettings, heldFiles, type FileLimits, type HeldFiles } from "../../src/app/http/files.ts";
 import { withDeadline } from "../../src/core/deadline.ts";
 import { ExportsTable, type Downloadable, type FileWriter } from "../../src/core/downloads.ts";
 import { ToolInputError } from "../../src/core/errors.ts";
@@ -34,7 +35,14 @@ interface World {
 interface Options {
   limits?: Partial<FileLimits>;
   hooks?: Hooks;
+  /** Files whose timers never run. */
+  noTimers?: boolean;
 }
+
+/** A source whose one document is "doc"; a file never asks it. */
+const UPSTREAM = {
+  open: () => Effect.succeed({ contentType: "application/json", length: undefined, body: Stream.make(new TextEncoder().encode("doc")) }),
+} as unknown as Context.Service.Shape<typeof Upstream>;
 
 /** The store on a folder of the test, on the TestClock; the scope ends with the run, and then every file is closed. */
 async function run<A>(body: (world: World) => Effect.Effect<A, unknown, Scope.Scope>, o: Options = {}): Promise<A> {
@@ -45,8 +53,8 @@ async function run<A>(body: (world: World) => Effect.Effect<A, unknown, Scope.Sc
   });
   const program = Effect.gen(function* () {
     const files = yield* heldFiles({ dir: folder.dir, limits: o.limits ?? {}, fs: folder.fs });
-    const upstream = { open: () => Effect.die(new Error("a file asks no source")) } as unknown as Context.Service.Shape<typeof Upstream>;
-    return yield* body({ folder, files, server: downloadServer(BASE, upstream, files), lines });
+    const used: HeldFiles = o.noTimers ? { ...files, later: () => Effect.void } : files;
+    return yield* body({ folder, files, server: downloadServer(BASE, UPSTREAM, used), lines });
   });
   try {
     const result = await Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(Layer.mergeAll(TestClock.layer(), Logger.layer([log])))));
@@ -407,15 +415,18 @@ describe("room", () => {
       }),
     ));
 
-  test("an expired file goes when it is asked for", () =>
-    run(({ folder, server }) =>
-      Effect.gen(function* () {
-        const path = yield* linkTo(server, writing("abc"));
-        yield* TestClock.setTime(DOWNLOAD.ttlMs);
-        expect(yield* status(server, path)).toBe(404);
-        yield* settled(() => folder.log.closes === 1);
-        expect(folder.allClosed()).toBe(true);
-      }),
+  test("an expired file goes when it is asked for, also before its timer ran", () =>
+    run(
+      ({ folder, server }) =>
+        Effect.gen(function* () {
+          const path = yield* linkTo(server, writing("abc"));
+          yield* TestClock.adjust(DOWNLOAD.ttlMs);
+          expect(folder.log.closes).toBe(0);
+          expect(yield* status(server, path)).toBe(404);
+          yield* settled(() => folder.log.closes === 1);
+          expect(folder.allClosed()).toBe(true);
+        }),
+      { noTimers: true },
     ));
 
   test("a file that is being sent is not closed and still counts", () =>
@@ -426,18 +437,50 @@ describe("room", () => {
           yield* Effect.scoped(
             Effect.gen(function* () {
               const sending = yield* serve(server, first);
-              // its link is pushed out, and then the next one too: the sent file still takes its 100 bytes
+              // the sent file keeps its link and still takes its 100 bytes: the next one goes
               const second = yield* sized(server, 100);
               const third = yield* sized(server, 100);
-              expect(yield* held(server, [first, second, third])).toEqual([404, 404, 200]);
+              expect(yield* held(server, [first, second, third])).toEqual([200, 404, 200]);
               yield* settled(() => folder.log.closes === 1);
               expect(folder.log.perHandle[0]).toBe(0);
               expect(yield* read(sending)).toBe("a".repeat(100));
             }),
           );
-          yield* settled(() => folder.log.perHandle[0] === 1);
         }),
       { limits: { maxBytes: 100, totalBytes: 250 } },
+    ));
+
+  test("when what only links hold is not enough, it is the busy error and no link is dropped", () =>
+    run(
+      ({ folder, server }) =>
+        Effect.gen(function* () {
+          folder.hooks.statfs = () => Promise.resolve({ ...ROOMY, type: 0x01021994 });
+          const small = yield* sized(server, 10);
+          const a = yield* sized(server, 100);
+          const b = yield* sized(server, 100);
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* serve(server, a);
+              yield* serve(server, b, "GET", "other");
+              expect((yield* refusal(offer(server, writing("x"))))[0]).toBe(BUSY);
+              expect(yield* held(server, [small, a, b])).toEqual([200, 200, 200]);
+            }),
+          );
+          expect((yield* offer(server, writing("x"))).bytes).toBe(1);
+        }),
+      { limits: { maxBytes: 100, totalInMemory: 250 } },
+    ));
+
+  test("the oldest of what only links hold goes, until there is room", () =>
+    run(
+      ({ server }) =>
+        Effect.gen(function* () {
+          const paths = [yield* sized(server, 50), yield* sized(server, 50), yield* sized(server, 50), yield* sized(server, 50)];
+          yield* sized(server, 100);
+          // two of the four had to go
+          expect(yield* held(server, paths)).toEqual([404, 404, 200, 200]);
+        }),
+      { limits: { maxBytes: 100, totalBytes: 200 } },
     ));
 
   test("nothing left to drop is the busy error, not a loop", () =>
@@ -518,6 +561,36 @@ describe("the disk", () => {
 
   /** A disk with `free` bytes left, of `type`. */
   const disk = (free: number, type = ROOMY.type) => () => Promise.resolve({ type, bsize: 1, blocks: 1_000_000_000, bavail: free });
+
+  test("a maker that swallows a failed write gets no link, and later adds fail with the same error", () =>
+    run(({ folder, server, lines }) =>
+      Effect.gen(function* () {
+        let writes = 0;
+        folder.hooks.write = (real, ...args) => (writes++ === 0 ? failure("ENOSPC") : real(...args));
+        const errors: ToolInputError[] = [];
+        const swallowing: FileWriter<never, never> = (add) =>
+          Effect.forEach(["x".repeat(100 * KB), "tail", "y".repeat(100 * KB)], (part) => add(part).pipe(Effect.catch((error) => Effect.sync(() => void errors.push(error)))), { discard: true });
+        expect((yield* refusal(offer(server, swallowing)))[0]).toBe(DISK);
+        expect(errors.map((e) => e.message)).toEqual([DISK, DISK, DISK]);
+        expect(writes).toBe(1);
+        expect(warnings(lines).length).toBe(1);
+        yield* settled(() => folder.log.closes === 1);
+        expect(folder.allClosed()).toBe(true);
+      }),
+    ));
+
+  test("free room is counted in fragments where the platform gives their size", () =>
+    run(
+      ({ folder, server }) =>
+        Effect.gen(function* () {
+          const stat = { ...ROOMY, bsize: 4096, frsize: 1, bavail: 1_099 };
+          folder.hooks.statfs = () => Promise.resolve(stat);
+          expect((yield* refusal(offer(server, writing("a"))))[0]).toBe(DISK);
+          folder.hooks.statfs = () => Promise.resolve({ ...stat, bavail: 1_100 });
+          expect((yield* offer(server, writing("a"))).bytes).toBe(1);
+        }),
+      { limits: { maxBytes: 100, keepFree: 1_000 } },
+    ));
 
   test("less than keepFree left after a file of maxBytes is a full disk, asked before every file", () =>
     run(
@@ -603,6 +676,100 @@ describe("one at a time", () => {
         for (let i = 0; i < 4; i++) yield* offer(server, writing("x"));
       }),
     ));
+});
+
+describe("files that have stopped", () => {
+  /** Files with a scope of their own, so that the test can stop them while their callers go on. */
+  const stoppable = (folder: TestFolder) =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      const files = yield* heldFiles({ dir: folder.dir, fs: folder.fs }).pipe(Scope.provide(scope));
+      return { files, server: downloadServer(BASE, UPSTREAM, files), stop: Scope.close(scope, Exit.void) };
+    });
+
+  const interrupted = (exit: Exit.Exit<unknown, unknown>) => Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause);
+
+  test("a file opened after everything was closed is closed at once, unwritten, and gives no link", () =>
+    run(({ folder }) =>
+      Effect.gen(function* () {
+        const { server, stop } = yield* stoppable(folder);
+        const asked = gate();
+        const release = gate();
+        folder.hooks.mkdtemp = async (prefix) => {
+          asked.open();
+          await release.opened;
+          return fsp.mkdtemp(prefix);
+        };
+        let written = 0;
+        const write: FileWriter<never, never> = () => Effect.sync(() => void written++);
+        const making = yield* Effect.forkDetach(offer(server, write), { startImmediately: true });
+        const waiting = yield* Effect.forkDetach(offer(server, write), { startImmediately: true });
+        yield* Effect.promise(() => asked.opened);
+        yield* stop;
+        release.open();
+        expect(interrupted(yield* Fiber.await(making))).toBe(true);
+        expect(interrupted(yield* Fiber.await(waiting))).toBe(true);
+        expect(written).toBe(0);
+        expect(folder.allClosed()).toBe(true);
+      }),
+    ));
+
+  test.each([
+    ["finishes", Effect.void],
+    ["fails", Effect.fail("the source failed" as const)],
+  ])("while it is written and the maker then %s: no link, and one close", (_name, end) =>
+    run(({ folder }) =>
+      Effect.gen(function* () {
+        const { server, stop } = yield* stoppable(folder);
+        const asked = gate();
+        const release = gate();
+        const write: FileWriter<"the source failed", never> = () =>
+          Effect.suspend(() => {
+            asked.open();
+            return Effect.andThen(
+              Effect.promise(() => release.opened),
+              end,
+            );
+          });
+        const making = yield* Effect.forkDetach(offer(server, write));
+        yield* Effect.promise(() => asked.opened);
+        yield* stop;
+        release.open();
+        expect(Exit.isFailure(yield* Fiber.await(making))).toBe(true);
+        expect(folder.log.perHandle).toEqual([1]);
+      }),
+    ));
+
+  test("a request for a link whose file is closed takes no slot", () =>
+    run(({ folder }) =>
+      Effect.gen(function* () {
+        const { server, stop } = yield* stoppable(folder);
+        const path = yield* linkTo(server, writing("abc"));
+        const document = yield* documentLink(server);
+        yield* stop;
+        // more than one client may have at once: none of them keeps a slot
+        for (let i = 0; i < 4; i++) expect((yield* download(server, path)).status).toBe(500);
+        expect(yield* download(server, document)).toEqual({ status: 200, body: "doc" });
+      }),
+    ));
+
+  test("hold on a closed file is a defect", () =>
+    run(({ files }) =>
+      Effect.gen(function* () {
+        const file = yield* files.make(writing("abc"), { links: () => [], register: (f) => Effect.succeed(f) });
+        files.hold(file);
+        files.letGo(file);
+        files.letGo(file);
+        expect(() => files.hold(file)).toThrow("hold on a closed file");
+      }),
+    ));
+});
+
+describe("the folder", () => {
+  test("is the temporary folder of the system", () => {
+    expect(fileSettings({}).dir).toBe(tmpdir());
+    expect(fileSettings({ dir: "/elsewhere" }).dir).toBe("/elsewhere");
+  });
 });
 
 describe("no server for files", () => {

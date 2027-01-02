@@ -34,7 +34,7 @@ import {
 import { isTooLarge, SourceUnavailable, ToolTimeout, UpstreamError } from "../../core/errors.ts";
 import type { Opened, RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { isBun } from "../../runtime/index.ts";
-import type { HeldFile, HeldFiles } from "./files.ts";
+import type { FileLink, HeldFile, HeldFiles } from "./files.ts";
 import { digest, tokenBuckets, type Buckets } from "./guards.ts";
 
 type Response = HttpServerResponse.HttpServerResponse;
@@ -127,14 +127,13 @@ function sweep(store: Store, now: number): void {
   }
 }
 
-/** Room for a file: the oldest link with one goes, never a link to a document. */
-function evict(store: Store): boolean {
-  for (const [hash, entry] of store.codes) {
-    if (!entry.item.file) continue;
-    drop(store, hash);
-    return true;
+/** The links to files, the oldest first: these may go to make room, never a link to a document. */
+function fileLinks(store: Store): FileLink[] {
+  const links: FileLink[] = [];
+  for (const [hash, { item }] of store.codes) {
+    if (item.file) links.push({ file: item.file, drop: () => drop(store, hash) });
   }
-  return false;
+  return links;
 }
 
 /** A new code for `item`. Synchronous: no other fiber sees the store between the sweep and the entry. */
@@ -244,8 +243,9 @@ function admit(store: Store, method: string, path: string, client: string, now: 
   if (method === "HEAD") return { response: headOf(item) };
   const refusal = full(store, client);
   if (refusal) return { response: refusal };
-  take(store, client);
+  // before the slot: a `hold` that throws must not keep one
   if (item.file) store.files?.hold(item.file);
+  take(store, client);
   if (--entry.left === 0) drop(store, hash);
   const source = item.file ? item.source : item.downloadable.request.source;
   return { item, transfer: { source, client, file: item.file, started: now, bytes: 0 } };
@@ -464,7 +464,7 @@ export function downloadServer(base: string, upstream: Context.Service.Shape<typ
     Effect.andThen(
       checkExports,
       files
-        ? files.make(write, { evict: () => evict(store), register: (held) => register(store, files, file, held) })
+        ? files.make(write, { links: () => fileLinks(store), register: (held) => register(store, files, file, held) })
         : Effect.die(new Error("offerFile on a server without a place for files (a bug)")),
     );
   return {

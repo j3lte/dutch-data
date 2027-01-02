@@ -58,7 +58,7 @@ export interface FileOps {
   open(path: string, flags: string, mode: number): Promise<Handle>;
   unlink(path: string): Promise<void>;
   rmdir(path: string): Promise<void>;
-  statfs(path: string): Promise<{ type: number; bsize: number; blocks: number; bavail: number }>;
+  statfs(path: string): Promise<{ type: number; bsize: number; frsize?: number; blocks: number; bavail: number }>;
 }
 
 const NODE_FS: FileOps = { mkdtemp: (p) => nodeFs.mkdtemp(p), open: nodeFs.open, unlink: nodeFs.unlink, rmdir: nodeFs.rmdir, statfs: nodeFs.statfs };
@@ -81,10 +81,16 @@ interface OpenFile extends HeldFile {
   closed: boolean;
 }
 
+/** A link to a held file: `drop` ends the link, which lets go of the file. */
+export interface FileLink {
+  readonly file: HeldFile;
+  drop(): void;
+}
+
 /** What the store of the links does for a file that is made. */
 export interface Shelf<A> {
-  /** Drop the oldest file, so that there is room; false when there is none to drop. */
-  evict(): boolean;
+  /** The links to files, the oldest first, so that some can go when room is needed. */
+  links(): readonly FileLink[];
   /**
    * Keep the finished file: whoever runs this takes over its one holder and calls `letGo`. Runs in the same
    * uninterruptible step as the last write, so that no finished file is ever without an entry.
@@ -191,21 +197,41 @@ function heldBytes(state: State): number {
   return sum;
 }
 
-/** Refuse a full disk, then drop old files until one of `maxBytes` fits. */
-const room = Effect.fn("app.files.room")(function* (state: State, evict: () => boolean): Effect.fn.Return<void, ToolInputError> {
+/**
+ * Room for one more file of `maxBytes` under `total`. Only a file that its link alone holds is freed when the link
+ * goes; a file that is being sent keeps its link. The oldest of those go, and none at all when they are not enough.
+ */
+function makeRoom(state: State, total: number, links: () => readonly FileLink[]): boolean {
+  const { maxBytes, maxFiles } = state.limits;
+  const fits = (bytes: number, count: number) => bytes + maxBytes <= total && count < maxFiles;
+  if (fits(heldBytes(state), state.files.size)) return true;
+  const idle = links().filter((link) => (link.file as OpenFile).holders === 1);
+  const freed = idle.reduce((sum, link) => sum + link.file.bytes, 0);
+  if (!fits(heldBytes(state) - freed, state.files.size - idle.length)) return false;
+  // at most `maxFiles` links, and as many files to add up
+  for (const link of idle) {
+    if (fits(heldBytes(state), state.files.size)) break;
+    link.drop();
+  }
+  return true;
+}
+
+/** Refuse a full disk, then make room among the held files. */
+const room = Effect.fn("app.files.room")(function* (state: State, links: () => readonly FileLink[]): Effect.fn.Return<void, ToolInputError> {
   const { limits } = state;
   const stat = yield* disk(() => state.fs.statfs(state.dir));
   // a file system that reports no blocks is unknown and passes
-  if (stat.blocks > 0 && stat.bavail * stat.bsize - limits.maxBytes < limits.keepFree) return yield* diskFailed("ENOSPC");
+  // `bavail` counts fragments, where the platform gives their size
+  if (stat.blocks > 0 && stat.bavail * (stat.frsize || stat.bsize) - limits.maxBytes < limits.keepFree) return yield* diskFailed("ENOSPC");
   const total = IN_MEMORY.has(stat.type >>> 0) ? limits.totalInMemory : limits.totalBytes;
-  while (heldBytes(state) + limits.maxBytes > total || state.files.size >= limits.maxFiles) {
-    if (!evict()) return yield* Effect.fail(busy());
-  }
+  if (!makeRoom(state, total, links)) return yield* Effect.fail(busy());
 });
 
 const open = Effect.fn("app.files.open")(function* (state: State): Effect.fn.Return<OpenFile, ToolInputError> {
   const handle = yield* disk(() => openNameless(state.fs, state.dir));
   const file: OpenFile = { handle, bytes: state.limits.maxBytes, holders: 1, closed: false };
+  // the app stopped while this file was opened, so nothing else will close it
+  if (state.stopped) return yield* Effect.andThen(shut(state, file), Effect.interrupt);
   state.files.add(file);
   return file;
 });
@@ -258,16 +284,16 @@ function writer(handle: Handle, maxBytes: number) {
 
 /** One file, from its opening to its entry in the store; anything that goes wrong closes it. */
 const making = Effect.fn("app.files.making")(function* <A, E, R>(state: State, write: FileWriter<E, R>, shelf: Shelf<A>): Effect.fn.Return<A, E | ToolInputError, R> {
-  yield* room(state, () => shelf.evict());
+  yield* room(state, () => shelf.links());
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.flatMap(open(state), (file) => {
       const out = writer(file.handle, state.limits.maxBytes);
       // only the maker can be interrupted: what follows it is one step with the entry
       return restore(Effect.suspend(() => write(out.add))).pipe(
-        Effect.andThen(out.finish),
+        // stopped meanwhile: the file is closed, and gets no last write and no entry
+        Effect.andThen(Effect.suspend(() => (state.stopped ? Effect.interrupt : out.finish))),
         Effect.flatMap((bytes) => {
-          // closed meanwhile: the app stops
-          if (file.closed) return Effect.interrupt;
+          if (state.stopped) return Effect.interrupt;
           file.bytes = bytes;
           return shelf.register(file);
         }),
@@ -316,14 +342,17 @@ const closeAll = Effect.fn("app.files.closeAll")(function* (state: State) {
   yield* Effect.forEach([...state.files], (file) => shut(state, file), { discard: true });
 });
 
+/** The folder, the limits and the file functions, each as given or as it is by default. */
+export function fileSettings(o: HeldFilesOptions): { dir: string; limits: FileLimits; fs: FileOps } {
+  return { dir: o.dir ?? tmpdir(), limits: { ...FILES, ...o.limits }, fs: o.fs ?? NODE_FS };
+}
+
 export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOptions = {}): Effect.fn.Return<HeldFiles, never, Scope.Scope> {
   const scope = yield* Effect.scope;
   // before the finalizer below, which then runs first: what it does not close, a fiber of this set still does
   const run = yield* FiberSet.makeRuntime<never>();
   const state: State = {
-    dir: o.dir ?? tmpdir(),
-    limits: { ...FILES, ...o.limits },
-    fs: o.fs ?? NODE_FS,
+    ...fileSettings(o),
     turn: Semaphore.makeUnsafe(1),
     calls: 0,
     files: new Set(),
