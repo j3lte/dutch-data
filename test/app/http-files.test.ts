@@ -688,6 +688,70 @@ describe("one at a time", () => {
     ));
 });
 
+describe("a wait for the turn", () => {
+  /** One call that makes until it is let go, and one that waits for its turn. */
+  const started = (server: DownloadServer) =>
+    Effect.gen(function* () {
+      const release = gate();
+      const write: FileWriter<never, never> = (add) => Effect.andThen(Effect.promise(() => release.opened), add("x").pipe(Effect.orDie));
+      const maker = yield* Effect.forkChild(offer(server, write), { startImmediately: true });
+      const waiter = yield* Effect.forkChild(offer(server, writing("y")), { startImmediately: true });
+      yield* turns(5);
+      return { release: release.open, maker, waiter };
+    });
+
+  /** Every place is free: a client gets its two again, and no third. */
+  const placesAreFree = (files: HeldFiles, server: DownloadServer) =>
+    Effect.gen(function* () {
+      expect(files.clientsWithPlaces()).toBe(0);
+      const { release, maker, waiter } = yield* started(server);
+      expect((yield* refusal(offer(server, writing("z"))))[0]).toBe(BUSY);
+      release();
+      yield* Fiber.join(maker);
+      yield* Fiber.join(waiter);
+    });
+
+  test("of 59 s ends in the file", () =>
+    run(({ files, server }) =>
+      Effect.gen(function* () {
+        const { release, maker, waiter } = yield* started(server);
+        yield* TestClock.adjust(59_000);
+        release();
+        yield* Fiber.join(maker);
+        expect((yield* Fiber.join(waiter)).bytes).toBe(1);
+        yield* placesAreFree(files, server);
+      }),
+    ));
+
+  test("of 61 s is refused as busy, and the place is given back", () =>
+    run(({ folder, files, server }) =>
+      Effect.gen(function* () {
+        const { release, maker, waiter } = yield* started(server);
+        yield* TestClock.adjust(61_000);
+        yield* settled(() => waiter.pollUnsafe() !== undefined);
+        expect(yield* refusal(Fiber.join(waiter))).toEqual([BUSY, "Try again in a minute, or ask for less."]);
+        expect(folder.log.opens).toBe(1);
+        release();
+        yield* Fiber.join(maker);
+        yield* placesAreFree(files, server);
+      }),
+    ));
+
+  test("that is interrupted gives back the place, and takes no turn", () =>
+    run(({ folder, files, server }) =>
+      Effect.gen(function* () {
+        const { release, maker, waiter } = yield* started(server);
+        yield* TestClock.adjust(30_000);
+        yield* Fiber.interrupt(waiter);
+        expect(files.clientsWithPlaces()).toBe(1);
+        release();
+        yield* Fiber.join(maker);
+        expect(folder.log.opens).toBe(1);
+        yield* placesAreFree(files, server);
+      }),
+    ));
+});
+
 describe("a link", () => {
   test("keeps nothing of its maker", () =>
     run(({ server }) =>

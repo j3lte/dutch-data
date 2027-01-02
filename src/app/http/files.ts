@@ -12,8 +12,9 @@ import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, FiberSet, Semaphore, Stream, type Fiber, type Scope } from "effect";
+import { Clock, Effect, FiberSet, Semaphore, Stream, type Fiber, type Scope } from "effect";
 import { FILE_BYTES, type FileWriter, type TooLargeHint } from "../../core/downloads.ts";
+import { currentDeadline, MARGIN_MS } from "../../core/deadline.ts";
 import { ToolInputError } from "../../core/errors.ts";
 
 const MB = 1024 * 1024;
@@ -41,6 +42,9 @@ export interface FileLimits {
  * leave a machine without room for the cache, the logs or the system.
  */
 export const FILES: FileLimits = { maxBytes: FILE_BYTES, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, perClient: 2, keepFree: 256 * MB, totalInMemory: 32 * MB };
+
+/** The longest that a call waits for its turn to make a file: writing it takes of the same time of the call. */
+const WAIT_MS = 60_000;
 
 /** What is written, and read back, in one call. */
 const CHUNK = 64 * 1024;
@@ -357,10 +361,17 @@ function leave(state: State, client: string): void {
   else state.places.delete(client);
 }
 
+/** Takes the turn to make a file, given back when the current scope closes; waits at most WAIT_MS and not past the deadline. */
+const takeFileTurn = Effect.fn("app.files.turn")(function* (state: State): Effect.fn.Return<void, ToolInputError, Scope.Scope> {
+  const deadline = yield* currentDeadline();
+  const left = deadline === undefined ? Infinity : deadline - MARGIN_MS - (yield* Clock.currentTimeMillis);
+  yield* state.turn.takeScoped(1).pipe(Effect.timeoutOrElse({ duration: Math.max(0, Math.min(WAIT_MS, left)), orElse: () => Effect.fail(busy()) }));
+});
+
 const make = Effect.fn("app.files.make")(function* <A, E, R>(state: State, write: FileWriter<E, R>, shelf: Shelf<A>): Effect.fn.Return<A, E | ToolInputError, R> {
   return yield* Effect.acquireUseRelease(
     enter(state, shelf.client),
-    () => state.turn.withPermits(1)(making(state, write, shelf)),
+    () => Effect.scoped(Effect.andThen(takeFileTurn(state), making(state, write, shelf))),
     () => Effect.sync(() => leave(state, shelf.client)),
   );
 });
