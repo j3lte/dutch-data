@@ -10,14 +10,14 @@ import { Clock, Effect } from "effect";
 import { dayAt } from "../../lib/dates.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { num, round } from "../../lib/numbers.ts";
-import { catalog } from "./catalog.ts";
+import { catalog, completeGebiedenYears } from "./catalog.ts";
 import type { MetaError, MetaServices } from "./meta.ts";
 import { populationOf, type Population } from "./population.ts";
 import { planWithin, run, selCodes, type Plan } from "./query.ts";
 import { assertCount, type Aggregator, type PopulationLoader } from "./rates.ts";
 import { herindelingenMany, type Herindeling } from "./herindeling.ts";
 import { gebieden, gebiedenBron, type Gebied } from "./regions.ts";
-import { GEBIEDEN, V4_DATA_FROM } from "./tables.ts";
+import { V4_DATA_FROM } from "./tables.ts";
 import { isGeo, isTime } from "./select.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
 import { dropPrevious, trendColumns, withTrend } from "./trend.ts";
@@ -256,11 +256,9 @@ function listMissing(accs: readonly Acc[]): string[] {
   return out;
 }
 
-/** The years "Gebieden in Nederland" exists for, from the catalog. */
+/** The years "Gebieden in Nederland" is complete for, from the catalog. */
 const gebiedenYears = Effect.fn("cbs.gebiedenYears")(function* (): Effect.fn.Return<number[], MetaError, MetaServices> {
-  const ys = new Set<number>();
-  for (const e of yield* catalog()) if (e.lang === "nl" && GEBIEDEN.test(e.title)) ys.add(Number(e.title.slice(-4)));
-  return [...ys].sort((a, b) => a - b);
+  return [...completeGebiedenYears(yield* catalog())].sort((a, b) => a - b);
 });
 
 /** Data year → the classification year used for it. */

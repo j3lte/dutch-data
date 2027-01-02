@@ -68,6 +68,8 @@ export interface FakeTable {
   capAt?: number;
   /** v4: Observations answer this status (the real 2003-2012 "Gebieden in Nederland" give 404) while the metadata is fine. */
   observationsStatus?: number;
+  /** v4: ObservationCount in the dataset list (default 100); null: the row carries none. */
+  observations?: number | null;
 }
 
 const V4 = "datasets.cbs.nl";
@@ -352,7 +354,7 @@ export function fakeCbs(tables: FakeTable[]): (url: URL) => Response | undefined
           // v4 lags: an older Modified than the v3 catalog
           ...(t.noModified ? {} : { Modified: `${t.backend === "lag" ? "2020-01-01" : (t.modified ?? "2026-06-01")}T${t.time ?? "00:00:00"}+01:00` }),
           Status: t.status ?? "Regulier",
-          ObservationCount: 100,
+          ...(t.observations === null ? {} : { ObservationCount: t.observations ?? 100 }),
         })),
       });
     }

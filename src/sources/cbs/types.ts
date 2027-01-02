@@ -22,6 +22,8 @@ export interface CatEntry {
   freq?: string;
   period?: string;
   rows?: number;
+  /** v4's ObservationCount: tells a partly filled "Gebieden in Nederland" from a complete one. Not for output. */
+  observations?: number;
   /** Regulier | Gediscontinueerd | Vervallen | Regular | Discontinued */
   status: string;
   /** Served by datasets.cbs.nl (v4). */
