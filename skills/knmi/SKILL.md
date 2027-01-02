@@ -145,7 +145,7 @@ Connect the server:
   https://www.knmi.nl/nederland-nu/klimatologie/daggegevens
 - Rain in `knmi_daily` and `knmi_summary` is the weather stations' rain only (~33 measure it). A cloudburst is local (July
   2021 in Limburg): use `knmi_rain` for a place, and even a gauge 5 km away can have missed it.
-- The periods are capped (daily 366 days, hourly 31 days, summary about 200 kB of rows, estimated before any data request): the error says what to change.
+- The periods are capped (daily 366 days, hourly 31 days, summary about 200 kB of rows, estimated before any request): the error says what to change.
   For named stations the refusal of `knmi_daily` or `knmi_hourly` can end with a link to KNMI's own CSV of the period:
   pass it on only when the user wants the data as a file. Its values are raw (see the # lines), hourly ones in UT.
 - Wind: `FG` is the daily mean, `FXX` the highest gust; Beaufort is not given.
