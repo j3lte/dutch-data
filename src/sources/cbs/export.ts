@@ -192,8 +192,9 @@ function firstPage(q: Query, url: string): string {
   return url.replace("/ODataApi/", "/ODataFeed/").replace(/\$top=\d+/, `$top=${Math.floor(MAX_VALUES / q.measures.length)}`);
 }
 
-const TOP = /\$top=(\d+)/;
-const SKIP = /\$skip=(\d+)/;
+// a next link of CBS may write the `$` as `%24`
+const TOP = /(?:\$|%24)top=(\d+)/;
+const SKIP = /((?:\$|%24)skip=)(\d+)/;
 
 /**
  * The part after a page of `rows` rows that came without a next link: an address with a `$top` is done only when it
@@ -202,8 +203,8 @@ const SKIP = /\$skip=(\d+)/;
 function nextPart(address: string, rows: number): string | undefined {
   const top = Number(TOP.exec(address)?.[1]);
   if (rows !== top) return undefined;
-  const skip = Number(SKIP.exec(address)?.[1] ?? 0) + top;
-  return SKIP.test(address) ? address.replace(SKIP, `$skip=${skip}`) : `${address}&$skip=${skip}`;
+  const skip = Number(SKIP.exec(address)?.[2] ?? 0) + top;
+  return SKIP.test(address) ? address.replace(SKIP, (_, name: string) => `${name}${skip}`) : `${address}&$skip=${skip}`;
 }
 
 /** One request, page by page. The combination a page ends with may go on in the next one: it waits for that. */

@@ -359,6 +359,15 @@ describe("a v3 table of more than 20 measures", () => {
     expect(pagesAsked()).toEqual([["7407", null], ["7407", "7407"], ["7407", "14814"]]);
   }, LONG);
 
+  test("is read whole where CBS gives small pages, with next links that write %24top and %24skip", async () => {
+    serve({ ...table("T", "v3", 1831, 10, 27, () => 1), capAt: 3000 });
+    const [q, p] = await query("T");
+    const got = await go(write(q, p));
+    expect(got.tally.rows).toBe(18_310);
+    expect(new Set(got.rows.map((r) => JSON.stringify(r))).size).toBe(18_310);
+    expect(dataCalls().some((c) => c.url.includes("%24top="))).toBe(true);
+  }, LONG);
+
   test("is refused when it holds more values than a file holds", async () => {
     serve(table("T", "v3", 1860, 10, 27, () => 1));
     const [q, p] = await query("T");
