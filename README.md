@@ -92,6 +92,13 @@ Every MCP tool is a CLI command: `dutch-data <source> <tool name without prefix>
 - `--json` prints NDJSON, `--toon` prints TOON.
 - A tool with its own format (`politie_geojson`) prints JSON even with `--toon`.
 
+To get a table as a CSV file, send the rows through [jq](https://jqlang.org):
+
+```sh
+bunx --bun @j3lte/dutch-data cbs query 03759ned --level gemeente --period 1988..2025 --measures M000352 --max-rows 100000 \
+  | jq -r '.rijen | (.[0] | keys_unsorted) as $k | $k, (.[] | [.[$k[]]]) | @csv' > inwoners.csv
+```
+
 Some commands exist only in the CLI (the page of the source lists them under "CLI only commands"). Most are for feeds
 too big for an MCP tool call. Those stream the feed, cache the rows, and are meant to be written to a file:
 
