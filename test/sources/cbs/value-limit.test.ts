@@ -531,6 +531,28 @@ describe("ages added up per request", () => {
     const note = r.let?.split("; ").find((n) => n.includes("no single years above 94")) ?? "";
     expect(note).toStartWith("2012JJ00, 2013JJ00, 2014JJ00: ");
   });
+  test.each([
+    ["mean age", age, 400],
+    ["age bands", bands, 700],
+  ])("%s: the note names the periods in order, also when the first request ends last", async (_name, input, many) => {
+    // so many regions that the periods before 2015 are split over requests
+    const t = ageTable(many);
+    const held = latch(ageData(t), (u) => isData(u) && (u.searchParams.get("$filter") ?? "").includes("'2012JJ00'"));
+    serve([t], held.route);
+    const r = await session.run(
+      drive(
+        Effect.gen(function* () {
+          const fiber = yield* Effect.forkChild(callE("cbs_population", { ...input, period: "2012..2023" }));
+          yield* until(() => dataCalls().some((u) => u.includes("2023JJ00")), "the other requests");
+          held.open();
+          return yield* Fiber.join(fiber);
+        }),
+      ),
+    );
+    expect(dataCalls().filter((u) => /201[2-4]JJ00/.test(decodeURIComponent(u))).length).toBeGreaterThan(1);
+    const note = (r as Answer).let?.split("; ").find((n) => n.includes("no single years above 94")) ?? "";
+    expect(note).toStartWith("2012JJ00, 2013JJ00, 2014JJ00: ");
+  });
   test("compareTo, top and ascending rank over every request", async () => {
     const input = { ...age, period: "2023", compareTo: "2012" };
     const list = Array.from({ length: 950 }, (_, i) => `GM${four(i)}`).join(",");

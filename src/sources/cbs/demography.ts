@@ -333,9 +333,15 @@ const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec
   return r;
 });
 
-/** Period labels for a note; "" (the period is fixed, not in the rows) becomes the `vast` period. */
+/**
+ * Period labels for a note, sorted: they are collected per request, and requests end in any order. "" (the period is
+ * fixed, not in the rows) becomes the `vast` period.
+ */
 function namePeriods(periods: Iterable<string>, r: Pick<Result, "vast">): string {
-  return [...periods].map((p) => p || vastTitle(r, "Perioden") || "this period").join(", ");
+  return [...periods]
+    .map((p) => p || vastTitle(r, "Perioden") || "this period")
+    .sort()
+    .join(", ");
 }
 
 /** Age codes for a mean age: single years and open classes ("105 jaar of ouder", and "95 jaar of ouder" for 1988–2014). */
