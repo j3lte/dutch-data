@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
 import { splitDoelen } from "../../../src/sources/pdok/address.ts";
-import { drive, json, runDriven, runDrivenExit, runTest, runTestExit, world, type Route } from "../../support/effect.ts";
+import { drive, json, runDriven, runDrivenExit, runTest, runTestExit, text, world, type Route } from "../../support/effect.ts";
 import { callE, docs, fixture, fixtureDocs, PAND_PATH, pdok } from "./helpers.ts";
 
 const address = (adres: string, geometrie?: boolean) => callE("pdok_address", geometrie === undefined ? { adres } : { adres, geometrie });
@@ -151,6 +151,13 @@ describe("pdok_address: BAG facts", () => {
     }), { route });
     expect(r.refused).toMatchObject({ _tag: "UpstreamError", reason: "refused" });
     expect(r.after.object).not.toBeNull();
+  });
+
+  test.each([["null"], ["{}"], ['{"code":"ServerError"}'], ['{"properties":null}']])("a pand answered with %s is a fout on that pand, the object stays", async (body) => {
+    const route: Route = (u, c) => (u.pathname.includes("/collections/pand/") ? text(body) : pdok(u, c));
+    const r = await runTest(address("Dam 1, Amsterdam"), { route });
+    expect(r.object).not.toBeNull();
+    expect(r.panden).toMatchObject([{ identificatie: null, fout: expect.stringContaining("no properties in the answer from api.pdok.nl") }]);
   });
 
   test("a doc without a BAG object id is an input error", async () => {
