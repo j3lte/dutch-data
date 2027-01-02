@@ -89,7 +89,7 @@ src/core/cache/        store.ts: per-source SQLite file <CACHE_DIR>/<source>.db 
 src/core/http/         upstream.ts: `Upstream` (UA, timeouts, retry/backoff, Retry-After, throttle, redirects, size cap,
                        breaker, cache routing); secret.ts: keeps an API key out of errors and bodies;
                        public-url.ts: SSRF guard; throttle.ts; settings.ts; odata.ts (paging);
-                       count.ts: the count in an answer (refused when it is missing, never 0)
+                       count.ts: the rows and the count in an answer (refused when missing, never "none" or 0)
 src/core/memo.ts       short-lived in-memory values per process (parsed catalogs)
 src/core/db.ts         `SqliteFiles` service over src/db/
 src/core/pdf-text.ts   `PdfText` service tag (implementation: src/sources/tk/files.ts)
