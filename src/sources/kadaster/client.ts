@@ -17,9 +17,9 @@ export const SOURCE = "kadaster";
 
 const BASE = "https://api.bag.kadaster.nl/lvbag/individuelebevragingen/v2";
 /**
- * A tenth of the 50 a second the API allows. One call of the tool makes about 73 requests at most, without retries
- * (15 s at this pace), and a plain one far fewer. The parts: 22 to find the object of an address that PDOK does not
- * know (5 address searches, 7 street histories, 10 object lookups), 1 object, 3 panden, 2 addresses, 2 streets, 36
+ * A tenth of the 50 a second the API allows. One call of the tool makes about 70 requests at most, without retries
+ * (14 s at this pace), and a plain one far fewer. The parts: 20 to find the object of an address that PDOK does not
+ * know (5 address searches, 7 street histories, 8 object lookups), 1 object, 3 panden, 2 addresses, 2 streets, 36
  * lists (2 days, 3 panden, the day and the day before, 3 pages), 4 footprint searches and 3 for the other object on a
  * date.
  */

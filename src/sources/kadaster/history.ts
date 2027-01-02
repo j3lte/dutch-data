@@ -105,6 +105,7 @@ const changePart = Effect.fn("kadaster.history.changes")(function* (gathered: Ga
     const text = reasonNote(u, dagen[i] as Kandidaat);
     if (text) gathered.notities.push(text);
     if (u.gepland.length) gathered.notities.push(notes.planned(u.gepland));
+    if (u.ernaast.length) gathered.notities.push(notes.otherDocument(u.dag, u.ernaast));
   }
   if (entries.length) gathered.notities.push(notes.SAME_DAY);
   return entries;
@@ -191,32 +192,36 @@ interface OnDate {
   names: Names;
 }
 
-/** What of an address is written: its street, number and postcode, as far as they are known. */
-type Written = Partial<Pick<AddressFacts, "straatId" | "nummer" | "postcode">>;
-
-const WRITTEN = ["straatId", "nummer", "postcode"] as const;
-
-function sameWritten(a: Written, b: Written): boolean {
-  return WRITTEN.every((key) => !a[key] || !b[key] || a[key] === b[key]);
-}
+/** What makes an address the same one. Not the postcode: it can change while street and number stay. */
+type Written = Partial<Pick<AddressFacts, "straatId" | "nummer">>;
 
 /** The asked address: what was typed or found, and the history of its nummeraanduiding when that was read. */
 function askedAddress(gevraagd: Gevraagd, names: Names): Written {
   const known = names.adressen.get(gevraagd.nummeraanduiding)?.at(-1)?.facts;
-  const postcode = gevraagd.zoek && "postcode" in gevraagd.zoek ? gevraagd.zoek.postcode : known?.postcode;
-  return { straatId: known?.straatId, nummer: gevraagd.nummer ?? known?.nummer, postcode };
+  return { straatId: known?.straatId, nummer: gevraagd.nummer ?? known?.nummer };
 }
 
-/** For an asked address: a note when the object of the answer had another one on that day. */
+/** Undefined when it cannot be told: the street of a second address of an object is not read. */
+function sameAddress(asked: Written, then: Written): boolean | undefined {
+  if (asked.nummer && asked.nummer !== then.nummer) return false;
+  return asked.nummer && asked.straatId ? asked.straatId === then.straatId : undefined;
+}
+
+/**
+ * For an asked address: a note when the object of the answer had another one on that day. The same nummeraanduiding
+ * with the same number is the asked address, also when its street or postcode changed.
+ */
 function addressNote({ datum, target, names }: OnDate, row: Row<ObjectFacts> | undefined): string | undefined {
   const { gevraagd } = target;
   const id = row?.facts.hoofdadres;
   if (!gevraagd || !id) return undefined;
+  const asked = askedAddress(gevraagd, names);
   const then = rowOn(names.adressen.get(id) ?? [], datum)?.facts;
-  const same = then ? sameWritten(askedAddress(gevraagd, names), then) : id === gevraagd.nummeraanduiding;
-  if (same) return id === gevraagd.nummeraanduiding ? undefined : notes.otherNumber(datum, id);
+  if (id === gevraagd.nummeraanduiding && (!then || !asked.nummer || then.nummer === asked.nummer)) return undefined;
+  const same = then && sameAddress(asked, then);
+  if (same) return notes.otherNumber(datum, id);
   // with a BAG id of a nummeraanduiding no address was typed
-  return notes.otherAddress(datum, answer.addressOn(names, id, datum) ?? `nummeraanduiding ${id}`, gevraagd.nummer !== undefined);
+  return notes.otherAddress(datum, answer.addressOn(names, id, datum) ?? `nummeraanduiding ${id}`, same === false && gevraagd.nummer !== undefined);
 }
 
 const objectOnDate = Effect.fn("kadaster.history.onDate")(function* (gathered: Gathered, asked: OnDate) {

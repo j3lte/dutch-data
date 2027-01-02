@@ -139,6 +139,20 @@ describe("a postcode after the number", () => {
     expect(bagCalls()).toContain(byStreet("Amsterdam", "Kalverstraat", 1));
   });
 
+  test.each(["Amsterdam 0123AB", "Oord 1012 entree", "Oord A1012JS"])("%s holds no postcode: it stays the place", async (plaats) => {
+    await refusal({ bag: {}, pdok: () => [] }, `Dam 1, ${plaats}`);
+    expect(bagCalls()[0]).toBe(byStreet(plaats.replaceAll(" ", "%20"), "Dam", 1));
+  });
+
+  test("a standplaats at an address", async () => {
+    const fake = damAndKalver();
+    const id = "0363030000000001";
+    const plek = { standplaats: { identificatie: id, status: "Plaats aangewezen", heeftAlsHoofdAdres: DAM_NUM, voorkomen: { versie: 1, beginGeldigheid: "2010-01-01" } } };
+    fake.bag[objectsOf(DAM_NUM)] = embedded("adresseerbareObjecten", [{ standplaats: plek }]);
+    fake.bag[`standplaatsen/${id}/lvc`] = lvc(plek);
+    expect((await ask(fake, "1012JS 1")).object).toMatchObject({ soort: "standplaats", identificatie: id });
+  });
+
   test("only a postcode after the number: no search by place", async () => {
     const e = await refusal({ bag: { [byPostcode("1012JS", 1)]: EMPTY }, pdok: () => [] }, "Dam 1, 1012JS");
     expect(e.message).toStartWith("address not found");

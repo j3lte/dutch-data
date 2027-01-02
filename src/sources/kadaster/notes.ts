@@ -42,10 +42,17 @@ export function planned(ids: readonly string[]): string {
 
 const MAX_NAMED = 5;
 
+function listed(ids: readonly string[]): string {
+  const meer = ids.length - MAX_NAMED;
+  return `${ids.slice(0, MAX_NAMED).join(", ")}${meer > 0 ? ` and ${meer} more` : ""}`;
+}
+
 export function moreObjects(id: string, status: string, others: readonly string[]): string {
-  const meer = others.length - MAX_NAMED;
-  const named = `${others.slice(0, MAX_NAMED).join(", ")}${meer > 0 ? ` and ${meer} more` : ""}`;
-  return `${others.length + 1} objects have this address. The answer follows ${id} ("${status}"). The others: ${named}.`;
+  return `${others.length + 1} objects have this address. The answer follows ${id} ("${status}"). The others: ${listed(others)}.`;
+}
+
+export function otherDocument(dag: string, ids: readonly string[]): string {
+  return `Also changed in the building on ${dag}, under another document: ${listed(ids)}.`;
 }
 
 export function sameName(followed: string, others: readonly string[]): string {

@@ -412,6 +412,17 @@ describe("limits and odd objects", () => {
     expect(r.notities).not.toContain(notes.noKind("2015-01-01"));
   });
 
+  test("what else changed that day under another document is named", async () => {
+    const fake = split();
+    const list = `verblijfsobjecten?pandIdentificatie=${PAND}&geldigOp=2020-07-10&expand=heeftAlsHoofdAdres&pageSize=100`;
+    const more = structuredClone(fake.bag[list]) as any;
+    more._embedded.verblijfsobjecten.push(vbo("0344010000000007", "Verblijfsobject in gebruik", { begin: "2020-07-10", area: 30, doc: "OTHER" }));
+    fake.bag[list] = more;
+    const r = await ask(fake, OLD);
+    expect(r.wijzigingen[0]).toMatchObject({ soort: "splitsing", zeker: false });
+    expect(r.notities).toContain("Also changed in the building on 2020-07-10, under another document: 0344010000000007.");
+  });
+
   test("more days of change than two are said", async () => {
     const versions = [1, 2, 3, 4, 5].map((i) => inUse(`201${i + 2}-01-01`, i < 5 ? `201${i + 3}-01-01` : undefined, 50 + i, ["0344100000000001"], i));
     const fake: Fake = { bag: { [`verblijfsobjecten/${NEW}/lvc`]: lvc(...versions) } };
@@ -458,9 +469,35 @@ describe("the asked address on another day", () => {
     expect(note(r)).toEqual([]);
   });
 
-  test("the same number at another postcode is another address", async () => {
+  test("the same street and number at another postcode is the same address", async () => {
     const r = await ask(moved({ begin: "2009-01-01", postcode: "3512XX", street: STREET }, OTHER), "Voorbeeldstraat 28, Utrecht", "2012-01-01");
-    expect(note(r)).toEqual(["On 2012-01-01 the main address of the object was Voorbeeldstraat 28, 3512XX, not the asked one."]);
+    expect(other(r)).toEqual([`On 2012-01-01 the address had another nummeraanduiding (${OTHER}) in the register.`]);
+    expect(note(r)).toEqual([]);
+  });
+
+  const OLDSTREET = "0344300000000009";
+  const changed = (first: Partial<Parameters<typeof num>[2]>): Fake => {
+    const fake = split();
+    fake.bag[`openbareruimten/${OLDSTREET}/lvc`] = lvc(opr(OLDSTREET, "Oudestraat", { begin: "1990-01-01" }));
+    fake.bag[`nummeraanduidingen/${NEW_NUM}/lvc`] = lvc(num(NEW_NUM, "Naamgeving uitgegeven", { begin: "2019-02-04", end: "2020-01-01", street: STREET, ...first }), num(NEW_NUM, "Naamgeving uitgegeven", { begin: "2020-01-01", street: STREET, versie: 2 }));
+    return fake;
+  };
+
+  test.each([
+    ["another postcode", { postcode: "3512XX" }, "Voorbeeldstraat 28, 3512XX"],
+    ["another street", { street: OLDSTREET }, "Oudestraat 28, 3512HJ"],
+  ])("the same nummeraanduiding with %s then: shown, and not denied", async (_label, first, adres) => {
+    const r = await ask(changed(first), "Voorbeeldstraat 28, Utrecht", "2019-06-01");
+    expect(r.opDatum.adres).toBe(adres);
+    expect(r.notities.join(" ")).not.toMatch(/main address|another nummeraanduiding/);
+  });
+
+  test("a second address of the object, whose street was not read: no claim that it is or is not the same", async () => {
+    const fake = moved({ begin: "2009-01-01", street: STREET }, OTHER);
+    fake.bag[`verblijfsobjecten/${NEW}/lvc`] = lvc(vbo(NEW, "Verblijfsobject in gebruik", { begin: "2010-01-01", area: 62, adres: OTHER }));
+    const r = await ask(fake, "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(r.notities).toContain("On 2012-01-01 the main address of the object was Voorbeeldstraat 28, 3512HJ.");
+    expect(other(r)).toEqual([]);
   });
 
   test("the same number and postcode in another street is another address", async () => {

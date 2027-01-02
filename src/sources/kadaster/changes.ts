@@ -64,6 +64,8 @@ export interface Uitkomst {
   reden?: "alleen" | "geen" | "onvolledig" | "ontbreekt";
   /** For a withdrawn object: the planned objects in the building that day. */
   gepland: string[];
+  /** Objects that changed that day too, under another document, and are not in the entry. */
+  ernaast: string[];
 }
 
 /** A measured area that differs: not from or to a placeholder, and not the first measurement. */
@@ -244,27 +246,33 @@ function partsOf(objects: readonly ObjectHit[], earlier: ReadonlyMap<string, Obj
 }
 
 /**
+ * The objects under the own document, unless only all of them together give a clear kind. Certain only when no change
+ * that counts is under another document.
+ */
+function chosen(all: readonly Part[], self: ObjectHit, dag: string, pand: string): Pick<Uitkomst, "entry" | "ernaast"> {
+  const own = all.filter((p) => p.after.document === self.document);
+  const mine = entryOf([...own], own.length === all.length, self, dag, pand);
+  const whole = mine && mine.soort !== "onduidelijk" ? null : entryOf([...all], false, self, dag, pand);
+  if (whole && (!mine || whole.soort !== "onduidelijk")) return { entry: whole, ernaast: [] };
+  return { entry: mine, ernaast: mine ? all.filter((p) => p.after.document !== self.document).map((p) => p.after.id) : [] };
+}
+
+/**
  * What the lists of the panden on `dag` and the day before say about `objectId`. Touched are the objects with a version
- * that begins that day. Those under the object's own document are read first, when another one of them changed in a
- * way that counts; all of them when they give no kind. Certain only when no change that counts is under another
- * document. A neighbour with a new version that says nothing must not hide a split.
+ * that begins that day. A neighbour with a new version that says nothing must not hide a split.
  */
 export function classify(objectId: string, dag: string, pand: string, after: readonly ObjectHit[], before: readonly ObjectHit[]): Uitkomst {
   const self = after.find((o) => o.id === objectId);
-  if (!self) return { entry: null, reden: "ontbreekt", gepland: [] };
+  if (!self) return { entry: null, reden: "ontbreekt", gepland: [], ernaast: [] };
   const gepland = plannedBeside(self, after);
   const earlier = new Map(before.map((o) => [o.id, o]));
   const touched = after.filter((o) => o.begin === dag && isThere(earlier.get(o.id), o));
-  if (!touched.some((o) => o.id !== objectId)) return { entry: null, reden: "alleen", gepland };
-  const all = partsOf(touched, earlier);
-  const own = all.filter((p) => p.after.document === self.document);
-  const beside = own.some((p) => p.after.id !== objectId);
-  // `entryOf` sorts what it gets, and both lists are its own
-  const entry = (beside ? entryOf(own, own.length === all.length, self, dag, pand) : null) ?? entryOf(all, false, self, dag, pand);
-  return entry ? { entry, gepland } : { entry, reden: "geen", gepland };
+  if (!touched.some((o) => o.id !== objectId)) return { entry: null, reden: "alleen", gepland, ernaast: [] };
+  const found = chosen(partsOf(touched, earlier), self, dag, pand);
+  return { ...found, ...(found.entry ? {} : { reden: "geen" as const }), gepland };
 }
 
-const CUT: Uitkomst = { entry: null, reden: "onvolledig", gepland: [] };
+const CUT: Uitkomst = { entry: null, reden: "onvolledig", gepland: [], ernaast: [] };
 
 /** The objects of all these panden on a day, each once. */
 const listOn = Effect.fn("kadaster.listOn")(function* (panden: readonly string[], dag: string) {

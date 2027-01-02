@@ -123,6 +123,24 @@ describe("the rules", () => {
     const got = invented({ me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]], b: [null, [USE, 20]] }, { b: { document: "other" } });
     expect(soort(got)).toEqual(["vervanging", false]);
     expect(got.entry?.objecten.map((o) => o.identificatie)).toEqual(["me", "a"]);
+    expect(got.ernaast).toEqual(["b"]);
+  });
+
+  test.each([
+    ["a split", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 40]], b: [null, [USE, 60]] }, "b", ["splitsing", false]],
+    ["a merger", { me: [[USE, 50], [GONE, 50]], b: [[USE, 50], [GONE, 50]], a: [null, [USE, 100]] }, "b", ["samenvoeging", false]],
+  ] as const)("%s under two documents goes before what is unclear under the own one", (_label, states, other, want) => {
+    const got = invented(states as any, { [other]: { document: "other" } });
+    expect(soort(got)).toEqual(want as any);
+    expect(got.entry?.objecten.map((o) => o.identificatie).sort()).toEqual(["a", "b", "me"]);
+    expect(got.ernaast).toEqual([]);
+  });
+
+  test("unclear in both readings: the one of the own document, and the others beside it", () => {
+    const got = invented({ me: [[USE, 100], [GONE, 100]], a: [null, [USE, 10]], b: [null, [USE, 500]] }, { b: { document: "other" } });
+    expect(soort(got)).toEqual(["onduidelijk", false]);
+    expect(got.entry?.objecten.map((o) => o.identificatie)).toEqual(["me", "a"]);
+    expect(got.ernaast).toEqual(["b"]);
   });
 
   test("a version that did not begin that day is not touched", () => {
@@ -199,7 +217,7 @@ describe("the areas of every kind", () => {
 
   test("an object that is not in the lists", () => {
     const got = invented({ a: [null, [USE, 50]], b: [null, [USE, 50]] });
-    expect(got).toEqual({ entry: null, reden: "ontbreekt", gepland: [] });
+    expect(got).toEqual({ entry: null, reden: "ontbreekt", gepland: [], ernaast: [] });
   });
 });
 
