@@ -15,7 +15,7 @@ describe("besluit order", () => {
     ["tk_case", { zaak: "2026Z1" }, ASC],
     ["tk_dossier", { dossier: "36600" }, DESC],
   ])("%s orders votes across agendapunten of one day", async (tool, input, order) => {
-    const calls = mock(() => json({ value: [] }));
+    const calls = mock(() => json({ "@odata.count": 0, value: [] }));
     await call(tool, input).catch(() => undefined);
     expect(calls.map((c) => decodeURIComponent(c.url.replaceAll("+", " "))).join("\n")).toContain(order);
   });

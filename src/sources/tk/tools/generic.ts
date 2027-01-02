@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect";
 import { inputError } from "../../../core/errors.ts";
 import { optBool, optInt, optStr, optStrList, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
-import { applyPages, clean, count, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type Params, type TkFn } from "../odata.ts";
+import { applyPages, clean, count, counted, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type Params, type TkFn } from "../odata.ts";
 import { isDay, nlDate } from "../../../lib/dates.ts";
 import { failOnV4Names } from "../v5-check.ts";
 
@@ -164,7 +164,7 @@ const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown>
     const r = yield* applyPages<unknown>(o.path, p, o.top ?? MAX_RAW, RAW_TTL_S);
     return shaped(r.rows, undefined, r.afgekapt);
   }
-  const r = yield* list<unknown>(o.path, p, o.top ?? 25, RAW_TTL_S);
+  const r = yield* (o.count ? counted : list)<unknown>(o.path, p, o.top ?? 25, RAW_TTL_S);
   return shaped(r.rows, r.count, r.more === true);
 });
 

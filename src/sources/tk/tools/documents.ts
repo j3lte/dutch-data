@@ -10,7 +10,7 @@ import { documentText, fetchXmlText, kamerstukRef, resolveDocument, resourceUrl,
 import { NoPdfTextError, type PdfText } from "../../../core/pdf-text.ts";
 import { fileToText } from "../files.ts";
 import type { Besluit, Document, Kamerstukdossier, Zaak } from "../model.ts";
-import { BESLUIT_ORDER, BESLUIT_ORDER_DESC, clean, count, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
+import { BESLUIT_ORDER, BESLUIT_ORDER_DESC, clean, count, counted, dateRange, isGuid, list, listChunked, lower, ND, PAGE, SOURCE_ID, trim, truncatedNavs, TTL, votesTtl, type CountedList, type ListResult, type Tk, type TkError, type TkFn } from "../odata.ts";
 import { DOC_NR, ZAAK_NR } from "../numbers.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt } from "../../../lib/dates.ts";
@@ -112,11 +112,10 @@ const caseTool = defineTool({
 
 function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>> {
   return Effect.map(
-    list<Document>(
+    counted<Document>(
       "Document",
       {
         $filter: filter,
-        $count: "true",
         $orderby: "Datum desc,Id desc",
         $select: "Nummer,Soort,Onderwerp,Datum,Ondernummer",
         $expand: `Kamerstukdossier($filter=${ND};$select=Nummer,Toevoeging)`,
@@ -125,7 +124,7 @@ function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>>
       TTL.titleSearch,
     ),
     ({ rows, count: c }) => ({
-      totaal: c ?? rows.length,
+      totaal: c,
       getoond: rows.length,
       items: rows.map((d) => ({
         DocumentNummer: d.Nummer ?? null,
@@ -140,9 +139,9 @@ function searchDocuments(filter: string, n: number): Tk<Record<string, unknown>>
 
 function searchZaken(filter: string, n: number): Tk<Record<string, unknown>> {
   return Effect.map(
-    list<Zaak>("Zaak", { $filter: filter, $count: "true", $orderby: "Datum desc,Id desc", $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan" }, n, TTL.titleSearch),
+    counted<Zaak>("Zaak", { $filter: filter, $orderby: "Datum desc,Id desc", $select: "Nummer,Soort,Onderwerp,Datum,Afgedaan" }, n, TTL.titleSearch),
     ({ rows, count: c }) => ({
-      totaal: c ?? rows.length,
+      totaal: c,
       getoond: rows.length,
       items: rows.map((z) => ({
         Nummer: z.Nummer ?? null,
@@ -264,13 +263,12 @@ function dossierZaakList(inDossier: string, soorten: string, max: number, orderb
 }
 
 /** A page of a dossier's documents, newest volgnummer first; documents without one come last, newest first. */
-function dossierDocs(inDossier: string, max: number, offset: number | undefined): Tk<ListResult<Document>> {
-  return list<Document>(
+function dossierDocs(inDossier: string, max: number, offset: number | undefined): Tk<CountedList<Document>> {
+  return counted<Document>(
     "Document",
     {
       $filter: and(ND, inDossier),
       $orderby: "Ondernummer desc,Datum desc,Id",
-      $count: "true",
       $skip: offset,
       $select: "Nummer,Ondernummer,Soort,Onderwerp,Datum",
     },
@@ -279,8 +277,8 @@ function dossierDocs(inDossier: string, max: number, offset: number | undefined)
 }
 
 /** Total, how many older ones are left, and the rows. */
-function documentPage(docs: ListResult<Document>, offset: number, all: boolean | undefined): Record<string, unknown> {
-  const total = docs.count ?? offset + docs.rows.length;
+function documentPage(docs: CountedList<Document>, offset: number, all: boolean | undefined): Record<string, unknown> {
+  const total = docs.count;
   const meer = Math.max(0, total - offset - docs.rows.length);
   return {
     documentenTotaal: total,
@@ -475,11 +473,10 @@ const questions = defineTool({
     const ids = o.member ? yield* personIds(o.member) : undefined;
     if (o.groupBy) return yield* questionStatsResult({ ...o, groupBy: o.groupBy }, ids);
     const clauses = yield* fromPure(() => questionClauses(o, ids));
-    const { rows, count: c } = yield* list<Zaak>(
+    const { rows, count: c } = yield* counted<Zaak>(
       "Zaak",
       {
         $filter: and(ND, SCHRIFTELIJK, ...clauses),
-        $count: "true",
         $orderby: "Datum desc,Id desc",
         $select: "Nummer,Onderwerp,Datum",
         $expand:
@@ -490,7 +487,7 @@ const questions = defineTool({
     );
     const now = yield* Clock.currentTimeMillis;
     return {
-      totaal: c ?? rows.length,
+      totaal: c,
       getoond: rows.length,
       items: rows.map((z) => questionRow(z, now)),
     };

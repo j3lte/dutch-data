@@ -9,7 +9,7 @@ import { and } from "../../../lib/odata.ts";
 import { dayVerslagen, vergaderingSoort, verslagWords } from "../documents.ts";
 import { joinNotes, periodNote } from "../fractie-history.ts";
 import type { Activiteit } from "../model.ts";
-import { dateRange, list, lower, ND, trim, type Tk, type TkFn } from "../odata.ts";
+import { counted, dateRange, list, lower, ND, trim, type Tk, type TkFn } from "../odata.ts";
 import { dateField, ONDERWERP } from "../schemas.ts";
 import type { SpeakerWords } from "../xml.ts";
 
@@ -127,7 +127,7 @@ function debateOutcome(a: Activiteit): Tk<Outcome> {
 }
 
 const debatesFor = Effect.fn("tk.speakingDebates")(function* (onderwerp: string | undefined, s: string, u: string): TkFn<Activiteit[]> {
-  const { rows, count: n } = yield* list<Activiteit>(
+  const { rows, count: total } = yield* counted<Activiteit>(
     "Activiteit",
     {
       $filter: and(
@@ -138,13 +138,11 @@ const debatesFor = Effect.fn("tk.speakingDebates")(function* (onderwerp: string 
         onderwerp && `contains(tolower(Onderwerp),${lower(onderwerp)})`,
         ...dateRange("Datum", s, u),
       ),
-      $count: "true",
       $orderby: "Datum,Nummer",
       $select: "Nummer,Soort,Onderwerp,Datum",
     },
     MAX_SPEAKING_DEBATES,
   );
-  const total = n ?? rows.length;
   if (total > MAX_SPEAKING_DEBATES)
     return yield* inputError(
       `${total} debates from ${s} to ${u}: more than this tool reads at once (max ${MAX_SPEAKING_DEBATES}, one stenogram each)`,

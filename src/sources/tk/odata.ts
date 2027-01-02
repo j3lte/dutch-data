@@ -96,6 +96,11 @@ export interface ListResult<T> {
   more?: true;
 }
 
+/** A list with how many rows there are in all, as the server counted them. */
+export interface CountedList<T> extends ListResult<T> {
+  count: number;
+}
+
 // ---------- literals ----------
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -258,11 +263,21 @@ function listRoute(key: string, c: ListCache) {
  * `ListCache` with ttl 0 stores it only as a fallback for a failed fetch (its `staleSeconds` says for how long).
  */
 export const list = Effect.fn("tk.list")(function* <T>(path: string, p: Params = {}, max = 25, cache: number | ListCache = 0): TkFn<ListResult<T>> {
-  const c = typeof cache === "number" ? { ttl: cache } : cache;
-  if (c.ttl <= 0 && c.staleSeconds === undefined) return yield* fetchList<T>(path, p, max);
-  const store = yield* Cache;
-  return yield* store.cached(listRoute(`list:${max}:${buildUrl(path, p)}`, c), fetchList<T>(path, p, max));
+  return yield* keptList(path, p, max, cache, fetchList<T>(path, p, max));
 });
+
+/** `list` with the count of all rows. An answer without it is refused: the rows read here are no total. */
+export const counted = Effect.fn("tk.counted")(function* <T>(path: string, p: Params, max: number, cache: number | ListCache = 0): TkFn<CountedList<T>> {
+  const asked: Params = { ...p, $count: "true" };
+  const fetch = Effect.flatMap(fetchList<T>(path, asked, max), (r) => Effect.map(countIn(r.count, buildUrl(path, asked), SOURCE_ID), (count) => ({ ...r, count })));
+  return yield* keptList(path, asked, max, cache, fetch);
+});
+
+function keptList<A>(path: string, p: Params, max: number, cache: number | ListCache, fetch: Effect.Effect<A, TkError, Upstream>): Tk<A> {
+  const c = typeof cache === "number" ? { ttl: cache } : cache;
+  if (c.ttl <= 0 && c.staleSeconds === undefined) return fetch;
+  return Effect.flatMap(Cache, (store) => store.cached(listRoute(`list:${max}:${buildUrl(path, p)}`, c), fetch));
+}
 
 export interface ChunkOptions<T> {
   /** Chunks paged at the same time (default 6). */

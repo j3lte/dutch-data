@@ -514,8 +514,22 @@ describe("getJson: an error in a body with status 200", () => {
     expect(failure(exit)).toMatchObject({ status: 200, reason: "refused", message: "error in the answer from odata.example: time limit" });
   });
 
-  test.each([[{ Title: "T" }], [[1]], [7], [null], ["text"], [{ error: null }]])("%j is given as it is", async (body) => {
+  test.each([[{ Title: "T" }], [[1]], [7], ["text"], [{ error: null }], [{ "@odata.context": "$metadata#T", "@odata.null": true }]])("%j is given as it is", async (body) => {
     expect(await runTest(getJson<unknown>(API, O), { route: () => json(body) })).toEqual(body);
+  });
+});
+
+describe("getJson: a body that holds nothing", () => {
+  test.each([[null], [{}], [{ "@odata.context": "$metadata#T" }], [{ "odata.metadata": "$metadata#T" }]])("%j is a refusal, asked once", async (body) => {
+    const out = await runTest(
+      Effect.gen(function* () {
+        const e = yield* Effect.flip(getJson(API, O));
+        return { e, asked: world().calls.length, state: yield* Breaker.use((b) => b.state("testsrc")) };
+      }),
+      { route: () => json(body) },
+    );
+    expect(out.e).toMatchObject({ status: 200, reason: "refused", message: "no data in the answer from odata.example" });
+    expect(out).toMatchObject({ asked: 1, state: { _tag: "closed", failures: [] } });
   });
 });
 
@@ -555,6 +569,6 @@ describe("a page that is no page behaves as a body that is not JSON", () => {
 
 test("isMalformed: a body that is no answer, not any other refusal or failure", () => {
   const e = (message: string, reason: UpstreamError["reason"] = "refused") => new UpstreamError({ source: "s", status: 200, message, reason });
-  expect([e("invalid JSON from x.nl"), e("no rows in the answer from x.nl"), e("error in the answer from x.nl: y")].map(isMalformed)).toEqual([true, true, true]);
+  expect([e("invalid JSON from x.nl"), e("no data in the answer from x.nl"), e("no rows in the answer from x.nl"), e("error in the answer from x.nl: y")].map(isMalformed)).toEqual([true, true, true, true]);
   expect([e("response larger than 5 MB"), e("no rows in the answer from x.nl", "status"), new SourceUnavailable({ source: "s", until: 0 })].map(isMalformed)).toEqual([false, false, false]);
 });

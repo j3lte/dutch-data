@@ -4,7 +4,7 @@ import { fromPure, inputError } from "../../../core/errors.ts";
 import { oneOf, optBool, optStr, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import type { Commissie, CommissieZetelPersoon, Fractie, FractieZetelPersoon, Persoon } from "../model.ts";
-import { activeOn, BASE, clean, groupBy, isGuid, list, lower, naam, nameFilter, ND, PAGE, TTL, type ListResult, type NameParts, type Tk, type TkFn } from "../odata.ts";
+import { activeOn, BASE, clean, counted, groupBy, isGuid, list, lower, naam, nameFilter, ND, PAGE, TTL, type ListResult, type NameParts, type Tk, type TkFn } from "../odata.ts";
 import { day, dayAt, nlDate } from "../../../lib/dates.ts";
 import { and, lit } from "../../../lib/odata.ts";
 import { existedNote } from "../fractie-history.ts";
@@ -486,12 +486,11 @@ function nevenfuncties(ids: readonly string[]): Tk<Record<string, unknown>[]> {
 /** Reizen or geschenken, newest first, of the persons `ids` or of all current members. */
 function travelsOrGifts(reis: boolean, ids: readonly string[] | undefined, s: string | undefined, n: number): Tk<Record<string, unknown>> {
   return Effect.map(
-    list<Record<string, unknown> & { Persoon?: NameParts | null; Datum?: string | null }>(
+    counted<Record<string, unknown> & { Persoon?: NameParts | null; Datum?: string | null }>(
       reis ? "PersoonReis" : "PersoonGeschenk",
       {
         // PersoonReis.Van is an ISO date *string*; PersoonGeschenk.Datum a DateTimeOffset
         $filter: and(ND, ids ? idIn("Persoon_Id", ids) : CURRENT_MEMBER, s && (reis ? `Van ge ${lit(s)}` : `Datum ge ${nlDate(s)}`)),
-        $count: "true",
         $orderby: reis ? "Van desc,Id desc" : "Datum desc,Id desc",
         $select: reis ? "Doel,Bestemming,Van,TotEnMet,BetaaldDoor" : "Omschrijving,Datum",
         $expand: PERSOON_NAAM,
@@ -499,7 +498,7 @@ function travelsOrGifts(reis: boolean, ids: readonly string[] | undefined, s: st
       n,
     ),
     ({ rows, count: c }) => ({
-      totaal: c ?? rows.length,
+      totaal: c,
       getoond: rows.length,
       items: rows.map(({ Persoon, Datum, ...r }) => (reis ? { lid: naam(Persoon), ...r } : { lid: naam(Persoon), ...r, datum: day(Datum) })),
     }),

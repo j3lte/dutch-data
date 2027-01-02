@@ -27,7 +27,7 @@ import { joinNotes, periodNote } from "../fractie-history.ts";
 import { orResolved, presentNames } from "../fracties.ts";
 import { isDocumentNummer, isZaakNummer, kamerstukClause, parseKamerstuk } from "../documents.ts";
 import type { Activiteit, Besluit, Zaak } from "../model.ts";
-import { BESLUIT_ORDER, count, dateRange, groupBy, list, listChunked, lower, ND, trim, TTL, votesTtl, type ListResult, type Tk, type TkFn } from "../odata.ts";
+import { BESLUIT_ORDER, count, counted, dateRange, groupBy, list, listChunked, lower, ND, trim, TTL, votesTtl, type CountedList, type ListResult, type Tk, type TkFn } from "../odata.ts";
 import { idIn, personIds } from "../persons.ts";
 import { addDays, day, dayAt, nlDate, today } from "../../../lib/dates.ts";
 import { share } from "../../../lib/numbers.ts";
@@ -126,11 +126,11 @@ interface Decided {
 
 /** `first` page narrowed to the deciding outcome, filled up from the next pages while rows are short. */
 const decidedPage = Effect.fn("tk.decidedPage")(function* (
-  first: ListResult<Zaak>,
+  first: CountedList<Zaak>,
   o: { outcome?: string | undefined; top: number },
   next: (skip: number) => Tk<ListResult<Zaak>>,
 ): TkFn<Decided> {
-  const totaal = first.count ?? first.rows.length;
+  const totaal = first.count;
   const nummers = new Set<Zaak["Nummer"]>();
   const rows: Zaak[] = [];
   let seen = 0;
@@ -206,8 +206,8 @@ interface MotionQuery {
 }
 
 /** The zaken of one kind for a first indiener's fractie name (or any), with their votes. */
-function motionZaken(o: MotionQuery, party: string | undefined, ids: readonly string[] | undefined, skip?: number): Tk<ListResult<Zaak>> {
-  return list<Zaak>(
+function motionZaken(o: MotionQuery, party: string | undefined, ids: readonly string[] | undefined, skip?: number): Tk<CountedList<Zaak>> {
+  return counted<Zaak>(
     "Zaak",
     {
       $filter: and(
@@ -220,7 +220,6 @@ function motionZaken(o: MotionQuery, party: string | undefined, ids: readonly st
         o.outcome && `Besluit/any(b: b/Verwijderd eq false and b/Soort eq ${lit(`Stemmen - ${o.outcome}`)})`,
       ),
       $orderby: "Datum desc,Nummer desc",
-      $count: "true",
       $skip: skip ? String(skip) : undefined,
       $select: "Id,Nummer,Soort,Onderwerp,Datum",
       $expand: `${X_ZAAK_BASE},${xStemmen()}`,

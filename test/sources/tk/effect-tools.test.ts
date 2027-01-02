@@ -1013,7 +1013,7 @@ describe("soft-deleted rows and nested truncation", () => {
       const e = entity(url);
       if (e === "Zaak") return json({ value: [{ Nummer: "2026Z26558" }] });
       if (e === "Document") return json({ value: [{ Id: "d1", Nummer: "2026D61434" }] });
-      if (e === "Activiteit") return json({ value: [{ Nummer: "2026A00692", ActiviteitActor: [], Agendapunt: [], Zaak: [] }] });
+      if (e === "Activiteit") return json({ "@odata.count": 1, value: [{ Nummer: "2026A00692", ActiviteitActor: [], Agendapunt: [], Zaak: [] }] });
       return undefined;
     });
     // tk_case and tk_document: document-tools.test.ts

@@ -10,6 +10,7 @@ import { Effect } from "effect";
 import type { SourceUnavailable } from "../errors.ts";
 import { UpstreamError } from "../errors.ts";
 import { odataMessage, type ODataPage } from "../../lib/odata.ts";
+import { NO_ROWS, rowsIn } from "./count.ts";
 import { INVALID_JSON, Upstream, type RequestSpec } from "./upstream.ts";
 
 const NOT_SUPPORTED = /not (allowed|supported|valid)/i;
@@ -39,8 +40,8 @@ export interface ODataSpec<E = never> extends Pick<RequestSpec, "timeoutMs" | "m
 
 type Errors = UpstreamError | SourceUnavailable;
 
-/** How the message of a page without its rows starts. */
-const NO_ROWS = "no rows in the answer from";
+/** How the message of an answer without any data starts. */
+const NO_DATA = "no data in the answer from";
 /** How the message of an error in a body with status 200 starts. */
 const ERROR_IN_ANSWER = "error in the answer from";
 
@@ -83,9 +84,9 @@ export function parse<T>(body: string, url: string, source: string, status: numb
   }
 }
 
-/** A reply with status 200 that is no answer: not JSON, an error, or a page without its rows. The next try may be fine. */
+/** A reply with status 200 that is no answer: not JSON, an error, nothing at all, or a page without its rows. The next try may be fine. */
 export function isMalformed(e: unknown): boolean {
-  return e instanceof UpstreamError && e.reason === "refused" && [INVALID_JSON, NO_ROWS, ERROR_IN_ANSWER].some((start) => e.message.startsWith(start));
+  return e instanceof UpstreamError && e.reason === "refused" && [INVALID_JSON, NO_DATA, NO_ROWS, ERROR_IN_ANSWER].some((start) => e.message.startsWith(start));
 }
 
 /** The body of a 200, or a refusal when it holds an error: a server that fails while it answers can send one in place of rows or after them. */
@@ -125,14 +126,27 @@ const askJson = Effect.fn("core.askJson")(function* <T, E = never>(url: string, 
   return yield* Effect.fail(new UpstreamError({ source: o.source, status: got.status, message: detail, url, reason: "status" }));
 });
 
+/** The body of an answer that holds no error. */
+function askAnswer<T, E>(url: string, o: ODataSpec<E>): Effect.Effect<T, Errors | E, Upstream> {
+  return Effect.flatMap(askJson<T, E>(url, o), (body) => withoutError(body, url, o.source));
+}
+
+/** `null`, `{}`, or an object with nothing but the address of its description (v4 and v3). */
+function isEmpty(body: unknown): boolean {
+  return body === null || (typeof body === "object" && Object.keys(body).every((k) => k === "@odata.context" || k === "odata.metadata"));
+}
+
 /**
  * GET JSON. OData errors (400/404/…) come back with the server's message and the decoded URL, so a caller can fix
  * its filter. A 500 the caller's `refuse` recognises fails as its error (no retries); any other 500 is retried
  * unless the server says the query is not supported (some servers send bad syntax as a 500 too). An error in a body
- * with status 200 is a refusal, as a body that is not JSON is.
+ * with status 200 is a refusal, as a body that is not JSON is, and one that holds nothing (`null`, `{}`).
  */
 export function getJson<T, E = never>(url: string, o: ODataSpec<E>): Effect.Effect<T, Errors | E, Upstream> {
-  return Effect.flatMap(askJson<T, E>(url, o), (body) => withoutError(body, url, o.source));
+  return Effect.flatMap(askAnswer<T, E>(url, o), (body) => {
+    if (!isEmpty(body)) return Effect.succeed(body);
+    return Effect.fail(new UpstreamError({ source: o.source, status: 200, message: `${NO_DATA} ${new URL(url).host}`, url, reason: "refused" }));
+  });
 }
 
 /**
@@ -141,10 +155,7 @@ export function getJson<T, E = never>(url: string, o: ODataSpec<E>): Effect.Effe
  * 2027-01-02).
  */
 export function getPage<T, E = never>(url: string, o: ODataSpec<E>): Effect.Effect<ODataPage<T>, Errors | E, Upstream> {
-  return Effect.flatMap(getJson<ODataPage<T> | null, E>(url, o), (page) => {
-    if (page !== null && Array.isArray(page.value)) return Effect.succeed(page);
-    return Effect.fail(new UpstreamError({ source: o.source, status: 200, message: `${NO_ROWS} ${new URL(url).host}`, url, reason: "refused" }));
-  });
+  return Effect.flatMap(askAnswer<ODataPage<T> | null, E>(url, o), (page) => Effect.map(rowsIn(page?.value, url, o.source), (value) => ({ ...page, value })));
 }
 
 /**
