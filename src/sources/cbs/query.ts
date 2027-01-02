@@ -6,6 +6,7 @@
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
+import { DEFAULT_MAX_ARG_LENGTH } from "../../core/arg-length.ts";
 import { fromPure, inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
@@ -14,7 +15,7 @@ import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
 import { CBS, SOURCE_ID, V4_PAGE, v4All, type CbsError } from "./http.ts";
 import { getCodes, getMeta, gewijzigdOf, loadedCodes, v4Base, type MetaError, type MetaServices } from "./meta.ts";
-import { defaultCode, isTime, newerThanLatest, pad, resolveMeasures, resolveSel } from "./select.ts";
+import { defaultCode, isGeo, isTime, newerThanLatest, pad, resolveMeasures, resolveSel } from "./select.ts";
 import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
 import { rankOn } from "./util.ts";
 
@@ -117,16 +118,39 @@ interface QueryFactor extends Factor {
 }
 
 /** Periods first, then the measures, then the other dimensions from large to small. */
-function factorsOf(q: Query, p: Plan, fixed: readonly string[]): QueryFactor[] {
+function factorsOf(q: Query, p: Planned, fixed: readonly string[]): QueryFactor[] {
   const periods: QueryFactor[] = [];
   const others: QueryFactor[] = [];
   for (const d of q.meta.dims) {
     const count = p.counts[d.id] ?? 1;
     if (count <= 1 || fixed.includes(d.id)) continue;
-    (isTime(d) ? periods : others).push({ name: d.id, count, dim: d.id });
+    // periods are sent as a range, whatever their number
+    if (isTime(d)) periods.push({ name: d.id, count, dim: d.id });
+    else others.push({ name: d.id, count, dim: d.id, ...sendable(q, p, d) });
   }
   others.sort((a, b) => b.count - a.count);
-  return [...periods, { name: "measures", count: q.measures.length }, ...others];
+  const measures = { name: "measures", count: q.measures.length, max: listable(q.measures.map((m) => m.id)) };
+  return [...periods, measures, ...others];
+}
+
+const AS_LEVEL = ", as a level within one provincie or gemeente";
+
+/** What one argument allows of a dimension: regions can also be asked as a level, other codes are listed. */
+function sendable(q: Query, p: Planned, d: Dim): Pick<Factor, "max" | "note"> {
+  const most = listable(selCodes(q.sel[d.id] ?? {}, codeList(p.cls, d.id)));
+  return isGeo(d) ? { note: (n) => (n > most ? AS_LEVEL : "") } : { max: most };
+}
+
+/** How many of the first codes fit one argument as a comma list. */
+function listable(codes: readonly string[]): number {
+  let length = -1;
+  let n = 0;
+  for (const c of codes) {
+    length += c.length + 1;
+    if (length > DEFAULT_MAX_ARG_LENGTH) break;
+    n++;
+  }
+  return n;
 }
 
 /** The query and plan with one count per factor. */
@@ -144,7 +168,7 @@ function resized(q: Query, p: Plan, factors: readonly QueryFactor[], counts: rea
 }
 
 /** What to ask instead of a refused question: numbers that pass the limits on values, rows and cells. */
-function askLess(q: Query, p: Plan, shape: Shape, maxRows = MAX_ROWS_CEILING): string {
+function askLess(q: Query, p: Planned, shape: Shape, maxRows = MAX_ROWS_CEILING): string {
   const { together } = shape;
   const fixed = [...(shape.fixed ?? []), ...(together ? [together] : [])];
   const factors = factorsOf(q, p, fixed);
@@ -174,7 +198,7 @@ function readable(q: Query, p: Plan, together: string | undefined): boolean {
 }
 
 /** Refuses a plan that reads more values than one answer may (see MAX_VALUES and, folding per request, MAX_READ). */
-function assertReadable(q: Query, p: Plan, shape: Shape = {}, maxRows?: number): void {
+function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?: number): void {
   const values = valuesRead(q, p);
   const max = shape.together ? MAX_READ : MAX_VALUES;
   const part = p.part ?? 0;
@@ -191,13 +215,13 @@ function assertReadable(q: Query, p: Plan, shape: Shape = {}, maxRows?: number):
 }
 
 /** The hint of the maxRows refusal: above the highest maxRows, raising it is no way out. */
-function maxRowsHint(q: Query, p: Plan, shape: Shape, rows: number, maxRows: number): string {
+function maxRowsHint(q: Query, p: Planned, shape: Shape, rows: number, maxRows: number): string {
   if (rows > MAX_ROWS_CEILING) return askLess(q, p, shape, maxRows);
   return q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
 }
 
 /** The checks of planWithin, the values first: raising maxRows would not help there. */
-function assertWithin(q: Query, p: Plan, maxRows: number, shape: Shape): void {
+function assertWithin(q: Query, p: Planned, maxRows: number, shape: Shape): void {
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
   if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows));

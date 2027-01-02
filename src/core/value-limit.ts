@@ -70,21 +70,26 @@ export const inTurn = Effect.fn("core.inTurn")(function* <A, E, R>(values: numbe
 export interface Factor {
   name: string;
   count: number;
+  /** The most a suggestion may name, for a factor whose choices the caller has to send along. */
+  max?: number;
+  /** What an option that names `n` of this factor adds. */
+  note?: (n: number) => string;
 }
 
 /**
  * What to ask instead of a refused question: for each factor the most that passes with the others unchanged, or, when
  * no single factor is enough, one combination with the first factors at 1. `passes` gets one count per factor, must
- * hold for any lower count when it holds for a count, and runs the checks that refuse. `note` adds to an option.
+ * hold for any lower count when it holds for a count, and runs the checks that refuse. `note` adds to an option, after
+ * what the factor itself adds.
  */
 export function fitting(factors: readonly Factor[], passes: (counts: readonly number[]) => boolean, note: (counts: readonly number[]) => string = () => ""): string {
   const counts = factors.map((f) => f.count);
   const singles: string[] = [];
   // a handful of factors
   for (let i = 0; i < factors.length && singles.length < 3; i++) {
-    const { name, count } = factors[i] as Factor;
-    const n = most(count - 1, (m) => passes(counts.with(i, m)));
-    if (n) singles.push(`at most ${n} of the ${count} ${name}${note(counts.with(i, n))}`);
+    const factor = factors[i] as Factor;
+    const n = most(Math.min(factor.count - 1, factor.max ?? factor.count), (m) => passes(counts.with(i, m)));
+    if (n) singles.push(option(factor, n, note(counts.with(i, n))));
   }
   if (singles.length) return `Ask for less, for example ${singles.join(", or ")}.`;
   return combination(factors, counts, passes, note);
@@ -94,17 +99,22 @@ export function fitting(factors: readonly Factor[], passes: (counts: readonly nu
 function combination(factors: readonly Factor[], counts: number[], passes: (counts: readonly number[]) => boolean, note: (counts: readonly number[]) => string): string {
   const ones: string[] = [];
   for (let i = 0; i < factors.length; i++) {
-    const { name, count } = factors[i] as Factor;
+    const factor = factors[i] as Factor;
+    const { name, count } = factor;
     if (count <= 1) continue;
     counts[i] = 1;
     if (passes(counts)) {
-      const n = most(count, (m) => passes(counts.with(i, m)));
+      const n = most(Math.min(count, factor.max ?? count), (m) => passes(counts.with(i, m)));
       const first = ones.length ? `${ones.join(" and ")} with ` : "";
-      return `Ask for less, for example ${first}at most ${n} of the ${count} ${name}${note(counts.with(i, n))}.`;
+      return `Ask for less, for example ${first}${option(factor, n, note(counts.with(i, n)))}.`;
     }
     ones.push(`1 of the ${count} ${name}`);
   }
   return "Ask for less.";
+}
+
+function option({ name, count, note }: Factor, n: number, added: string): string {
+  return `at most ${n} of the ${count} ${name}${added}${note?.(n) ?? ""}`;
 }
 
 /** The largest n from 1 to `max` for which `ok` holds, 0 when none does; `ok` holds up to some n and not above it. */

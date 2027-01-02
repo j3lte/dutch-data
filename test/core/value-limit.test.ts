@@ -159,4 +159,14 @@ describe("fitting", () => {
   test("nothing to lower", () => {
     expect(fitting([factor("measures", 1)], () => false)).toBe("Ask for less.");
   });
+  test("a factor can cap the number named and add to its own option", () => {
+    const note = (n: number) => (n > 100 ? ", in parts" : "");
+    const capped = [{ name: "Soort", count: 1_000, max: 250 }, { name: "RegioS", count: 2_000, note }];
+    expect(fitting(capped, (c) => product(c) <= 600_000)).toBe("Ask for less, for example at most 250 of the 1000 Soort, or at most 600 of the 2000 RegioS, in parts.");
+    const both = [{ name: "measures", count: 1_000 }, { name: "RegioS", count: 2_000, note }];
+    expect(fitting(both, (c) => product(c) <= 900)).toBe("Ask for less, for example 1 of the 1000 measures with at most 900 of the 2000 RegioS, in parts.");
+    const twice = [{ name: "measures", count: 3_000 }, { name: "Soort", count: 2_000, max: 250 }];
+    expect(fitting(twice, (c) => product(c) <= 900)).toBe("Ask for less, for example 1 of the 3000 measures with at most 250 of the 2000 Soort.");
+    expect(fitting([{ name: "measures", count: 1_000, max: 20 }], (c) => product(c) <= 900)).toBe("Ask for less, for example at most 20 of the 1000 measures.");
+  });
 });

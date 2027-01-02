@@ -9,6 +9,7 @@ import { TestClock } from "effect/testing";
 import { withDeadline } from "../../../src/core/deadline.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
+import { DEFAULT_MAX_ARG_LENGTH } from "../../../src/core/arg-length.ts";
 import { MAX_VALUES, PLACES } from "../../../src/core/value-limit.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
 import { valuesRead as libValuesRead } from "../../../src/sources/cbs/lib.ts";
@@ -154,7 +155,7 @@ describe.each([
   test("one measure more is refused before any data request, and before maxRows", async () => {
     const e = await refused("cbs_query", { table: id, filters: query.filters, measures: all(11) });
     expect(e.message).toBe("this question reads about 220000 values (20000 RegioS x 11 measures); one answer reads at most 200000");
-    expect(e.hint).toBe("Ask for less, for example at most 10 of the 11 measures (with maxRows 20000), or at most 18181 of the 20000 RegioS (with maxRows 18181).");
+    expect(e.hint).toBe("Ask for less, for example at most 10 of the 11 measures (with maxRows 20000), or at most 18181 of the 20000 RegioS (with maxRows 18181), as a level within one provincie or gemeente.");
   });
   test("countOnly still answers above the limit", async () => {
     const r = await call<{ schatting: number }>("cbs_query", { ...query, measures: all(11), countOnly: true });
@@ -273,6 +274,49 @@ describe.each([
     const suggestions = [...(e.hint ?? "").matchAll(/at most (\d+) of the \d+ (\w+) \(with maxRows (\d+)\)/g)];
     expect(suggestions.map((m) => m[2])).toEqual(["Perioden", "RegioS"]);
     for (const [, n, name, maxRows] of suggestions) await passes("cbs_query", input({ ...asked, [name as string]: Number(n) }, Number(maxRows)));
+  });
+});
+
+describe("a suggestion can be sent as a list of codes", () => {
+  const LEVEL = ", as a level within one provincie or gemeente";
+  /** The largest number of the first codes that one argument holds. */
+  function sent(codes: readonly string[], n: number): void {
+    expect(codes.slice(0, n).join(",").length).toBeLessThanOrEqual(DEFAULT_MAX_ARG_LENGTH);
+    expect(codes.slice(0, n + 1).join(",").length).toBeGreaterThan(DEFAULT_MAX_ARG_LENGTH);
+  }
+
+  test("a number of codes of one dimension is at most what one argument lists", async () => {
+    const ids = codes(60_000, (i) => `S${String(i).padStart(6, "0")}`);
+    serve([table("LONG", "v4", [{ id: "Soort", kind: "Dimension", codes: ids }, { id: "Perioden", kind: "TimeDimension", codes: YEARS }], 1)]);
+    const e = await refused("cbs_query", { table: "LONG", filters: { Soort: "*", Perioden: "2015..2018" }, maxRows: 100_000 });
+    const soort = options(e.hint).find((o) => o.name === "Soort");
+    expect(soort).toMatchObject({ of: 60_000 });
+    const list = ids.map((c) => c.id);
+    sent(list, soort?.n ?? 0);
+    await passes("cbs_query", { table: "LONG", filters: { Soort: list.slice(0, soort?.n).join(","), Perioden: "2015..2018" }, maxRows: 100_000 });
+  });
+
+  test("so is a number of measures", async () => {
+    const t = table("MANY", "v4", [{ id: "RegioS", kind: "GeoDimension", codes: gemeenten(100) }], 3_000);
+    serve([t]);
+    const e = await refused("cbs_query", { table: "MANY", filters: { RegioS: "*" } });
+    const measure = options(e.hint).find((o) => o.name === "measures");
+    const list = t.measures.map((m) => m.id);
+    sent(list, measure?.n ?? 0);
+    await passes("cbs_query", { table: "MANY", filters: { RegioS: "*" }, measures: list.slice(0, measure?.n).join(",") });
+  });
+
+  test("regions that cannot be listed are named as a level", async () => {
+    serve([BIG]);
+    const e = await refused("cbs_query", { table: "BIG", filters: { RegioS: "*", Perioden: "2015..2025" }, measures: "M0", maxRows: 100_000 });
+    expect(e.hint).toContain(`at most 7272 of the 20000 RegioS${LEVEL}`);
+  });
+
+  test("a number of regions one argument lists stays a number", async () => {
+    serve([table("SMALLGEO", "v4", [{ id: "RegioS", kind: "GeoDimension", codes: gemeenten(300) }], 1_000)]);
+    const e = await refused("cbs_query", { table: "SMALLGEO", filters: { RegioS: "*" }, maxRows: 100_000 });
+    expect(e.hint).toContain("at most 200 of the 300 RegioS");
+    expect(e.hint).not.toContain(LEVEL);
   });
 });
 
