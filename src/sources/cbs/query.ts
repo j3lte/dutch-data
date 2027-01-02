@@ -9,7 +9,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { assertCells, assertValues, atMost, type Factor, fitting, inTurn, MAX_CELLS, MAX_VALUES } from "../../core/value-limit.ts";
+import { assertCells, assertValues, atMost, type Factor, fitting, inTurn, MAX_CELLS, MAX_READ, MAX_VALUES } from "../../core/value-limit.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
 import { CBS, SOURCE_ID, V4_PAGE, v4All, type CbsError } from "./http.ts";
@@ -52,6 +52,8 @@ export interface Plan {
   rows: number;
   /** Dimensions the request was split on, comma-separated (v4 can split on several; v3 reports one). */
   split?: string;
+  /** With `together`: the values of the largest request. */
+  part?: number;
 }
 
 /** Default rows a tool returns before it refuses (cbs_query and the shortcuts share it). */
@@ -89,9 +91,11 @@ export function valuesRead(q: Query, p: Plan): number {
   return rows * q.measures.length;
 }
 
-/** Every row holds each measure, and a code and a name per dimension that varies. */
-function columnsOf(q: Query, p: Plan): number {
-  return q.measures.length + 2 * Object.values(p.counts).filter((n) => n !== 1).length;
+/** Every row holds each measure, and a code and a name per dimension that varies and is not folded away. */
+function columnsOf(q: Query, p: Plan, together?: string): number {
+  let varying = 0;
+  for (const id in p.counts) if (p.counts[id] !== 1 && id !== together) varying++;
+  return q.measures.length + 2 * varying;
 }
 
 /** How a tool shapes an answer, for its size checks. */
@@ -100,6 +104,11 @@ export interface Shape {
   rows?: (p: Plan) => number;
   /** Dimensions the caller of the tool cannot choose: never named as something to ask less of. */
   fixed?: readonly string[];
+  /**
+   * A dimension the caller cannot choose either, whose selected codes every request holds all of, so that `run` can
+   * fold each request's rows on their own. What is read in all may then be up to MAX_READ.
+   */
+  together?: string;
 }
 
 /** A factor of the size of a question: the measures, or the selected codes of one dimension. */
@@ -136,12 +145,14 @@ function resized(q: Query, p: Plan, factors: readonly QueryFactor[], counts: rea
 
 /** What to ask instead of a refused question: numbers that pass the limits on values, rows and cells. */
 function askLess(q: Query, p: Plan, shape: Shape, maxRows = MAX_ROWS_CEILING): string {
-  const factors = factorsOf(q, p, shape.fixed ?? []);
+  const { together } = shape;
+  const fixed = [...(shape.fixed ?? []), ...(together ? [together] : [])];
+  const factors = factorsOf(q, p, fixed);
   const rowsOf = (x: Query, y: Plan) => (shape.rows ? shape.rows(y) : resultRows(x, y));
   function passes(counts: readonly number[]): boolean {
     const [x, y] = resized(q, p, factors, counts);
     const rows = rowsOf(x, y);
-    return valuesRead(x, y) <= MAX_VALUES && rows <= MAX_ROWS_CEILING && rows * columnsOf(x, y) <= MAX_CELLS;
+    return readable(x, y, together) && rows <= MAX_ROWS_CEILING && rows * columnsOf(x, y, together) <= MAX_CELLS;
   }
   function raise(counts: readonly number[]): string {
     const rows = rowsOf(...resized(q, p, factors, counts));
@@ -150,17 +161,33 @@ function askLess(q: Query, p: Plan, shape: Shape, maxRows = MAX_ROWS_CEILING): s
   return fitting(factors, passes, raise);
 }
 
-/** Refuses a plan that reads more values than one answer may (see MAX_VALUES). */
+/**
+ * Whether a resized plan reads few enough values. Folding per request, the largest request is estimated as the values
+ * over the most codes a request can be split on.
+ */
+function readable(q: Query, p: Plan, together: string | undefined): boolean {
+  const values = valuesRead(q, p);
+  if (!together) return values <= MAX_VALUES;
+  let codes = 1;
+  for (const d of q.meta.dims) if (d.id !== together && splittable(q.sel[d.id], d)) codes = Math.max(codes, p.counts[d.id] ?? 1);
+  return values <= MAX_READ && values / codes <= MAX_VALUES;
+}
+
+/** Refuses a plan that reads more values than one answer may (see MAX_VALUES and, folding per request, MAX_READ). */
 function assertReadable(q: Query, p: Plan, shape: Shape = {}, maxRows?: number): void {
   const values = valuesRead(q, p);
-  if (values <= MAX_VALUES) return;
+  const max = shape.together ? MAX_READ : MAX_VALUES;
+  const part = p.part ?? 0;
+  if (values <= max && part <= MAX_VALUES) return;
   const of: string[] = [];
   for (const d of q.meta.dims) {
     const n = p.counts[d.id] ?? 1;
     if (n > 1) of.push(`${n} ${d.id}`);
   }
   of.push(`${q.measures.length} ${q.measures.length === 1 ? "measure" : "measures"}`);
-  assertValues(values, of.join(" x "), askLess(q, p, shape, maxRows));
+  const hint = askLess(q, p, shape, maxRows);
+  assertValues(values, of.join(" x "), hint, max);
+  assertValues(part, `one request of ${of.join(" x ")}`, hint);
 }
 
 /** The hint of the maxRows refusal: above the highest maxRows, raising it is no way out. */
@@ -174,7 +201,7 @@ function assertWithin(q: Query, p: Plan, maxRows: number, shape: Shape): void {
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
   if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows));
-  const columns = columnsOf(q, p);
+  const columns = columnsOf(q, p, shape.together);
   if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows));
 }
 
@@ -183,7 +210,7 @@ function assertWithin(q: Query, p: Plan, maxRows: number, shape: Shape): void {
  * holds too many cells.
  */
 export const planWithin = Effect.fn("cbs.planWithin")(function* (q: Query, maxRows: number, shape: Shape = {}): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
-  const p = yield* plan(q);
+  const p = yield* plan(q, shape.together);
   yield* fromPure(() => assertWithin(q, p, maxRows, shape));
   return p;
 });
@@ -194,12 +221,12 @@ export function assertMaxRows(rows: number, maxRows: number, hint = MAX_ROWS_HIN
 }
 
 /** Code lists of every dimension (from the query when buildQuery loaded them), then compile(). */
-export const plan = Effect.fn("cbs.plan")(function* (q: Query): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
+export const plan = Effect.fn("cbs.plan")(function* (q: Query, together?: string): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
   const cls: Record<string, CodeList> = { ...q.cls };
   const missing = q.meta.dims.filter((d) => !cls[d.id]);
   const lists = yield* Effect.forEach(missing, (d) => getCodes(q.meta, d.id), { concurrency: 4 });
   for (let i = 0; i < missing.length; i++) cls[(missing[i] as Dim).id] = lists[i] as CodeList;
-  return { ...(yield* fromPure(() => compile(q, cls))), cls };
+  return { ...(yield* fromPure(() => compile(q, cls, together))), cls };
 });
 
 function codeList(cls: Record<string, CodeList>, dimId: string): CodeList {
@@ -214,6 +241,8 @@ interface UrlContext {
   cls: Record<string, CodeList>;
   /** Dimensions with other than one selected code: selected as columns. */
   varying: string[];
+  /** Dimension no request is split on (see Shape.together). */
+  together?: string | undefined;
 }
 
 type Sizes = Pick<Plan, "estimate" | "counts" | "rows">;
@@ -236,7 +265,7 @@ export function urlLength(url: string): number {
 const MAX_REQUESTS = 40;
 
 /** Compile a query into the fewest requests; split on the largest code list when over the page/cap size or the URL limit. */
-export function compile(q: Query, cls: Record<string, CodeList>): Plan {
+export function compile(q: Query, cls: Record<string, CodeList>, together?: string): Plan {
   const { meta } = q;
   const counts = new Map<string, number>();
   for (const d of meta.dims) counts.set(d.id, selCodes(q.sel[d.id] ?? {}, codeList(cls, d.id)).length);
@@ -247,7 +276,7 @@ export function compile(q: Query, cls: Record<string, CodeList>): Plan {
   // Columns come from the whole query, not from one request's chunk: a split chunk can hold a single code of
   // a dimension that still varies across the query, and leaving it out of $select merges rows of all chunks.
   const varying = meta.dims.filter((d) => counts.get(d.id) !== 1).map((d) => d.id);
-  const ctx: UrlContext = { q, cls, varying };
+  const ctx: UrlContext = { q, cls, varying, together };
   return meta.backend === "v4" ? compileV4(ctx, sizes) : compileV3(ctx, sizes);
 }
 
@@ -279,7 +308,7 @@ function compileV4(ctx: UrlContext, sizes: Sizes): Plan {
       "Narrow the selection: fewer codes or measures, or select a whole level, prefix or group (e.g. a gemeente's buurten as `BU0363*`) instead of listing codes.",
     );
   }
-  return { urls: fit.urls, ...sizes, ...(fit.split ? { split: fit.split } : {}) };
+  return { urls: fit.urls, ...sizes, ...(fit.split ? { split: fit.split } : {}), ...(ctx.together ? { part: fit.part } : {}) };
 }
 
 /** The second try: the same query with its complete groups collapsed to prefixes. */
@@ -289,22 +318,38 @@ function fitCollapsed(ctx: UrlContext, sizes: Sizes): ReturnType<typeof fitReque
 }
 
 /** The requests for one v4 selection, each within the URL limit; undefined when that cannot be done. */
-function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string[]; split?: string } | undefined {
+function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string[]; split?: string; part: number } | undefined {
   const { q } = ctx;
   sel = dropCovered(sel);
   const single = requestUrl(ctx, sel);
   const paged = sizes.estimate > V4_PAGE && !q.top;
-  if (urlLength(single) <= V4_URL_MAX && !paged) return { urls: [single] };
+  const whole = sizes.rows * q.measures.length;
+  if (urlLength(single) <= V4_URL_MAX && !paged) return { urls: [single], part: whole };
   // Too big for one page, or for one URL: split an explicitly listed dimension into parallel chunks, halving the
   // chunks whose URL is still too long. A page-sized selection that does not split is fetched in nextLink pages.
-  const big = paged ? splitDim(sel, q.meta.dims, sizes.counts) : undefined;
+  const big = paged ? splitDim(sel, q.meta.dims, sizes.counts, ctx.together) : undefined;
   const chunks = fitChunks(ctx, big ? pageChunks(ctx, big, V4_PAGE, sizes.estimate, sel) : [sel]);
   if (chunks) {
     // unchanged dimensions share one Sel object across all chunks: the split ones are those that differ
     const split = q.meta.dims.filter((d) => chunks.some((c) => c[d.id] !== chunks[0]?.[d.id])).map((d) => d.id).join(",");
-    return { urls: chunks.map((s) => requestUrl(ctx, s)), ...(split ? { split } : {}) };
+    return { urls: chunks.map((s) => requestUrl(ctx, s)), part: largestChunk(ctx, sel, chunks, sizes), ...(split ? { split } : {}) };
   }
-  return urlLength(single) <= V4_URL_MAX ? { urls: [single] } : undefined;
+  return urlLength(single) <= V4_URL_MAX ? { urls: [single], part: whole } : undefined;
+}
+
+/** The values of the largest of the chunks of `sel`. */
+function largestChunk(ctx: UrlContext, sel: SelMap, chunks: readonly SelMap[], sizes: Sizes): number {
+  let most = 0;
+  for (const c of chunks) {
+    let n = sizes.rows;
+    // a handful of dimensions; the unchanged ones share their Sel object with `sel`
+    for (const d of ctx.q.meta.dims) {
+      const s = c[d.id];
+      if (s && s !== sel[d.id]) n = (n / (sizes.counts[d.id] as number)) * selCodes(s, codeList(ctx.cls, d.id)).length;
+    }
+    most = Math.max(most, n);
+  }
+  return most * ctx.q.measures.length;
 }
 
 /** Without the listed codes a prefix of the same Sel already covers (they would be fetched twice once split). */
@@ -329,7 +374,7 @@ function fitChunks(ctx: UrlContext, start: readonly SelMap[]): SelMap[] | undefi
     const sel = todo.pop() as SelMap;
     if (urlLength(requestUrl(ctx, sel)) <= V4_URL_MAX) out.push(sel);
     else {
-      const halves = halve(ctx.q, sel);
+      const halves = halve(ctx.q, sel, ctx.together);
       if (!halves) return undefined;
       todo.push(halves[1], halves[0]);
     }
@@ -339,12 +384,12 @@ function fitChunks(ctx: UrlContext, start: readonly SelMap[]): SelMap[] | undefi
 }
 
 /** Split the listed dimension with the most codes in two; a prefix stays with the first half only. */
-function halve(q: Query, sel: SelMap): [SelMap, SelMap] | undefined {
+function halve(q: Query, sel: SelMap, together: string | undefined): [SelMap, SelMap] | undefined {
   let best: Sel | undefined;
   let id = "";
   for (const d of q.meta.dims) {
     const s = sel[d.id];
-    if (s?.codes && s.codes.length > (best?.codes?.length ?? 1)) {
+    if (d.id !== together && s?.codes && s.codes.length > (best?.codes?.length ?? 1)) {
       best = s;
       id = d.id;
     }
@@ -401,14 +446,18 @@ function collapseDim(s: Sel, cl: CodeList): Sel | undefined {
   return out;
 }
 
-/** The dimension to split a big request on: the explicitly listed one (codes, no prefix) with the most codes. */
-function splitDim(sel: SelMap, dims: readonly Dim[], counts: Record<string, number>): Dim | undefined {
+/** Whether a request can be split on a dimension: the codes are listed (no prefix); periods always can when folding per request. */
+function splittable(s: Sel | undefined, d: Dim, folding = true): boolean {
+  return (!!s?.codes && !s.prefix) || (folding && isTime(d));
+}
+
+/** The dimension to split a big request on: the splittable one with the most codes, never `together`. */
+function splitDim(sel: SelMap, dims: readonly Dim[], counts: Record<string, number>, together?: string): Dim | undefined {
   let big: Dim | undefined;
   let most = 0;
   for (const d of dims) {
     const n = counts[d.id] ?? 0;
-    const s = sel[d.id];
-    if (n > 1 && s?.codes && !s.prefix && (!big || n > most)) {
+    if (n > 1 && d.id !== together && splittable(sel[d.id], d, together !== undefined) && (!big || n > most)) {
       big = d;
       most = n;
     }
@@ -418,8 +467,9 @@ function splitDim(sel: SelMap, dims: readonly Dim[], counts: Record<string, numb
 
 /** One selection per chunk of the split dimension's codes, sized to fill a page/call of `cap`. */
 function pageChunks(ctx: UrlContext, big: Dim, cap: number, estimate: number, sel: SelMap): SelMap[] {
-  const bigSel = sel[big.id] as Sel;
-  const codes = selCodes(bigSel, codeList(ctx.cls, big.id));
+  // periods split without listed codes: a prefix would select them again in every chunk
+  const { prefix: _prefix, ...bigSel } = sel[big.id] ?? {};
+  const codes = selCodes(sel[big.id] ?? {}, codeList(ctx.cls, big.id));
   const per = Math.max(1, Math.floor((cap * codes.length) / estimate));
   const out: SelMap[] = [];
   for (let i = 0; i < codes.length; i += per) out.push({ ...sel, [big.id]: { ...bigSel, codes: codes.slice(i, i + per) } });
@@ -588,15 +638,20 @@ export function column(m: Measure): Column {
   return c;
 }
 
+/** Rows of one request (every code of `Shape.together` in it) → the few rows kept of them. */
+export type Fold = (rows: Row[]) => Row[];
+
 /**
  * Run a query: parallel requests, v4 long → wide pivot, labels from cached code lists. `planned`: the plan a caller
- * already made (to check its size first).
+ * already made (to check its size first). `fold`: for a plan made with `together`, each request's rows are folded
+ * before the next is read, and only the folded rows are kept.
  */
-export const run = Effect.fn("cbs.run")(function* (q: Query, planned?: Planned): Effect.fn.Return<Result, MetaError, Upstream | Cache | Memo> {
-  const p = planned ?? (yield* plan(q));
+export const run = Effect.fn("cbs.run")(function* (q: Query, planned?: Planned, fold?: { together: string; rows: Fold }): Effect.fn.Return<Result, MetaError, Upstream | Cache | Memo> {
+  const p = planned ?? (yield* plan(q, fold?.together));
   // again for the callers that did not plan within a number of rows
-  yield* fromPure(() => assertReadable(q, p));
-  return yield* inTurn(valuesRead(q, p), readResult(q, p), SOURCE_ID);
+  yield* fromPure(() => assertReadable(q, p, fold ? { together: fold.together } : {}));
+  const read = fold ? readFolded(q, p, fold) : readResult(q, p);
+  return yield* inTurn(valuesRead(q, p), read, SOURCE_ID);
 });
 
 /** The requests of a plan, pivoted into the Result. */
@@ -604,6 +659,36 @@ const readResult = Effect.fn("cbs.readResult")(function* (q: Query, p: Planned):
   const raw = yield* fetchRows(q, p);
   const { fixed, varying, rows } = yield* fromPure(() => pivot(q, p.cls, raw));
   return toResult(q, p, fixed, dropEmptyRows(q, varying, rows));
+});
+
+/**
+ * Each request read, pivoted with the whole query and folded on its own; as many side by side as MAX_VALUES allows.
+ * With more than one request the rows are put in table order at the end, as one request gives them.
+ */
+const readFolded = Effect.fn("cbs.readFolded")(function* (q: Query, p: Planned, fold: { together: string; rows: Fold }): Effect.fn.Return<Result, MetaError, Upstream | Cache> {
+  const concurrency = Math.max(1, Math.min(4, Math.floor(MAX_VALUES / (p.part ?? MAX_VALUES))));
+  const one = requests(q, p, MAX_READ);
+  const parts = yield* Effect.forEach(
+    p.urls,
+    (u) =>
+      Effect.flatMap(one(u), (raw) =>
+        fromPure(() => {
+          const { fixed, varying, rows } = pivot(q, p.cls, raw);
+          const kept = dropEmptyRows(q, varying, rows);
+          return { fixed, varying, rows: fold.rows(kept.rows), dropped: kept.dropped };
+        }),
+      ),
+    { concurrency },
+  );
+  const rows: Row[] = [];
+  let dropped = 0;
+  for (const part of parts) {
+    for (const r of part.rows) rows.push(r);
+    dropped += part.dropped;
+  }
+  const first = parts[0] as (typeof parts)[number];
+  if (parts.length > 1) sortByTableOrder(rows, first.varying.filter((d) => d.id !== fold.together), p.cls);
+  return toResult(q, p, first.fixed, { rows, dropped });
 });
 
 /** The pivoted rows as a Result: ranked client-side (v3 ignores $orderby; several v4 chunks each hold their own top), provisional periods, notes. */
@@ -683,33 +768,36 @@ function tooManyRead(): ToolInputError {
 }
 
 /**
- * Every response row of the plan's requests (4 in parallel), in request order. An estimate from code lists can be too
- * low, so what arrives is bounded too: each request inside its stored fetch (a part is never stored as the whole), and
- * the requests together.
+ * Reads one request of a plan. An estimate from code lists can be too low, so what arrives is bounded too: each request
+ * inside its stored fetch (a part is never stored as the whole), and all requests together by `total` values. Make it
+ * inside the effect that uses it: it adds up what its requests brought.
  */
-function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError | ToolInputError, Upstream | Cache> {
+function requests(q: Query, p: Plan, total: number) {
   const v3 = q.meta.backend === "v3";
   // a v3 row holds every measure
-  const most = Math.floor(MAX_VALUES / (v3 ? q.measures.length : 1));
+  const perRow = v3 ? q.measures.length : 1;
+  const most = Math.floor(MAX_VALUES / perRow);
   // a page this big is not stored: skip the cache round trip
   const bulky = pageEstimate(q, p) > V4_PAGE;
-  function one(u: string) {
+  let seen = 0;
+  return (u: string) => {
     const load = atMost(v3 ? v3Fetch(u, { ...CBS, max: most + 1 }) : v4All(u, most + 1), most, tooManyRead);
-    return bulky ? load : cachedPage(q, u, load);
-  }
-  return Effect.suspend(() => {
-    let seen = 0;
-    const each = (u: string) =>
-      Effect.flatMap(one(u), (rows) => {
-        seen += rows.length;
-        return seen > most ? Effect.fail(tooManyRead()) : Effect.succeed(rows);
-      });
-    return Effect.map(Effect.forEach(p.urls, each, { concurrency: 4 }), (parts) => {
+    return Effect.flatMap(bulky ? load : cachedPage(q, u, load), (rows) => {
+      seen += rows.length;
+      return seen * perRow > total ? Effect.fail(tooManyRead()) : Effect.succeed(rows);
+    });
+  };
+}
+
+/** Every response row of the plan's requests (4 in parallel), in request order. */
+function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError | ToolInputError, Upstream | Cache> {
+  return Effect.suspend(() =>
+    Effect.map(Effect.forEach(p.urls, requests(q, p, MAX_VALUES), { concurrency: 4 }), (parts) => {
       const raw: RawRow[] = [];
       for (const part of parts) for (const r of part) raw.push(r);
       return raw;
-    });
-  });
+    }),
+  );
 }
 
 /**

@@ -11,6 +11,11 @@ import { Memo } from "./memo.ts";
 export const MAX_VALUES = 200_000;
 /** One answer holds at most this many cells: every row also repeats a code and a name per dimension that varies. */
 export const MAX_CELLS = 2 * MAX_VALUES;
+/**
+ * Values one call reads in all when it folds each request into a few rows before the next. One period of every gemeente
+ * takes the source 8 to 10 s and a call has 180 s, so this stays well inside a call.
+ */
+export const MAX_READ = 3_000_000;
 /** A read of at most this many values is a small one and never waits. */
 export const NO_WAIT = 20_000;
 /** Large reads at once per process. */
@@ -18,9 +23,9 @@ export const PLACES = 2;
 /** The longest wait for a place. */
 const WAIT_MS = 60_000;
 
-/** Refuses a question that reads more than MAX_VALUES. `of` says where the number comes from, `hint` how to ask for less. */
-export function assertValues(values: number, of: string, hint: string): void {
-  if (values > MAX_VALUES) throw inputError(`this question reads about ${values} values (${of}); one answer reads at most ${MAX_VALUES}`, hint);
+/** Refuses a question that reads more than `max`. `of` says where the number comes from, `hint` how to ask for less. */
+export function assertValues(values: number, of: string, hint: string, max = MAX_VALUES): void {
+  if (values > max) throw inputError(`this question reads about ${values} values (${of}); one answer reads at most ${max}`, hint);
 }
 
 /** Refuses an answer of more than MAX_CELLS cells. */

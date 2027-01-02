@@ -9,6 +9,7 @@ import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, gewijzigdOf, type MetaError, type MetaServices } from "./meta.ts";
 import { applyCompare, checkSortBy, comparePeriods, runCompare, type ComparePeriods } from "./compare.ts";
+import { isTime } from "./select.ts";
 import { buildQuery, column, MAX_ROWS, planWithin, rowsWithout, run } from "./query.ts";
 import { geoSel, type GeoInput } from "./regions.ts";
 import type { Cell, CodeList, Measure, Query, Result, Row } from "./types.ts";
@@ -309,10 +310,10 @@ const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec
   if (q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   const m = yield* fromPure(() => firstMeasure(q.measures));
   // the single years collapse into one row per band; `top` cuts after the download, so it does not lift the refusal
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], bands.length), fixed: ["Leeftijd"] });
-  const r = yield* run(q, p);
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], bands.length), together: "Leeftijd", fixed: cmp ? periodDims(q) : [] });
   const used = new Set<string>();
-  const rows = bandShares(r.rijen, m.key, bands, open, used);
+  const r = yield* run(q, p, { together: "Leeftijd", rows: (x) => bandShares(x, m.key, bands, open, used) });
+  const rows = r.rijen;
   if (open && used.size) {
     addNote(r, `${namePeriods(used, r)}: no single years above ${open.lo - 1}, ${open.lo}+ counted as one class (a band that splits it, like ${open.lo + 5}+, has no count)`);
   }
@@ -381,24 +382,42 @@ const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput
   const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari");
   if (q.measures.length !== 1) return yield* inputError("gemiddeldeLeeftijd weighs one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   // one row per region × period × sex; `top` cuts after the download, so it does not lift the refusal
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], 1), fixed: ["Leeftijd"] });
-  const r = yield* run(q, p);
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], 1), together: "Leeftijd", fixed: cmp ? periodDims(q) : [] });
   const m = yield* fromPure(() => firstMeasure(q.measures));
   // a measure with decimals (Gemiddelde bevolking) is rounded per cell: allow half a unit per summed cell
-  const stats = ageStats(r.rijen, m.key, codes, m.type === "Double" ? 0.5 * (codes.single.size + 1) : 0);
+  const tol = m.type === "Double" ? 0.5 * (codes.single.size + 1) : 0;
+  const openUsed = new Map<number, Set<string>>();
+  const r = yield* run(q, p, {
+    together: "Leeftijd",
+    rows: (x) => {
+      const stats = ageStats(x, m.key, codes, tol);
+      mergeOpen(openUsed, stats.openUsed);
+      return stats.rows;
+    },
+  });
   // empty rows dropped by run() are ages and abolished regions, not regions of this result
   delete r.legeRijenWeggelaten;
-  r.rijen = stats.rows;
   r.kolommen.gemiddeldeLeeftijd = { id: "berekend", titel: "Gemiddelde leeftijd op 1 januari (leeftijd a telt als a + 0,5; 105+ als 105,5)", eenheid: "jaar" };
   r.kolommen.mediaanLeeftijd = { id: "berekend", titel: "Mediane leeftijd op 1 januari (geïnterpoleerd binnen het leeftijdsjaar)", eenheid: "jaar" };
   addNote(r, "gemiddeldeLeeftijd/mediaanLeeftijd from single years (age a counts as a + 0.5, 105+ as 105.5); null when the ages don't add up to the total");
   // "" = the period is fixed (one period asked): named from `vast`
-  for (const [lo, periods] of stats.openUsed) addNote(r, `${namePeriods(periods, r)}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
+  for (const [lo, periods] of openUsed) addNote(r, `${namePeriods(periods, r)}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
   // compareTo: the mean age per region in both periods, paired; the count and the median leave the rows
   if (cmp) return applyCompare(r, { ...cmp, decimals: 1, sortBy: "verschil" }, "gemiddeldeLeeftijd", r.kolommen.gemiddeldeLeeftijd, input, [m.key, "mediaanLeeftijd"]);
   rankAge(r, input);
   return r;
 });
+
+/** Adds the periods per open class of one request to those of the call. */
+function mergeOpen(into: Map<number, Set<string>>, more: ReadonlyMap<number, ReadonlySet<string>>): void {
+  // a handful of open classes, and periods of one request
+  for (const [lo, periods] of more) into.set(lo, new Set([...(into.get(lo) ?? []), ...periods]));
+}
+
+/** The time dimension of a comparison: two periods are the question, not something to ask less of. */
+function periodDims(q: Query): string[] {
+  return q.meta.dims.filter(isTime).map((d) => d.id);
+}
 
 /** With `top` or ascending: rows with a mean age, oldest first unless ascending, cut to `top`; says how many lacked one. */
 function rankAge(r: Result, o: Pick<PopulationInput, "top" | "ascending">): void {

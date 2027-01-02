@@ -272,7 +272,7 @@ describe("demographic shortcuts", () => {
   const age = { level: "gemeente", period: "2025", gemiddeldeLeeftijd: true };
   test.each([
     ["mean age, one period", 1_851, age],
-    ["mean age, two periods", 925, { ...age, compareTo: "2024" }],
+    ["mean age, two periods: a request each", 1_000, { ...age, compareTo: "2024" }],
     ["age bands", 1_000, { level: "gemeente", period: "2025", ageBands: "0-17,65+" }],
   ])("%s passes at %i gemeenten", async (_name, n, input) => {
     serve([withGemeenten(BEVOLKING, n)]);
@@ -280,9 +280,8 @@ describe("demographic shortcuts", () => {
   });
   test.each([
     ["mean age, one period", 1_852, age],
-    ["mean age, two periods", 926, { ...age, compareTo: "2024" }],
     ["age bands", 5_000, { level: "gemeente", period: "2025", ageBands: "0-17,65+" }],
-  ])("%s is refused at %i gemeenten: every single year counts", async (_name, n, input) => {
+  ])("%s of one period is refused at %i gemeenten: every single year counts", async (_name, n, input) => {
     serve([withGemeenten(BEVOLKING, n)]);
     const e = await refused("cbs_population", input);
     expect(e.message).toMatch(OVER);
@@ -305,6 +304,178 @@ describe("demographic shortcuts", () => {
     const input = { level: "gemeente", period: "2023..2024", measures: ONTWIKKELING.measures.map((m) => m.id).join(","), maxRows: 100_000 };
     if (ok) await passes("cbs_migration", input);
     else expect((await refused("cbs_migration", input)).message).toContain("reads about 200002 values");
+  });
+});
+
+// ---------- ages added up per request ----------
+
+/** 1988 to 2014 of the real table have no single years from 95 up, only "95 jaar of ouder"; here the years before 2015 do. */
+function ageValue(o: Record<string, string>): number | null {
+  const region = Number((o.RegioS as string).slice(2));
+  const year = Number((o.Perioden as string).slice(0, 4));
+  const age = o.Leeftijd as string;
+  const old = 1 + ((region + year) % 3);
+  const sex = o.Geslacht === "3000" ? 2 : 1;
+  const early = year < 2015;
+  if (age === "10000") return sex * (65 + 41 * old);
+  if (age === "p95") return early ? sex * 11 * old : 7;
+  const a = Number(age.slice(1));
+  if (early && a >= 95) return null;
+  return sex * (a >= 65 ? old : 1);
+}
+
+const PERIODS = codes(12, (i) => `${2012 + i}JJ00`);
+
+function ageTable(regions: number): FakeTable {
+  const t = withGemeenten(BEVOLKING, regions);
+  return { ...t, dims: t.dims.map((d) => (d.id === "Perioden" ? { ...d, codes: PERIODS } : d)) };
+}
+
+/** The codes of one dimension that a v4 `$filter` selects. */
+function selected(d: FakeDim, clauses: readonly string[]): string[] {
+  const all = d.codes.map((c) => c.id);
+  for (const c of clauses) {
+    if (c.startsWith(`startswith(${d.id},`)) {
+      const prefix = c.split("'")[1] as string;
+      return all.filter((id) => id.startsWith(prefix));
+    }
+    if (c.startsWith(`${d.id} eq `) || c.startsWith(`${d.id} in `)) {
+      const listed = new Set([...c.matchAll(/'([^']*)'/g)].map((m) => m[1]));
+      return all.filter((id) => listed.has(id));
+    }
+  }
+  return all;
+}
+
+/** Observations of the selected codes only: the fake host walks the whole table for each request, too slow here. */
+function ageData(t: FakeTable): Route {
+  return (u, c) => {
+    if (!isData(u)) return route(u, c);
+    const clauses = (u.searchParams.get("$filter") ?? "").split(" and ");
+    let combos: Record<string, string>[] = [{ Measure: "M000352" }];
+    for (const d of t.dims) combos = combos.flatMap((o) => selected(d, clauses).map((id) => ({ ...o, [d.id]: id })));
+    return json({ value: combos.map((o) => ({ ...o, Value: ageValue(o), ValueAttribute: ageValue(o) === null ? "Impossible" : "None" })) });
+  };
+}
+
+function serveAges(regions: number): void {
+  const t = ageTable(regions);
+  serve([t], ageData(t));
+}
+
+interface Answer {
+  rijen: Record<string, unknown>[];
+  let?: string;
+}
+
+describe("ages added up per request", () => {
+  const regions = 100;
+  const years = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
+  const age = { level: "gemeente", gemiddeldeLeeftijd: true, maxRows: 100_000 };
+  const bands = { level: "gemeente", ageBands: "0-17,65+", maxRows: 100_000 };
+
+  beforeEach(() => serveAges(regions));
+
+  /** The rows of one call per period: one request each. */
+  async function apart(input: Record<string, unknown>, periods: readonly number[]): Promise<Record<string, unknown>[]> {
+    const rows: Record<string, unknown>[] = [];
+    for (const y of periods) {
+      const r = await call<Answer & { vast: Record<string, string> }>("cbs_population", { ...input, period: String(y) });
+      for (const x of r.rijen) rows.push({ ...x, Perioden: `${y}JJ00`, Perioden_titel: `${y}JJ00` });
+    }
+    return rows;
+  }
+
+  /** Rows by region and period, so that the order of a one-request call does not matter. */
+  function byKey(rows: readonly Record<string, unknown>[]): unknown[] {
+    return rows.map((r) => [r.RegioS, r.Perioden, r.leeftijd ?? "", r.Geslacht ?? "", r.gemiddeldeLeeftijd, r.mediaanLeeftijd, r.pct]).sort();
+  }
+
+  test.each([
+    ["mean age, 10 periods", age, 2014, 10],
+    ["mean age, 11 periods", age, 2012, 11],
+    ["age bands, 11 periods", bands, 2012, 11],
+    ["mean age, men and women", { ...age, sex: "m,v" }, 2012, 11],
+  ])("%s in one call equal the calls of one period", async (_name, input, from, n) => {
+    // bands read fewer ages: more regions, so that one request is not enough
+    if ("ageBands" in input) serveAges(2 * regions);
+    const periods = years(from, n);
+    const all = await call<Answer>("cbs_population", { ...input, period: `${from}..${from + n - 1}` });
+    expect(dataCalls().length).toBeGreaterThan(1);
+    const one = await apart(input, periods);
+    expect(all.rijen.length).toBe(one.length);
+    expect(byKey(all.rijen)).toEqual(byKey(one));
+  });
+  test("the rows are in table order: region within period order kept", async () => {
+    const r = await call<Answer>("cbs_population", { ...age, period: "2012..2023" });
+    const keys = r.rijen.map((x) => `${x.RegioS}|${x.Perioden}`);
+    expect(keys).toEqual([...keys].sort());
+  });
+  test("* as period equals every period listed", async () => {
+    const star = await call<Answer>("cbs_population", { ...age, period: "*" });
+    const listed = await call<Answer>("cbs_population", { ...age, period: "2012..2023" });
+    expect(byKey(star.rijen)).toEqual(byKey(listed.rijen));
+    expect(star.rijen.length).toBe(regions * 12);
+  });
+  test("the note on the open class names the periods before 2015 only", async () => {
+    const r = await call<Answer>("cbs_population", { ...age, period: "2012..2023" });
+    const note = r.let?.split("; ").find((n) => n.includes("no single years above 94")) ?? "";
+    expect(note).toStartWith("2012JJ00, 2013JJ00, 2014JJ00: ");
+  });
+  test("compareTo, top and ascending rank over every request", async () => {
+    const input = { ...age, period: "2023", compareTo: "2012" };
+    const list = Array.from({ length: 950 }, (_, i) => `GM${four(i)}`).join(",");
+    serveAges(950);
+    const { level: _level, ...listed } = input;
+    const cmp = await call<Answer>("cbs_population", { ...listed, regions: list, top: 3 });
+    expect(cmp.rijen.length).toBe(3);
+    expect(dataCalls().length).toBeGreaterThan(1);
+    const two = await call<Answer>("cbs_population", { ...listed, regions: cmp.rijen.map((x) => x.RegioS).join(",") });
+    expect(two.rijen.map((x) => x.verschil).sort()).toEqual(cmp.rijen.map((x) => x.verschil).sort());
+    const young = await call<Answer>("cbs_population", { gemiddeldeLeeftijd: true, maxRows: 100_000, regions: list, period: "2023", top: 5, ascending: true });
+    const means = young.rijen.map((x) => x.gemiddeldeLeeftijd as number);
+    expect(means).toEqual([...means].sort((a, b) => a - b));
+  });
+  test("listed regions, too many for one request, are split", async () => {
+    serveAges(1_000);
+    const list = (from: number, n: number) => Array.from({ length: n }, (_, i) => `GM${four(from + i)}`).join(",");
+    const input = { gemiddeldeLeeftijd: true, period: "2023", maxRows: 100_000 };
+    const all = await call<Answer>("cbs_population", { ...input, regions: list(0, 1_000) });
+    expect(dataCalls().length).toBeGreaterThan(1);
+    const first = await call<Answer>("cbs_population", { ...input, regions: list(0, 500) });
+    const rest = await call<Answer>("cbs_population", { ...input, regions: list(500, 500) });
+    expect(byKey(all.rijen)).toEqual(byKey([...first.rijen.map((x) => ({ ...x, Perioden: undefined })), ...rest.rijen]));
+  });
+});
+
+describe("what one call reads in all", () => {
+  const input = { level: "gemeente", gemiddeldeLeeftijd: true, period: "*", maxRows: 100_000 };
+  function thirtyYears(regions: number): FakeTable {
+    const t = withGemeenten(BEVOLKING, regions);
+    return { ...t, dims: t.dims.map((d) => (d.id === "Perioden" ? { ...d, codes: codes(30, (i) => `${1990 + i}JJ00`) } : d)) };
+  }
+  test("just under MAX_READ passes", async () => {
+    serve([thirtyYears(925)]);
+    await passes("cbs_population", input);
+    expect(dataCalls().length).toBeGreaterThan(20);
+  });
+  test("over it is refused, and the numbers named pass", async () => {
+    serve([thirtyYears(926)]);
+    const e = await refused("cbs_population", input);
+    expect(e.message).toContain("reads about 3000240 values");
+    expect(e.message).toContain("at most 3000000");
+    const [periods] = options(e.hint);
+    expect(periods).toEqual({ n: 29, of: 30, name: "Perioden" });
+    await passes("cbs_population", { ...input, period: `1990..${1990 + 29 - 1}` });
+  });
+  test.each([
+    ["mean age", { gemiddeldeLeeftijd: true }],
+    ["age bands", { ageBands: "0-17,65+" }],
+  ])("%s: a request that brings more than it may is refused", async (_name, extra) => {
+    serveRows(withGemeenten(BEVOLKING, 2), 200_001);
+    const e = await call("cbs_population", { level: "gemeente", period: "2025", ...extra }).catch((x: unknown) => x);
+    expect((e as ToolInputError).message).toBe(MORE);
+    expect(dataCalls().length).toBe(1);
   });
 });
 
