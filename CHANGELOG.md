@@ -1,5 +1,11 @@
 # @j3lte/dutch-data
 
+## 0.17.1
+
+### Patch Changes
+
+- [#249](https://github.com/j3lte/dutch-data/pull/249) [`488c3ee`](https://github.com/j3lte/dutch-data/commit/488c3ee784dca5f5c04777eab8a5887368ceab50) - Damaged answers are errors in more places, where they were read as "none" or as the whole list: the documents of the Omgevingswet at a place (`dso_documents`, `dso_rules`, `dso_zoning`), wijkagenten, the speakers in `tk_video`, the files in `woo_document`, the BAG object in `pdok_address`, the fields of an ArcGIS layer and `lucht_forecast`. `politie_neighbourhood_profile` says so when it could not get the wijkagenten.
+
 ## 0.17.0
 
 ### Minor Changes
