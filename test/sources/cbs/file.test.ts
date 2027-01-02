@@ -1,5 +1,5 @@
 /**
- * `cbs_query` with `asFile`: the whole table as a CSV behind a link on a server with links, and nothing written
+ * `cbs_query` with `asFile`: every row of a selection as a CSV behind a link on a server with links, and nothing written
  * anywhere else. Every refusal comes before the data is asked.
  */
 import { describe, expect, test } from "bun:test";
@@ -135,7 +135,7 @@ describe("refusals before any request", () => {
     ["aggregateTo", { aggregateTo: "provincie" }],
   ])("asFile with %s", async (name, more) => {
     const a = await query({ ...ALL, ...more });
-    expect(refused(a)).toContain(`asFile gives the whole table, so it cannot be combined with ${name}`);
+    expect(refused(a)).toContain(`asFile gives every row of the selection, so it cannot be combined with ${name}`);
     expect(a.calls).toEqual([]);
   });
 

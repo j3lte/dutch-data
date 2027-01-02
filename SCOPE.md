@@ -26,8 +26,8 @@ judged against the bar below. Issues track changes to the tools, skills and serv
   history), which need free API keys. An API that needs a key gets its own source and skill, with its own key setting, never a key parameter on a
   generic tool.
 - **Answers that cite.** Every result carries the id the answer can be checked against (table id, ECLI, document id,
-  URL), and outputs stay small enough for a context window; a larger table goes to the user as a file, never through the
-  model.
+  URL), and outputs stay small enough for a context window; a larger table can go to the user as a file instead, on a
+  server with download links.
 - **One bundle, three ways to run it:** Claude Code plugin, npm package (stdio MCP and CLI), self-hosted HTTP server.
 
 ## The bar

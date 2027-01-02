@@ -201,7 +201,7 @@ const planFile = Effect.fn("cbs.planFile")(function* (q: Query): Effect.fn.Retur
 /** The answer of `cbs_query` with `asFile`: the first rows, the number of rows and the link to the CSV of them all. */
 export type FileAnswer = Result & { rijenTotaal: number; bestand: Record<string, string | number> };
 
-/** The whole table as a CSV behind a link. `note` is what the tool has to say about the selection it made. */
+/** Every row of the selection as a CSV behind a link. `note` is what the tool has to say about the selection it made. */
 export const exportTable = Effect.fn("cbs.exportTable")(function* (q: Query, note: string | undefined): Effect.fn.Return<FileAnswer, MetaError, Upstream | Cache | Memo | Downloads> {
   const downloads = yield* Downloads;
   const p = yield* planFile(q);

@@ -182,7 +182,7 @@ const queryParameters = Schema.Struct({
   minInhabitants: optInt("perInhabitant: drop smaller regions (ranking a level: default 5000 gemeente, 500 wijk/buurt).", { min: 0 }),
   countOnly: boolDefault("Only estimate size and requests.", false),
   maxRows: MAX_ROWS_FIELD,
-  asFile: optBool("Only when the user asks for a file: the whole table as CSV, behind a temporary link for the user."),
+  asFile: optBool("Only when the user asks for a file: every row that filters, level and period select, as CSV behind a temporary link for the user."),
   v3: V3,
 });
 
@@ -259,7 +259,7 @@ function ownTable(meta: Meta): boolean {
 /** What asFile cannot go with, and where it gives no file; refused before anything is asked. */
 function checkFile(input: QueryInput, mode: "link" | "off" | "local"): void {
   const other = (["countOnly", "top", "compareTo", "perInhabitant", "aggregateTo"] as const).find((k) => input[k]);
-  if (other) throw inputError(`asFile gives the whole table, so it cannot be combined with ${other}`, `Leave out ${other}, or leave out asFile.`);
+  if (other) throw inputError(`asFile gives every row of the selection, so it cannot be combined with ${other}`, `Leave out ${other}, or leave out asFile.`);
   if (mode === "local") throw inputError("asFile works only on a hosted server with download links", "Run the same query in the CLI and send its output to a file (see the README), or leave asFile out and ask for less.");
   if (mode === "off") throw inputError("asFile does not work on this server: its owner has not turned on download links", "Leave asFile out and ask for less.");
 }
