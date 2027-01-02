@@ -117,7 +117,7 @@ export interface Shape {
   together?: string;
   /**
    * A sentence that the refusals on values, rows and cells add to their hint, asked only when a plan is refused. Where
-   * it gives none, the refusals on rows and cells name the StatLine page.
+   * it gives none, the refusals on rows and cells say where CBS has its own files (`ownFiles`).
    */
   sentence?: (p: Planned) => string | undefined;
 }
@@ -251,9 +251,16 @@ function maxRowsHint(q: Query, p: Planned, shape: Shape, rows: number, maxRows: 
 
 const STATLINE = "https://opendata.cbs.nl/statline/";
 
-/** Where the user can get a whole table that has a StatLine page. */
-function statlineSentence(bron: string): string | undefined {
-  return bron.startsWith(STATLINE) ? `If the user wants the whole table as a file, they can select and download it on StatLine: ${bron}` : undefined;
+/**
+ * Where the user gets CBS's own files of a table that is too large here, each on a line of its own that ends in the
+ * address: a selection on the StatLine page, and the ZIP of the whole table, which CBS has for Dutch v4 tables only.
+ * Empty for a table of another source. Nothing here asks for the ZIP or checks that it is there.
+ */
+export function ownFiles(meta: Meta): string {
+  if (!meta.bron.startsWith(STATLINE)) return "";
+  const page = `\nOn StatLine the user can select fewer than 1000000 cells and save them as CSV, with the download icon at the top right: ${meta.bron}`;
+  if (meta.backend !== "v4" || !meta.bron.includes("/CBS/nl/")) return page;
+  return `${page}\nThe whole table is a ZIP with codes, which can be hundreds of MB: https://datasets.cbs.nl/csv/CBS/nl/${meta.id}`;
 }
 
 /** The checks of planWithin, the values first: raising maxRows would not help there. */
@@ -261,8 +268,8 @@ function assertWithin(q: Query, p: Planned, maxRows: number, shape: Shape): void
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
   const more = (): string => {
-    const sentence = shape.sentence?.(p) ?? statlineSentence(q.meta.bron);
-    return sentence ? ` ${sentence}` : "";
+    const sentence = shape.sentence?.(p);
+    return sentence ? ` ${sentence}` : ownFiles(q.meta);
   };
   if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows) + more());
   const columns = countedColumns(q, p, shape);

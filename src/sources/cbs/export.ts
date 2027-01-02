@@ -17,7 +17,7 @@ import { lit, qs, type RawRow } from "../../lib/odata.ts";
 import { csvColumns, csvFooter, csvHeader, csvRows } from "./csv.ts";
 import { CBS, cbsJson, SOURCE_ID, V3_CBS, V4, type CbsError } from "./http.ts";
 import { gewijzigdOf, type MetaError } from "./meta.ts";
-import { askFewer, dropEmptyRows, madeOf, plan, selCodes, splitDims, toResult, valuesRead, wideRows, type DimSplit, type Plan, type Planned } from "./query.ts";
+import { askFewer, dropEmptyRows, madeOf, ownFiles, plan, selCodes, splitDims, toResult, valuesRead, wideRows, type DimSplit, type Plan, type Planned } from "./query.ts";
 import { seenRows } from "./seen.ts";
 import type { Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
 import { addNote } from "./util.ts";
@@ -52,13 +52,6 @@ export interface Tally {
   empty: number;
 }
 
-/** CBS's own zip of the whole table, which it has for Dutch v4 tables only. */
-export function zipHint(meta: Meta): string {
-  return meta.backend === "v4" && meta.bron.includes("/CBS/nl/")
-    ? ` CBS has a zip of the whole table at https://datasets.cbs.nl/CSV/CBS/nl/${meta.id} (it can be hundreds of megabytes).`
-    : "";
-}
-
 /** The bytes of one cell of text as the file holds it, with what separates it from the next. */
 function cellBytes(text: string): number {
   // the line ends in two characters where another cell has one
@@ -88,7 +81,7 @@ export function rowWidth(q: Query, p: Planned): RowWidth {
 /** What to ask instead of a file that is too large: at most FILE_VALUES values, and room to spare in FILE_BYTES. */
 export function fileHint(q: Query, p: Planned, width: RowWidth): string {
   const fits = (x: Query, y: Plan) => y.rows * x.measures.length <= FILE_VALUES && y.rows * width(x.measures) <= ROOM * FILE_BYTES;
-  return `${askFewer(q, p, fits)}${zipHint(q.meta)}`;
+  return `${askFewer(q, p, fits)}${ownFiles(q.meta)}`;
 }
 
 const HOLDS = `a file holds at most ${FILE_VALUES} values and ${FILE_BYTES / (1024 * 1024)} MB`;

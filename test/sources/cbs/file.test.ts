@@ -172,14 +172,14 @@ describe("refusals before any data request", () => {
   });
 
   test.each([
-    ["a Dutch v4 table has CBS's zip", "v4", true],
+    ["a Dutch v4 table has CBS's ZIP", "v4", true],
     ["a v3 table has none", "v3", false],
   ] as const)("a question that reads far more than a file holds: %s", async (_name, backend, zip) => {
     const a = await query({ ...ALL, table: "HUGE" }, [table("HUGE", 20_000, 51, { backend })]);
     const text = refused(a);
     expect(text).toContain("this question reads about 1020000 values");
     expect(text).toContain("a file holds at most 500000 values and 12 MB");
-    expect(text.includes("https://datasets.cbs.nl/CSV/CBS/nl/HUGE (it can be hundreds of megabytes)")).toBe(zip);
+    expect(text.includes("which can be hundreds of MB: https://datasets.cbs.nl/csv/CBS/nl/HUGE")).toBe(zip);
   });
 
   test("an estimate above what a file holds passes when fewer values are there", async () => {

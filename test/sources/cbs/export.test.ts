@@ -286,7 +286,7 @@ describe("limits", () => {
     const e = await failure(writeTable(q, p, { rows: 0, empty: 0 }, (r) => Effect.sync(() => void rows.push(r.length))));
     expect(e).toBeInstanceOf(ToolInputError);
     expect((e as ToolInputError).message).toBe(`this file would hold more than ${FILE_VALUES} values, the most a file holds`);
-    expect((e as ToolInputError).hint).toContain("https://datasets.cbs.nl/CSV/CBS/nl/T");
+    expect((e as ToolInputError).hint).toContain("https://datasets.cbs.nl/csv/CBS/nl/T");
     expect(rows.reduce((a, b) => a + b, 0) * 50).toBeLessThanOrEqual(FILE_VALUES);
   }, LONG);
 
