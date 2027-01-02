@@ -80,6 +80,8 @@ interface Entry {
   item: Item;
   expiresAt: number;
   left: number;
+  /** Ends the timer of a file's link. */
+  cancel?: () => void;
 }
 
 /** State of one `downloadServer`. */
@@ -116,6 +118,7 @@ function drop(store: Store, hash: string): void {
   const entry = store.codes.get(hash);
   if (!entry) return;
   store.codes.delete(hash);
+  entry.cancel?.();
   if (entry.item.file) store.files?.letGo(entry.item.file);
 }
 
@@ -142,8 +145,9 @@ function issue(store: Store, item: Item, now: number) {
   const hash = hashOf(code);
   const expiresAt = now + DOWNLOAD.ttlMs;
   sweep(store, now);
-  store.codes.set(hash, { item, expiresAt, left: DOWNLOAD.perCode });
-  return { hash, offer: { _tag: "link" as const, url: `${store.base}${PREFIX}${code}`, expiresAt, downloads: DOWNLOAD.perCode } };
+  const entry: Entry = { item, expiresAt, left: DOWNLOAD.perCode };
+  store.codes.set(hash, entry);
+  return { hash, entry, offer: { _tag: "link" as const, url: `${store.base}${PREFIX}${code}`, expiresAt, downloads: DOWNLOAD.perCode } };
 }
 
 const offer = Effect.fn("app.downloads.offer")(function* (store: Store, d: Downloadable) {
@@ -155,8 +159,8 @@ const offer = Effect.fn("app.downloads.offer")(function* (store: Store, d: Downl
 /** The link of a finished file, with the timer that drops it when nobody asks. */
 const register = Effect.fn("app.downloads.register")(function* (store: Store, files: HeldFiles, d: DownloadFile, file: HeldFile) {
   const now = yield* Clock.currentTimeMillis;
-  const { hash, offer } = issue(store, { source: d.source, filename: d.filename, licence: d.licence, file }, now);
-  yield* files.later(DOWNLOAD.ttlMs, () => drop(store, hash));
+  const { hash, entry, offer } = issue(store, { source: d.source, filename: d.filename, licence: d.licence, file }, now);
+  entry.cancel = yield* files.later(DOWNLOAD.ttlMs, () => drop(store, hash));
   return { ...offer, bytes: file.bytes };
 });
 

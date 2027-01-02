@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Effect, FiberSet, Semaphore, Stream, type Scope } from "effect";
+import { Effect, FiberSet, Semaphore, Stream, type Fiber, type Scope } from "effect";
 import type { FileWriter } from "../../core/downloads.ts";
 import { ToolInputError } from "../../core/errors.ts";
 
@@ -104,8 +104,8 @@ export interface HeldFiles {
   letGo(file: HeldFile): void;
   /** The file in parts; fails when it gives fewer bytes than it has. */
   read(file: HeldFile): Stream.Stream<Uint8Array, unknown>;
-  /** Run `task` after `ms`, unless the app stops first. */
-  later(ms: number, task: () => void): Effect.Effect<void>;
+  /** Run `task` after `ms`, unless the app stops first; gives what ends the timer. */
+  later(ms: number, task: () => void): Effect.Effect<() => void>;
 }
 
 interface State {
@@ -118,9 +118,11 @@ interface State {
   /** The open files: finished, being written and being sent. */
   files: Set<OpenFile>;
   stopped: boolean;
-  /** Start a close; it runs in the files' scope. */
-  run: (effect: Effect.Effect<void>) => void;
-  scope: Scope.Scope;
+  /**
+   * Start a fiber in the files' scope. It has the app's services and nothing of the call that starts it, so that a
+   * request is not kept for as long as the fiber lives.
+   */
+  run: (effect: Effect.Effect<void>) => Fiber.Fiber<void>;
 }
 
 function busy(): ToolInputError {
@@ -348,7 +350,6 @@ export function fileSettings(o: HeldFilesOptions): { dir: string; limits: FileLi
 }
 
 export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOptions = {}): Effect.fn.Return<HeldFiles, never, Scope.Scope> {
-  const scope = yield* Effect.scope;
   // before the finalizer below, which then runs first: what it does not close, a fiber of this set still does
   const run = yield* FiberSet.makeRuntime<never>();
   const state: State = {
@@ -357,8 +358,7 @@ export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOpti
     calls: 0,
     files: new Set(),
     stopped: false,
-    run: (effect) => void run(effect),
-    scope,
+    run: (effect) => run(effect),
   };
   yield* Effect.addFinalizer(() => closeAll(state));
   return {
@@ -368,11 +368,10 @@ export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOpti
     letGo: (file) => letGo(state, file as OpenFile),
     read: (file) => read(file as OpenFile),
     later: (ms, task) =>
-      Effect.sleep(ms).pipe(
-        Effect.andThen(Effect.sync(task)),
-        // a forked fiber can be interrupted, also from an uninterruptible step: the scope does not wait for the sleep
-        Effect.forkIn(state.scope),
-        Effect.asVoid,
-      ),
+      Effect.sync(() => {
+        const timer = state.run(Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(task))));
+        return () => timer.interruptUnsafe();
+      }),
   };
 });
+    // a fiber of `run` can be interrupted: the end of the scope does not wait for the sleep

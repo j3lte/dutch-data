@@ -7,7 +7,7 @@ import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import * as fsp from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Cause, Effect, Exit, Fiber, Layer, Logger, References, Scope, Stream, type Context } from "effect";
+import { Cause, Context, Effect, Exit, Fiber, Layer, Logger, References, Scope, Stream } from "effect";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { DOWNLOAD, downloadServer, type DownloadServer } from "../../src/app/http/downloads.ts";
@@ -53,7 +53,7 @@ async function run<A>(body: (world: World) => Effect.Effect<A, unknown, Scope.Sc
   });
   const program = Effect.gen(function* () {
     const files = yield* heldFiles({ dir: folder.dir, limits: o.limits ?? {}, fs: folder.fs });
-    const used: HeldFiles = o.noTimers ? { ...files, later: () => Effect.void } : files;
+    const used: HeldFiles = o.noTimers ? { ...files, later: () => Effect.succeed(() => {}) } : files;
     return yield* body({ folder, files, server: downloadServer(BASE, UPSTREAM, used), lines });
   });
   try {
@@ -674,6 +674,62 @@ describe("one at a time", () => {
         for (const fiber of [waiting[1], waiting[2], late]) yield* Fiber.join(fiber as Fiber.Fiber<unknown, unknown>);
         expect(folder.log.opens).toBe(4);
         for (let i = 0; i < 4; i++) yield* offer(server, writing("x"));
+      }),
+    ));
+});
+
+describe("a timer", () => {
+  const Caller = Context.Reference<string>("test/Caller", { defaultValue: () => "nobody" });
+
+  test("has nothing of the call that started it", () =>
+    run(({ files }) =>
+      Effect.gen(function* () {
+        const seen: string[] = [];
+        const task = () => void seen.push(Fiber.getCurrent()?.getRef(Caller) ?? "no fiber");
+        yield* files.later(1_000, task).pipe(Effect.provideService(Caller, "the request"));
+        yield* TestClock.adjust(1_000);
+        yield* settled(() => seen.length === 1);
+        expect(seen).toEqual(["nobody"]);
+      }),
+    ));
+
+  /** The files, with a count of the timers' tasks that ran. */
+  const counting = (files: HeldFiles) => {
+    const ran = { count: 0 };
+    const later: HeldFiles["later"] = (ms, task) => files.later(ms, () => (ran.count++, task()));
+    return { ran, server: downloadServer(BASE, UPSTREAM, { ...files, later }) };
+  };
+
+  test("is gone when its link is used up, or goes to make room", () =>
+    run(
+      ({ files }) =>
+        Effect.gen(function* () {
+          const { ran, server } = counting(files);
+          const used = yield* linkTo(server, writing("abc"));
+          for (let i = 0; i < DOWNLOAD.perCode; i++) expect((yield* download(server, used)).status).toBe(200);
+          yield* linkTo(server, writing("abc"));
+          // takes the place of the one before
+          const last = yield* linkTo(server, writing("abc"));
+          yield* TestClock.adjust(DOWNLOAD.ttlMs);
+          yield* settled(() => ran.count === 1);
+          yield* turns(5);
+          expect(ran.count).toBe(1);
+          expect(yield* status(server, last)).toBe(404);
+        }),
+      { limits: { maxFiles: 1 } },
+    ));
+
+  test("ends with the files, and the stop does not wait for it", () =>
+    run(({ folder }) =>
+      Effect.gen(function* () {
+        const scope = yield* Scope.make();
+        const files = yield* heldFiles({ dir: folder.dir, fs: folder.fs }).pipe(Scope.provide(scope));
+        const { ran, server } = counting(files);
+        yield* linkTo(server, writing("abc"));
+        yield* Scope.close(scope, Exit.void);
+        yield* TestClock.adjust(DOWNLOAD.ttlMs);
+        yield* turns(5);
+        expect(ran.count).toBe(0);
       }),
     ));
 });
