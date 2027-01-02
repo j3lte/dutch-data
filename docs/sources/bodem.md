@@ -219,7 +219,7 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 | [`bodem_nearby`](#bodem_nearby) | Soil investigations and wells nearby (BRO) |
 | [`bodem_groundwater`](#bodem_groundwater) | Groundwater levels of one well (BRO) |
 | [`bodem_drilling`](#bodem_drilling) | Soil layers of one drilling (BRO) |
-| [`bodem_cpt`](#bodem_cpt) | Measured values over depth of one CPT (BRO) |
+| [`bodem_cpt`](#bodem_cpt) | Cone resistance, friction and conductivity of one CPT (BRO) |
 | [`bodem_resistivity`](#bodem_resistivity) | Electrical formation resistance of the ground at a monitoring well (BRO FRD) |
 | [`bodem_geotop`](#bodem_geotop) | Soil layers expected under a point (GeoTOP model) |
 | [`bodem_regis`](#bodem_regis) | How well water flows through the layers under a point (REGIS II model) |
@@ -241,7 +241,7 @@ dutch-data bodem place <locatie> [flags]
 
 ### `bodem_nearby`
 
-Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_cpt for the cone resistance and friction of a sondering, bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true. put also lists formation resistance dossiers (FRD) in the circle. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
+Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT, cone penetration test), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_cpt for the cone resistance and friction of a sondering, bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true. put also lists formation resistance dossiers (FRD) in the circle; to look for formatieweerstand itself: bodem_resistivity. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
 
 ```text
 dutch-data bodem nearby <locatie> <soort> [flags]
@@ -288,7 +288,7 @@ dutch-data bodem drilling <bhr> [flags]
 
 ### `bodem_cpt`
 
-What one cone penetration test (CPT, sondering) measured, per depth step: cone resistance (conusweerstand, MPa), local friction (plaatselijke wrijving, MPa) and friction ratio (wrijvingsgetal, %), and the electrical conductivity (elektrische geleidbaarheid, EC, S/m) where measured. Also the web page to view the CPT and its graph (sondeergrafiek). Get the id from bodem_nearby soort=sondering. EC is rare (geleidbaarheid=true there finds it) and of soil and pore water together, not of the groundwater alone; along a well and over time: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis). Numbers only: no soil type, bearing capacity (draagkracht) or foundation advice.
+What one cone penetration test (CPT, sondering, id CPT…) measured, per depth step: cone resistance (conusweerstand, MPa), local friction (plaatselijke wrijving, MPa) and friction ratio (wrijvingsgetal, %), and the electrical conductivity (elektrische geleidbaarheid, EC, S/m) where measured. Also the web page to view the CPT, with a tab for its graph (sondeergrafiek). Get the id from bodem_nearby soort=sondering. EC is rare (geleidbaarheid=true there finds it) and of soil and pore water together, not of the groundwater alone; along a well and over time, formatieweerstand or an FRD id: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis). Numbers only. They do not say which soil this is, what it can bear (draagkracht) or which foundation fits: give no verdict on that, not even a probable one.
 
 ```text
 dutch-data bodem cpt <cpt> [flags]

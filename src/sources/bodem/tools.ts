@@ -30,7 +30,7 @@ const nearbyTool = defineTool({
   name: "bodem_nearby",
   title: "Soil investigations and wells nearby (BRO)",
   description:
-    "Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) " +
+    "Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT, cone penetration test), boring (soil drilling) " +
     "with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. " +
     "Then bodem_cpt for the cone resistance and friction of a sondering, bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. " +
     "CPTs with electrical conductivity: geleidbaarheid=true. " +

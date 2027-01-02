@@ -374,7 +374,7 @@ const askedOf = Effect.fn("bodem.cptAsked")(function* (input: CptInput): BodemFn
   return asked;
 });
 
-/** An FRD id is from the same register, so a caller who has one is sent to the tool that reads it. */
+/** An FRD id is a BRO id as well, and models take it here (evals, route-280), so the hint names the tool that reads it. */
 function idHint(id: string): string {
   if (id.startsWith("FRD")) return `An FRD id is a formation resistance dossier, not a CPT: bodem_resistivity reads it with frd=${id}.`;
   return "A CPT id is CPT and 12 digits. Find one with bodem_nearby soort=sondering.";
