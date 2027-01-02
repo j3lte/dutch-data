@@ -2,7 +2,7 @@
 import { Schema } from "effect";
 import { intDefault, oneOf, oneOfDefault, optBool, optInt, optNum, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
-import { cptConductivity } from "./cpt.ts";
+import { cptValues } from "./cpt.ts";
 import { DRILLING_REGISTERS, drillingLayers } from "./drilling.ts";
 import { geotopProfile } from "./geotop.ts";
 import { groundwaterSeries } from "./groundwater.ts";
@@ -99,7 +99,7 @@ const cptTool = defineTool({
   }),
   positional: ["cpt"],
   readOnly: true,
-  handler: (input) => cptConductivity(input),
+  handler: (input) => cptValues(input),
 });
 
 const resistivityTool = defineTool({

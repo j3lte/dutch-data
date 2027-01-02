@@ -36,10 +36,29 @@ describe("nearbyInvestigations", () => {
     expect(r.items[0]).toMatchObject({ register: "CPT", afstandM: 100, einddiepteM: 10, datum: "2020-05-01", hoogteMNAP: 1.5, kwaliteitsregime: "IMBRO" });
     expect(r.items[0]).not.toHaveProperty("referentie");
     expect(r.items[0]).not.toHaveProperty("inOnderzoek");
-    expect(r.registers).toEqual([{ register: "CPT", gevonden: 3, objectLink: "https://publiek.broservices.nl/sr/cpt/v1/objects/{bron}" }]);
+    expect(r.registers).toEqual([{ register: "CPT", gevonden: 3, objectLink: "https://publiek.broservices.nl/sr/cpt/v1/objects/{bron}", pagina: "https://www.dinoloket.nl/ondergrondgegevens?bro-id={bron}" }]);
     expect(r.soortGegeven).toBe("meting");
     expect(r.bron).toContain("BRO");
     expect(r).not.toHaveProperty("onvolledig");
+  });
+
+  const VIEW = "To view a CPT, put its bron in registers.pagina: the page of TNO (DINOloket) with its graph. TNO does not document this address.";
+
+  test.each<[string, Partial<NearbyInput>, number]>([
+    ["items", {}, 10],
+    ["diepste", { minDiepteM: 30 }, 10],
+  ])("how to view a CPT is said when one is shown as %s", async (_name, more, m) => {
+    // BRO filters the depth itself; the second search, without it, finds the shallow one
+    const route: Route = (_u, init) => xml(searchXml("cpt", String(init?.body).includes("depthInterval") ? [] : [obj(1, m)]));
+    const r = await runTest(objects(input(more)), { route });
+    expect(r.opmerkingen).toContain(VIEW);
+  });
+
+  test("no page and no note without a CPT", async () => {
+    const r = await runTest(objects(input({ soort: "boring" })), { route: drillings([obj(1, 200)]) });
+    expect(r.opmerkingen ?? []).not.toContain(VIEW);
+    for (const register of r.registers) expect(register).not.toHaveProperty("pagina");
+    expect((await runTest(objects(input()), { route: cpt() })).opmerkingen ?? []).not.toContain(VIEW);
   });
 
   test("a drilling search merges three registers", async () => {
@@ -260,7 +279,7 @@ describe("why the list is empty: minDiepteM x vanaf x what was found x soort", (
     [name, o, true, false, ...c],
     [name, o, true, true, ...d],
   ]);
-  const fixed = (n: string) => n.startsWith("For CPTs") || n.startsWith("BHR-P");
+  const fixed = (n: string) => n.startsWith("For CPTs") || n.startsWith("BHR-P") || n.startsWith("To view a CPT");
 
   test.each(rows.flatMap((r) => (["sondering", "boring"] as const).map((soort) => [soort, ...r] as const)))(
     "%s, %s (minDiepteM %p, vanaf %p)",
@@ -342,6 +361,7 @@ describe("geleidbaarheid: only CPTs with electrical conductivity", () => {
     const r = await run({ straalM: 500 }, obj(1, 1_234, { regime: "IMBRO/A" }));
     expect(notes(r)).toContain("Use straalM=1300 to include it.");
     expect(notes(r)).toContain("An empty circle is normal.");
+    expect(notes(r)).toContain("put its bron in registers.pagina");
     expect(notes(r)).toContain("IMBRO/A");
     expect(r.dichtstbijzijnde).toMatchObject({ bron: "X001", afstandM: 1234, einddiepteM: 10 });
   });

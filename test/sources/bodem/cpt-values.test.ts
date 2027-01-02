@@ -1,6 +1,6 @@
 /** cpt-values: the values of one CPT read, placed on a depth axis and thinned. */
 import { describe, expect, test } from "bun:test";
-import { COLUMNS, conductivity, fittingStep, measuredColumns, place, readRows, stepFor, thin, type Measured, type Point, type Reading } from "../../../src/sources/bodem/cpt-values.ts";
+import { cappedStep, COLUMNS, conductivity, fittingStep, measuredColumns, place, readRows, stepFor, thin, type Measured, type Point, type Reading } from "../../../src/sources/bodem/cpt-values.ts";
 import { fixture } from "./helpers.ts";
 
 const MISSING = "-999999";
@@ -18,9 +18,10 @@ const block = (rows: string[], encoding = ENCODING) => `${encoding}<cptcommon:va
 const parameters = (names: readonly string[]) => `<cptcommon:parameters>${names.map((n) => `<cptcommon:${n}>${n === "depth" ? "ja" : "nee"}</cptcommon:${n}>`).join("")}</cptcommon:parameters>`;
 const NAMES = COLUMNS.map(([element]) => element);
 
-const reading = (l: number, more: Partial<Reading> = {}): Reading => ({ l, d: null, ec: null, incl: null, ...more });
-const points = (...p: [number, number | null][]): Point[] => p.map(([mm, ec]) => ({ mm, ec }));
-const measuredAt = (...p: [number, number][]): Measured[] => p.map(([mm, ec]) => ({ mm, ec }));
+const NO_CONE = { qc: null, fs: null, rf: null };
+const reading = (l: number, more: Partial<Reading> = {}): Reading => ({ l, d: null, ec: null, incl: null, ...NO_CONE, ...more });
+const points = (...p: [number, number | null][]): Point[] => p.map(([mm, ec]) => ({ mm, ec, ...NO_CONE }));
+const measuredAt = (...p: [number, number][]): Measured[] => p.map(([mm, ec]) => ({ mm, ec, ...NO_CONE }));
 
 const used = (...p: [number, number][]) => ({ used: measuredAt(...p), zeros: [] });
 
@@ -48,9 +49,15 @@ describe("the shape of the object", () => {
 
   test("rows are read; -999999 is missing and 0 is a value", () => {
     expect(readRows(block([row("1.000", "0.990", "0.000", "2"), row("1.020")]))).toEqual([
-      { l: 1, d: 0.99, ec: 0, incl: 2 },
-      { l: 1.02, d: null, ec: null, incl: null },
+      { l: 1, d: 0.99, ec: 0, incl: 2, ...NO_CONE },
+      { l: 1.02, d: null, ec: null, incl: null, ...NO_CONE },
     ]);
+  });
+
+  test("cone resistance, friction and friction ratio are the columns 4, 19 and 25", () => {
+    const t = row("1.000").split(",");
+    [t[3], t[18], t[24]] = ["2.5", "-0.001", "1.4"];
+    expect(readRows(block([t.join(",")]))).toMatchObject([{ qc: 2.5, fs: -0.001, rf: 1.4 }]);
   });
 
   test.each<[string, string]>([
@@ -78,6 +85,10 @@ describe("place", () => {
     const p = place([reading(2, { d: 1.9, ec: 2 }), reading(1, { d: 0.99, ec: 1 })], true);
     expect(p).toMatchObject({ langs: "diepte", dropped: 0, tiltM: null, endMm: 1900 });
     expect(p.points).toEqual(points([990, 1], [1900, 2]));
+  });
+
+  test("a point carries cone resistance, friction and ratio", () => {
+    expect(place([reading(1, { d: 1, qc: 2, fs: 0.1, rf: 5 })], true).points).toEqual([{ mm: 1000, ec: null, qc: 2, fs: 0.1, rf: 5 }]);
   });
 
   test("a row without a depth cannot be placed", () => {
@@ -159,6 +170,12 @@ describe("steps", () => {
     expect(fittingStep(0, 200_000, 0, 20)).toBe(667);
     // the edges are counted from the origin, so a range that starts between two edges needs one more
     expect(fittingStep(1, 6001, 0, 20)).toBe(21);
+  });
+
+  test("a step too fine gives the smallest fixed step from it on with at most 300 steps", () => {
+    expect(cappedStep(0, 6000, 0, 20)).toBe(20);
+    expect(cappedStep(0, 10_000, 0, 20)).toBe(50);
+    expect(cappedStep(0, 200_000, 0, 30)).toBe(1000);
   });
 
   test("[from, to), but a last reading on an edge belongs to the step before it", () => {

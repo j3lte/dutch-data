@@ -25,6 +25,14 @@ export function objectUrl(register: Register, id: string): string {
   return `${BRO}/${REGISTERS[register].path}/objects/${id}`;
 }
 
+/**
+ * The page of TNO's DINOloket for a CPT, with its graph. TNO does not document this address, and only CPTs were
+ * checked, not the other registers.
+ */
+export function cptPage(id: string): string {
+  return `https://www.dinoloket.nl/ondergrondgegevens?bro-id=${id}`;
+}
+
 export interface Centre {
   lat: number;
   lon: number;

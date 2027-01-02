@@ -8,7 +8,7 @@ import { fromPure, inputError, ToolInputError, type SourceUnavailable, type Upst
 import { isDay } from "../../lib/dates.ts";
 import { metres } from "../../lib/geo.ts";
 import type { Punt } from "../shared/point.ts";
-import { conductiveCpts, MAX_DEPTH_M, objectUrl, REGISTERS, searchCircle } from "./bro.ts";
+import { conductiveCpts, cptPage, MAX_DEPTH_M, objectUrl, REGISTERS, searchCircle } from "./bro.ts";
 import { BRON_BRO, placeIn } from "./client.ts";
 import { dossiersInCircle, FrdIndex, type ListedDossier } from "./frd-index.ts";
 import { NOTE_IMBRO_A, type BroObject, type Register } from "./objects.ts";
@@ -36,6 +36,8 @@ export interface RegisterCount {
   register: string;
   gevonden?: number;
   objectLink?: string;
+  /** CPT only: the page a person can open, with `{bron}`. */
+  pagina?: string;
   fout?: string;
   overgeslagen?: string;
 }
@@ -76,6 +78,7 @@ const BHRP_DEEPEST_M = 5;
 const DRILLINGS: readonly Register[] = ["bhrgt", "bhrg", "bhrp"];
 
 const NOTE_ZERO_HEIGHT = "hoogteMNAP 0.00 can be a filled-in value and not a measured height.";
+const NOTE_PAGE = "To view a CPT, put its bron in registers.pagina: the page of TNO (DINOloket) with its graph. TNO does not document this address.";
 const NOTE_PARTIAL_DATE = "Some dates are only a year or month: they pass vanaf when any day of that period could be on or after it.";
 const NOTE_CPT_DEPTH = "For CPTs BRO applies minDiepteM itself: CPTs without a known end depth are not counted.";
 const NOTE_NO_DEEPEST = "The deepest CPT in the circle is not given: BRO did not answer the search without minDiepteM (with many CPTs it refuses; shrink straalM).";
@@ -182,7 +185,7 @@ const gather = Effect.fn("bodem.nearbyGather")(function* (registers: readonly Re
     if (skip(r)) return { register, overgeslagen: `not searched: minDiepteM above ${BHRP_DEEPEST_M} m` };
     const result = results[asked.indexOf(r)] as Result.Result<Loaded, Failure>;
     if (Result.isFailure(result)) return { register, fout: failureText(result.failure) };
-    return { register, gevonden: 0, objectLink: objectUrl(r, "{bron}") };
+    return { register, gevonden: 0, objectLink: objectUrl(r, "{bron}"), ...(r === "cpt" ? { pagina: cptPage("{bron}") } : {}) };
   });
   return { loaded, counts };
 });
@@ -245,6 +248,7 @@ function rowNotes(shown: readonly Hit[], since: string | undefined): string[] {
   if (shown.some((h) => h.o.kwaliteitsregime === "IMBRO/A")) notes.push(NOTE_IMBRO_A);
   if (shown.some((h) => h.o.hoogteMNAP === 0)) notes.push(NOTE_ZERO_HEIGHT);
   if (since !== undefined && shown.some(({ o }) => o.datum !== null && o.datum.length < 10 && firstDay(o.datum) < since)) notes.push(NOTE_PARTIAL_DATE);
+  if (shown.some((h) => h.o.register === "cpt")) notes.push(NOTE_PAGE);
   return notes;
 }
 
