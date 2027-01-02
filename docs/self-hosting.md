@@ -209,16 +209,27 @@ there are no links: a tool then says that the whole document is not available he
   is written in `CACHE_DIR`.
 - **A file has no name.** The server removes the name as soon as the file is open, so `ls` does not show it and no
   other program can open it by a path; `df` does count its space. The system frees that space when the server closes
-  the file, and also when the server crashes or is killed. A crash at the moment a file is made can leave an empty
-  folder `dutch-data-…`.
-- **How much:** at most 12 MB per file and 128 MB in all. When there is no room, the oldest links go, except those of a
-  file that is being downloaded; if that is not enough, `asFile` asks to try again later. One file is made at a time and
-  three calls can wait for it. The server makes no file when less than 256 MB would stay free on that disk.
+  the file, and also when the server crashes or is killed. A crash while a file is being made can leave a folder
+  `dutch-data-…` that is empty or holds one empty file.
+- **How much:** at most 12 MB per file, 128 MB and 32 files in all. The server makes no file when less than 256 MB
+  would stay free on that disk.
+- **Places:** one file is made at a time and three calls can wait for it. One client has at most 2 of these 4 places;
+  its next call is told that the server is busy.
+- **Who loses a link when there is no room:** the client that holds the largest share of the files, counted by number or
+  by size. Its oldest link goes first, so a client that makes many files loses its own. A file that is being downloaded
+  keeps its link. When removing links would not make enough room, no link goes and `asFile` asks to try again later.
+- **One address counts as one client:** clients are told apart as for the rate limit. Everybody behind a proxy without
+  [`TRUST_PROXY`](#reverse-proxy-and-tls), or behind one hosted assistant, shares the 2 places and one share.
+- **Every export asks CBS again** for the rows of the table, also an export that is refused half-way because the file
+  becomes too large.
 - **It must be a local disk.** When the temporary folder cannot hold a file without a name (some network folders), is
   full or is read-only, `asFile` answers with an error and everything else goes on. A container with a read-only file
   system needs a writable `/tmp`.
 - **A temporary folder in memory** (`tmpfs`) keeps the files in the server's memory. The server then holds at most
-  32 MB of them. To keep them out of memory, mount a folder of a local disk on `/tmp`, or set `TMPDIR` to one.
+  32 MB of them, so two slow downloads of large files can keep new files from being made for some minutes. To keep them
+  out of memory, mount a folder of a local disk on `/tmp`, or set `TMPDIR` to one.
+- **Bun sends no `Content-Length`** with the download of a file. A client then sees a cut file only over HTTP/1.1, so the
+  proxy must speak that to the server: see [Reverse proxy and TLS](#reverse-proxy-and-tls).
 
 ### Let only this path through without a token
 
