@@ -74,7 +74,8 @@ export function arcgisWhere(s: Spec, fields: readonly ArcgisField[] = []): strin
 }
 
 /** ArcGIS answers errors with HTTP 200 and an `error` object. Code 400 = bad query (field names, SQL). */
-function check<T extends ArcgisError>(j: T, url: string): Effect.Effect<T, ToolInputError | UpstreamError> {
+function check<T extends ArcgisError>(j: T | null, url: string): Effect.Effect<T, ToolInputError | UpstreamError> {
+  if (!j) return Effect.fail(lacking("no object", url, SOURCE));
   if (!j.error) return Effect.succeed(j);
   const msg = `ArcGIS: ${j.error.message ?? "error"} ${(j.error.details ?? []).join(" ")}`.trim();
   if (j.error.code === 400) return Effect.fail(inputError(msg, "Check field names and values with overheid_query schema: true."));
@@ -116,7 +117,7 @@ const layerUrl = Effect.fn("overheid.layerUrl")(function* (url: string, laag: st
  * (2027-01-02). An answer without them is damaged, and is not stored.
  */
 function described(j: LayerDoc, url: string): Effect.Effect<LayerInfo, UpstreamError> {
-  return j.fields === undefined ? Effect.fail(lacking("no fields", url, SOURCE)) : Effect.succeed(layerInfo(j));
+  return j.fields === null || Array.isArray(j.fields) ? Effect.succeed(layerInfo(j)) : Effect.fail(lacking("no fields", url, SOURCE));
 }
 
 function layerInfo(j: LayerDoc): LayerInfo {

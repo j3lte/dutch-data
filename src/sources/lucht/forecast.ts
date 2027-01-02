@@ -11,7 +11,7 @@
 import { Clock, Effect, Schema } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
-import { rowsIn } from "../../core/http/count.ts";
+import { holding } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { str } from "../../core/schema.ts";
 import { defineTool } from "../../core/tool.ts";
@@ -38,8 +38,8 @@ const fetchOne = Effect.fn("lucht.forecastFormula")(function* (formula: string, 
   const query = { formula, latitude: lat, longitude: lon };
   // outside the model the API answers an empty `data`
   const fetch = get<{ data?: Concentration[] }>("/concentrations", query).pipe(
-    Effect.flatMap((r) => rowsIn(r.data, apiUrl("/concentrations", query), SOURCE)),
-    Effect.map((data) => data.flatMap((c): Stored[] => (Number.isFinite(c.value) ? [[Date.parse(c.timestamp_measured), c.value]] : []))),
+    Effect.flatMap((r) => holding(r, { rows: "data" }, apiUrl("/concentrations", query), SOURCE)),
+    Effect.map(({ data }) => data.flatMap((c): Stored[] => (Number.isFinite(c.value) ? [[Date.parse(c.timestamp_measured), c.value]] : []))),
     Effect.map((rows) => rows.filter(([t]) => Number.isFinite(t))),
   );
   return yield* cache.cached(route, fetch);

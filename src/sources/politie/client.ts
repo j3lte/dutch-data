@@ -196,6 +196,14 @@ export const papi = Effect.fn("politie.papi")(function* <T>(path: string, p: Par
   const get = papiGet<T>(u, path, o);
   if (!o.ttl) return yield* get;
   const cache = yield* Cache;
-  const route = { source: SOURCE, key: `papi:${u}`, ttlSeconds: o.ttl, ...(o.staleSeconds === undefined ? {} : { staleSeconds: o.staleSeconds }) };
+  const { rows } = o;
+  const route = {
+    source: SOURCE,
+    key: `papi:${u}`,
+    ttlSeconds: o.ttl,
+    ...(o.staleSeconds === undefined ? {} : { staleSeconds: o.staleSeconds }),
+    // a null is a 204; an older version stored answers without their list
+    valid: (answer: T | null) => answer === null || rows === undefined || Array.isArray(answer?.[rows]),
+  };
   return yield* cache.cached(route, get);
 });

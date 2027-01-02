@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect } from "effect";
+import { CacheStore } from "../../src/core/cache/store.ts";
 import { UpstreamError } from "../../src/core/errors.ts";
 import { searchRun as algoritmes } from "../../src/sources/algoritmes/search.ts";
 import { datasets, search as duoSearch } from "../../src/sources/duo/client.ts";
@@ -20,6 +21,7 @@ import { packageSearch } from "../../src/sources/overheid/catalog.ts";
 import { ogc } from "../../src/sources/overheid/ogc.ts";
 import { socrata } from "../../src/sources/overheid/socrata.ts";
 import { wfs } from "../../src/sources/overheid/wfs.ts";
+import { pdokAddress } from "../../src/sources/pdok/address.ts";
 import { pdokFeatures } from "../../src/sources/pdok/features.ts";
 import { bureaus, cases, nieuws, wijkagent } from "../../src/sources/politie/live.ts";
 import { boundaries } from "../../src/sources/politie/pdok.ts";
@@ -45,6 +47,7 @@ const KOOP = { source: "bekendmakingen", breakerKey: "koop-sru" };
 const QUERY = { filters: [], limit: 5 };
 const FEATURES = '{"type":"FeatureCollection","features":[],"numberReturned":0}';
 const LOCATIESERVER = '{"response":{"numFound":0,"start":0,"maxScore":0,"numFoundExact":true,"docs":[]}}';
+const ADDRESS = readFileSync(join(import.meta.dir, "../fixtures/pdok/free-dam1.json"), "utf8");
 const KOOP_EMPTY = readFileSync(join(import.meta.dir, "../fixtures/bekendmakingen/empty.xml"), "utf8");
 const KOOP_FACET = '<sru:searchRetrieveResponse><sru:numberOfRecords>16031</sru:numberOfRecords><sru:facetedResults><facet:facet><facet:index>w.activiteit</facet:index><facet:terms/></facet:facet></sru:facetedResults></sru:searchRetrieveResponse>';
 
@@ -197,4 +200,38 @@ describe.each(POLITIE)("$name", ({ read, list, gives }) => {
     for (const e of got.failed) expect(e).toMatchObject({ _tag: "UpstreamError", source: "politie", status: 200, reason: "refused" });
     expect(got.after).toMatchObject(gives as object);
   });
+});
+
+test("politie: a stored answer without its list (an older version kept them) is asked again", async () => {
+  const read = wijkagent("52.37,4.89", 5);
+  const asked = () => world().calls.filter((c) => c.url.includes("/v4/wijkagenten"));
+  const got = await runDriven(
+    Effect.gen(function* () {
+      yield* read;
+      const store = yield* CacheStore;
+      const key = `papi:${asked()[0]?.url}`;
+      const row = yield* store.get("politie", key);
+      if (!row) throw new Error(`nothing stored under ${key}`);
+      yield* store.put("politie", { ...row, body: '{"iterator":{"total":3}}' });
+      return yield* read;
+    }),
+    { route: (u) => (u.hostname === "api.pdok.nl" ? text(LOCATIESERVER) : json({ wijkagenten: [{ naam: "Agent" }] })) },
+  );
+  expect(got.wijkagenten).toHaveLength(1);
+  expect(asked()).toHaveLength(2);
+});
+
+const AREA: Route = (u) => (u.hostname === "api.pdok.nl" ? text(LOCATIESERVER) : undefined);
+const DAM: Route = (u) => (u.pathname.endsWith("/free") ? text(ADDRESS) : undefined);
+// the servers never send these; a reader that crashes on one makes the tool say "Internal error"
+test.each<Pick<Reader, "name" | "read" | "before"> & { body: string }>([
+  { name: "lucht: a null", read: forecastRun("52.37,4.89"), body: "null", before: AREA },
+  { name: "overheid: a null for an ArcGIS layer", read: arcgisSchema(`${IP}/arcgis/rest/services/L/FeatureServer/0`), body: "null" },
+  { name: "overheid: fields that are no list", read: arcgisSchema(`${IP}/arcgis/rest/services/L/FeatureServer/0`), body: '{"name":"l","fields":{}}' },
+  { name: "tk: a day without politicians", read: ddPeople("2026-12-27"), body: '{"politicians":[],"parties":[]}' },
+  { name: "tk: a null for the people of a day", read: ddPeople("2026-12-27"), body: "null" },
+  { name: "pdok: a null for a BAG object", read: pdokAddress({ adres: "Dam 1, Amsterdam", geometrie: false }), body: "null", before: DAM },
+])("$name is refused", async ({ read, body, before }) => {
+  const e = await runDriven(Effect.flip(read), { route: async (u, c) => (await before?.(u, c)) ?? text(body) });
+  expect(e).toMatchObject({ _tag: "UpstreamError", status: 200, reason: "refused" });
 });

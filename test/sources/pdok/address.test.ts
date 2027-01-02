@@ -140,6 +140,19 @@ describe("pdok_address: BAG facts", () => {
     expect((r.adres as { weergavenaam: string }).weergavenaam).toBe("Dam 1, 1012JS Amsterdam");
   });
 
+  test("a BAG answer without its features is refused and not stored, no missing object", async () => {
+    let whole = false;
+    const route: Route = (u, c) => (u.pathname.endsWith("/verblijfsobject/items") && !whole ? json({ type: "FeatureCollection", code: "ServerError" }) : pdok(u, c));
+    const read = address("Dam 1, Amsterdam");
+    const r = await runTest(Effect.gen(function* () {
+      const refused = yield* Effect.flip(read);
+      whole = true;
+      return { refused, after: yield* read };
+    }), { route });
+    expect(r.refused).toMatchObject({ _tag: "UpstreamError", reason: "refused" });
+    expect(r.after.object).not.toBeNull();
+  });
+
   test("a doc without a BAG object id is an input error", async () => {
     const doc = { ...fixtureDocs("free-dam1.json")[0] };
     delete doc.adresseerbaarobject_id;
