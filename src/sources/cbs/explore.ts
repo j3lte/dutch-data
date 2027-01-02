@@ -5,7 +5,7 @@ import { Effect } from "effect";
 import { fromPure, inputError, isTooLarge } from "../../core/errors.ts";
 import { getJson } from "../../core/http/odata.ts";
 import type { Memo } from "../../core/memo.ts";
-import { inTurn } from "../../core/value-limit.ts";
+import { assertCells, inTurn, MAX_CELLS } from "../../core/value-limit.ts";
 import { norm } from "../../lib/text.ts";
 import { replaceClosed } from "../../lib/xml.ts";
 import { catalog, catalogById, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
@@ -393,7 +393,7 @@ export const rawQuery = Effect.fn("cbs.rawQuery")(function* (path: string, param
 const rawAnswer = Effect.fn("cbs.rawAnswer")(function* (req: RawRequest): Effect.fn.Return<RawPage | RawEntity, MetaError, Upstream | Cache> {
   const j = yield* rawGet(req.url);
   const shown = decodedUrl(req.url);
-  if (isPage(j)) return rawPage(j, { ...req, url: shown });
+  if (isPage(j)) return yield* fromPure(() => rawPage(j, { ...req, url: shown }));
   return { url: shown, waarde: j };
 });
 
@@ -552,15 +552,20 @@ function isPage(j: unknown): j is ODataCollection {
   return !!j && typeof j === "object" && Array.isArray((j as { value?: unknown }).value);
 }
 
+/** The body is bounded in bytes only: short values can still make too many cells. The first row gives the columns. */
+function assertRawCells(rows: readonly unknown[]): void {
+  const first = rows[0];
+  const columns = first && typeof first === "object" ? Object.keys(first).length : 1;
+  assertCells(rows.length, columns, `Use limit ${Math.floor(MAX_CELLS / columns)}, or add $select with the columns you need.`);
+}
+
 /** A collection page cut to `limit` rows, with the count, the next link and a note on what was cut. */
 export function rawPage(page: ODataCollection, o: { url: string; limit: number } & Pick<RawRequest, "added" | "counted" | "v3" | "filtered" | "skip">): RawPage {
   const { limit, added } = o;
   const cut = page.value.length > limit;
-  const out: RawPage = {
-    url: o.url,
-    aantal: cut ? limit : page.value.length,
-    rijen: cut ? page.value.slice(0, limit) : page.value,
-  };
+  const rijen = cut ? page.value.slice(0, limit) : page.value;
+  assertRawCells(rijen);
+  const out: RawPage = { url: o.url, aantal: rijen.length, rijen };
   if (cut) out.afgekapt = true;
   // our own count only matters for a cut result: an uncut one keeps its shape (the caller's own $count always shows)
   const totaal = cut || !o.counted ? page["@odata.count"] : undefined;

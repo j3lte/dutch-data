@@ -910,6 +910,28 @@ describe("cbs_raw", () => {
     const r = await call<{ aantal: number }>("cbs_raw", { path, limit: 500 });
     expect(r.aantal).toBe(500);
   });
+  /** Every request answers as many rows as it asks with `$top`, of `columns` short columns. */
+  function serveColumns(columns: number): void {
+    const row = JSON.stringify(Object.fromEntries(Array.from({ length: columns }, (_, i) => [`K${i}`, 1])));
+    serve([BEVOLKING], (u) => text(`{"value":[${Array.from({ length: Number(u.searchParams.get("$top")) }, () => row).join(",")}]}`, 200, "application/json"));
+  }
+  test("more cells than one answer holds are refused, and the limit named passes", async () => {
+    serveColumns(121);
+    const e = (await call("cbs_raw", { path, limit: 5_000 }).catch((x: unknown) => x)) as ToolInputError;
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect(e.message).toBe("this answer would hold about 605000 cells (5000 rows of 121 columns); one answer holds at most 400000");
+    expect(e.hint).toBe("Use limit 3305, or add $select with the columns you need.");
+    const r = await call<{ aantal: number }>("cbs_raw", { path, limit: 3_305 });
+    expect(r.aantal).toBe(3_305);
+  });
+  test.each([
+    [1_000, true],
+    [1_001, false],
+  ])("the cells are those of the rows shown: %i rows of 400 columns (passes: %p)", async (limit, ok) => {
+    serveColumns(400);
+    const got = await session.run(drive(Effect.result(callE("cbs_raw", { path, limit }))));
+    expect(got._tag).toBe(ok ? "Success" : "Failure");
+  });
   test.each([
     [500, PLACES + 1],
     [1_000, PLACES],
