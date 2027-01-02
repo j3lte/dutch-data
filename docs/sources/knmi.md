@@ -45,6 +45,8 @@ https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:TN:TX:
 - The series are not homogenised (stations moved, methods changed). Do not read a trend from them.
 - One call covers at most 366 days of daily weather values or 31 days of hourly values. It returns at most 1,000 daily
   rows, 1,500 hourly rows or 1,000 daily rain gauge rows. A row is one station on one day or hour.
+- Daily or hourly data over those limits can often be fetched as a file: for named stations the error then ends with a
+  link to KNMI's own CSV, with raw values.
 
 <!-- reference:start -->
 
@@ -78,7 +80,7 @@ dutch-data knmi stations [flags]
 
 ### `knmi_daily`
 
-Daily weather values (KNMI; data runs about 2 days behind; De Bilt from 1901): temperature TG mean, TN min, TX max (°C), rain RH (mm), sun SQ (h), wind, pressure, humidity, cloud, evaporation, by KNMI code in real units (variabelen = legend). Name stations or give bij (nearest station with data). At most 366 days; per month, year or season, records and day counts (frost, summer days) use knmi_summary. Rain at a place: knmi_rain.
+Daily weather values (KNMI; data runs about 2 days behind; De Bilt from 1901): temperature TG mean, TN min, TX max (°C), rain RH (mm), sun SQ (h), wind, pressure, humidity, cloud, evaporation, by KNMI code in real units (variabelen = legend). Name stations or give bij (nearest station with data). At most 366 days; per month, year or season, records and day counts (frost, summer days) use knmi_summary. For a longer period as a file, do not split it: ask it in one call with stations, and the error gives a link to KNMI's own CSV. Rain at a place: knmi_rain.
 
 ```text
 dutch-data knmi daily [flags]
@@ -94,7 +96,7 @@ dutch-data knmi daily [flags]
 
 ### `knmi_hourly`
 
-Hourly weather values (KNMI; data runs about 2 days behind): temperature T, rain RH, wind FH and gust FX, sun, pressure, humidity, cloud, weather flags. tijd = end of the hour in local time (the value covers the hour before). Stations or bij as knmi_daily. At most 31 days; for a day or longer use knmi_daily or knmi_summary.
+Hourly weather values (KNMI; data runs about 2 days behind): temperature T, rain RH, wind FH and gust FX, sun, pressure, humidity, cloud, weather flags. tijd = end of the hour in local time (the value covers the hour before). Stations or bij as knmi_daily. At most 31 days; for a day or longer use knmi_daily or knmi_summary. For a longer period as a file, do not split it: ask it in one call with stations, and the error gives a link to KNMI's own CSV.
 
 ```text
 dutch-data knmi hourly [flags]

@@ -42,7 +42,9 @@ describe("knmi source", () => {
     expect(d("knmi_daily")).toContain("about 2 days behind");
     expect(d("knmi_hourly")).toContain("about 2 days behind");
     expect(d("knmi_daily")).toContain("knmi_summary");
-    for (const t of source.tools) expect(t.description.length).toBeLessThan(560);
+    // 600, not 560: without the sentence on the file link a model reads "At most 366 days" and never asks the long period
+    for (const t of source.tools) expect(t.description.length).toBeLessThan(600);
+    for (const n of ["knmi_daily", "knmi_hourly"]) expect(d(n)).toContain("the error gives a link to KNMI's own CSV");
   });
 
   test("documented examples decode: stations ['260', 'De Bilt'], groups and codes mixed", async () => {

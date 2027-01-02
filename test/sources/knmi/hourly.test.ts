@@ -112,10 +112,12 @@ describe("knmi_hourly caps", () => {
 });
 
 describe("knmi_hourly byte estimate", () => {
-  test("all variable groups for many station-hours are refused before any request", async () => {
+  test("all variable groups for many station-hours are refused before any data request", async () => {
     const e = await runDriven(Effect.flip(callE("knmi_hourly", { stations: ["260"], van: "2026-11-01", tot: "2026-11-30", variabelen: ["temperatuur", "neerslag", "zon", "wind", "luchtdruk", "vocht", "bewolking", "weer"] })), { route: knmiRoute() });
     expect(e).toBeInstanceOf(ToolInputError);
     expect((e as ToolInputError).message).toContain("kB of rows");
-    expect(world().calls).toHaveLength(0);
+    // the one request is the station list, for the link to KNMI's own CSV
+    expect(world().calls).toHaveLength(1);
+    expect(world().calls[0]?.url).toContain("stns=ALL&");
   });
 });

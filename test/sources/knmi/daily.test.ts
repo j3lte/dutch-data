@@ -19,6 +19,12 @@ async function failure(input: Record<string, unknown>, tool = "knmi_daily"): Pro
   return e as ToolInputError;
 }
 
+/** A refusal with a link asks for the station list and nothing else. */
+function expectListOnly(): void {
+  expect(world().calls).toHaveLength(1);
+  expect(world().calls[0]?.url).toContain("stns=ALL&");
+}
+
 describe("knmi_daily output", () => {
   test("default period: the 31 days ending two days ago, one request, uniform converted rows", async () => {
     const r = await daily({ stations: ["260", "De Bilt"] });
@@ -108,14 +114,14 @@ describe("knmi_daily input errors", () => {
     expect(e.message).toContain("1095 rows");
     expect(e.hint).toContain("knmi_summary");
     expect(e.hint).toContain("split");
-    expect(world().calls).toHaveLength(0);
+    expectListOnly();
   });
 
-  test("variables are priced in bytes before any request: all codes for many station-days are refused", async () => {
+  test("variables are priced in bytes before any data request: all codes for many station-days are refused", async () => {
     const e = await failure({ stations: ["260", "380", "240"], van: "2025-01-01", tot: "2025-10-01", variabelen: ["temperatuur", "neerslag", "zon", "wind", "luchtdruk", "vocht", "bewolking", "verdamping"] });
     expect(e.message).toContain("kB of rows");
     expect(e.hint).toContain("variabelen");
-    expect(world().calls).toHaveLength(0);
+    expectListOnly();
   });
 
   test("a period over 366 days, a bad variable, an unknown station", async () => {

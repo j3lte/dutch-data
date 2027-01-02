@@ -37,8 +37,8 @@ function defaultPeriod(kind: PeriodKind, today: string): Period {
   return { van: addDays(tot, 1 - DAILY_DEFAULT_DAYS), tot };
 }
 
-function capDays(kind: PeriodKind, p: Period): void {
-  if (kind === "summary") return;
+/** Throws ToolInputError when the period is longer than one daily or hourly call answers. */
+export function capDays(kind: "daily" | "hourly", p: Period): void {
   const max = MAX_DAYS[kind];
   const n = daysInclusive(p.van, p.tot);
   if (n <= max) return;
@@ -61,7 +61,6 @@ export function resolvePeriod(kind: PeriodKind, van: string | undefined, tot: st
   const end = tot === undefined ? start : unitBounds(tot, "tot");
   const p = { van: start.van, tot: end.tot };
   if (p.van > p.tot) throw inputError("van is after tot", "Give van before tot (both included).");
-  capDays(kind, p);
   return p;
 }
 
