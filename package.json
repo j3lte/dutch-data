@@ -47,6 +47,9 @@
   "files": [
     "dist",
     "docs",
+    "!docs/assets/banner-*.svg",
+    "!docs/assets/evals-*.svg",
+    "!docs/assets/overview-*.svg",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
