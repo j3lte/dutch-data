@@ -30,6 +30,14 @@ const ADDRESS_FL = "postcode,nummeraanduiding_id,adresseerbaarobject_id";
 const OLD_DAY = "2015-01-01";
 const BAG_ID = /^\d{16}$/;
 const DIGITS = /^\d+$/;
+/** A postcode among the words of a place. */
+const POSTCODE_IN = /(?<![^\s,])([1-9]\d{3})\s?([a-z]{2})(?![^\s,])/i;
+const LOOSE_COMMAS = /^[\s,]+|(?<![\s,])[\s,]+$/g;
+/**
+ * A number at one postcode is in one street as a rule, and a renamed street keeps its id: three covers a renumbering or
+ * two, and a full page cannot cost a hundred histories.
+ */
+const MAX_NAMED_STREETS = 3;
 const OBJECT_CODES: Readonly<Record<string, ObjectType>> = { "01": "verblijfsobject", "02": "ligplaats", "03": "standplaats" };
 const NOT_FOUND = "address not found: ";
 const OLD_NAME = "An old street name needs a datum on which it was valid.";
@@ -108,11 +116,22 @@ interface BagSearch {
   street?: string;
 }
 
+/** The parser leaves a postcode that follows the number in the place: it is no woonplaats. */
+function splitPostcode(plaats: string | undefined): { postcode?: string; plaats?: string } {
+  const found = plaats?.match(POSTCODE_IN);
+  if (!plaats || !found) return plaats ? { plaats } : {};
+  const rest = plaats.replace(found[0], "").replace(LOOSE_COMMAS, "");
+  return { postcode: `${found[1]}${found[2]?.toUpperCase()}`, ...(rest ? { plaats: rest } : {}) };
+}
+
 /** The postcode finds a withdrawn address on any day; an old street name needs the day on which it was valid. */
-function searchesOf({ postcode, plaats, straat }: AddressInput, datum: string | undefined): BagSearch[] {
+function searchesOf(parsed: AddressInput, datum: string | undefined): BagSearch[] {
+  const { straat } = parsed;
+  const after = splitPostcode(parsed.plaats);
+  const postcode = parsed.postcode ?? after.postcode;
   const out: BagSearch[] = [];
   if (postcode) out.push({ zoek: { postcode }, days: [...new Set([datum, undefined])], ...(straat ? { street: straat } : {}) });
-  if (plaats && straat) out.push({ zoek: { woonplaats: bagPlace(plaats), straat }, days: daysToTry(datum) });
+  if (after.plaats && straat) out.push({ zoek: { woonplaats: bagPlace(after.plaats), straat }, days: daysToTry(datum) });
   return out;
 }
 
@@ -125,6 +144,22 @@ const hadName = Effect.fn("kadaster.hadName")(function* (straatId: string, name:
   return versies.some((v) => norm(v.facts.naam) === norm(name));
 });
 
+/** The hits whose street ever had this name, a withdrawn one too: the choice between them comes after. */
+const inStreet = Effect.fn("kadaster.inStreet")(function* (hits: readonly AddressHit[], name: string): Resolve<AddressHit[]> {
+  const ids = [...new Set(hits.map((h) => h.straatId))].slice(0, MAX_NAMED_STREETS);
+  const had = yield* Effect.forEach(ids, (id) => hadName(id, name), { concurrency: MAX_NAMED_STREETS });
+  const named = new Set(ids.filter((_, i) => had[i]));
+  return hits.filter((h) => named.has(h.straatId));
+});
+
+/** What is at the searched postcode in place of the typed street. */
+const elsewhereNote = Effect.fn("kadaster.elsewhere")(function* (hits: readonly AddressHit[], postcode: string): Resolve<string | undefined> {
+  const hit = preferred(hits);
+  if (!hit) return undefined;
+  const name = (yield* getStreet(hit.straatId)).versies.at(-1)?.facts.naam;
+  return name ? notes.atPostcode(name, houseNumber(hit.huisnummer, hit.huisletter, hit.toevoeging), postcode) : undefined;
+});
+
 function bagTarget(found: ObjectTarget, hit: AddressHit, searched: AddressSearch): ObjectTarget {
   const zoek = hit.postcode ? { postcode: hit.postcode } : searched;
   const gevraagd = { nummeraanduiding: hit.id, zoek, huisnummer: hit.huisnummer, nummer: houseNumber(hit.huisnummer, hit.huisletter, hit.toevoeging) };
@@ -135,23 +170,40 @@ interface FromBag {
   target?: ObjectTarget;
   /** A search had more hits than one page, and none on it was the asked one. */
   teVeel: boolean;
+  /** Another street has the number at the typed postcode. */
+  elsewhere?: string;
 }
+
+interface Searched {
+  target?: ObjectTarget;
+  teVeel: boolean;
+  /** Hits of the number and letter that are in another street than the typed one. */
+  other: AddressHit[];
+}
+
+const searchDay = Effect.fn("kadaster.searchDay")(function* ({ zoek, street }: BagSearch, parsed: AddressInput, day: string | undefined): Resolve<Searched> {
+  const { adressen, meer } = yield* addressesBy(zoek, Number(parsed.nummer), day);
+  const hits = matching(adressen, parsed);
+  const named = street ? yield* inStreet(hits, street) : hits;
+  const hit = preferred(named);
+  if (!hit) return { teVeel: meer, other: hits };
+  const found = yield* objectAt(hit.id, [undefined, day]);
+  return { ...(found ? { target: bagTarget(found, hit, zoek) } : {}), teVeel: false, other: [] };
+});
 
 /** The address in the BAG itself, which also knows a withdrawn one and, on a day, an old street name. */
 const fromBag = Effect.fn("kadaster.fromBag")(function* (parsed: AddressInput, datum: string | undefined): Resolve<FromBag> {
-  const huisnummer = Number(parsed.nummer);
   let teVeel = false;
-  for (const { zoek, days, street } of searchesOf(parsed, datum)) {
-    for (const day of days) {
-      const { adressen, meer } = yield* addressesBy(zoek, huisnummer, day);
-      const hit = preferred(matching(adressen, parsed));
-      if (!hit) teVeel ||= meer;
-      if (!hit || (street && !(yield* hadName(hit.straatId, street)))) continue;
-      const found = yield* objectAt(hit.id, [undefined, day]);
-      if (found) return { target: bagTarget(found, hit, zoek), teVeel };
+  let elsewhere: string | undefined;
+  for (const search of searchesOf(parsed, datum)) {
+    for (const day of search.days) {
+      const got = yield* searchDay(search, parsed, day);
+      if (got.target) return { target: got.target, teVeel };
+      teVeel ||= got.teVeel;
+      if ("postcode" in search.zoek) elsewhere ??= yield* elsewhereNote(got.other, search.zoek.postcode);
     }
   }
-  return { teVeel };
+  return { teVeel, ...(elsewhere ? { elsewhere } : {}) };
 });
 
 interface AddressDoc extends AdresDoc {
@@ -175,8 +227,8 @@ const fromDoc = Effect.fn("kadaster.fromDoc")(function* (doc: AddressDoc, approx
   return { soort, id, naam: doc.weergavenaam, ...(gevraagd ? { gevraagd } : {}), ...(approx ? { benadering: true as const } : {}), notities: approx ? [notes.BENADERING] : [] };
 });
 
-function withOldName(e: ToolInputError) {
-  return inputError(e.message, `${e.hint ?? ""} ${OLD_NAME}`.trim());
+function withHint(e: ToolInputError, elsewhere: string | undefined) {
+  return inputError(e.message, [e.hint, OLD_NAME, elsewhere].filter(Boolean).join(" "));
 }
 
 type Down = UpstreamError | SourceUnavailable;
@@ -246,7 +298,7 @@ const byAddress = Effect.fn("kadaster.byAddress")(function* (input: string, pars
   if ("doc" in asked.got) return yield* fromDoc(asked.got.doc, true);
   const street = yield* numberedStreet(input);
   if (street) return street;
-  return yield* (bag.teVeel ? tooMany(input) : withOldName(asked.got.miss));
+  return yield* (bag.teVeel ? tooMany(input) : withHint(asked.got.miss, bag.elsewhere));
 });
 
 /** A street by its old or present name in the BAG; only with a place. */
@@ -267,7 +319,8 @@ const byStreet = Effect.fn("kadaster.byStreet")(function* (input: string, datum:
   const asked = yield* orDown(findStreetDoc(PDOK, q, plaats));
   const known = "got" in asked ? streetTarget(asked.got) : undefined;
   if (known) return known;
-  const old = plaats ? yield* oldStreet(q, plaats, datum) : undefined;
+  const woonplaats = splitPostcode(plaats).plaats;
+  const old = woonplaats ? yield* oldStreet(q, woonplaats, datum) : undefined;
   if (old) return "down" in asked ? { ...old, notities: [...old.notities, notes.PDOK_DOWN] } : old;
   if ("down" in asked) return yield* asked.down;
   return yield* inputError(`no street found: ${input}`, `Give street and place ('Dam, Amsterdam'), or an address with its number. ${OLD_NAME} It also needs the place.`);

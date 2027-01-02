@@ -767,20 +767,24 @@ export interface StreetDoc extends PdokDoc {
 
 const STREET_FL = "weergavenaam,straatnaam,woonplaatsnaam,woonplaatscode,gemeentenaam,openbareruimte_id";
 /** "Beek (gemeente Berg en Dal)": how the list of several places tells places of one name apart. */
-const WITH_GEMEENTE = /^(.*?)\s*\(gemeente ([^()]+)\)$/i;
+const WITH_GEMEENTE = /^(.*?)\s*\(gemeente (.+)\)$/i;
+
+/** The street and then a place, also when a common name of the place was typed: "Spui Den Haag". */
+function isNameIn(asked: string, street: string, place: string | undefined): boolean {
+  return !!place && aliasPhrases(`${street} ${norm(place)}`) === aliasPhrases(asked);
+}
 
 /** Without a place, the name may be followed by the woonplaats or gemeente: "Coolsingel Rotterdam". */
 function isAskedStreet(d: StreetDoc, asked: string, placed: boolean): boolean {
   const name = norm(d.straatnaam ?? "");
   if (name === asked) return true;
-  return !placed && [d.woonplaatsnaam, d.gemeentenaam].some((place) => !!place && `${name} ${norm(place)}` === asked);
+  return !placed && [d.woonplaatsnaam, d.gemeentenaam].some((place) => isNameIn(asked, name, place));
 }
 
 /** The asked place is the woonplaats of the doc, not only its gemeente. */
 function inWoonplaats(d: StreetDoc, asked: string, plaats: string | undefined): boolean {
-  const woonplaats = norm(d.woonplaatsnaam ?? "");
-  if (plaats === undefined) return `${norm(d.straatnaam ?? "")} ${woonplaats}` === asked;
-  return woonplaats === norm(placeAlias(plaats) ?? plaats);
+  if (plaats === undefined) return isNameIn(asked, norm(d.straatnaam ?? ""), d.woonplaatsnaam);
+  return norm(d.woonplaatsnaam ?? "") === norm(placeAlias(plaats) ?? plaats);
 }
 
 /** One line for each woonplaats, by its code: names are not unique. */

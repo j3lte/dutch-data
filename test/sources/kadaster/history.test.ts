@@ -6,7 +6,7 @@ import * as notes from "../../../src/sources/kadaster/notes.ts";
 import { json, runDriven, text, world } from "../../support/effect.ts";
 import { fixture } from "./fixtures.ts";
 import { DOC, NEW, NEW_NUM, OLD, OLD_NUM, PAND, split, STREET } from "./scenes.ts";
-import { atAddress, BASE, embedded, KEY, lvc, notFound, num, opr, pand, route, square, vbo, type Fake } from "./world.ts";
+import { atAddress, BASE, embedded, KEY, lvc, notFound, num, opr, pand, route, square, vbo, type Fake, EMPTY } from "./world.ts";
 
 const ENV = { KADASTER_BAG_API_KEY: KEY };
 
@@ -77,7 +77,7 @@ describe("an address with a split", () => {
 
   test("before the history starts: no object, and a note on the register", async () => {
     const fake = split();
-    fake.bag["nummeraanduidingen?postcode=3512HJ&huisnummer=28&geldigOp=1850-01-01&pageSize=100"] = {};
+    fake.bag["nummeraanduidingen?postcode=3512HJ&huisnummer=28&geldigOp=1850-01-01&pageSize=100"] = EMPTY;
     const r = await ask(fake, "Voorbeeldstraat 28, Utrecht", "1850-01-01");
     expect(r.opDatum).toEqual({ datum: "1850-01-01", object: null, panden: [], adres: null });
     expect(r.notities).toContain(notes.beforeHistory("2019-02-04", "1850-01-01"));
@@ -172,7 +172,7 @@ describe("refusals of the object itself", () => {
   });
 
   test("an empty address search by id", async () => {
-    const e = await refusal({ bag: { [`adresseerbareobjecten?nummeraanduidingIdentificatie=${NEW_NUM}`]: {} } }, NEW_NUM);
+    const e = await refusal({ bag: { [`adresseerbareobjecten?nummeraanduidingIdentificatie=${NEW_NUM}`]: EMPTY } }, NEW_NUM);
     expect(e.message).toContain(`no object at nummeraanduiding ${NEW_NUM}`);
   });
 });
@@ -194,7 +194,7 @@ describe("an address that PDOK does not know", () => {
     const fake = split();
     fake.pdok = () => [];
     const search = (extra: string) => `nummeraanduidingen?woonplaatsNaam=Utrecht&openbareRuimteNaam=Oudstraat&huisnummer=28${extra}&pageSize=100`;
-    fake.bag[search("")] = {};
+    fake.bag[search("")] = EMPTY;
     fake.bag[search("&geldigOp=2015-01-01")] = embedded("nummeraanduidingen", [num(OLD_NUM, "Naamgeving uitgegeven", { begin: "2009-06-24", end: "2020-07-10", street: STREET })]);
     fake.bag[`adresseerbareobjecten?nummeraanduidingIdentificatie=${OLD_NUM}`] = atAddress(vbo(OLD, "Verblijfsobject ingetrokken", { begin: "2020-07-10", adres: OLD_NUM, pand: PAND }));
     const r = await ask(fake, "Oudstraat 28, Utrecht");
@@ -204,7 +204,7 @@ describe("an address that PDOK does not know", () => {
 
   test("nothing at all: the error of PDOK, with what an old name needs", async () => {
     const fake: Fake = { bag: {}, pdok: () => [] };
-    for (const day of ["", "&geldigOp=2015-01-01"]) fake.bag[`nummeraanduidingen?woonplaatsNaam=Utrecht&openbareRuimteNaam=Oudstraat&huisnummer=9${day}&pageSize=100`] = {};
+    for (const day of ["", "&geldigOp=2015-01-01"]) fake.bag[`nummeraanduidingen?woonplaatsNaam=Utrecht&openbareRuimteNaam=Oudstraat&huisnummer=9${day}&pageSize=100`] = EMPTY;
     const e = await refusal(fake, "Oudstraat 9, Utrecht");
     expect(e.message).toBe("address not found: Oudstraat 9, Utrecht");
     expect(e.hint).toContain("datum");
@@ -221,8 +221,8 @@ describe("an address that PDOK does not know", () => {
     expect(r.object).toMatchObject({ identificatie: OLD });
     expect(r.object).not.toHaveProperty("benadering");
 
-    fake.bag[day] = {};
-    fake.bag["nummeraanduidingen?woonplaatsNaam=Utrecht&openbareRuimteNaam=Nieuwstaat&huisnummer=28&geldigOp=2015-01-01&pageSize=100"] = {};
+    fake.bag[day] = EMPTY;
+    fake.bag["nummeraanduidingen?woonplaatsNaam=Utrecht&openbareRuimteNaam=Nieuwstaat&huisnummer=28&geldigOp=2015-01-01&pageSize=100"] = EMPTY;
     const again = await ask(fake, "Nieuwstaat 28, Utrecht");
     expect(again.object).toMatchObject({ identificatie: NEW, benadering: true });
     expect(again.notities).toContain(notes.BENADERING);
@@ -272,7 +272,7 @@ describe("a pand", () => {
   });
 
   test("nothing on its place now", async () => {
-    const r = await ask({ bag: { ...fake.bag, "panden?bbox=137000,456000,137010,456010&huidig=true&pageSize=100": {} } }, OLDPAND, "2011-01-01");
+    const r = await ask({ bag: { ...fake.bag, "panden?bbox=137000,456000,137010,456010&huidig=true&pageSize=100": EMPTY } }, OLDPAND, "2011-01-01");
     expect(r).not.toHaveProperty("nuOpDezePlek");
     expect(r.notities).toContain(`The register has no pand that covers 5 % or more of the footprint of ${OLDPAND} now. That does not say what is there instead (a street, a garden, water).`);
     expect(r.opDatum).toMatchObject({ datum: "2011-01-01", object: { identificatie: OLDPAND, status: "Pand in gebruik" }, panden: [] });
@@ -311,7 +311,7 @@ describe("a street", () => {
   const hit = embedded("openbareruimten", [opr(ARENA, "Arena boulevard", { begin: "2014-01-10", end: "2020-06-24" })]);
 
   test("by its old name without a date: found on 2015", async () => {
-    const r = await ask({ bag: { ...names.bag, [search("")]: {}, [search("&geldigOp=2015-01-01")]: hit }, pdok: () => [] }, "Arena boulevard, Amsterdam");
+    const r = await ask({ bag: { ...names.bag, [search("")]: EMPTY, [search("&geldigOp=2015-01-01")]: hit }, pdok: () => [] }, "Arena boulevard, Amsterdam");
     expect(r.object.identificatie).toBe(ARENA);
     expect(bagCalls().slice(0, 2)).toEqual([search(""), search("&geldigOp=2015-01-01")]);
   });
@@ -325,7 +325,7 @@ describe("a street", () => {
   test("a street whose name ends in a number", async () => {
     const street = { weergavenaam: "Plein 1944, Nijmegen", type: "weg", straatnaam: "Plein 1944", woonplaatsnaam: "Nijmegen", openbareruimte_id: ARENA };
     const plein = (day: string) => `nummeraanduidingen?woonplaatsNaam=Nijmegen&openbareRuimteNaam=Plein&huisnummer=1944${day}&pageSize=100`;
-    const fake: Fake = { bag: { ...names.bag, [plein("")]: {}, [plein("&geldigOp=2015-01-01")]: {} }, pdok: (url) => (url.searchParams.get("fq")?.startsWith("type:weg") ? [street] : []) };
+    const fake: Fake = { bag: { ...names.bag, [plein("")]: EMPTY, [plein("&geldigOp=2015-01-01")]: EMPTY }, pdok: (url) => (url.searchParams.get("fq")?.startsWith("type:weg") ? [street] : []) };
     const r = await ask(fake, "Plein 1944, Nijmegen");
     expect(r.object.identificatie).toBe(ARENA);
   });
@@ -380,11 +380,36 @@ describe("limits and odd objects", () => {
   test("an object in more than three panden: three lists, and the rest said", async () => {
     const panden = [1, 2, 3, 4].map((i) => `034410000000000${i}`);
     const fake: Fake = { bag: { [`verblijfsobjecten/${NEW}/lvc`]: lvc(inUse("2010-01-01", "2015-01-01", 50, panden, 1), inUse("2015-01-01", undefined, 60, panden, 2)) } };
-    for (const id of panden) fake.bag[listOf(id, "2015-01-01")] = {};
+    for (const id of panden) fake.bag[listOf(id, "2015-01-01")] = EMPTY;
     const r = await ask(fake, NEW);
     expect(bagCalls().filter((c) => c.startsWith("verblijfsobjecten?"))).toHaveLength(3);
-    expect(r.notities).toContain("1 more panden of the change on 2015-01-01 were left out.");
+    expect(r.notities).toContain("What changed together on 2015-01-01 was looked for in 3 of its 4 buildings only.");
+    expect(r.notities.join(" ")).not.toContain("more panden of the change");
     expect(r.notities).toContain("The object itself is not in the list of its building on 2015-01-01, so what changed together with it was not worked out.");
+  });
+
+  test("in more than three panden, \"nothing else\" is only said of the three", async () => {
+    const panden = [1, 2, 3, 4].map((i) => `034410000000000${i}`);
+    const own = inUse("2015-01-01", undefined, 60, panden, 2);
+    const fake: Fake = { bag: { [`verblijfsobjecten/${NEW}/lvc`]: lvc(inUse("2010-01-01", "2015-01-01", 50, panden, 1), own) } };
+    for (const id of panden) fake.bag[listOf(id, "2015-01-01")] = embedded("verblijfsobjecten", [own]);
+    const r = await ask(fake, NEW);
+    expect(r.notities).toContain("What changed together on 2015-01-01 was looked for in 3 of its 4 buildings only.");
+    expect(r.notities).not.toContain(notes.alone("2015-01-01"));
+  });
+
+  test("in more than three panden, \"no such change\" is only said of the three", async () => {
+    const panden = [1, 2, 3, 4].map((i) => `034410000000000${i}`);
+    const own = inUse("2015-01-01", undefined, 60, panden, 2);
+    const beside = vbo("0344010000000007", "Verblijfsobject in gebruik", { begin: "2015-01-01", area: 40, versie: 2 });
+    const fake: Fake = { bag: { [`verblijfsobjecten/${NEW}/lvc`]: lvc(inUse("2010-01-01", "2015-01-01", 50, panden, 1), own) } };
+    for (const id of panden) {
+      fake.bag[listOf(id, "2015-01-01")] = embedded("verblijfsobjecten", [own, beside]);
+      fake.bag[listOf(id, "2014-12-31")] = embedded("verblijfsobjecten", [inUse("2010-01-01", "2015-01-01", 50, panden, 1), vbo("0344010000000007", "Verblijfsobject in gebruik", { begin: "2010-01-01", area: 40 })]);
+    }
+    const r = await ask(fake, NEW);
+    expect(r.notities).toContain("What changed together on 2015-01-01 was looked for in 3 of its 4 buildings only.");
+    expect(r.notities).not.toContain(notes.noKind("2015-01-01"));
   });
 
   test("more days of change than two are said", async () => {
@@ -416,6 +441,7 @@ describe("the asked address on another day", () => {
     const item = (begin: string, end: string | undefined, id: string, versie: number) => vbo(NEW, "Verblijfsobject in gebruik", { begin, ...(end ? { end } : {}), area: 62, adres: id, versie });
     fake.bag[`verblijfsobjecten/${NEW}/lvc`] = lvc(item("2010-01-01", "2015-01-01", adres, 1), item("2015-01-01", undefined, NEW_NUM, 2));
     fake.bag[`nummeraanduidingen/${OTHER}/lvc`] = lvc(num(OTHER, "Naamgeving uitgegeven", number));
+    fake.bag[`adresseerbareobjecten?nummeraanduidingIdentificatie=${NEW_NUM}`] = atAddress(vbo(NEW, "Verblijfsobject in gebruik", { begin: "2015-01-01", adres: NEW_NUM }));
     return fake;
   }
 
@@ -424,9 +450,37 @@ describe("the asked address on another day", () => {
     expect(note(r)).toEqual(["On 2012-01-01 the main address of the object was Voorbeeldstraat 30, 3512HJ, not the asked one."]);
   });
 
-  test("another nummeraanduiding with the same number is another address too", async () => {
+  const other = (r: any) => r.notities.filter((n: string) => n.includes("another nummeraanduiding"));
+
+  test("another nummeraanduiding with the same written address: that is said, not another address", async () => {
     const r = await ask(moved({ begin: "2009-01-01", street: STREET }, OTHER), "Voorbeeldstraat 28, Utrecht", "2012-01-01");
-    expect(note(r)).toHaveLength(1);
+    expect(other(r)).toEqual([`On 2012-01-01 the address had another nummeraanduiding (${OTHER}) in the register.`]);
+    expect(note(r)).toEqual([]);
+  });
+
+  test("the same number at another postcode is another address", async () => {
+    const r = await ask(moved({ begin: "2009-01-01", postcode: "3512XX", street: STREET }, OTHER), "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(note(r)).toEqual(["On 2012-01-01 the main address of the object was Voorbeeldstraat 28, 3512XX, not the asked one."]);
+  });
+
+  test("the same number and postcode in another street is another address", async () => {
+    const fake = moved({ begin: "2009-01-01", street: "0344300000000009" }, OTHER);
+    fake.bag["openbareruimten/0344300000000009/lvc"] = lvc(opr("0344300000000009", "Zijstraat", { begin: "1990-01-01" }));
+    const r = await ask(fake, "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(note(r)).toEqual(["On 2012-01-01 the main address of the object was Zijstraat 28, 3512HJ, not the asked one."]);
+  });
+
+  test("asked by the id of a nummeraanduiding: no word of an asked address", async () => {
+    const r = await ask(moved({ begin: "2009-01-01", nr: 30, street: STREET }, OTHER), NEW_NUM, "2012-01-01");
+    expect(r.notities).toContain("On 2012-01-01 the main address of the object was Voorbeeldstraat 30, 3512HJ.");
+    expect(note(r)).toEqual([]);
+  });
+
+  test("a version without a main address says nothing of the address", async () => {
+    const fake = split();
+    fake.bag[`verblijfsobjecten/${NEW}/lvc`] = lvc(vbo(NEW, "Verblijfsobject in gebruik", { begin: "2010-01-01", end: "2015-01-01", versie: 1 }), vbo(NEW, "Verblijfsobject in gebruik", { begin: "2015-01-01", adres: NEW_NUM, versie: 2 }));
+    const r = await ask(fake, "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(r.notities.join(" ")).not.toMatch(/main address|another nummeraanduiding/);
   });
 
   test("the same nummeraanduiding with another number then", async () => {

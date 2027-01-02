@@ -189,7 +189,8 @@ function isReplacement(t: Tally): boolean {
 /** Something ended or shrunk and something else gained, in a way none of the rules above names. */
 function isUnclear(t: Tally): boolean {
   if (t.ended > 0) return t.started + t.shrunk + t.grown > 0;
-  return t.shrunk > 0 && t.gain > 0 && t.gain <= 3 * t.loss;
+  // what an unmeasured new object gained is not known, so no size rules it out
+  return t.shrunk > 0 && t.started + t.grown > 0 && (!t.measured || t.gain <= 3 * t.loss);
 }
 
 const KINDS: readonly [Soort, (t: Tally) => boolean][] = [["splitsing", isSplit], ["samenvoeging", isMerger], ["vervanging", isReplacement], ["onduidelijk", isUnclear]];
@@ -234,10 +235,19 @@ function plannedBeside(self: ObjectHit | undefined, after: readonly ObjectHit[])
   return after.filter((o) => o.id !== self.id && o.facts.status === PLANNED).slice(0, MAX_PLANNED).map((o) => o.id);
 }
 
+function partsOf(objects: readonly ObjectHit[], earlier: ReadonlyMap<string, ObjectHit>): Part[] {
+  return objects.flatMap((after): Part[] => {
+    const before = earlier.get(after.id);
+    const role = roleOf(before, after);
+    return role ? [{ role, before, after }] : [];
+  });
+}
+
 /**
  * What the lists of the panden on `dag` and the day before say about `objectId`. Touched are the objects with a version
- * that begins that day: those under the object's own document, or, when no other one under it changed in a way that
- * counts, all of them (never certain). A neighbour with a new version that says nothing must not hide a split.
+ * that begins that day. Those under the object's own document are read first, when another one of them changed in a
+ * way that counts; all of them when they give no kind. Certain only when no change that counts is under another
+ * document. A neighbour with a new version that says nothing must not hide a split.
  */
 export function classify(objectId: string, dag: string, pand: string, after: readonly ObjectHit[], before: readonly ObjectHit[]): Uitkomst {
   const self = after.find((o) => o.id === objectId);
@@ -246,14 +256,11 @@ export function classify(objectId: string, dag: string, pand: string, after: rea
   const earlier = new Map(before.map((o) => [o.id, o]));
   const touched = after.filter((o) => o.begin === dag && isThere(earlier.get(o.id), o));
   if (!touched.some((o) => o.id !== objectId)) return { entry: null, reden: "alleen", gepland };
-  const ownDocument = touched.filter((o) => o.document === self.document);
-  const certain = ownDocument.some((o) => o.id !== objectId && roleOf(earlier.get(o.id), o) !== undefined);
-  const parts = (certain ? ownDocument : touched).flatMap((o): Part[] => {
-    const was = earlier.get(o.id);
-    const role = roleOf(was, o);
-    return role ? [{ role, before: was, after: o }] : [];
-  });
-  const entry = entryOf(parts, certain, self, dag, pand);
+  const all = partsOf(touched, earlier);
+  const own = all.filter((p) => p.after.document === self.document);
+  const beside = own.some((p) => p.after.id !== objectId);
+  // `entryOf` sorts what it gets, and both lists are its own
+  const entry = (beside ? entryOf(own, own.length === all.length, self, dag, pand) : null) ?? entryOf(all, false, self, dag, pand);
   return entry ? { entry, gepland } : { entry, reden: "geen", gepland };
 }
 
@@ -267,7 +274,7 @@ const listOn = Effect.fn("kadaster.listOn")(function* (panden: readonly string[]
 });
 
 /** The lists of one candidate day, the day before only when another object began something that day. */
-export const changesOn = Effect.fn("kadaster.changesOn")(function* (objectId: string, { dag, panden }: Kandidaat) {
+export const changesOn = Effect.fn("kadaster.changesOn")(function* (objectId: string, { dag, panden, meer }: Kandidaat) {
   const pand = panden.join(", ");
   const after = yield* listOn(panden, dag);
   // two lists that are cut are cut at different places
@@ -275,5 +282,7 @@ export const changesOn = Effect.fn("kadaster.changesOn")(function* (objectId: st
   const compare = after.objecten.some((o) => o.id === objectId) && after.objecten.some((o) => o.id !== objectId && o.begin === dag);
   const before = compare ? yield* listOn(panden, addDays(dag, -1)) : { objecten: [], compleet: true };
   if (!before.compleet) return { dag, pand, ...CUT };
-  return { dag, pand, ...classify(objectId, dag, pand, after.objecten, before.objecten) };
+  const found = classify(objectId, dag, pand, after.objecten, before.objecten);
+  // what is in a pand that was not read can make it another change
+  return { dag, pand, ...found, ...(meer && found.entry ? { entry: { ...found.entry, zeker: false } } : {}) };
 });

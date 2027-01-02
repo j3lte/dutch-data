@@ -17,10 +17,11 @@ export const SOURCE = "kadaster";
 
 const BASE = "https://api.bag.kadaster.nl/lvbag/individuelebevragingen/v2";
 /**
- * A tenth of the 50 a second the API allows. One call of the tool makes at most 68 requests, 14 s at this pace, and a
- * plain one far fewer. The 68: up to 17 to find the object of an address that PDOK does not know (5 address searches,
- * 2 street histories, 10 object lookups), then 1 object, 3 panden, 2 addresses, 2 streets, 36 lists (2 days, 3 panden,
- * the day and the day before, 3 pages), 4 footprint searches and 3 for the other object on a date.
+ * A tenth of the 50 a second the API allows. One call of the tool makes about 73 requests at most, without retries
+ * (15 s at this pace), and a plain one far fewer. The parts: 22 to find the object of an address that PDOK does not
+ * know (5 address searches, 7 street histories, 10 object lookups), 1 object, 3 panden, 2 addresses, 2 streets, 36
+ * lists (2 days, 3 panden, the day and the day before, 3 pages), 4 footprint searches and 3 for the other object on a
+ * date.
  */
 const THROTTLE: ThrottleSpec = { key: SOURCE, perSecond: 5, maxInFlight: 3 };
 const TTL_SECONDS = 600;
@@ -46,8 +47,7 @@ interface Request {
   path: string;
   /** What a 404 `notFound` means; without it such a reply is an outage. */
   what?: string;
-  /** The reply is a history: it has at least one version. */
-  lvc?: boolean;
+  shape: Shape;
   headers?: Record<string, string>;
 }
 
@@ -80,14 +80,45 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Whether a 200 has the shape that was asked for. An empty search has no key but `_links`. */
-function isData(lvc: boolean): (body: string) => boolean {
+/** What a 200 of a request holds. */
+interface Shape {
+  /** The list in `_embedded`. */
+  key: string;
+  /** Where an item of it holds its object; one of these. */
+  holds: readonly (readonly string[])[];
+  /** A history has at least one version; a search may find nothing. */
+  lvc?: boolean;
+}
+
+function search(key: string, ...holds: string[][]): Shape {
+  return { key, holds };
+}
+
+const OBJECTS_AT_ADDRESS = search("adresseerbareObjecten", ["verblijfsobject", "verblijfsobject"], ["ligplaats", "ligplaats"], ["standplaats", "standplaats"]);
+const OBJECTS_IN_PAND = search("verblijfsobjecten", ["verblijfsobject"]);
+const PANDEN = search("panden", ["pand"]);
+const ADDRESSES = search("nummeraanduidingen", ["nummeraanduiding"]);
+const STREETS = search("openbareruimten", ["openbareRuimte"]);
+/** The name of an object in a reply, where it differs from the kind. */
+const IN_REPLY: Partial<Record<Kind, string>> = { openbareruimte: "openbareRuimte" };
+
+/** An object as model.ts reads it: it has a status and a voorkomen with its first day. */
+function isObject(value: unknown): boolean {
+  return isRecord(value) && typeof value.status === "string" && isRecord(value.voorkomen) && typeof value.voorkomen.beginGeldigheid === "string";
+}
+
+function isItem(item: unknown, holds: Shape["holds"]): boolean {
+  return holds.some((path) => isObject(path.reduce<unknown>((value, key) => (isRecord(value) ? value[key] : undefined), item)));
+}
+
+/** Whether a 200 has the shape that was asked for. A search that finds nothing has its links and no other key. */
+function isData({ key, holds, lvc }: Shape): (body: string) => boolean {
   return (body) => {
     const raw = parsed(body);
     if (!isRecord(raw)) return false;
-    const embedded = raw._embedded;
-    if (lvc) return isRecord(embedded) && Array.isArray(embedded.voorkomens) && embedded.voorkomens.length > 0;
-    return "_embedded" in raw ? isRecord(embedded) : Object.keys(raw).every((key) => key === "_links");
+    if (!("_embedded" in raw)) return !lvc && "_links" in raw && Object.keys(raw).length === 1;
+    const items = isRecord(raw._embedded) ? raw._embedded[key] : undefined;
+    return Array.isArray(items) && (!lvc || items.length > 0) && items.every((item) => isItem(item, holds));
   };
 }
 
@@ -145,7 +176,7 @@ const send = Effect.fn("kadaster.send")(function* (request: Request): Effect.fn.
       throttle: THROTTLE,
       allowStatus: [400, 401, 403, 429],
       report: (body) => (replyOf(body).code === "notFound" ? NOT_FOUND_MARK : undefined),
-      acceptBody: isData(request.lvc ?? false),
+      acceptBody: isData(request.shape),
       acceptBodyMessage: "the API answered with something else than the data that was asked",
     },
     BAG_KEY,
@@ -173,7 +204,8 @@ function read<A>(request: Request, reduce: (raw: unknown) => A): Effect.Effect<A
 }
 
 function history<A>(kind: Kind, id: string, reduce: (raw: unknown) => A) {
-  return read({ path: `${PLURAL[kind]}/${encodeURIComponent(id)}/lvc`, what: `${kind} ${id}`, lvc: true }, reduce);
+  const shape = { key: "voorkomens", holds: [[IN_REPLY[kind] ?? kind]], lvc: true };
+  return read({ path: `${PLURAL[kind]}/${encodeURIComponent(id)}/lvc`, what: `${kind} ${id}`, shape }, reduce);
 }
 
 export const getObject = Effect.fn("kadaster.object")(function* (type: model.ObjectType, id: string) {
@@ -195,7 +227,7 @@ export const getStreet = Effect.fn("kadaster.street")(function* (id: string) {
 /** The objects of a nummeraanduiding, on `dag` or now. */
 export const objectsOfAddress = Effect.fn("kadaster.objectsOfAddress")(function* (nummeraanduidingId: string, dag?: string) {
   const query = queryOf({ nummeraanduidingIdentificatie: nummeraanduidingId, geldigOp: dag });
-  return yield* read({ path: `adresseerbareobjecten?${query}` }, model.objectsAtAddress);
+  return yield* read({ path: `adresseerbareobjecten?${query}`, shape: OBJECTS_AT_ADDRESS }, model.objectsAtAddress);
 });
 
 /** The verblijfsobjecten of a pand on a day, with their address. `compleet` false: there are more than three pages. */
@@ -204,7 +236,7 @@ export const objectsOfPand = Effect.fn("kadaster.objectsOfPand")(function* (pand
   const objecten: model.ObjectHit[] = [];
   let meer = true;
   for (let page = 1; meer && page <= MAX_PAGES; page++) {
-    const got = yield* read({ path: `verblijfsobjecten?${query}${page > 1 ? `&page=${page}` : ""}` }, model.objectsInPand);
+    const got = yield* read({ path: `verblijfsobjecten?${query}${page > 1 ? `&page=${page}` : ""}`, shape: OBJECTS_IN_PAND }, model.objectsInPand);
     objecten.push(...got.objecten);
     meer = got.meer;
   }
@@ -219,7 +251,7 @@ export const pandenIn = Effect.fn("kadaster.pandenIn")(function* (box: Box, demo
   const bbox = box.map((n) => Math.round(n * 100) / 100).join(",");
   const which = demolished ? { statusPand: "Pand gesloopt" } : { huidig: "true" };
   const query = queryOf({ bbox, ...which, pageSize: PAGE_SIZE });
-  return yield* read({ path: `panden?${query}`, headers: { "content-crs": RD } }, model.pandHits);
+  return yield* read({ path: `panden?${query}`, headers: { "content-crs": RD }, shape: PANDEN }, model.pandHits);
 });
 
 export type AddressSearch = { postcode: string } | { woonplaats: string; straat: string };
@@ -228,11 +260,11 @@ export type AddressSearch = { postcode: string } | { woonplaats: string; straat:
 export const addressesBy = Effect.fn("kadaster.addressesBy")(function* (search: AddressSearch, huisnummer: number, dag?: string) {
   const where = "postcode" in search ? { postcode: search.postcode } : { woonplaatsNaam: search.woonplaats, openbareRuimteNaam: search.straat };
   const query = queryOf({ ...where, huisnummer: String(huisnummer), geldigOp: dag, pageSize: PAGE_SIZE });
-  return yield* read({ path: `nummeraanduidingen?${query}` }, model.addressHits);
+  return yield* read({ path: `nummeraanduidingen?${query}`, shape: ADDRESSES }, model.addressHits);
 });
 
 /** The streets with this name in a woonplaats, on `dag` or now: the API finds an old name only on a day it was valid. */
 export const streetsNamed = Effect.fn("kadaster.streetsNamed")(function* (woonplaats: string, naam: string, dag?: string) {
   const query = queryOf({ woonplaatsNaam: woonplaats, openbareRuimteNaam: naam, geldigOp: dag, pageSize: PAGE_SIZE });
-  return yield* read({ path: `openbareruimten?${query}` }, model.streetHits);
+  return yield* read({ path: `openbareruimten?${query}`, shape: STREETS }, model.streetHits);
 });

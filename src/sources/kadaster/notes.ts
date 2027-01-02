@@ -32,6 +32,10 @@ export function missing(dag: string): string {
   return `The object itself is not in the list of its building on ${dag}, so what changed together with it was not worked out.`;
 }
 
+export function someBuildings(dag: string, read: number, all: number): string {
+  return `What changed together on ${dag} was looked for in ${read} of its ${all} buildings only.`;
+}
+
 export function planned(ids: readonly string[]): string {
   return `Planned objects in the same building on the day it was withdrawn: ${ids.join(", ")}.`;
 }
@@ -85,8 +89,16 @@ export function noVersion(datum: string): string {
   return `The register has no version of it that counted on ${datum}.`;
 }
 
-export function otherAddress(datum: string, adres: string): string {
-  return `On ${datum} the main address of the object was ${adres}, not the asked one.`;
+export function otherAddress(datum: string, adres: string, asked: boolean): string {
+  return `On ${datum} the main address of the object was ${adres}${asked ? ", not the asked one" : ""}.`;
+}
+
+export function otherNumber(datum: string, id: string): string {
+  return `On ${datum} the address had another nummeraanduiding (${id}) in the register.`;
+}
+
+export function atPostcode(street: string, nummer: string, postcode: string): string {
+  return `The BAG has ${street} ${nummer} at ${postcode}.`;
 }
 
 export function nothingNow(pand: string, pct: number): string {

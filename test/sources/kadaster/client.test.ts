@@ -26,7 +26,7 @@ function calls(): string[] {
 /** The smallest history the client accepts, under every key that is read. */
 const ONE = { status: "s", voorkomen: { versie: 1, beginGeldigheid: "2010-01-01" } };
 const HISTORY = { _embedded: { voorkomens: [{ verblijfsobject: ONE, ligplaats: ONE, standplaats: ONE, pand: ONE, nummeraanduiding: ONE, openbareRuimte: ONE }] } };
-const ok: Route = (u) => json(u.pathname.endsWith("/lvc") ? HISTORY : {});
+const ok: Route = (u) => json(u.pathname.endsWith("/lvc") ? HISTORY : { _links: {} });
 
 describe("requests", () => {
   test("one GET per function, with the key and the RD coordinate system", async () => {
@@ -230,10 +230,41 @@ describe("a 200 that is not what was asked", () => {
 
   test.each([
     ["only links", { _links: { self: { href: "u" } } }],
-    ["nothing", {}],
-    ["an empty _embedded", { _embedded: {} }],
+    ["an empty list under its key", { _embedded: { openbareruimten: [] } }],
   ] as const)("a search with %s found nothing", async (_label, body) => {
     expect(await run(streetsNamed("a", "b"), () => json(body))).toEqual({ straten: [] });
+  });
+
+  const item = { openbareRuimte: ONE };
+  test.each([
+    ["nothing", {}],
+    ["an empty _embedded", { _embedded: {} }],
+    ["another key in _embedded", { _embedded: { panden: [] } }],
+    ["a list under its key that is none", { _embedded: { openbareruimten: {} } }],
+    ["an item of another kind", { _embedded: { openbareruimten: [{ pand: ONE }] } }],
+    ["a second item that holds nothing", { _embedded: { openbareruimten: [item, {}] } }],
+    ["an item without a voorkomen", { _embedded: { openbareruimten: [{ openbareRuimte: { status: "s" } }] } }],
+  ] as const)("a search with %s is an outage", async (_label, body) => {
+    const e = await failure<unknown, unknown>(streetsNamed("a", "b"), () => json(body));
+    expect(e).toMatchObject({ reason: "status", status: 503 });
+  });
+
+  test.each([
+    ["a history with only links", { _links: { self: { href: "u" } } }],
+    ["a history under another key", { _embedded: { panden: [{ pand: ONE }] } }],
+    ["a history of another kind", { _embedded: { voorkomens: [{ verblijfsobject: ONE }] } }],
+  ] as const)("%s is an outage", async (_label, body) => {
+    expect(await failure(getPand("3"), () => json(body))).toMatchObject({ reason: "status", status: 503 });
+  });
+
+  test.each([
+    ["the objects of an address", objectsOfAddress("6"), { adresseerbareObjecten: [{ ligplaats: { ligplaats: ONE } }] }, { adresseerbareObjecten: [{ ligplaats: ONE }] }],
+    ["the panden in a box", pandenIn([1, 2, 3, 4], false), { panden: [{ pand: ONE }] }, { panden: [{}] }],
+    ["the objects of a pand", objectsOfPand("7", "2020-07-10"), { verblijfsobjecten: [{ verblijfsobject: ONE }] }, { verblijfsobjecten: [{ pand: ONE }] }],
+    ["the addresses with a number", addressesBy({ postcode: "3512HJ" }, 28), { nummeraanduidingen: [{ nummeraanduiding: ONE }] }, { nummeraanduidingen: [{ verblijfsobject: ONE }] }],
+  ] as const)("%s: each item holds its object", async (_label, request, good, bad) => {
+    await run(request as Effect.Effect<unknown, never, TestServices>, () => json({ _embedded: good }));
+    expect(await failure(request as Effect.Effect<unknown, unknown, TestServices>, () => json({ _embedded: bad }))).toMatchObject({ status: 503 });
   });
 });
 

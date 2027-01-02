@@ -26,6 +26,15 @@ const splitBefore: ObjectHit[] = splitAfter.map((o) => ({
   facts: { ...o.facts, status: o.id === OLD ? USE : PLANNED },
 }));
 
+/** `splitBefore` as the API would say it. */
+function splitBeforeRaw() {
+  return (fixture("pand-split") as any)._embedded.verblijfsobjecten.map((item: any) => {
+    const old = item.verblijfsobject.identificatie === OLD;
+    const voorkomen = { versie: 1, beginGeldigheid: old ? "2010-06-10" : "2019-02-04" };
+    return { ...item, verblijfsobject: { ...item.verblijfsobject, status: old ? USE : PLANNED, voorkomen } };
+  });
+}
+
 /** An invented object: `[status, area]` before and after; before null means it was not in the building. */
 type State = [string, number | null];
 function invented(states: Record<string, [State | null, State]>, over: Record<string, Partial<ObjectHit>> = {}) {
@@ -74,6 +83,12 @@ describe("the measured cases", () => {
 describe("the rules", () => {
   test.each([
     ["one ended, two started and one grown: no split", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 30]], b: [null, [USE, 30]], c: [[USE, 40], [USE, 80]] }, ["onduidelijk", false]],
+    ["one shrunk a little beside a much larger new one: nothing", { me: [[USE, 100], [USE, 90]], a: [null, [USE, 80]] }, null],
+    ["shrunk beside a new one that is not measured by its status", { me: [[USE, 100], [USE, 60]], a: [null, ["Verblijfsobject in gebruik (niet ingemeten)", 40]] }, ["onduidelijk", false]],
+    ["shrunk far beside two that are not measured", { me: [[USE, 100], [USE, 30]], a: [null, ["Verblijfsobject in gebruik (niet ingemeten)", 40]], b: [null, ["Verblijfsobject in gebruik (niet ingemeten)", 40]] }, ["onduidelijk", false]],
+    ["shrunk beside a new one of 1 m2", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 1]] }, ["onduidelijk", false]],
+    ["shrunk beside a new one without an area", { me: [[USE, 100], [USE, 60]], a: [null, [USE, null]] }, ["onduidelijk", false]],
+    ["shrunk a little beside a large new one and an unmeasured one", { me: [[USE, 100], [USE, 90]], a: [null, [USE, 80]], b: [null, [USE, 1]] }, ["onduidelijk", false]],
     ["one ended, two started", { me: [[USE, 100], [GONE, 100]], a: [null, [USE, 50]], b: [null, [USE, 50]] }, ["splitsing", true]],
     ["one shrunk, a new one of about the lost area", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 40]] }, ["splitsing", true]],
     ["one shrunk, a new one of twice the lost area", { me: [[USE, 100], [USE, 60]], a: [null, [USE, 80]] }, ["onduidelijk", false]],
@@ -104,9 +119,9 @@ describe("the rules", () => {
     expect(soort(got)).toEqual(["vervanging", false]);
   });
 
-  test("objects with another document stay out when the object's own document has more", () => {
+  test("objects with another document stay out when the own document gives a kind, which is then not certain", () => {
     const got = invented({ me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]], b: [null, [USE, 20]] }, { b: { document: "other" } });
-    expect(soort(got)).toEqual(["vervanging", true]);
+    expect(soort(got)).toEqual(["vervanging", false]);
     expect(got.entry?.objecten.map((o) => o.identificatie)).toEqual(["me", "a"]);
   });
 
@@ -164,6 +179,22 @@ describe("the areas of every kind", () => {
     const got = invented({ me: [[USE, 100], [USE, 50]], n: [[USE, 40], [USE, 40]], a: [null, [USE, 50]] }, { a: { document: "other" } });
     expect(soort(got)).toEqual(["splitsing", false]);
     expect(got.entry?.objecten.map((o) => o.identificatie)).toEqual(["a", "me"]);
+  });
+
+  test("two end under one document and one starts under another: all are read, not certain", () => {
+    const got = invented({ me: [[USE, 50], [GONE, 50]], a: [[USE, 50], [GONE, 50]], b: [null, [USE, 100]] }, { b: { document: "other" } });
+    expect(soort(got)).toEqual(["samenvoeging", false]);
+    expect(got.entry?.objecten.map((o) => o.identificatie)).toEqual(["me", "a", "b"]);
+  });
+
+  test("two new ones under the object's own document and the ended one under another: all are read", () => {
+    const got = invented({ me: [null, [USE, 50]], a: [null, [USE, 50]], old: [[USE, 100], [GONE, 100]] }, { old: { document: "other" } });
+    expect(soort(got)).toEqual(["splitsing", false]);
+    expect(got.entry?.objecten).toHaveLength(3);
+  });
+
+  test("an unchanged object under another document does not take the certainty", () => {
+    expect(soort(invented({ me: [[USE, 100], [GONE, 100]], a: [null, [USE, 50]], b: [null, [USE, 50]], n: [[USE, 40], [USE, 40]] }, { n: { document: "other" } }))).toEqual(["splitsing", true]);
   });
 
   test("an object that is not in the lists", () => {
@@ -253,6 +284,12 @@ describe("the lists of a day", () => {
       route: (u) => json({ ...fixture("pand-2019-10-15"), ...(u.searchParams.get("pandIdentificatie") === "0344100000000002" ? { _links: { next: { href: "u" } } } : {}) }),
     });
     expect(got).toMatchObject({ entry: null, reden: "onvolledig" });
+  });
+
+  test("with panden that were not read, nothing is certain", async () => {
+    const day = { dag: "2020-07-10", panden: ["0344100000041519"], reden: "ingetrokken" as const };
+    const got = await runDriven(changesOn(OLD, { ...day, meer: 1 }), { env: { KADASTER_BAG_API_KEY: "fake-key-0123456789" }, route: (u) => json(u.searchParams.get("geldigOp") === "2020-07-10" ? fixture("pand-split") : { _embedded: { verblijfsobjecten: splitBeforeRaw() } }) });
+    expect(got.entry).toMatchObject({ soort: "splitsing", zeker: false });
   });
 
   test.each(["2019-10-15", "2019-10-14"])("a list that is not complete on %s gives no classification", async (cut) => {

@@ -96,6 +96,9 @@ export function notFound(what: string) {
   return json({ code: "notFound", detail: `Geen ${what}` }, 404);
 }
 
+/** An empty search: the links and nothing else. */
+export const EMPTY = { _links: { self: { href: "x" } } };
+
 type Reply = unknown;
 
 export interface Doc {

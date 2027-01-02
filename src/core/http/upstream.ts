@@ -107,7 +107,10 @@ export interface RequestSpec {
 
 export type CacheOption<A> = Omit<CacheRoute<A>, "source">;
 
-/** What `reply` gives of one exchange; header names are in lower case. */
+/**
+ * What `reply` gives of one exchange; header names are in lower case. `headers` are as they came: only the body is
+ * checked for the spec's `secret`, so a caller must not copy a header value into an error or a result.
+ */
 export interface Reply {
   status: number;
   headers: Readonly<Record<string, string>>;

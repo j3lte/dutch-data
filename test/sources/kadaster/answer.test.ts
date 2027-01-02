@@ -1,5 +1,6 @@
 /** The texts of an answer that depend on what was left out and on how a thing ended. */
 import { describe, expect, test } from "bun:test";
+import { moreObjects } from "../../../src/sources/kadaster/notes.ts";
 import { administratief, areaNotes, dateNotes, registerNotes, stateNotes } from "../../../src/sources/kadaster/answer.ts";
 import type { PandFacts } from "../../../src/sources/kadaster/model.ts";
 import type { Row } from "../../../src/sources/kadaster/timeline.ts";
@@ -50,6 +51,16 @@ describe("how a thing ended and when it began", () => {
     expect(dateNotes(rows, "2011-06-01")).toEqual([gap]);
     expect(dateNotes(rows, "2014-01-01")).toEqual(["The register has no version of it that counted on 2014-01-01."]);
     expect(dateNotes(rows, "2012-06-01")).toEqual([]);
+  });
+
+  test.each(["Pand ten onrechte opgevoerd", "Niet gerealiseerd pand"])("a day with the status %s says it", (status) => {
+    expect(dateNotes([row("2010-01-01", null, status)], "2012-01-01")).toEqual([`On 2012-01-01 the register had it as "${status}".`]);
+  });
+
+  test("at most five other objects of an address are named", () => {
+    const others = [1, 2, 3, 4, 5, 6, 7].map((i) => `o${i}`);
+    expect(moreObjects("me", "s", others)).toBe('8 objects have this address. The answer follows me ("s"). The others: o1, o2, o3, o4, o5 and 2 more.');
+    expect(moreObjects("me", "s", others.slice(0, 5))).toEndWith("o4, o5.");
   });
 
   test("an area of 1 m2 is mostly a placeholder, not always", () => {

@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { kadasterHistory } from "../../../src/sources/kadaster/history.ts";
 import { runDriven, text, world, type Route } from "../../support/effect.ts";
 import { DOC, NEW, NEW_NUM, OLD, OLD_NUM, PAND, split, STREET } from "./scenes.ts";
-import { atAddress, BASE, embedded, KEY, lvc, num, opr, pand, route, square, vbo, type Doc, type Fake } from "./world.ts";
+import { atAddress, BASE, embedded, KEY, lvc, num, opr, pand, route, square, vbo, type Doc, type Fake, EMPTY } from "./world.ts";
 
 const ENV = { KADASTER_BAG_API_KEY: KEY };
 
@@ -81,17 +81,126 @@ describe("a typed street next to a postcode", () => {
 
   test("nothing by street: the postcode is asked on two days, and the object at the postcode is not taken", async () => {
     const fake = damAndKalver();
-    for (const day of ["", "&geldigOp=2015-01-01"]) fake.bag[byStreet("Amsterdam", "Kalverstraat", 1, day)] = {};
+    for (const day of ["", "&geldigOp=2015-01-01"]) fake.bag[byStreet("Amsterdam", "Kalverstraat", 1, day)] = EMPTY;
     const e = await refusal(fake, "Kalverstraat 1, 1012JS Amsterdam");
     expect(e.message).toBe("address not found: Kalverstraat 1, 1012JS Amsterdam");
     expect(bagCalls().filter((c) => c.startsWith("nummeraanduidingen?"))).toEqual([byPostcode("1012JS", 1), byStreet("Amsterdam", "Kalverstraat", 1), byStreet("Amsterdam", "Kalverstraat", 1, "&geldigOp=2015-01-01")]);
   });
 });
 
+describe("a renamed street at a postcode", () => {
+  const OUD = "0363300000000009";
+  const OUD_NUM = "0363200000000009";
+
+  /** A withdrawn "Oudstraat 1" and an issued "Dam 1" share a postcode and one object. */
+  function renamed(): Fake {
+    const fake = damAndKalver();
+    fake.bag[byPostcode("1012JS", 1)] = found(number(DAM_NUM, DAM), number(OUD_NUM, OUD, { begin: "2000-01-01" }, "Naamgeving ingetrokken"));
+    fake.bag[`openbareruimten/${OUD}/lvc`] = streetHistory(OUD, "Oudstraat");
+    fake.bag[objectsOf(OUD_NUM)] = atAddress(home(DAM_OBJECT, DAM_NUM));
+    return fake;
+  }
+
+  test("the hit whose street had the typed name is taken, also when it is withdrawn", async () => {
+    const r = await ask(renamed(), "Oudstraat 1, 1012JS Amsterdam");
+    expect(r.object.identificatie).toBe(DAM_OBJECT);
+    expect(bagCalls()).toContain(objectsOf(OUD_NUM));
+  });
+
+  test("at most three streets are looked up", async () => {
+    const fake = damAndKalver();
+    const ids = [1, 2, 3, 4].map((i) => `036330000000001${i}`);
+    fake.bag[byPostcode("1012JS", 1)] = found(...ids.map((id, i) => number(`036320000000001${i}`, id)));
+    for (const id of ids) fake.bag[`openbareruimten/${id}/lvc`] = streetHistory(id, "Andere");
+    for (const day of ["", "&geldigOp=2015-01-01"]) fake.bag[byStreet("Amsterdam", "Nergens", 1, day)] = EMPTY;
+    await refusal(fake, "Nergens 1, 1012JS Amsterdam");
+    expect(bagCalls().filter((c) => c.startsWith("openbareruimten/"))).toHaveLength(3);
+  });
+
+  test("nothing found: the hint names the street at the postcode", async () => {
+    const fake = damAndKalver();
+    for (const day of ["", "&geldigOp=2015-01-01"]) fake.bag[byStreet("Amsterdam", "Kalverstraat", 1, day)] = EMPTY;
+    const e = await refusal(fake, "Kalverstraat 1, 1012JS Amsterdam");
+    expect(e.hint).toContain("The BAG has Dam 1 at 1012JS.");
+  });
+});
+
+describe("a postcode after the number", () => {
+  test.each(["Dam 1, 1012JS", "Dam 1, Amsterdam 1012JS", "Dam 1, Amsterdam, 1012JS", "Dam 1, Amsterdam 1012 js"])("%s is searched by the postcode", async (input) => {
+    const r = await ask(damAndKalver(), input);
+    expect(r.object.identificatie).toBe(DAM_OBJECT);
+    expect(bagCalls()[0]).toBe(byPostcode("1012JS", 1));
+  });
+
+  test("street and place are searched without it", async () => {
+    const fake = damAndKalver();
+    const r = await ask(fake, "Kalverstraat 1, Amsterdam 1012JS");
+    expect(r.object.identificatie).toBe(KALVER_OBJECT);
+    expect(bagCalls()).toContain(byStreet("Amsterdam", "Kalverstraat", 1));
+  });
+
+  test("only a postcode after the number: no search by place", async () => {
+    const e = await refusal({ bag: { [byPostcode("1012JS", 1)]: EMPTY }, pdok: () => [] }, "Dam 1, 1012JS");
+    expect(e.message).toStartWith("address not found");
+    expect(bagCalls()).toEqual([byPostcode("1012JS", 1)]);
+  });
+
+  test("a street by name: the postcode is no woonplaats", async () => {
+    const bag = { "openbareruimten?woonplaatsNaam=Amsterdam&openbareRuimteNaam=Dam&pageSize=100": embedded("openbareruimten", [opr(DAM, "Dam", { begin: "1990-01-01" })]), [`openbareruimten/${DAM}/lvc`]: streetHistory(DAM, "Dam") };
+    expect((await ask({ bag, pdok: () => [] }, "Dam, 1012JS Amsterdam")).object.identificatie).toBe(DAM);
+    await refusal({ bag: {}, pdok: () => [] }, "Dam, 1012JS");
+    expect(bagCalls()).toEqual([]);
+  });
+});
+
+describe("the days of an address search", () => {
+  const DAY = "2011-01-01";
+  const on = `&geldigOp=${DAY}`;
+
+  test("the postcode is searched on the asked day", async () => {
+    const fake = damAndKalver();
+    fake.bag[byPostcode("1012JS", 1, on)] = found(number(DAM_NUM, DAM));
+    fake.bag[byPostcode("1012JS", 1)] = EMPTY;
+    const r = await ask(fake, "1012JS 1", DAY);
+    expect(r.object.identificatie).toBe(DAM_OBJECT);
+  });
+
+  test("an object that the address had only on the asked day is found", async () => {
+    const fake = damAndKalver();
+    fake.bag[byPostcode("1012JS", 1, on)] = found(number(DAM_NUM, DAM));
+    fake.bag[objectsOf(DAM_NUM)] = EMPTY;
+    fake.bag[objectsOf(DAM_NUM, on)] = atAddress(home(DAM_OBJECT, DAM_NUM));
+    const r = await ask(fake, "1012JS 1", DAY);
+    expect(r.object.identificatie).toBe(DAM_OBJECT);
+  });
+
+  test("a cut list with a hit that has no object is not \"too many\"", async () => {
+    const page = { ...found(number(DAM_NUM, DAM)), _links: { next: { href: "u" } } };
+    const e = await refusal({ bag: { [byPostcode("1012JS", 1)]: page, [objectsOf(DAM_NUM)]: EMPTY }, pdok: () => [] }, "1012JS 1");
+    expect(e.message).toStartWith("address not found");
+  });
+
+  test("PDOK fails on the street after a miss: its name is on the failure", async () => {
+    const fake = { bag: { [byStreet("Nijmegen", "Plein", 1944)]: EMPTY, [byStreet("Nijmegen", "Plein", 1944, "&geldigOp=2015-01-01")]: EMPTY } };
+    const bag = route(fake);
+    const pdok: Route = (url, call) => {
+      if (url.hostname !== "api.pdok.nl") return bag(url, call);
+      return url.searchParams.get("fq")?.startsWith("type:weg") ? text("down", 500) : bag(url, call);
+    };
+    const e = await run(Effect.flip(kadasterHistory({ adres: "Plein 1944, Nijmegen" })), pdok);
+    expect(e.message).toStartWith("PDOK address search: ");
+  });
+
+  test("four digits go to the street search", async () => {
+    const e = await refusal({ bag: {}, pdok: () => [] }, "3511");
+    expect(e.message).toBe("no street found: 3511");
+  });
+});
+
 describe("the search in the BAG", () => {
   test("Den Haag is 's-Gravenhage there", async () => {
     const fake: Fake = { bag: {}, pdok: () => [] };
-    for (const day of ["", "&geldigOp=2015-01-01"]) fake.bag[byStreet("%27s-Gravenhage", "Oudstraat", 1, day)] = {};
+    for (const day of ["", "&geldigOp=2015-01-01"]) fake.bag[byStreet("%27s-Gravenhage", "Oudstraat", 1, day)] = EMPTY;
     const e = await refusal(fake, "Oudstraat 1, Den Haag");
     expect(e.message).toBe("address not found: Oudstraat 1, Den Haag");
     expect(bagCalls()).toEqual([byStreet("%27s-Gravenhage", "Oudstraat", 1), byStreet("%27s-Gravenhage", "Oudstraat", 1, "&geldigOp=2015-01-01")]);
@@ -106,8 +215,8 @@ describe("the search in the BAG", () => {
   test("a hit without an object goes on to the next day", async () => {
     const fake = damAndKalver();
     fake.bag[byPostcode("1012JS", 1, "&geldigOp=2011-01-01")] = found(number(KALVER_NUM, KALVER));
-    fake.bag[objectsOf(KALVER_NUM)] = {};
-    fake.bag[objectsOf(KALVER_NUM, "&geldigOp=2011-01-01")] = {};
+    fake.bag[objectsOf(KALVER_NUM)] = EMPTY;
+    fake.bag[objectsOf(KALVER_NUM, "&geldigOp=2011-01-01")] = EMPTY;
     const r = await ask(fake, "1012JS 1", "2011-01-01");
     expect(r.object.identificatie).toBe(DAM_OBJECT);
   });
@@ -171,7 +280,7 @@ describe("PDOK is down", () => {
   });
 
   test("nothing in the BAG: the failure of PDOK, by name", async () => {
-    const e = await run(Effect.flip(kadasterHistory({ adres: "3512HJ 9" })), down({ bag: { [byPostcode("3512HJ", 9)]: {} } }));
+    const e = await run(Effect.flip(kadasterHistory({ adres: "3512HJ 9" })), down({ bag: { [byPostcode("3512HJ", 9)]: EMPTY } }));
     expect(e).toMatchObject({ _tag: "UpstreamError", reason: "status", status: 500 });
     expect(e.message).toStartWith("PDOK address search: ");
   });
@@ -234,6 +343,37 @@ describe("a street in several places", () => {
     expect(e.hint).toBe("Add the place: Kerkstraat, Beek (gemeente Beek); Kerkstraat, Beek (gemeente Berg en Dal); Kerkstraat, Beek (gemeente Montferland)");
   });
 
+  test("the request asks for the code of the woonplaats", async () => {
+    await refusal({ bag: {}, pdok: () => [] }, "Nergensweg");
+    expect(world().calls[0]?.url).toContain("woonplaatscode");
+  });
+
+  test.each(["Spui Den Haag", "Spui 's-Gravenhage"])("%s without a comma", async (input) => {
+    const docs = [doc("'s-Gravenhage", "'s-Gravenhage", "1", DAM)].map((d) => ({ ...d, straatnaam: "Spui", weergavenaam: "Spui, 's-Gravenhage" }));
+    const r = await ask({ bag: names(DAM), pdok: () => docs }, input);
+    expect(r.object.identificatie).toBe(DAM);
+  });
+
+  test("without a comma the woonplaats of that name goes first, also by another name", async () => {
+    const docs = [doc("Scheveningen", "'s-Gravenhage", "1", KALVER), doc("'s-Gravenhage", "'s-Gravenhage", "2", DAM)];
+    const r = await ask({ bag: names(DAM, KALVER), pdok: () => docs }, "Kerkstraat Den Haag");
+    expect(r.object.identificatie).toBe(DAM);
+  });
+
+  test.each([
+    ["Bergen", "Bergen (NH)", "Bergen (L)"],
+    ["Hengelo", "Hengelo (O)", "Bronckhorst"],
+  ])("every line of the list for %s is accepted when typed back", async (place, one, two) => {
+    const docs = [doc(place, one, "1", DAM), doc(place, two, "2", KALVER)];
+    const e = await refusal({ bag: {}, pdok: () => docs }, `Kerkstraat, ${place}`);
+    const lines = e.hint.replace("Add the place: ", "").split("; ");
+    expect(lines).toHaveLength(2);
+    for (const [i, line] of lines.entries()) {
+      const r = await ask({ bag: names(DAM, KALVER), pdok: () => docs }, line);
+      expect(r.object.identificatie).toBe([DAM, KALVER][i]!);
+    }
+  });
+
   test("a line of that list is accepted", async () => {
     const r = await ask({ bag: names(DAM, KALVER, STREET), pdok: () => beek }, "Kerkstraat, Beek (gemeente Berg en Dal)");
     expect(r.object.identificatie).toBe(KALVER);
@@ -262,7 +402,7 @@ describe("the other object that had the address", () => {
   }
 
   test("an object that is not there on the day is not it", async () => {
-    const r = await earlier({ [objectsOf(OLD_NUM, `&geldigOp=${DAY}`)]: atAddress(oldHome("Verblijfsobject ingetrokken")), [objectsOf(NEW_NUM, `&geldigOp=${DAY}`)]: {} });
+    const r = await earlier({ [objectsOf(OLD_NUM, `&geldigOp=${DAY}`)]: atAddress(oldHome("Verblijfsobject ingetrokken")), [objectsOf(NEW_NUM, `&geldigOp=${DAY}`)]: EMPTY });
     expect(r.opDatum).not.toHaveProperty("eerderObject");
   });
 
@@ -280,12 +420,12 @@ describe("the other object that had the address", () => {
   test("two addresses are followed, not a third", async () => {
     const others = ["0344200000000001", "0344200000000002", "0344200000000003"];
     const bag: Fake["bag"] = { [search]: found(...others.map((id, i) => hit(id, { begin: `200${9 - i}-01-01` }))) };
-    bag[objectsOf(others[0]!, `&geldigOp=${DAY}`)] = {};
+    bag[objectsOf(others[0]!, `&geldigOp=${DAY}`)] = EMPTY;
     bag[objectsOf(others[1]!, `&geldigOp=${DAY}`)] = atAddress(oldHome());
     const r = await earlier(bag);
     expect(r.opDatum.eerderObject.identificatie).toBe(OLD);
 
-    bag[objectsOf(others[1]!, `&geldigOp=${DAY}`)] = {};
+    bag[objectsOf(others[1]!, `&geldigOp=${DAY}`)] = EMPTY;
     bag[objectsOf(others[2]!, `&geldigOp=${DAY}`)] = atAddress(oldHome());
     const without = await earlier(bag);
     expect(without.opDatum).not.toHaveProperty("eerderObject");
@@ -321,7 +461,7 @@ describe("the parts of the day and of the footprint", () => {
 
   test("a new pand with nothing demolished on its place: no note on plans", async () => {
     const shape = square(137_000, 456_000);
-    const r = await ask({ bag: { [`panden/${PAND}/lvc`]: lvc(pand(PAND, "Bouwvergunning verleend", { begin: "2017-01-01", geometry: shape })), "panden?bbox=137000,456000,137010,456010&statusPand=Pand%20gesloopt&pageSize=100": {} } }, PAND);
+    const r = await ask({ bag: { [`panden/${PAND}/lvc`]: lvc(pand(PAND, "Bouwvergunning verleend", { begin: "2017-01-01", geometry: shape })), "panden?bbox=137000,456000,137010,456010&statusPand=Pand%20gesloopt&pageSize=100": EMPTY } }, PAND);
     expect(r).not.toHaveProperty("eerderOpDezePlek");
     expect(r.notities ?? []).not.toContain("Closed plans that were never built are registered as `Pand gesloopt` too.");
   });

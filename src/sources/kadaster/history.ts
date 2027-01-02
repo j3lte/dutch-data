@@ -85,9 +85,10 @@ const namePart = Effect.fn("kadaster.history.names")(function* (gathered: Gather
   } satisfies Names;
 });
 
-function reasonNote({ reden }: Uitkomst, dag: string): string | undefined {
-  if (reden === "alleen") return notes.alone(dag);
-  if (reden === "geen") return notes.noKind(dag);
+/** What a day without an entry means; of "nothing else" and "no such change" only when every pand was read. */
+function reasonNote({ reden }: Uitkomst, { dag, meer }: Kandidaat): string | undefined {
+  if (reden === "alleen") return meer ? undefined : notes.alone(dag);
+  if (reden === "geen") return meer ? undefined : notes.noKind(dag);
   if (reden === "ontbreekt") return notes.missing(dag);
   return reden === "onvolledig" ? notes.incomplete(dag) : undefined;
 }
@@ -95,13 +96,13 @@ function reasonNote({ reden }: Uitkomst, dag: string): string | undefined {
 const changePart = Effect.fn("kadaster.history.changes")(function* (gathered: Gathered, id: string, rows: readonly Row<ObjectFacts>[], day: string) {
   const { dagen, meer } = candidateDays(rows, day);
   if (meer) gathered.notities.push(notes.leftOut(meer, "days of change"));
-  for (const k of dagen) if (k.meer) gathered.notities.push(notes.leftOut(k.meer, `panden of the change on ${k.dag}`));
+  for (const k of dagen) if (k.meer) gathered.notities.push(notes.someBuildings(k.dag, k.panden.length, k.panden.length + k.meer));
   const found = yield* Effect.forEach(dagen, (k: Kandidaat) => part(gathered, `wijzigingen op ${k.dag}`, changesOn(id, k)), { concurrency: CONCURRENCY });
   const entries = [];
   for (const [i, u] of found.entries()) {
     if (!u) continue;
     if (u.entry) entries.push(u.entry);
-    const text = reasonNote(u, dagen[i]?.dag ?? "");
+    const text = reasonNote(u, dagen[i] as Kandidaat);
     if (text) gathered.notities.push(text);
     if (u.gepland.length) gathered.notities.push(notes.planned(u.gepland));
   }
@@ -190,15 +191,32 @@ interface OnDate {
   names: Names;
 }
 
+/** What of an address is written: its street, number and postcode, as far as they are known. */
+type Written = Partial<Pick<AddressFacts, "straatId" | "nummer" | "postcode">>;
+
+const WRITTEN = ["straatId", "nummer", "postcode"] as const;
+
+function sameWritten(a: Written, b: Written): boolean {
+  return WRITTEN.every((key) => !a[key] || !b[key] || a[key] === b[key]);
+}
+
+/** The asked address: what was typed or found, and the history of its nummeraanduiding when that was read. */
+function askedAddress(gevraagd: Gevraagd, names: Names): Written {
+  const known = names.adressen.get(gevraagd.nummeraanduiding)?.at(-1)?.facts;
+  const postcode = gevraagd.zoek && "postcode" in gevraagd.zoek ? gevraagd.zoek.postcode : known?.postcode;
+  return { straatId: known?.straatId, nummer: gevraagd.nummer ?? known?.nummer, postcode };
+}
+
 /** For an asked address: a note when the object of the answer had another one on that day. */
 function addressNote({ datum, target, names }: OnDate, row: Row<ObjectFacts> | undefined): string | undefined {
   const { gevraagd } = target;
   const id = row?.facts.hoofdadres;
   if (!gevraagd || !id) return undefined;
-  const asked = gevraagd.nummer ?? names.adressen.get(gevraagd.nummeraanduiding)?.at(-1)?.facts.nummer;
-  const then = rowOn(names.adressen.get(id) ?? [], datum)?.facts.nummer;
-  if (id === gevraagd.nummeraanduiding && (then === undefined || asked === undefined || then === asked)) return undefined;
-  return notes.otherAddress(datum, answer.addressOn(names, id, datum) ?? `nummeraanduiding ${id}`);
+  const then = rowOn(names.adressen.get(id) ?? [], datum)?.facts;
+  const same = then ? sameWritten(askedAddress(gevraagd, names), then) : id === gevraagd.nummeraanduiding;
+  if (same) return id === gevraagd.nummeraanduiding ? undefined : notes.otherNumber(datum, id);
+  // with a BAG id of a nummeraanduiding no address was typed
+  return notes.otherAddress(datum, answer.addressOn(names, id, datum) ?? `nummeraanduiding ${id}`, gevraagd.nummer !== undefined);
 }
 
 const objectOnDate = Effect.fn("kadaster.history.onDate")(function* (gathered: Gathered, asked: OnDate) {
