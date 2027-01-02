@@ -44,7 +44,7 @@ test.each(READERS.flatMap(([name, read, answer]) => [resetMidBody, stalledBody].
 const RAAD_BUSY = raadGet("https://openbesluitvorming.nl/api/x", { key: "k", ttlSeconds: 60, staleSeconds: 60, allowStatus: [503] }, (raw) => raw);
 const ERRORS: [name: string, status: number, read: Effect.Effect<unknown, unknown, TestServices>, want: unknown][] = [
   ["a shared JSON request", 404, requestParsed({ source: "t", url: "https://api.example.org/x", allowStatus: [404] }, (status) => (status === 404 ? inputError("unknown", "x") : undefined)), { _tag: "ToolInputError", message: "unknown" }],
-  ["politie", 400, papi("v4/nieuws"), { _tag: "UpstreamError", status: 400, reason: "status" }],
+  ["politie", 400, papi("v4/nieuws"), { _tag: "UpstreamError", status: 400, message: "api.politie.nl refused v4/nieuws: no reason given" }],
   ["politie: a case of the other kind", 404, papi("v5/gezocht-zaak", {}, { missingOk: true }), { found: null }],
   ["raad", 404, raadGet("https://openbesluitvorming.nl/api/x", { key: "k", ttlSeconds: 60, staleSeconds: 60 }, (raw) => raw), { _tag: "UpstreamError", status: 404, reason: "status" }],
   ["raad: a busy search", 503, RAAD_BUSY, { _tag: "UpstreamError", status: 503, reason: "status" }],

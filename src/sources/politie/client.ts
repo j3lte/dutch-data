@@ -178,7 +178,7 @@ const papiGet = Effect.fn("politie.papiGet")(function* <T>(u: string, path: stri
   const { status, body } = yield* up.reply({ source: SOURCE, url: u, headers: HEADERS, timeoutMs: 30_000, allowStatus: [400, 404] });
   if (status === 400 || status === 404) {
     if (missingOk) return null;
-    return yield* new UpstreamError({ source: SOURCE, status, message: `api.politie.nl refused ${path}: ${odataMessage(body)}`, url: u, reason: "status" });
+    return yield* new UpstreamError({ source: SOURCE, status, message: `api.politie.nl refused ${path}: ${odataMessage(body) || "no reason given"}`, url: u, reason: "status" });
   }
   // a 204 has no body
   if (!body.trim()) return null;

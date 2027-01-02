@@ -607,7 +607,7 @@ describe("generic and errors", () => {
   const entityServer = (answer: () => Response) =>
     mock((u) => (["$filter", "$orderby", "$count", "$skip", "$top"].some((o) => u.searchParams.has(o)) ? json({ error: { code: "", message: NO_COLLECTION } }, 400) : answer()));
 
-  describe.each([{}, { top: 300 }])("tk_raw under an entity, %j", (more) => {
+  describe.each([{}, { top: 249 }, { top: 250 }, { top: 300 }])("tk_raw under an entity, %j", (more) => {
     test.each<[string, string, () => Response, unknown]>([
       ["one entity", PERSON, () => json({ "@odata.context": "x", Achternaam: "Jansen" }), { Achternaam: "Jansen" }],
       ["one value", `${PERSON}/Achternaam`, () => json({ "@odata.context": "x", value: "Jansen" }), { value: "Jansen" }],
@@ -618,11 +618,30 @@ describe("generic and errors", () => {
       expect(await call("tk_raw", { path, ...more })).toEqual(want);
     });
 
+    test.each([PERSON, PERSON.replace(/\/([0-9a-f-]{36})\//, "($1)/")])("nothing, from a server that looks at the options later: %s", async (path) => {
+      const calls = mock(() => new Response(null, { status: 204 }));
+      expect(await call("tk_raw", { path, ...more })).toBeNull();
+      expect(calls).toHaveLength(1);
+    });
+
     test.each([{ rows: [] }, { rows: [{ Achternaam: "Jansen" }] }])("a list, $rows", async ({ rows }) => {
       const calls = mock((u) => json({ value: rows, ...(u.searchParams.has("$count") ? { "@odata.count": rows.length } : {}) }));
       expect(await call("tk_raw", { path: PERSON, ...more })).toEqual(rows);
       expect(calls).toHaveLength(1);
     });
+  });
+
+  test("tk_raw: a list under an entity without the count that was asked is refused, and not stored for a call that needs it", async () => {
+    const rows = [{ Achternaam: "Jansen" }];
+    mock(() => json({ value: rows }));
+    expect(await outcome("tk_raw", { path: PERSON, top: 300 })).toMatchObject({ isError: true, text: expect.stringContaining("no count in the answer") });
+    mock(() => json({ value: rows, "@odata.count": 1 }));
+    expect(await call("tk_raw", { path: PERSON, top: 300, count: true })).toEqual({ count: 1, rows, afgekapt: false });
+  });
+
+  test("tk_raw: a 204 for a whole collection is no empty list", async () => {
+    mock(() => new Response(null, { status: 204 }));
+    expect((await outcome("tk_raw", { path: "Zaak" })).isError).toBe(true);
   });
 
   test("tk_raw: another refusal under an entity is not asked again", async () => {

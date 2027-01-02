@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { markSmall, parseFilters, pickTable, searchWords, sortClause } from "../../../src/sources/duo/query.ts";
+import { resetMidBody } from "../../support/broken-bodies.ts";
 import { json } from "../../support/effect.ts";
 import { call, fails, type Obj, type Tables } from "./helpers.ts";
 
@@ -49,6 +50,12 @@ describe("duo_query", () => {
     const e = await fails("duo_query", { dataset: "poleerlingen-v1", filter: ["PEILJAAR=abc"] }, { tables, other });
     expect(e.message).not.toContain("SELECT");
     expect(e.message).toContain("does not fit its column type");
+  });
+
+  test("a 409 without a readable body gives no reason", async () => {
+    const other = (u: URL) => (u.searchParams.has("filters") ? resetMidBody("terminated", 409) : undefined);
+    const e = await fails("duo_query", { dataset: "poleerlingen-v1", filter: ["PEILJAAR=abc"] }, { tables, other });
+    expect(e.message).toBe("DUO refused the query: no reason given");
   });
 
   test("a table that holds an HTML error page is an error", async () => {

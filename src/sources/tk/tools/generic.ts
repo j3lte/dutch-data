@@ -159,7 +159,7 @@ const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown>
     $count: o.count ? "true" : undefined,
   };
   // a single entity or a $count is one response, not a collection to page
-  if (SINGLE_PATH.test(o.path) && !o.apply) return clean(yield* one<unknown>(o.path, p, RAW_TTL_S));
+  if (SINGLE_PATH.test(o.path) && !o.apply) return yield* orNone(Effect.map(one<unknown>(o.path, p, RAW_TTL_S), clean));
   if (o.apply) {
     // $top above 250 is an HTTP 400 with $apply too: larger tops are reached by following the pages
     if (o.top !== undefined && o.top <= PAGE) p.$top = o.top;
@@ -167,13 +167,15 @@ const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown>
     return shaped(r.rows, undefined, r.afgekapt);
   }
   const max = o.top ?? 25;
+  const under = UNDER_ENTITY.test(o.path);
   // from 250 rows on no $top is sent, and a $count makes the server tell one entity from a list in its place
-  if (max >= PAGE && UNDER_ENTITY.test(o.path)) p.$count = "true";
-  const page: Tk<ListResult<unknown>> = (o.count ? counted : list)(o.path, p, max, RAW_TTL_S);
-  return yield* page.pipe(
+  if (max >= PAGE && under) p.$count = "true";
+  const page: Tk<ListResult<unknown>> = (p.$count ? counted : list)(o.path, p, max, RAW_TTL_S);
+  const found = page.pipe(
     Effect.map((r) => shaped(r.rows, o.count ? r.count : undefined, r.more === true)),
-    Effect.catchIf(isNoCollection, () => Effect.map(oneOrNone(o.path, { ...p, $count: o.count ? "true" : undefined }), clean)),
+    Effect.catchIf(isNoCollection, () => Effect.map(one<unknown>(o.path, { ...p, $count: o.count ? "true" : undefined }, RAW_TTL_S), clean)),
   );
+  return yield* under ? orNone(found) : found;
 });
 
 /**
@@ -185,9 +187,9 @@ function isNoCollection(e: unknown): boolean {
   return e instanceof ToolInputError && e.message.includes("is not a collection");
 }
 
-/** What a path leads to; null for the 204 by which OData says that there is nothing. */
-function oneOrNone(path: string, p: Params): Tk<unknown> {
-  return one<unknown>(path, p, RAW_TTL_S).pipe(Effect.catchIf((e) => e instanceof UpstreamError && e.status === 204, () => Effect.succeed(null)));
+/** What a path from one entity leads to; null for the 204 by which OData says that there is nothing. */
+function orNone(found: Tk<unknown>): Tk<unknown> {
+  return Effect.catchIf(found, (e) => e instanceof UpstreamError && e.status === 204, () => Effect.succeed(null));
 }
 
 /** Rows as is, or an object when there is a count or a truncation to report. */

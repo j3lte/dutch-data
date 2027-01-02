@@ -106,7 +106,8 @@ function refusal(status: number, body: string): ToolInputError | UpstreamError |
   if (status === 404) return changed("the table is gone (404); try again tomorrow or use duo_query to list datasets");
   if (status !== 409) return undefined;
   const bad = /invalid value \\?"([^"\\]{1,80})/.exec(body)?.[1];
-  return inputError(bad ? `DUO refused "${bad}": unknown column` : "DUO refused the query: a value does not fit its column type", "duo_query with schema=true lists the columns and a sample row");
+  const why = body ? "a value does not fit its column type" : "no reason given";
+  return inputError(bad ? `DUO refused "${bad}": unknown column` : `DUO refused the query: ${why}`, "duo_query with schema=true lists the columns and a sample row");
 }
 
 function url(id: string, q: Query): string {

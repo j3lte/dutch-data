@@ -144,7 +144,7 @@ function refusal(config: Config, url: string) {
     if (status === 429) return tooMany(url, headers);
     if (status !== 400) return undefined;
     const { detail } = replyOf(body);
-    return new UpstreamError({ ...spec, status, message: `our request was refused as bad: ${typeof detail === "string" ? detail : body.slice(0, 300)}`, reason: "refused" });
+    return new UpstreamError({ ...spec, status, message: `our request was refused as bad: ${typeof detail === "string" ? detail : body.slice(0, 300) || "no reason given"}`, reason: "refused" });
   };
 }
 
