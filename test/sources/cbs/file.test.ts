@@ -156,7 +156,7 @@ describe("refusals before any request", () => {
 
   test("stdio and the CLI", async () => {
     const a = await query(ALL, [SMALL], { links: false });
-    expect(refused(a)).toBe("No files here.\nRun the same query in the CLI and redirect its output (see the README), or ask for less.");
+    expect(refused(a)).toBe("asFile works only on a hosted server with download links\nRun the same query in the CLI and send its output to a file (see the README), or leave asFile out and ask for less.");
     expect(a.calls).toEqual([]);
   });
 
@@ -164,7 +164,7 @@ describe("refusals before any request", () => {
     const off = Downloads.of({ mode: "off", offer: () => Effect.die(new Error("no")), offerFile: () => Effect.die(new Error("no file here")) });
     const outcome = await runTest(Effect.provideService(ask(ALL), Downloads, off), { route: pagedCbs([SMALL]) });
     expect(outcome.isError).toBe(true);
-    expect(outcome.text).toContain("The whole document is not available on this server (its owner has not turned on download links).");
+    expect(outcome.text).toContain("asFile does not work on this server: its owner has not turned on download links");
     expect(world().calls).toEqual([]);
   });
 });

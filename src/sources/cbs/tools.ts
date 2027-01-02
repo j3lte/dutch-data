@@ -260,8 +260,8 @@ function ownTable(meta: Meta): boolean {
 function checkFile(input: QueryInput, mode: "link" | "off" | "local"): void {
   const other = (["countOnly", "top", "compareTo", "perInhabitant", "aggregateTo"] as const).find((k) => input[k]);
   if (other) throw inputError(`asFile gives the whole table, so it cannot be combined with ${other}`, `Leave out ${other}, or leave out asFile.`);
-  if (mode === "local") throw inputError("No files here.", "Run the same query in the CLI and redirect its output (see the README), or ask for less.");
-  if (mode === "off") throw inputError("The whole document is not available on this server (its owner has not turned on download links).", "Leave asFile out and ask for less.");
+  if (mode === "local") throw inputError("asFile works only on a hosted server with download links", "Run the same query in the CLI and send its output to a file (see the README), or leave asFile out and ask for less.");
+  if (mode === "off") throw inputError("asFile does not work on this server: its owner has not turned on download links", "Leave asFile out and ask for less.");
 }
 
 /** cbs_query with asFile: the selection made, written out whole. */
