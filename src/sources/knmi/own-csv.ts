@@ -88,10 +88,9 @@ function linkText(spec: Spec, codes: readonly string[], span: Period, stations: 
   return `${text}\n${url}&fmt=csv`;
 }
 
-/** Why no station can give a file: their years. Undefined rather than a sentence without a station. */
-function noDataText(stations: readonly Station[], span: Period): string | undefined {
-  const years = stations.flatMap((s) => yearsNote(s, span));
-  return years.length ? `KNMI has no data for this period: ${years.join(" ")}` : undefined;
+/** Why there is no file: none of the stations existed in the span, so each of them has a note on its years. */
+function noDataText(stations: readonly Station[], span: Period): string {
+  return `These stations have no data for this period: ${stations.flatMap((s) => yearsNote(s, span)).join(" ")}`;
 }
 
 /** The text to add to the refusal of `period`, or undefined. Fails on an unknown or ambiguous station. */

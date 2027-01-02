@@ -136,17 +136,18 @@ describe("what the station has", () => {
     expect(lastLine(e)).toContain("?stns=210&");
   });
 
-  test("a station that starts later; hourly never before 1951", async () => {
+  test("a station that starts later, and not one that starts in the first year", async () => {
     const e = await refusal({ stations: ["209"], van: "1990", tot: "2010" });
     expect(e.hint).toContain(" 209 IJmond has data from 2001.");
-    const hourly = await refusal({ stations: ["260"], van: "1950", tot: "1955" }, "knmi_hourly");
-    expect(hourly.hint).not.toContain("has data from");
+    const same = await refusal({ stations: ["209"], van: "2001", tot: "2010" });
+    expect(same.hint).not.toContain("has data from");
+    expect(lastLine(same)).toContain("?stns=209&");
   });
 
   test("a station closed before the period: no link, but why", async () => {
     const e = await refusal({ stations: ["210"], van: "2020", tot: "2021" });
     expect(e.message).toBe(DAYS_MESSAGE);
-    expect(e.hint).toBe(`${DAYS_HINT} KNMI has no data for this period: 210 VALKENBURG VK has data from 1951 to 2016.`);
+    expect(e.hint).toBe(`${DAYS_HINT} These stations have no data for this period: 210 VALKENBURG VK has data from 1951 to 2016.`);
   });
 
   test("a station that starts after the period, although bij was promised a link", async () => {
@@ -154,7 +155,7 @@ describe("what the station has", () => {
     const promised = await refusal({ bij: "Utrecht", ...period });
     expect(promised.hint).toEndWith("gives a link to KNMI's own CSV of the period.");
     const e = await refusal({ stations: ["278"], ...period });
-    expect(e.hint).toBe(`${DAYS_HINT} KNMI has no data for this period: 278 Heino has data from 1990.`);
+    expect(e.hint).toBe(`${DAYS_HINT} These stations have no data for this period: 278 Heino has data from 1990.`);
   });
 
   test("one of two stations closed before the period: the link, and that station's years", async () => {
