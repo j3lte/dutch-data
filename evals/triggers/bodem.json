@@ -130,5 +130,17 @@
     "vraag": "Which aquifers lie under Domplein 29 in Utrecht and what is their kD?",
     "verwacht": "bodem",
     "soort": "raak"
+  },
+  {
+    "id": "bod-raak-18",
+    "vraag": "Hoe groot is de conusweerstand tussen 10 en 15 meter diepte bij de sonderingen rond Stationsplein 1 in Amersfoort?",
+    "verwacht": "bodem",
+    "soort": "raak"
+  },
+  {
+    "id": "bod-raak-19",
+    "vraag": "Waar kan ik de grafiek van sondering CPT000000004594 bekijken?",
+    "verwacht": "bodem",
+    "soort": "raak"
   }
 ]

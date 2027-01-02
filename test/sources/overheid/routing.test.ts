@@ -325,6 +325,10 @@ describe("routing to the BRO (bodem)", () => {
     "Which monitoring wells are near Zegveld",
     "elektrische geleidbaarheid van de bodem bij Middelburg",
     "sonderingen met geleidbaarheid in Zeeland",
+    "conusweerstand op 10 meter diepte bij Dam 1 in Amsterdam",
+    "wrijvingsgetal per diepte in Gouda",
+    "waar kan ik een sondeergrafiek bekijken",
+    "cone resistance below 10 m near Goes",
     "geleidbaarheid van de ondergrond op 15 meter diepte",
     "electrical conductivity of the soil near Middelburg",
     "CPTs with electrical conductivity near Goes",
@@ -750,6 +754,7 @@ describe("routing to the BRO (bodem)", () => {
     ["peilbuizen in het eerste watervoerende pakket bij Ede", "bodem_nearby"],
     ["grondwaterstand in het eerste watervoerende pakket bij Ede", "bodem_place"],
     ["sonderingen en kleilagen bij Dam 1 Amsterdam", "bodem_nearby"],
+    ["conusweerstand van de zandlaag onder Gouda", "bodem_nearby"],
   ])("the advice gives the example of the tool that fits: %s", (q, tool) => {
     expect(advise(route(q), [], [], terms(q), CONFIG)[0]).toStartWith(`Gedekt door skill bodem (tools bodem_*): ${tool}:`);
   });

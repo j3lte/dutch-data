@@ -1,6 +1,6 @@
 ---
 name: bodem
-description: "Soil, groundwater, subsurface and heights at a Dutch place, from the BRO and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, levels of wells (peilbuis), drillings with layers, nearby CPTs (sonderingen), electrical conductivity (geleidbaarheid), formatieweerstand, TNO's models GeoTOP (clay, peat, sand) and REGIS II (doorlatendheid, kD), AHN point cloud links (LAZ). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution (overheid-data), or foundation and building advice."
+description: "Soil, groundwater, subsurface and heights at a Dutch place, from the BRO and the AHN (bodem_* tools): soil type, groundwater depth (GHG, GLG, GVG, grondwatertrap), ground height in m NAP, how high a building or tree is, levels of wells (peilbuis), drillings with layers, CPTs (sonderingen) with conusweerstand and friction, geleidbaarheid, formatieweerstand, TNO's models GeoTOP (clay, peat, sand) and REGIS II (doorlatendheid, kD), AHN point cloud links (LAZ). Use whenever the user asks what is in the ground, how high the groundwater is or how tall a building is, even when BRO isn't named (\"welke grondsoort zit onder dit adres\", \"klei, veen of zand\", \"grondwaterstand in de buurt\", \"hoe hoog komt het grondwater\", \"sonderingen en boringen bij\", \"maaiveldhoogte t.o.v. NAP\", \"hoe hoog is dit gebouw\", \"what soil type is under this address\"). Not for river or sea levels (rws), building facts and parcels (pdok), maximum building height (omgevingswet), soil pollution (overheid-data), or foundation and building advice."
 ---
 
 # BRO (soil, groundwater, subsurface)
@@ -52,6 +52,7 @@ Connect the server:
 - Measured groundwater levels over time of one well → `bodem_groundwater`
 - Fresh, brackish or salt groundwater at depth, verzilting, formatieweerstand, and how these change over time → `bodem_resistivity`
 - The layers of one drilling → `bodem_drilling`
+- Cone resistance (conusweerstand), friction and friction ratio (wrijvingsgetal) over depth of a CPT, and a web page to view it → `bodem_cpt`
 - Electrical conductivity of the soil over depth, as measured in a CPT → `bodem_nearby` with `geleidbaarheid`, then `bodem_cpt`
 - Clay, peat and sand per layer under the spot itself, as TNO models it (GeoTOP) → `bodem_geotop`
 - How well water flows through the ground, per layer: doorlatendheid (kh, kv), kD, weerstand c, aquifers (REGIS II) → `bodem_regis`
@@ -68,7 +69,7 @@ Connect the server:
 | Levels of one well series | `bodem_groundwater` | `gld`, `van`, `tot`, `per` (`jaar` default, `maand`, `dag`) |
 | Electrical formation resistance of the ground at a well (FRD dossiers) | `bodem_resistivity` | one of `locatie` (`straalM` default 5000, `limit`) or `frd` (`van`, `tot`, `metingen` `laatste` default or `alle`) |
 | Layers of one drilling | `bodem_drilling` | `bhr`, `register` (`BHR-GT`, `BHR-P`, `BHR-G`, as `bodem_nearby` gives it; optional) |
-| Electrical conductivity over depth of one CPT | `bodem_cpt` | `cpt`, `vanM`, `totM` (m below the reference point), `stapM` (chosen when absent) |
+| Cone resistance, friction, friction ratio and, where measured, electrical conductivity over depth of one CPT; its web page | `bodem_cpt` | `cpt`, `vanM`, `totM` (m below the reference point), `stapM` (chosen when absent) |
 | Modelled layers at a point (GeoTOP, experimental) | `bodem_geotop` | `locatie`, `diepteM` (default 30, max 160) |
 | Modelled hydraulic conductivity per layer at a point (REGIS II, experimental) | `bodem_regis` | `locatie`, `diepteM` (default the whole column) |
 | Download links of the AHN laser points | `bodem_pointcloud` | `locatie` |
@@ -94,9 +95,13 @@ value or deeper.
 
 | Key | Meaning |
 |---|---|
-| `geleidbaarheid` | Electrical conductivity in S/m (1 S/m = 1000 mS/m = 10 mS/cm), or null with `reden`. `langs` says where a reading lies: `diepte`, or `sondeertrajectlengte` (length of the track, when no usable depth was delivered). `gemetenVanM` and `gemetenTotM`: where the CPT has values. `metingen`, `zonderWaarde` and `nulwaarden` count the readings; `laagste` and `hoogste` come with their depth |
-| `stappen` | Per step of `stapM`: `vanM`, `totM`, `vanMNAP`, `totMNAP`, `gem`, `min`, `max`, `metingen`, and `nulwaarden` when there are readings of exactly 0. null with `metingen` 0 is no reading above 0: with `nulwaarden` there were zeros, without it nothing was measured |
+| `sondeerwaarden` | Cone resistance (`conusweerstand`, MPa), local friction (`plaatselijke wrijving`, MPa) and friction ratio (`wrijvingsgetal`, %), or null with a line in `opmerkingen`. `langs` says where a reading lies: `diepte`, or `sondeertrajectlengte` (length of the track, when no usable depth was delivered). `gemetenVanM` and `gemetenTotM`: where the CPT has values |
+| `sondeerwaarden.grootheden` | Per quantity over the range asked: `metingen`, `zonderWaarde` (missing, never 0), `gem`, and `laagste` and `hoogste` with their depth. Zeros and negative values count as delivered |
+| `sondeerwaarden.stappen` | Per step of its `stapM`: `vanM`, `totM`, `vanMNAP`, `totMNAP`, mean, lowest and highest cone resistance (`conusGem`, `conusMin`, `conusMax`), mean friction (`wrijvingGem`), and mean, lowest and highest friction ratio (`wrijvingsgetalGem`, `wrijvingsgetalMin`, `wrijvingsgetalMax`). null is no reading in that step |
+| `geleidbaarheid` | Electrical conductivity in S/m (1 S/m = 1000 mS/m = 10 mS/cm), or null with `reden`. `langs`, `gemetenVanM` and `gemetenTotM` as above, for the conductivity. `metingen`, `zonderWaarde` and `nulwaarden` count the readings; `laagste` and `hoogste` come with their depth |
+| `stappen` | The conductivity per step of `geleidbaarheid.stapM`: `vanM`, `totM`, `vanMNAP`, `totMNAP`, `gem`, `min`, `max`, `metingen` (without the zeros), and `nulwaarden` on every row when the table has readings of exactly 0. null with `metingen` 0 is no reading above 0: with `nulwaarden` above 0 there were only zeros, otherwise nothing was measured |
 | `ookGemeten` | What else the CPT measured. The tool does not read it: give the `link` |
+| `pagina`, `link` | `pagina` is for people: the page of TNO (DINOloket) with the CPT on a map, its basic data and a tab for the graph. TNO does not document this address, so it may change. `link` is the XML of the BRO |
 | `einddiepteM`, `voorgeboordTotM`, `referentiepunt`, `hoogteMNAP` | The CPT itself; depths count from the reference point, usually maaiveld |
 
 ## What `bodem_resistivity` answers
@@ -222,7 +227,17 @@ depths before calling it salinisation. `bodem_nearby` with `soort` `put` names t
 (`formatieweerstand`). No dossier nearby: a CPT with electrical conductivity is the other measurement (`bodem_cpt`).
 
 **Drillings and CPTs nearby:** `bodem_nearby` with `soort` `sondering` or `boring`; report distance, final depth, date
-and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells included, has `lat` and `lon`.
+and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells included, has `lat` and `lon`. To let somebody
+view a CPT, put its id in `registers.pagina` in the place of `{bron}`. There is no such address for drillings and wells here.
+
+**Cone resistance or friction of a CPT:** `bodem_cpt` with the id, from `bodem_nearby` with `soort` `sondering` when only a
+place is known. Give the mean with the lowest and highest per step: a mean hides a thin layer. For one range use `vanM` and
+`totM`; `grootheden` then has its mean, lowest and highest. Say how far the CPT is from the place, and give `pagina` for the
+graph. Report numbers and stop there: no soil type, no bearing capacity, no "strong enough".
+
+**A CPT does not name its report.** Search `woo_search` by road, project or place plus "sondering", not by CPT id, and
+expect few hits. Curves in a report are pictures: `woo_document` reads only the text. A report often holds foundation
+advice for that one project: cite it as such, and give none yourself.
 
 ## Interpreting results
 
@@ -277,18 +292,24 @@ and id. `vanaf` keeps the recent ones. Every row of `bodem_nearby`, wells includ
     layers, and put a drilling or `bodem_geotop` beside it.
   - Hydraulic (doorlatendheid, k-waarde, in m per day): `bodem_regis`, from a model. It is how well water flows through a
     layer and says nothing about salt or fresh water.
-- **Small and large values of `bodem_cpt`:** the BRO requires an accuracy of 0.1 S/m only, so differences below that are
+- **Cone resistance and friction:** the friction ratio is the one that BRO delivers, not recalculated from the other two
+  columns, so it can differ a little from friction divided by cone resistance. `wrijvingsgetalGem` is the mean of those
+  ratios. Where the cone resistance is close to 0, as in the first decimetres, a high ratio says little. The friction is often
+  missing in the first or last 0.1 m, because its sleeve sits above the cone. Friction of 0 or lower is given as it
+  was delivered (the BRO accepts -0.1 to 2 MPa): `opmerkingen` says where, and the ratio beside it says little. Some CPTs
+  start below a predrilled hole (`voorgeboordTotM`), which has no values.
+- **Small and large conductivity values of `bodem_cpt`:** the BRO requires an accuracy of 0.1 S/m only, so differences below that are
   uncertain. Values of 2 S/m and more are probably a fault and not the ground: sea water itself has about 4 to 5 S/m.
   Readings of exactly 0 are counted and left out. Beside values of a few thousandths they are probably real and very low;
   beside higher values probably a drop-out or a filled-in value.
-- **Exactly 0 in `bodem_resistivity`** is always a failed reading, unlike a 0 of `bodem_cpt`: a conductivity can be so low that
+- **Exactly 0 in `bodem_resistivity`** is always a failed reading, unlike a conductivity of 0 in `bodem_cpt`: a conductivity can be so low that
   it is rounded to 0, but no ground has a resistance of 0. The tool counts these and leaves them out.
 - **A postcode** is answered for one of its addresses: `opmerkingen` names it. Ask for the house number.
 
 ## Gotchas
 
 - **More than 2000 objects in a circle is refused**, never cut: lower `straalM` (dense cities: a few hundred metres).
-- **Cone resistance and friction of a CPT are not read**: give the object link. `bodem_cpt` reads the electrical conductivity only.
+- **The pore pressure and other columns of a CPT are not read** (`ookGemeten` names them): give the `link`.
 - **`bodem_geotop` and `bodem_regis` are experimental:** TNO gives no service level for their server. When it fails, use
   the drillings for the layers; the other tools do not need it. GeoTOP covers about 71 % of the country: not parts of
   Flevoland, the east and the north, nor South Limburg.
@@ -327,7 +348,8 @@ loam, 5 fine, 6 medium, 7 coarse sand, 8 gravel, 9 shells, -127 no data.
 - Other registers: `sr/cpt/v1`, `sr/bhrg/v3`, `sr/bhrp/v2`. More than 2000 hits is a 400 with a `rejectionReason`; an
   id in the wrong register too.
 - A CPT has its readings in `values` inside `conePenetrationTest`: rows end with `;`, columns with `,`, in the order of
-  `parameters`. Column 1 is the track length, 2 the depth, 11 the electrical conductivity in S/m; `-999999` is no value.
+  `parameters`. Column 1 is the track length, 2 the depth, 4 the cone resistance in MPa, 11 the electrical conductivity in S/m,
+  19 the local friction in MPa, 25 the friction ratio in %; `-999999` is no value.
   The rows are not in order of depth: sort them.
 - The CSV takes no period: cut it yourself. Columns are preliminary, assessed, control and unknown values: leave control
   out. The status filter only empties the assessed column, so the preliminary value of a rejected measurement stays in:
