@@ -77,16 +77,16 @@ function dimWidth(q: Query, p: Planned, d: Dim): number {
 }
 
 /** The estimated bytes of a row with these measures. One pass over the selected codes, whatever is asked of it. */
-type RowWidth = (measures: readonly Measure[]) => number;
+export type RowWidth = (measures: readonly Measure[]) => number;
 
-function rowWidth(q: Query, p: Planned): RowWidth {
+export function rowWidth(q: Query, p: Planned): RowWidth {
   let dims = 0;
   for (const d of q.meta.dims) if (p.counts[d.id] !== 1) dims += dimWidth(q, p, d);
   return (measures) => measures.reduce((sum, m) => sum + (m.type === "String" ? TEXT_WIDTH : NUMBER_WIDTH) + 1, dims);
 }
 
 /** What to ask instead of a file that is too large: at most FILE_VALUES values, and room to spare in FILE_BYTES. */
-function fileHint(q: Query, p: Planned, width: RowWidth): string {
+export function fileHint(q: Query, p: Planned, width: RowWidth): string {
   const fits = (x: Query, y: Plan) => y.rows * x.measures.length <= FILE_VALUES && y.rows * width(x.measures) <= ROOM * FILE_BYTES;
   return `${askFewer(q, p, fits)}${zipHint(q.meta)}`;
 }
@@ -117,7 +117,7 @@ function tooMuchRead(q: Query, p: Planned): ToolInputError {
 }
 
 /** The hint of a file that outgrew its size: the suggestion by what the rows written so far took. */
-function measuredHint(q: Query, p: Planned, bytes: number, rows: number): string {
+export function measuredHint(q: Query, p: Planned, bytes: number, rows: number): string {
   const estimated = rowWidth(q, p);
   const factor = rows > 0 ? bytes / rows / estimated(q.measures) : 1;
   return fileHint(q, p, (measures) => estimated(measures) * factor);
@@ -139,7 +139,7 @@ function rowsOfPage(q: Query, page: Page | null): RawRow[] {
 }
 
 /** Notes that `url` is asked now. A next link to a page that was already asked would go round for ever. */
-function askOnce(q: Query, asked: Set<string>, url: string): void {
+export function askOnce(q: Query, asked: Set<string>, url: string): void {
   const address = URL.canParse(url) ? new URL(url).href : url;
   if (asked.has(address)) throw refusal(q, "CBS gave the address of a page that was already read, so the file was not made; ask again later");
   asked.add(address);
