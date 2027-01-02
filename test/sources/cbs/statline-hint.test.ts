@@ -24,8 +24,8 @@ const V4 = { backend: "v4" } as const;
 const ENGLISH = { backend: "v4", lang: "en" } as const;
 type Kind = Pick<FakeTable, "backend" | "lang">;
 
-function codes(n: number): FakeCode[] {
-  return Array.from({ length: n }, (_, i) => ({ id: `GM${String(i + 1).padStart(4, "0")}`, title: "Plaats" }));
+function codes(n: number, prefix = "GM"): FakeCode[] {
+  return Array.from({ length: n }, (_, i) => ({ id: `${prefix}${String(i + 1).padStart(4, "0")}`, title: "Plaats" }));
 }
 
 function table(kind: Kind, regions: number, measures: number, text = 0): FakeTable {
@@ -37,6 +37,12 @@ function table(kind: Kind, regions: number, measures: number, text = 0): FakeTab
     measures: Array.from({ length: measures }, (_, i) => ({ id: `M${i}`, title: `Maat ${i}`, ...(text ? { type: "String" as const } : {}) })),
     value: () => (text ? "y".repeat(text) : 1),
   };
+}
+
+/** A table whose rows have more columns of codes: 10,000 regions x 10 kinds of one measure are 500,000 cells. */
+function kinds(kind: Kind): FakeTable {
+  const t = table(kind, 10_000, 1);
+  return { ...t, dims: [...t.dims, { id: "Soort", kind: "Dimension", codes: codes(10, "S") }] };
 }
 
 const QUERY = source.tools.find((x) => x.name === "cbs_query") as ToolDef;
@@ -53,25 +59,40 @@ async function refusal(t: FakeTable, input: Record<string, unknown>, links: bool
 /** The lines after the first two: what is wrong and what to ask less. */
 const where = (text: string) => text.split("\n").slice(2);
 
-describe("a refusal on rows without asFile", () => {
+/** The refusals of a normal answer: the table, what is asked of it, and how the refusal begins. */
+const REFUSALS = [
+  ["rows", (k: Kind) => table(k, 3, 1), { maxRows: 2 }, "more than maxRows 2"],
+  ["values", (k: Kind) => table(k, 20_000, 11), { maxRows: 100_000 }, "this question reads about 220000 values"],
+  ["cells", kinds, { filters: { RegioS: "*", Soort: "*" }, maxRows: 100_000 }, "500000 cells"],
+] as const;
+
+describe.each(REFUSALS)("a refusal on %s without asFile", (_what, of, input, message) => {
   test.each([
     ["a Dutch v4 table: the page and the ZIP", V4, [statline("nl"), ZIP]],
     ["an English table: the page", ENGLISH, [statline("en")]],
     ["a Dutch v3 table: the page", { backend: "v3" }, [statline("nl")]],
     ["a table of another source: nothing", { backend: "derden" }, []],
   ] as const)("%s", async (_name, kind, lines) => {
-    const text = await refusal(table(kind, 3, 1), { maxRows: 2 }, false);
-    expect(text).toContain("more than maxRows 2");
+    const text = await refusal(of(kind), input, false);
+    expect(text).toContain(message);
     expect(where(text)).toEqual([...lines]);
-  });
+  }, LONG);
 
   test("with links asFile is named in their place", async () => {
-    const text = await refusal(table(V4, 3, 1), { maxRows: 2 }, true);
-    expect(text).toContain("asFile: true");
+    const text = await refusal(of(V4), input, true);
+    expect(text).toContain(message);
+    expect(text).toMatch(/[.] If the user wants every row as a file, ask it again with asFile: true [(].*[)][.]$/);
     expect(text).not.toContain("StatLine");
     expect(text).not.toContain("datasets.cbs.nl");
-  });
+  }, LONG);
 });
+
+test("with links, a question that is too large for a file too: the page and the ZIP", async () => {
+  const text = await refusal(table(V4, 20_000, 51), { maxRows: 100_000 }, true);
+  expect(text).toContain("this question reads about 1020000 values");
+  expect(text).not.toContain("asFile");
+  expect(where(text)).toEqual([statline("nl"), ZIP]);
+}, LONG);
 
 describe.each([
   ["a Dutch v4 table", V4, [statline("nl"), ZIP]],

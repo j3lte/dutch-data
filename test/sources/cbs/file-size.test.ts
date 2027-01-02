@@ -218,7 +218,8 @@ describe("a refusal names asFile where a file would be made", () => {
   test("not when a file would be refused too: by the values it reads", async () => {
     const got = await plain(table({ kinds: 3_000, years: 15, measures: 30 }));
     expect(got.text).toContain("this question reads about 1350000 values");
-    expect(got.text).not.toContain("file");
+    expect(got.text).not.toContain("asFile");
+    expect(got.text).toContain("on StatLine they can select");
   });
 
   test("nor by its bytes: the refusal on rows then names the StatLine page", async () => {

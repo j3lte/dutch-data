@@ -155,7 +155,8 @@ describe.each([
   test("one measure more is refused before any data request, and before maxRows", async () => {
     const e = await refused("cbs_query", { table: id, filters: query.filters, measures: all(11) });
     expect(e.message).toBe("this question reads about 220000 values (20000 RegioS x 11 measures); one answer reads at most 200000");
-    expect(e.hint).toBe("Ask for less, for example at most 10 of the 11 measures (with maxRows 20000), or at most 18181 of the 20000 RegioS (with maxRows 18181), as a level within one provincie or gemeente.");
+    // the lines after it say where CBS has its own files (statline-hint.test.ts)
+    expect(e.hint?.split("\n")[0]).toBe("Ask for less, for example at most 10 of the 11 measures (with maxRows 20000), or at most 18181 of the 20000 RegioS (with maxRows 18181), as a level within one provincie or gemeente.");
   });
   test("countOnly still answers above the limit", async () => {
     const r = await call<{ schatting: number }>("cbs_query", { ...query, measures: all(11), countOnly: true });

@@ -117,7 +117,7 @@ export interface Shape {
   together?: string;
   /**
    * A sentence that the refusals on values, rows and cells add to their hint, asked only when a plan is refused. Where
-   * it gives none, the refusals on rows and cells say where CBS has its own files (`ownFiles`).
+   * it gives none, they say where CBS has its own files (`ownFiles`).
    */
   sentence?: (p: Planned) => string | undefined;
 }
@@ -218,14 +218,19 @@ export function madeOf(q: Query, p: Plan): string {
   return of.join(" x ");
 }
 
+/** What a refusal adds to its hint: the sentence of the tool, or else where CBS has its own files. */
+function addition(q: Query, p: Planned, shape: Shape): string {
+  const sentence = shape.sentence?.(p);
+  return sentence ? ` ${sentence}` : ownFiles(q.meta);
+}
+
 /** Refuses a plan that reads more values than one answer may (see MAX_VALUES and, folding per request, MAX_READ). */
 export function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?: number): void {
   const values = valuesRead(q, p);
   const max = shape.together ? MAX_READ : MAX_VALUES;
   const part = p.part ?? 0;
   if (values <= max && part <= MAX_VALUES) return;
-  const own = shape.sentence?.(p);
-  const hint = askLess(q, p, shape, maxRows) + (own ? ` ${own}` : "");
+  const hint = askLess(q, p, shape, maxRows) + addition(q, p, shape);
   // the factors multiply to the values of the whole question, so they are named only with that number
   assertValues(values, madeOf(q, p), hint, part === values ? MAX_VALUES : max);
   // what is left is one request of several that is too large
@@ -267,13 +272,9 @@ export function ownFiles(meta: Meta): string {
 function assertWithin(q: Query, p: Planned, maxRows: number, shape: Shape): void {
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
-  const more = (): string => {
-    const sentence = shape.sentence?.(p);
-    return sentence ? ` ${sentence}` : ownFiles(q.meta);
-  };
-  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows) + more());
+  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows) + addition(q, p, shape));
   const columns = countedColumns(q, p, shape);
-  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows) + more());
+  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows) + addition(q, p, shape));
 }
 
 /**
