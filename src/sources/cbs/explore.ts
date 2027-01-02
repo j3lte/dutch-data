@@ -543,7 +543,7 @@ export function rawPage(page: ODataCollection, o: { url: string; limit: number }
 function rawNote(o: { limit: number; added: boolean; totaal: number | undefined; v3: boolean; filtered: boolean; next: number; shown: number }): string {
   const { limit, totaal, next } = o;
   if (!o.added) return `showing ${limit} of ${o.shown} rows${totaal === undefined ? "" : ` (${totaal} in all)`}; add $top/$filter/$select, or use cbs_query`;
-  // v4 $skip pages are only disjoint under a stable order (CBS itself sorts on Id, see v4Parallel in http.ts)
+  // v4 $skip pages are only disjoint under a stable order (CBS itself sorts on Id, as with its nextLink pages)
   if (totaal !== undefined) return `first ${limit} of ${totaal} rows: page with $skip=${next} in params and a fixed $orderby (Id on Observations), or narrow with $filter/$select (or use cbs_query)`;
   if (o.v3) return `first ${limit} rows, the host gives no count: narrow with $filter/$select, or page with $skip=${next} on the /ODataFeed/ URL (or use cbs_query)`;
   if (o.filtered) return `first ${limit} rows, no count: narrow with $filter/$select, or page with $skip=${next} and a fixed $orderby`;

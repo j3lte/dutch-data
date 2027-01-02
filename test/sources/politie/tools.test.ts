@@ -379,7 +379,7 @@ describe("Effect port", () => {
       else expect(t.deadlineSeconds, t.name).toBeUndefined();
     }
     expect(CBS_TIMEOUT_MS).toBe(120_000);
-    expect(CBS_MAX_BYTES).toBe(256 * 1024 * 1024);
+    expect(CBS_MAX_BYTES).toBe(64 * 1024 * 1024);
   });
 });
 

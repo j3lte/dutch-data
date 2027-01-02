@@ -40,7 +40,7 @@ const V3 = boolDefault("Force OData v3 (when `let` says so).", false);
 const YEAR = /^\d{4}$/;
 
 /**
- * Every tool that can run an observation query (src/sources/cbs/http.ts: 120 s per attempt, 256 MiB) gets the long
+ * Every tool that can run an observation query (src/sources/cbs/http.ts: 120 s per attempt, 64 MiB) gets the long
  * deadline; the metadata-only tools keep the default.
  */
 const OBSERVATIONS = 180;

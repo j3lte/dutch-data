@@ -6,11 +6,13 @@
  */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import { fromPure, inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
+import type { Memo } from "../../core/memo.ts";
+import { assertCells, assertValues, atMost, inTurn, MAX_VALUES } from "../../core/value-limit.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
-import { CBS, SOURCE_ID, V4_PAGE, v4All, v4Parallel, type CbsError } from "./http.ts";
+import { CBS, SOURCE_ID, V4_PAGE, v4All, type CbsError } from "./http.ts";
 import { getCodes, getMeta, gewijzigdOf, loadedCodes, v4Base, type MetaError, type MetaServices } from "./meta.ts";
 import { defaultCode, isTime, newerThanLatest, pad, resolveMeasures, resolveSel } from "./select.ts";
 import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row, Sel } from "./types.ts";
@@ -75,11 +77,46 @@ export function rowsWithout(p: Plan, dims: readonly string[], per: number): numb
 
 export type Planned = Plan & { cls: Record<string, CodeList> };
 
-/** Plan a query and refuse it before fetching when it can return more than `maxRows` rows (see resultRows). */
+/**
+ * The values a query reads: rows x measures, on both APIs. What is read counts, not what is returned; only v4 ranks
+ * server-side, so there `top` bounds what each request returns.
+ */
+export function valuesRead(q: Query, p: Plan): number {
+  const rows = q.top && q.meta.backend === "v4" ? Math.min(p.rows, q.top.n * p.urls.length) : p.rows;
+  return rows * q.measures.length;
+}
+
+const READ_HINT = "Ask for less: name the measures you need, one level, province or gemeente instead of every region, or fewer periods (one or two years when every age is read).";
+const CELLS_HINT = "Give the dimensions you do not need one code (usually the total), or ask for fewer regions or periods.";
+
+/** Refuses a plan that reads more values than one answer may (see MAX_VALUES). */
+function assertReadable(q: Query, p: Plan): void {
+  const of: string[] = [];
+  for (const d of q.meta.dims) {
+    const n = p.counts[d.id] ?? 1;
+    if (n > 1) of.push(`${n} ${d.id}`);
+  }
+  of.push(`${q.measures.length} ${q.measures.length === 1 ? "measure" : "measures"}`);
+  assertValues(valuesRead(q, p), of.join(" x "), READ_HINT);
+}
+
+/** Every row holds each measure, and a code and a name per dimension that varies. */
+function columnsOf(q: Query, p: Plan): number {
+  return q.measures.length + 2 * Object.values(p.counts).filter((n) => n !== 1).length;
+}
+
+/**
+ * Plan a query and refuse it before fetching when it reads too many values, can return more than `maxRows` rows (see
+ * resultRows) or holds too many cells. The values come first: raising maxRows would not help there.
+ */
 export const planWithin = Effect.fn("cbs.planWithin")(function* (q: Query, maxRows: number, rows: (p: Plan) => number = (p) => resultRows(q, p)): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
   const p = yield* plan(q);
   const hint = q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
-  yield* fromPure(() => assertMaxRows(rows(p), maxRows, hint));
+  yield* fromPure(() => {
+    assertReadable(q, p);
+    assertMaxRows(rows(p), maxRows, hint);
+    assertCells(rows(p), columnsOf(q, p), CELLS_HINT);
+  });
   return p;
 });
 
@@ -120,7 +157,6 @@ type SelMap = Record<string, Sel>;
  * It is not recorded whether those two probes measured raw or encoded length. Later probes (2026-12-19, 86165NED)
  * with a `String.length` of 7 988 and 8 588, about 10 100 and 10 800 encoded, both gave 414. After the fix,
  * 86165NED `@GM0363` sends 2 chunks of 6 016 and 5 993 encoded characters, and both answer 200.
- * The `v4Parallel` suffix (about 60 characters) fits inside the margin.
  */
 export const V4_URL_MAX = 8_000;
 
@@ -355,12 +391,17 @@ function measureFilter(q: Query): string | undefined {
   return q.measures.length === 1 && first ? `Measure eq ${lit(first.id)}` : `Measure in (${q.measures.map((m) => lit(m.id)).join(",")})`;
 }
 
+/** Above this many measures a v3 page of V3_CAP rows holds more than MAX_VALUES values. */
+const V3_MANY_MEASURES = MAX_VALUES / V3_CAP;
+
 /** v3 TypedDataSet: wide format (one column per measure). */
 function v3Url(ctx: UrlContext, dimFilters: readonly (string | undefined)[]): string {
   const { meta, measures } = ctx.q;
   return `${meta.host}/ODataApi/OData/${meta.id}/TypedDataSet${qs({
     $filter: and(...dimFilters) || undefined,
     $select: [...ctx.varying, ...measures.map((m) => m.id)].join(","),
+    // with this many measures one page of rows can already hold too many values: ask one row more than may be read
+    $top: measures.length > V3_MANY_MEASURES ? Math.floor(MAX_VALUES / measures.length) + 1 : undefined,
     $format: "json",
   })}`;
 }
@@ -483,8 +524,15 @@ export function column(m: Measure): Column {
  * Run a query: parallel requests, v4 long → wide pivot, labels from cached code lists. `planned`: the plan a caller
  * already made (to check its size first).
  */
-export const run = Effect.fn("cbs.run")(function* (q: Query, planned?: Planned): Effect.fn.Return<Result, MetaError, Upstream | Cache> {
+export const run = Effect.fn("cbs.run")(function* (q: Query, planned?: Planned): Effect.fn.Return<Result, MetaError, Upstream | Cache | Memo> {
   const p = planned ?? (yield* plan(q));
+  // again for the callers that did not plan within a number of rows
+  yield* fromPure(() => assertReadable(q, p));
+  return yield* inTurn(valuesRead(q, p), readResult(q, p), SOURCE_ID);
+});
+
+/** The requests of a plan, pivoted into the Result. */
+const readResult = Effect.fn("cbs.readResult")(function* (q: Query, p: Planned): Effect.fn.Return<Result, MetaError, Upstream | Cache> {
   const raw = yield* fetchRows(q, p);
   const { fixed, varying, rows } = yield* fromPure(() => pivot(q, p.cls, raw));
   return toResult(q, p, fixed, dropEmptyRows(q, varying, rows));
@@ -547,7 +595,7 @@ function obsLifetime(stamp: string): { ttlSeconds: number; staleSeconds: number 
 }
 
 /** One request's rows through the cache under the URL and the table's Modified (once per page: one stringify). */
-function cachedPage(q: Query, u: string, load: Effect.Effect<RawRow[], CbsError, Upstream>): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
+function cachedPage<E>(q: Query, u: string, load: Effect.Effect<RawRow[], E, Upstream>) {
   const fetch = Effect.map(load, (rows): Page => ({ rows, small: JSON.stringify(rows).length < OBS_MAX_STORED }));
   const route = { source: SOURCE_ID, key: `obs:${q.meta.stamp}:${u}`, ...obsLifetime(q.meta.stamp), valid: (v: Page) => v.small };
   return Effect.flatMap(Effect.service(Cache), (cache) => Effect.map(cache.cached(route, fetch), (page) => page.rows));
@@ -562,20 +610,37 @@ function pageEstimate(q: Query, p: Plan): number {
   return q.top && q.meta.backend === "v4" ? Math.min(per, q.top.n) : per;
 }
 
-/** Every response row of the plan's requests (4 in parallel), in request order. */
-function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
+function tooManyRead(): ToolInputError {
+  return inputError(`this question reads more than ${MAX_VALUES} values, the most one answer reads`, READ_HINT);
+}
+
+/**
+ * Every response row of the plan's requests (4 in parallel), in request order. An estimate from code lists can be too
+ * low, so what arrives is bounded too: each request inside its stored fetch (a part is never stored as the whole), and
+ * the requests together.
+ */
+function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError | ToolInputError, Upstream | Cache> {
   const v3 = q.meta.backend === "v3";
-  const big = !v3 && p.urls.length === 1 && p.estimate > V4_PAGE;
-  // a page this big is not stored (and a big one is read in parallel pages): skip the cache round trip
+  // a v3 row holds every measure
+  const most = Math.floor(MAX_VALUES / (v3 ? q.measures.length : 1));
+  // a page this big is not stored: skip the cache round trip
   const bulky = pageEstimate(q, p) > V4_PAGE;
-  function one(u: string): Effect.Effect<RawRow[], CbsError, Upstream | Cache> {
-    const load = v3 ? v3Fetch(u, CBS) : big ? v4Parallel(u) : v4All(u);
+  function one(u: string) {
+    const load = atMost(v3 ? v3Fetch(u, { ...CBS, max: most + 1 }) : v4All(u, most + 1), most, tooManyRead);
     return bulky ? load : cachedPage(q, u, load);
   }
-  return Effect.map(Effect.forEach(p.urls, one, { concurrency: 4 }), (parts) => {
-    const raw: RawRow[] = [];
-    for (const part of parts) for (const r of part) raw.push(r);
-    return raw;
+  return Effect.suspend(() => {
+    let seen = 0;
+    const each = (u: string) =>
+      Effect.flatMap(one(u), (rows) => {
+        seen += rows.length;
+        return seen > most ? Effect.fail(tooManyRead()) : Effect.succeed(rows);
+      });
+    return Effect.map(Effect.forEach(p.urls, each, { concurrency: 4 }), (parts) => {
+      const raw: RawRow[] = [];
+      for (const part of parts) for (const r of part) raw.push(r);
+      return raw;
+    });
   });
 }
 

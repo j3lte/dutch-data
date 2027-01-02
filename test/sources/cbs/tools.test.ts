@@ -910,7 +910,7 @@ describe("Effect port", () => {
   });
   /**
    * Every tool and whether one of its handler's code paths can run an observation query (query.ts `run` →
-   * Observations / TypedDataSet, or cbs_raw's GET of any CBS path) on the CBS route (http.ts: 120 s, 256 MiB).
+   * Observations / TypedDataSet, or cbs_raw's GET of any CBS path) on the CBS route (http.ts: 120 s, 64 MiB).
    */
   const REACHES_OBSERVATIONS: Record<string, boolean> = {
     cbs_search_tables: false, // catalog and v4 descriptions
@@ -934,7 +934,7 @@ describe("Effect port", () => {
       else expect(t.deadlineSeconds, t.name).toBeUndefined();
     }
     expect(CBS_TIMEOUT_MS).toBe(120_000);
-    expect(CBS_MAX_BYTES).toBe(256 * 1024 * 1024);
+    expect(CBS_MAX_BYTES).toBe(64 * 1024 * 1024);
   });
   test("metadata is used only while its Modified matches the catalog's (CacheRoute.valid)", async () => {
     const title = (await call<{ titel: string }>("cbs_table_info", { table: "03759ned" })).titel;

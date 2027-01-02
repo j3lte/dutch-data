@@ -18,7 +18,8 @@
 export { catalog, catalogDerden, findTable, latestTable, searchCatalog } from "./catalog.ts";
 export { CBS, CBS_MAX_BYTES, CBS_TIMEOUT_MS, SOURCE_ID, V3_HOSTS, V4, type CbsError } from "./http.ts";
 export { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
-export { buildQuery, run, type BuildOptions } from "./query.ts";
+export { buildQuery, plan, run, valuesRead, type BuildOptions, type Plan } from "./query.ts";
+export { MAX_VALUES } from "../../core/value-limit.ts";
 export { gebieden, regionMembers, type Gebied } from "./regions.ts";
 export { isGeo, isTime, matchCode } from "./select.ts";
 export type { CatEntry, Cell, Code, CodeList, Column, Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
