@@ -3,10 +3,14 @@
  * token, so what it refuses and what it keeps to itself is tested as much as what it serves.
  */
 import { describe, expect, test } from "bun:test";
-import { Cause, Clock, Effect, Exit, Layer, Logger, Schema, Stream, References, type Context, type Scope } from "effect";
-import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import { Cause, Clock, Context, Effect, Exit, Layer, Logger, Schema, Stream, References, type Scope } from "effect";
+import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { DOWNLOAD, downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "../../src/app/http/downloads.ts";
+import { httpApp } from "../../src/app/http/server.ts";
+import { AppConfig } from "../../src/core/config.ts";
+import { runTool } from "../../src/core/runner.ts";
+import { loadPlatform } from "../../src/runtime/index.ts";
 import { ToolTimeout } from "../../src/core/errors.ts";
 import { Upstream, type Opened } from "../../src/core/http/upstream.ts";
 import { Downloads, wholeDocument, type Downloadable, type DownloadRequest } from "../../src/core/downloads.ts";
@@ -14,7 +18,8 @@ import { withKey, type KeyInfo } from "../../src/core/keys.ts";
 import { boolDefault, intDefault, optStr, str } from "../../src/core/schema.ts";
 import { defineTool, type Source } from "../../src/core/tool.ts";
 import { drive, runTest, text, world, type Route, type TestOptions, type TestServices } from "../support/effect.ts";
-import { app, INIT, messages, post, session, TOKEN } from "../support/http-app.ts";
+import { testFolder, type TestFolder } from "../support/held-files.ts";
+import { app, INIT, messages, post, session, TOKEN, type Send } from "../support/http-app.ts";
 
 const KEY = "test-key-1234567890";
 const BASE = "https://mcp.example.org/dutch-data";
@@ -896,4 +901,234 @@ describe("the route on a stub upstream", () => {
       }),
     );
   });
+});
+
+const PART = 64 * 1024;
+
+/** `rows` numbered lines, so that a part in the wrong place shows. */
+function tableText(rows: number): string {
+  return Array.from({ length: rows }, (_, i) => `${i};Gemeente ${i};1,5\r\n`).join("");
+}
+
+/** A tool that writes a table of its own; `fake_sneaky` does the same without `exportsTable`. */
+function tableTool(name: string, exportsTable: boolean) {
+  return defineTool({
+    name,
+    description: "Fake.",
+    parameters: Schema.Struct({ rows: intDefault("Rows.", 10), keuze: optStr("A selection.") }),
+    readOnly: true,
+    ...(exportsTable ? { exportsTable: true as const } : {}),
+    handler: (input) =>
+      Effect.gen(function* () {
+        const downloads = yield* Downloads;
+        if (downloads.mode !== "link") return { mode: downloads.mode };
+        const file = { source: "fake", filename: "geheime-tabel.csv", licence: "Bron: Fake, CC BY 4.0" };
+        const offer = yield* downloads.offerFile(file, (add) => add(tableText(input.rows)));
+        return { bestand: wholeDocument(offer, file, { parts: "", cli: "" }) };
+      }),
+  });
+}
+
+const TABLES: Source = { ...FAKE, tools: [tableTool("fake_table", true), tableTool("fake_sneaky", false)] };
+
+/** A folder of the test for the files of one app, removed when the test ends; every file must be closed by then. */
+async function withFolder(body: (folder: TestFolder) => Promise<void>): Promise<void> {
+  const folder = testFolder();
+  try {
+    await body(folder);
+    expect(folder.allClosed()).toBe(true);
+    expect(folder.left()).toEqual([]);
+  } finally {
+    folder.remove();
+  }
+}
+
+function tableSetup(folder: TestFolder, lines: string[] = [], send?: (send: Send) => Send) {
+  return Effect.gen(function* () {
+    const inMemory = yield* app([TABLES], lines, "info", { dir: folder.dir, fs: folder.fs });
+    const ask = send ? send(inMemory.send) : inMemory.send;
+    const headers = yield* session(ask, INIT.params.protocolVersion);
+    const answer = (args: { rows?: number; keuze?: string } = {}, name = "fake_table") =>
+      Effect.gen(function* () {
+        const call = { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: args } };
+        const result = (yield* messages(yield* ask(post(call, headers))))[0]?.result;
+        return (result?.content as Array<{ text: string }>)[0]?.text ?? "";
+      });
+    const link = (rows: number, keuze?: string) =>
+      Effect.map(answer({ rows, ...(keuze ? { keuze } : {}) }), (body) => {
+        const url = /https:\/\/mcp\.example\.org\/dutch-data(\/download\/[A-Za-z0-9_-]{43})/.exec(body);
+        if (!url?.[1]) throw new Error(`no link in ${body}`);
+        return url[1];
+      });
+    const get = (path: string, init: RequestInit = {}) => inMemory.send(new Request(`http://localhost${path}`, init));
+    const downloadLines = () => lines.filter((l) => l.includes(" INFO download "));
+    return { answer, link, get, downloadLines };
+  });
+}
+
+/** The rest of a body that a reader has begun. */
+type Reader = { read(): Promise<{ done: boolean; value?: Uint8Array | undefined }> };
+
+function drain(reader: Reader, parts: Uint8Array[] = []): Effect.Effect<string> {
+  return Effect.promise(async () => {
+    for (let next = await reader.read(); !next.done && next.value; next = await reader.read()) parts.push(next.value);
+    return Buffer.concat(parts).toString();
+  });
+}
+
+const cut = (res: Response) => Effect.promise(() => res.text().then(() => "complete", (e: unknown) => String(e)));
+
+describe("a link to a table the tool wrote", () => {
+  // several parts of 64 kB
+  const ROWS = 12_000;
+  const TABLE = tableText(ROWS);
+
+  test("the whole way: the tool writes, the link gives the bytes, the file closes after the fifth download", () =>
+    withFolder((folder) =>
+      run(
+        Effect.gen(function* () {
+          const { answer, link, get, downloadLines } = yield* tableSetup(folder);
+          expect(yield* answer({ rows: 2 })).toContain(`bytes: ${Buffer.byteLength(tableText(2))}`);
+          const path = yield* link(ROWS);
+          for (let i = 0; i < 5; i++) {
+            const head = yield* get(path, { method: "HEAD" });
+            expect([head.status, head.headers.get("content-length"), head.body]).toEqual([200, String(Buffer.byteLength(TABLE)), null]);
+            const res = yield* get(path);
+            expect([res.status, res.headers.get("content-length")]).toEqual([200, String(Buffer.byteLength(TABLE))]);
+            expectSafeHeaders(res);
+            expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+            expect(yield* bodyText(res)).toBe(TABLE);
+          }
+          expect((yield* get(path)).status).toBe(404);
+          yield* settled(() => downloadLines().length === 5 && folder.log.closes === 1);
+          expect(world().calls).toEqual([]);
+        }),
+      ),
+    ));
+
+  test("two slow downloads at the same time are each whole, and one that stops half-way leaves the other so", () =>
+    withFolder((folder) =>
+      run(
+        Effect.gen(function* () {
+          const { link, get, downloadLines } = yield* tableSetup(folder);
+          const path = yield* link(ROWS);
+          const pair = () => Effect.forEach([0, 1], () => Effect.map(get(path), (res) => (res.body as ReadableStream<Uint8Array>).getReader()));
+          const [a, b] = yield* pair();
+          if (!a || !b) throw new Error("no readers");
+          const first = yield* Effect.promise(() => a.read());
+          expect(yield* drain(b)).toBe(TABLE);
+          expect(yield* drain(a, first.value ? [first.value] : [])).toBe(TABLE);
+          const [leaving, staying] = yield* pair();
+          if (!leaving || !staying) throw new Error("no readers");
+          yield* Effect.promise(async () => void (await leaving.read()));
+          yield* Effect.promise(() => leaving.cancel());
+          expect(yield* drain(staying)).toBe(TABLE);
+          yield* settled(() => downloadLines().length === 4);
+          expect(downloadLines().filter((l) => l.endsWith("result=complete")).length).toBe(3);
+          expect(downloadLines().filter((l) => l.endsWith("result=interrupted")).length).toBe(1);
+          // one download is left: the file is still open
+          expect(folder.log.closes).toBe(0);
+        }),
+      ),
+    ));
+
+  test("a client that stops reading ends at the time limit and lets go", () =>
+    withFolder((folder) =>
+      run(
+        Effect.gen(function* () {
+          const { link, get, downloadLines } = yield* tableSetup(folder);
+          const path = yield* link(ROWS);
+          for (let i = 0; i < 4; i++) yield* bodyText(yield* get(path));
+          // the last use: only this transfer holds the file now
+          const res = yield* get(path);
+          yield* settled(() => downloadLines().length === 4);
+          expect(folder.log.closes).toBe(0);
+          yield* TestClock.adjust(DOWNLOAD.transferMs);
+          yield* settled(() => downloadLines().length === 5 && folder.log.closes === 1);
+          expect(downloadLines()[4]).toEndWith('result="time limit"');
+          expect(yield* cut(res)).toBe("undefined");
+        }),
+        { clock: "test" },
+      ),
+    ));
+
+  test("the log line says that it was a file, and nothing of its name, its code or the selection", () =>
+    withFolder((folder) => {
+      const lines: string[] = [];
+      return run(
+        Effect.gen(function* () {
+          const { link, get, downloadLines } = yield* tableSetup(folder, lines);
+          const path = yield* link(3, "geheime-keuze");
+          yield* bodyText(yield* get(path));
+          yield* settled(() => downloadLines().length === 1);
+          expect(downloadLines()[0]).toMatch(new RegExp(`source=fake kind=file bytes=${Buffer.byteLength(tableText(3))} ms=\\d+ result=complete$`));
+          const log = lines.join("\n");
+          for (const secret of [path.slice("/download/".length), "geheime-tabel", "geheime-keuze"]) expect(log).not.toContain(secret);
+        }),
+      );
+    }));
+
+  test("a tool without exportsTable gets no file", () =>
+    withFolder((folder) =>
+      run(
+        Effect.gen(function* () {
+          const { answer } = yield* tableSetup(folder);
+          expect(yield* answer({}, "fake_sneaky")).toBe("Internal error while running the tool.");
+          expect(folder.log.opens).toBe(0);
+        }),
+      ),
+    ));
+
+  test("without links, on serve and on stdio, nothing is written", () =>
+    withFolder(async (folder) => {
+      let made = 0;
+      folder.hooks.mkdtemp = () => Promise.reject(new Error(`a folder was made (${++made})`));
+      await runTest(
+        Effect.gen(function* () {
+          const { answer } = yield* tableSetup(folder);
+          expect(yield* answer()).toBe("mode: off");
+          const stdio = yield* runTool(tableTool("fake_table", true), {}, { decode: true, deadline: false, format: "toon" });
+          expect(stdio.text).toBe("mode: local");
+        }),
+        { env: { RATE_LIMIT_PER_MIN: "0" } },
+      );
+      expect(made).toBe(0);
+    }));
+});
+
+/** A real server of the platform on a free port: what only it can show of a file, its length and a cut body. */
+describe("a file on a real server", () => {
+  const serving = (folder: TestFolder, body: (server: Effect.Success<ReturnType<typeof tableSetup>>, url: string) => Effect.Effect<void, unknown, TestServices>) =>
+    run(
+      Effect.gen(function* () {
+        const config = yield* AppConfig;
+        const platform = yield* Effect.promise(() => loadPlatform());
+        const served = HttpRouter.serve(httpApp(config, [TABLES], { dir: folder.dir, fs: folder.fs }), { disableLogger: true, disableListenLog: true });
+        const built = yield* Layer.build(served.pipe(Layer.provideMerge(platform.httpServer({ host: "127.0.0.1", port: 0 })))).pipe(Effect.orDie);
+        const { address } = Context.get(built, HttpServer.HttpServer);
+        const url = `http://127.0.0.1:${"port" in address ? address.port : 0}`;
+        const send: Send = (req) => Effect.promise(() => fetch(new Request(req.url.replace("http://localhost", url), req)));
+        yield* body(yield* tableSetup(folder, [], () => send), url);
+      }),
+    );
+
+  test("HEAD has the length and the whole file arrives; a file that gives fewer bytes is cut", () =>
+    withFolder((folder) =>
+      serving(folder, ({ link }, url) =>
+        Effect.gen(function* () {
+          const table = tableText(30_000);
+          const size = String(Buffer.byteLength(table));
+          const address = `${url}${yield* link(30_000)}`;
+          const head = yield* Effect.promise(() => fetch(address, { method: "HEAD" }));
+          expect([head.status, head.headers.get("content-length")]).toEqual([200, size]);
+          const whole = yield* Effect.promise(() => fetch(address));
+          // Bun announces no length for a body that is read as it goes
+          expect([null, size]).toContain(whole.headers.get("content-length"));
+          expect(yield* bodyText(whole)).toBe(table);
+          folder.hooks.read = (real, buffer, offset, length, position) => (position > PART ? Promise.resolve({ bytesRead: 0, buffer }) : real(buffer, offset, length, position));
+          const short = yield* Effect.promise(() => fetch(address).then((res) => res.text().then(() => "complete", () => "cut")));
+          expect(short).toBe("cut");
+        }),
+      ),
+    ));
 });
