@@ -725,10 +725,12 @@ describe("what one call reads in all", () => {
     ["mean age", { gemiddeldeLeeftijd: true }, 33],
     ["one band of all ages", { gemiddeldeLeeftijd: false, ageBands: "0+" }, 33],
     ["three age bands", { gemiddeldeLeeftijd: false, ageBands: "0-17,18-64,65+" }, 22],
+    ["mean age of men and women apart", { sex: "m,v" }, 16],
   ])("%s of every gemeente has a most number of years", async (_name, extra, most) => {
     serve([everyGemeente()]);
     const e = await refused("cbs_population", { ...input, ...extra, period: `1988..${1988 + most}` });
     expect(options(e.hint)[0]).toEqual({ n: most, of: most + 1, name: "Perioden" });
+    await passes("cbs_population", { ...input, ...extra, period: `1988..${1988 + most - 1}` });
   });
   test("one band of some ages reads less: every year passes", async () => {
     serve([everyGemeente()]);
