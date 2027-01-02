@@ -5,26 +5,41 @@
  */
 import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
-import { Downloads, safeFilename, wholeDocument } from "../../core/downloads.ts";
+import { Downloads, FILE_BYTES, safeFilename, wholeDocument } from "../../core/downloads.ts";
 import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { getJson, type PageLike } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { inTurn, MAX_VALUES } from "../../core/value-limit.ts";
+import { inTurn } from "../../core/value-limit.ts";
 import { dayAt } from "../../lib/dates.ts";
+import { csvLine } from "../../lib/csv-write.ts";
 import { lit, qs, type RawRow } from "../../lib/odata.ts";
 import { csvColumns, csvFooter, csvHeader, csvRows } from "./csv.ts";
 import { CBS, cbsJson, SOURCE_ID, V3_CBS, V4, type CbsError } from "./http.ts";
 import { gewijzigdOf, type MetaError } from "./meta.ts";
-import { askFewer, assertReadable, dropEmptyRows, plan, splitDims, toResult, tooManyRead, valuesRead, wideRows, type DimSplit, type Planned } from "./query.ts";
-import type { Meta, Query, Result, Row } from "./types.ts";
+import { askFewer, dropEmptyRows, madeOf, plan, selCodes, splitDims, toResult, valuesRead, wideRows, type DimSplit, type Plan, type Planned } from "./query.ts";
+import { seenRows } from "./seen.ts";
+import type { Dim, Measure, Meta, Query, Result, Row } from "./types.ts";
 import { addNote } from "./util.ts";
 
 /**
  * The most values (rows x measures) one file holds, counted as they are written. A file is for a person with a
- * spreadsheet: this is every gemeente over many years, and with one measure it still fits in the size of one file.
+ * spreadsheet: this is every gemeente over many years with several measures. A file also holds at most FILE_BYTES.
  */
-export const FILE_VALUES = 100_000;
+export const FILE_VALUES = 500_000;
+
+/**
+ * The most values a file may read, and the most that the code lists may promise. A combination without any value is
+ * read and counted by the code lists, but is not in the file.
+ */
+export const FILE_READ = 2 * FILE_VALUES;
+
+/** A suggestion of a refusal stays this far under the size of a file: it follows from a mean width of the rows. */
+const ROOM = 0.9;
+
+/** The width that a value is counted at, before anything is read. */
+const NUMBER_WIDTH = 12;
+const TEXT_WIDTH = 40;
 
 /** Rows of one v4 page. CBS gives a next link for the rest. */
 export const PAGE = 25_000;
@@ -44,8 +59,68 @@ export function zipHint(meta: Meta): string {
     : "";
 }
 
+/** The bytes of one cell of text as the file holds it, with what separates it from the next. */
+function cellBytes(text: string): number {
+  // the line ends in two characters where another cell has one
+  return Buffer.byteLength(csvLine([text])) - 1;
+}
+
+/** The bytes that the code and the title of a dimension take in a row, as a mean over the selected codes. */
+function dimWidth(q: Query, p: Planned, d: Dim): number {
+  const list = p.cls[d.id];
+  if (!list) return 0;
+  const titles = new Map(list.codes.map((c) => [c.id, c.title]));
+  const codes = selCodes(q.sel[d.id] ?? {}, list);
+  let sum = 0;
+  for (const code of codes) sum += cellBytes(code) + cellBytes(titles.get(code) ?? code);
+  return codes.length ? sum / codes.length : 0;
+}
+
+/** The estimated bytes of a row with these measures. One pass over the selected codes, whatever is asked of it. */
+type RowWidth = (measures: readonly Measure[]) => number;
+
+function rowWidth(q: Query, p: Planned): RowWidth {
+  let dims = 0;
+  for (const d of q.meta.dims) if (p.counts[d.id] !== 1) dims += dimWidth(q, p, d);
+  return (measures) => measures.reduce((sum, m) => sum + (m.type === "String" ? TEXT_WIDTH : NUMBER_WIDTH) + 1, dims);
+}
+
+/** What to ask instead of a file that is too large: at most FILE_VALUES values, and room to spare in FILE_BYTES. */
+function fileHint(q: Query, p: Planned, width: RowWidth): string {
+  const fits = (x: Query, y: Plan) => y.rows * x.measures.length <= FILE_VALUES && y.rows * width(x.measures) <= ROOM * FILE_BYTES;
+  return `${askFewer(q, p, fits)}${zipHint(q.meta)}`;
+}
+
+const HOLDS = `a file holds at most ${FILE_VALUES} values and ${FILE_BYTES / (1024 * 1024)} MB`;
+
+/** Why a plan gives no file, from the code lists alone; undefined when the export may start. */
+function refusedPlan(q: Query, p: Planned, width: () => RowWidth): string | undefined {
+  const values = p.rows * q.measures.length;
+  if (values > FILE_READ) return `this question reads about ${values} values (${madeOf(q, p)}); ${HOLDS}`;
+  const row = width()(q.measures);
+  // twice: the mean width can be far from what the rows with values take, and rows without any are left out
+  if (p.rows * row <= 2 * FILE_BYTES) return undefined;
+  return `this file would be about ${Math.round((p.rows * row) / (1024 * 1024))} MB (${p.rows} rows of about ${Math.round(row)} bytes); ${HOLDS}`;
+}
+
+/** Whether `asFile` would start on this plan. */
+export function fileFits(q: Query, p: Planned): boolean {
+  return refusedPlan(q, p, () => rowWidth(q, p)) === undefined;
+}
+
 function tooLarge(q: Query, p: Planned): ToolInputError {
-  return inputError(`this file would hold more than ${FILE_VALUES} values, the most a file holds`, `${askFewer(q, p, FILE_VALUES)}${zipHint(q.meta)}`);
+  return inputError(`this file would hold more than ${FILE_VALUES} values, the most a file holds`, fileHint(q, p, rowWidth(q, p)));
+}
+
+function tooMuchRead(q: Query, p: Planned): ToolInputError {
+  return inputError(`this question reads more than ${FILE_READ} values, the most one file reads`, fileHint(q, p, rowWidth(q, p)));
+}
+
+/** The hint of a file that outgrew its size: the suggestion by what the rows written so far took. */
+function measuredHint(q: Query, p: Planned, bytes: number, rows: number): string {
+  const estimated = rowWidth(q, p);
+  const factor = rows > 0 ? bytes / rows / estimated(q.measures) : 1;
+  return fileHint(q, p, (measures) => estimated(measures) * factor);
 }
 
 /** A refusal of what CBS answers while a file is written: asking again can give another answer. */
@@ -79,15 +154,12 @@ const modifiedNow = Effect.fn("cbs.modifiedNow")(function* (q: Query): Effect.fn
   return list.value?.[0]?.Modified;
 });
 
-/**
- * The state of one export. `written` holds the key of every combination handed on, so that none is written twice; it
- * costs one short string per combination read, and no more than MAX_VALUES values are read.
- */
+/** The state of one export. `first` says of a combination whether it was not written yet, so that none is twice. */
 interface Progress {
   q: Query;
   p: Planned;
   split: DimSplit;
-  written: Set<string>;
+  first: (codes: readonly string[]) => boolean;
   read: number;
   /** Data requests made, over all requests of the plan. */
   requests: number;
@@ -97,9 +169,11 @@ interface Progress {
 /** The finished combinations as rows of the file: counted, and never one a second time. */
 function finished(s: Progress, done: readonly [string, Row][]): Row[] {
   const rows: Row[] = [];
-  for (const [key, row] of done) {
-    if (s.written.has(key)) throw refusal(s.q, "CBS sent the values of one row apart");
-    s.written.add(key);
+  const { varying } = s.split;
+  const codes = new Array<string>(varying.length);
+  for (const [, row] of done) {
+    for (let i = 0; i < varying.length; i++) codes[i] = String(row[(varying[i] as Dim).id]);
+    if (!s.first(codes)) throw refusal(s.q, "CBS sent the values of one row apart");
     rows.push(row);
   }
   const kept = dropEmptyRows(s.q, s.split.varying, rows);
@@ -109,9 +183,14 @@ function finished(s: Progress, done: readonly [string, Row][]): Row[] {
   return kept.rows;
 }
 
-/** The first page of one request: v4 ordered by Id, so that the values of one row come together; v3 as a feed. */
+/**
+ * The first page of one request: v4 ordered by Id, so that the values of one row come together; v3 as a feed. Where a
+ * v3 address cuts what one answer may read, a file asks as many rows as it may read, and one more to see that there are
+ * too many.
+ */
 function firstPage(q: Query, url: string): string {
-  return q.meta.backend === "v4" ? `${url}&$orderby=Id` : url.replace("/ODataApi/", "/ODataFeed/");
+  if (q.meta.backend === "v4") return `${url}&$orderby=Id`;
+  return url.replace("/ODataApi/", "/ODataFeed/").replace(/\$top=\d+/, `$top=${Math.floor(FILE_READ / q.measures.length) + 1}`);
 }
 
 /** One request, page by page. The combination a page ends with may go on in the next one: it waits for that. */
@@ -135,7 +214,7 @@ const writeRequest = Effect.fn("cbs.writeRequest")(function* <E, R>(
     url = page["@odata.nextLink"] ?? page["odata.nextLink"];
     // a v3 row holds every measure
     s.read += got.length * (v3 ? s.q.measures.length : 1);
-    if (s.read > MAX_VALUES) return yield* tooManyRead();
+    if (s.read > FILE_READ) return yield* Effect.fail(tooMuchRead(s.q, s.p));
     const done = yield* fromPure(() => {
       waiting = wideRows(s.q, s.split, got, open) ?? waiting;
       if (url === undefined) waiting = undefined;
@@ -163,7 +242,8 @@ const writeRequests = Effect.fn("cbs.writeRequests")(function* <E, R>(
   each: (rows: Row[]) => Effect.Effect<void, E, R>,
 ): Effect.fn.Return<Changed, E | CbsError | ToolInputError, R | Upstream> {
   const split = yield* fromPure(() => splitDims(q, p.cls));
-  const s: Progress = { q, p, split, written: new Set(), read: 0, requests: 0, tally };
+  const first = seenRows(split.varying.map((d) => selCodes(q.sel[d.id] ?? {}, p.cls[d.id] ?? { codes: [], groups: [] })));
+  const s: Progress = { q, p, split, first, read: 0, requests: 0, tally };
   const before = yield* modifiedNow(q);
   for (const url of p.urls) yield* writeRequest(s, url, each);
   if (s.requests > 1 && (yield* modifiedNow(q)) !== before) {
@@ -175,7 +255,7 @@ const writeRequests = Effect.fn("cbs.writeRequests")(function* <E, R>(
 /**
  * Reads the requests of `p` and hands `each` the rows of every page, counting them in `tally`. Nothing is read from or
  * kept in the cache. It waits for a place like `run`, and holds it while it writes. The caller checks the plan first
- * (`assertReadable`). It returns the day CBS last changed the table, where the catalog says it.
+ * (`fileFits`). It returns the day CBS last changed the table, where the catalog says it.
  */
 export const writeTable = Effect.fn("cbs.writeTable")(function* <E, R>(
   q: Query,
@@ -189,12 +269,13 @@ export const writeTable = Effect.fn("cbs.writeTable")(function* <E, R>(
 /** Rows of a file that the answer shows. */
 const SHOWN = 5;
 
-/** The plan of a file. It is answered in no rows or cells, so only what it reads can be too much. */
+/** The plan of a file. It is answered in no rows or cells, so only what it reads and how large it gets can be too much. */
 const planFile = Effect.fn("cbs.planFile")(function* (q: Query): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
   const p = yield* plan(q);
-  yield* fromPure(() => assertReadable(q, p, { suggest: FILE_VALUES })).pipe(
-    Effect.catchTag("ToolInputError", (e) => Effect.fail(new ToolInputError({ message: e.message, hint: `${e.hint} A file holds at most ${FILE_VALUES} values.${zipHint(q.meta)}` }))),
-  );
+  yield* fromPure(() => {
+    const message = refusedPlan(q, p, () => rowWidth(q, p));
+    if (message !== undefined) throw inputError(message, fileHint(q, p, rowWidth(q, p)));
+  });
   return p;
 });
 
@@ -207,9 +288,14 @@ export const exportTable = Effect.fn("cbs.exportTable")(function* (q: Query, not
   const p = yield* planFile(q);
   const split = yield* fromPure(() => splitDims(q, p.cls));
   const date = dayAt(yield* Clock.currentTimeMillis);
-  const file = { source: SOURCE_ID, filename: safeFilename(`cbs-${q.meta.id}-${date}.csv`), licence: "Bron: CBS, CC BY 4.0" };
-  const columns = csvColumns(q, split.varying);
   const tally: Tally = { rows: 0, empty: 0 };
+  const file = {
+    source: SOURCE_ID,
+    filename: safeFilename(`cbs-${q.meta.id}-${date}.csv`),
+    licence: "Bron: CBS, CC BY 4.0",
+    tooLargeHint: (bytes: number) => measuredHint(q, p, bytes, tally.rows),
+  };
+  const columns = csvColumns(q, split.varying);
   const shown: Row[] = [];
   let changed: Changed = {};
   function answer(): Result {

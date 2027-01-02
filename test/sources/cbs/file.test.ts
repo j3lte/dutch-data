@@ -12,15 +12,14 @@ import { source } from "../../../src/sources/cbs/index.ts";
 import { BOM } from "../../../src/lib/csv-write.ts";
 import type { FakeCode, FakeDim, FakeTable } from "../../fixtures/cbs/fake.ts";
 import { TABLES as WITHIN_TABLES } from "../../fixtures/cbs/within-years.ts";
-import { json, runTest, world, type Route, type TestOptions, type TestServices } from "../../support/effect.ts";
-import { testFolder, type TestFolder } from "../../support/held-files.ts";
-import { app, INIT, messages, post, session } from "../../support/http-app.ts";
+import { json, runTest, world, type Route, type TestOptions } from "../../support/effect.ts";
+import { onServer } from "../../support/file-server.ts";
 import { keepingDownloads } from "../../support/keeping-downloads.ts";
 import { latch, until } from "../../support/latch.ts";
 import { pagedCbs } from "../../support/paged-cbs.ts";
 
 const QUERY = source.tools.find((t) => t.name === "cbs_query") as ToolDef;
-const ASK = "If the user wants every row as a file, ask it again with asFile: true (a file holds at most 100000 values).";
+const ASK = "If the user wants every row as a file, ask it again with asFile: true (a file holds at most 500000 values).";
 const LONG = 30_000;
 
 function codes(n: number, code: (i: number) => string): FakeCode[] {
@@ -176,23 +175,24 @@ describe("refusals before any data request", () => {
     ["a Dutch v4 table has CBS's zip", "v4", true],
     ["a v3 table has none", "v3", false],
   ] as const)("a question that reads far more than a file holds: %s", async (_name, backend, zip) => {
-    const a = await query({ ...ALL, table: "HUGE" }, [table("HUGE", 20_000, 11, { backend })]);
+    const a = await query({ ...ALL, table: "HUGE" }, [table("HUGE", 20_000, 51, { backend })]);
     const text = refused(a);
-    expect(text).toContain("this question reads about 220000 values");
-    expect(text).toContain("A file holds at most 100000 values.");
+    expect(text).toContain("this question reads about 1020000 values");
+    expect(text).toContain("a file holds at most 500000 values and 12 MB");
     expect(text.includes("https://datasets.cbs.nl/CSV/CBS/nl/HUGE (it can be hundreds of megabytes)")).toBe(zip);
   });
 
   test("an estimate above what a file holds passes when fewer values are there", async () => {
-    // 132 000 by the code lists, 2 000 in the table
-    const t = table("GAPS", 12_000, 11, { value: (o) => (Number(o.RegioS?.slice(2)) <= 2_000 && o.Perioden === "2015JJ00" ? 1 : null) });
+    // 660 000 by the code lists, 10 000 in the table
+    const measures = Array.from({ length: 5 }, (_, i) => ({ id: `M${i}`, title: `Maat ${i}` }));
+    const t = table("GAPS", 12_000, 11, { measures, value: (o) => (Number(o.RegioS?.slice(2)) <= 2_000 && o.Perioden === "2015JJ00" ? 1 : null) });
     expect(answer(await query({ ...ALL, table: "GAPS" }, [t])).rijenTotaal).toBe(2_000);
   }, LONG);
 });
 
 // ---------- the advice of a refusal ----------
 
-/** 400 gemeenten and 31 years: a few measures more or less decide what is read at all and what fits a file. */
+/** 400 gemeenten and 31 years: the number of measures decides what is read at all and what fits a file. */
 function core(measures: number): FakeTable {
   return table("CORE", 400, 31, { measures: Array.from({ length: measures }, (_, i) => ({ id: `M${i}`, title: `Maat ${i}` })), value: () => 1 });
 }
@@ -201,8 +201,8 @@ const PERIODS = /at most (\d+) of the 31 Perioden/;
 
 describe("the advice of a refusal fits a file", () => {
   test.each([
-    ["on the estimate", 20, "this question reads about 248000 values"],
-    ["on the values that are there", 10, "this file would hold more than 100000 values"],
+    ["on the estimate", 90, "this question reads about 1116000 values"],
+    ["on the values that are there", 45, "this file would hold more than 500000 values"],
   ])("%s", async (_name, measures, refusal) => {
     const input = { table: "CORE", filters: { RegioS: "*" }, period: "*", asFile: true };
     const first = await query(input, [core(measures)]);
@@ -210,7 +210,7 @@ describe("the advice of a refusal fits a file", () => {
     expect(first.files).toEqual([]);
     expect(first.outcome.text).toContain(refusal);
     const named = Number(PERIODS.exec(first.outcome.text)?.[1]);
-    expect(named).toBe(Math.floor(100_000 / (400 * measures)));
+    expect(named).toBe(Math.floor(500_000 / (400 * measures)));
     const second = await query({ ...input, period: `laatste:${named}` }, [core(measures)]);
     expect(answer(second).rijenTotaal).toBe(400 * named);
   }, LONG);
@@ -257,45 +257,6 @@ describe("the refusals on rows and on cells name asFile", () => {
 });
 
 // ---------- on the server, with real files ----------
-
-const ENV = { PUBLIC_URL: "https://mcp.example.org/dutch-data", RATE_LIMIT_PER_MIN: "0" };
-
-async function onServer(o: TestOptions & { route: Route }, body: (server: Server, folder: TestFolder) => Effect.Effect<void, never, TestServices>): Promise<void> {
-  const folder = testFolder();
-  try {
-    await runTest(
-      Effect.flatMap(serverWith(folder), (server) => body(server, folder)),
-      { ...o, env: ENV },
-    );
-    expect(folder.allClosed()).toBe(true);
-    expect(folder.left()).toEqual([]);
-  } finally {
-    folder.remove();
-  }
-}
-
-function serverWith(folder: TestFolder) {
-  return Effect.gen(function* () {
-    const { send } = yield* app([source], [], "info", { dir: folder.dir, fs: folder.fs });
-    const headers = yield* session(send, INIT.params.protocolVersion);
-    let id = 10;
-    const call = (args: Record<string, unknown>) =>
-      Effect.gen(function* () {
-        const body = { jsonrpc: "2.0", id: id++, method: "tools/call", params: { name: "cbs_query", arguments: args } };
-        const result = (yield* messages(yield* send(post(body, headers))))[0]?.result;
-        return { text: (result?.content as Array<{ text: string }>)[0]?.text ?? "", isError: result?.isError === true };
-      });
-    const download = (text: string) =>
-      Effect.gen(function* () {
-        const path = /https:\/\/mcp\.example\.org\/dutch-data(\/download\/[A-Za-z0-9_-]{43})/.exec(text)?.[1];
-        const res = yield* send(new Request(`http://localhost${path}`));
-        return { headers: res.headers, body: new TextDecoder("utf-8", { ignoreBOM: true }).decode(yield* Effect.promise(() => res.arrayBuffer())) };
-      });
-    return { call, download };
-  });
-}
-
-type Server = Effect.Success<ReturnType<typeof serverWith>>;
 
 describe("on a server with links", () => {
   test("the link gives the CSV of the whole table", () =>

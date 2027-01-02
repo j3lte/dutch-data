@@ -7,7 +7,7 @@ import { Effect, Fiber } from "effect";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import type { ToolServices } from "../../../src/core/tool.ts";
 import { inTurn, NO_WAIT } from "../../../src/core/value-limit.ts";
-import { FILE_VALUES, PAGE, writeTable, type Tally } from "../../../src/sources/cbs/export.ts";
+import { FILE_READ, FILE_VALUES, PAGE, writeTable, type Tally } from "../../../src/sources/cbs/export.ts";
 import { buildQuery, plan, planWithin, run, type Planned } from "../../../src/sources/cbs/query.ts";
 import type { Query, Row } from "../../../src/sources/cbs/types.ts";
 import type { FakeCode, FakeDim, FakeMeasure, FakeTable, Obs } from "../../fixtures/cbs/fake.ts";
@@ -278,8 +278,8 @@ describe("limits", () => {
   const all = (n: number) => gemeenten(n).map((c) => c.id).join(",");
 
   test("more written values than a file holds, over all requests together", async () => {
-    // 10 measures x 10 001 rows is one row more than a file holds, in several requests that each stay under it
-    serve(table("T", "v4", 10_001, 1, 10, () => 1));
+    // 50 measures x 10 001 rows is one row more than a file holds, in several requests that each stay under it
+    serve(table("T", "v4", 10_001, 1, 50, () => 1));
     const [q, p] = await query("T", { RegioS: all(10_001), Perioden: "*" });
     expect(p.urls.length).toBeGreaterThan(1);
     const rows: number[] = [];
@@ -287,35 +287,37 @@ describe("limits", () => {
     expect(e).toBeInstanceOf(ToolInputError);
     expect((e as ToolInputError).message).toBe(`this file would hold more than ${FILE_VALUES} values, the most a file holds`);
     expect((e as ToolInputError).hint).toContain("https://datasets.cbs.nl/CSV/CBS/nl/T");
-    expect(rows.reduce((a, b) => a + b, 0) * 10).toBeLessThanOrEqual(FILE_VALUES);
+    expect(rows.reduce((a, b) => a + b, 0) * 50).toBeLessThanOrEqual(FILE_VALUES);
   }, LONG);
 
   test("exactly as many values as a file holds", async () => {
-    serve(table("T", "v4", 10_000, 1, 10, () => 1));
+    serve(table("T", "v3", 12_500, 1, 40, () => 1));
     const [q, p] = await query("T");
-    expect((await go(write(q, p))).tally.rows).toBe(10_000);
+    expect((await go(write(q, p))).tally.rows * 40).toBe(FILE_VALUES);
   }, LONG);
 
   test("one value more than a file holds", async () => {
-    serve(table("T", "v4", FILE_VALUES + 1, 1, 1, () => 1));
+    serve(table("T", "v3", (FILE_VALUES + 1) / 3, 1, 3, () => 1));
     const [q, p] = await query("T");
     expect(((await failure(write(q, p))) as ToolInputError).message).toBe(`this file would hold more than ${FILE_VALUES} values, the most a file holds`);
   }, LONG);
 
-  test("more values read than one answer may, though no row is written", async () => {
-    serve(table("T", "v4", 20_001, 1, 10, () => null));
-    const [q, p] = await query("T");
+  test("more values read than a file may, though no row is written", async () => {
+    serve(table("T", "v3", 25_001, 1, 40, () => null));
+    const [q, p] = await query("T", { RegioS: "*", Perioden: "*" });
     const e = await failure(write(q, p));
-    expect((e as ToolInputError).message).toContain("reads more than 200000 values");
+    expect((e as ToolInputError).message).toBe(`this question reads more than ${FILE_READ} values, the most one file reads`);
+    expect((e as ToolInputError).hint).toContain("Ask for less, for example at most");
   }, LONG);
 
   test("a v3 table that its address cuts ends in an error", async () => {
-    // 41 measures: the address asks at most 4 879 rows, and the table has more than its code lists promise here
-    serve(table("T", "v3", 5_000, 1, 41, () => null));
+    // 41 measures: the address asks at most 24 391 rows, and the table has more than that
+    serve(table("T", "v3", 25_000, 1, 41, () => null));
     const [q, p] = await query("T");
     expect(p.urls[0]).toContain("$top=");
     const e = await failure(write(q, p));
-    expect((e as ToolInputError).message).toContain("reads more than 200000 values");
+    expect((e as ToolInputError).message).toContain(`reads more than ${FILE_READ} values`);
+    expect(dataCalls()[0]?.url).toContain("$top=24391");
   }, LONG);
 });
 

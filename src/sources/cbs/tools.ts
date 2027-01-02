@@ -10,13 +10,13 @@ import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { migration, migrationByCountry, origin, population, pyramid } from "./demography.ts";
 import { AGGREGATE_TO, aggregateQuery, aggregateTarget, aggregator, classificationRequests, type AggregateTo, type AggSpec } from "./aggregate.ts";
 import { checkSortBy, compareFilter, compareMeasure, runCompare } from "./compare.ts";
-import { FILE_VALUES, exportTable } from "./export.ts";
+import { FILE_VALUES, exportTable, fileFits } from "./export.ts";
 import { codes, methodology, rawQuery, searchTables, tableInfo } from "./explore.ts";
 import { getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { V3_DERDEN } from "./http.ts";
 import { neighbourhood } from "./neighbourhood.ts";
 import { rateQuery, rateTarget } from "./rates.ts";
-import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
+import { buildQuery, MAX_ROWS, plan, planWithin, run, type Planned } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
 import { addNote } from "./util.ts";
 import { isGeo, isTime } from "./select.ts";
@@ -275,7 +275,8 @@ const fileResult = Effect.fn("cbs.fileResult")(function* (input: QueryInput, f: 
 const plainResult = Effect.fn("cbs.plainResult")(function* (input: QueryInput, q: Query) {
   // asFile is named only where asking for it would be taken
   const asFile = (yield* Downloads).mode === "link" && !input.top && ownTable(q.meta);
-  const shape = { extra: trendColumns, ...(asFile ? { sentence: ASK_FILE } : {}) };
+  const sentence = (p: Planned) => (fileFits(q, p) ? ASK_FILE : undefined);
+  const shape = { extra: trendColumns, ...(asFile ? { sentence } : {}) };
   return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows, shape))));
 });
 

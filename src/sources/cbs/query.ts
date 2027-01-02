@@ -115,10 +115,11 @@ export interface Shape {
    * fold each request's rows on their own. What is read in all may then be up to MAX_READ.
    */
   together?: string;
-  /** A sentence that the refusals on rows and on cells add to their hint. */
-  sentence?: string | undefined;
-  /** The most values a suggestion of a refusal may read, where that is less than what is refused. */
-  suggest?: number;
+  /**
+   * A sentence that the refusals on values, rows and cells add to their hint, asked only when a plan is refused. Where
+   * it gives none, the refusals on rows and cells name the StatLine page.
+   */
+  sentence?: (p: Planned) => string | undefined;
 }
 
 /** A factor of the size of a question: the measures, or the selected codes of one dimension. */
@@ -185,7 +186,7 @@ function askLess(q: Query, p: Planned, shape: Shape, maxRows = MAX_ROWS_CEILING)
   function passes(counts: readonly number[]): boolean {
     const [x, y] = resized(q, p, factors, counts);
     const rows = rowsOf(x, y);
-    return readable(x, y, together, shape.suggest) && rows <= MAX_ROWS_CEILING && rows * countedColumns(x, y, shape) <= MAX_CELLS;
+    return readable(x, y, together) && rows <= MAX_ROWS_CEILING && rows * countedColumns(x, y, shape) <= MAX_CELLS;
   }
   function raise(counts: readonly number[]): string {
     const rows = rowsOf(...resized(q, p, factors, counts));
@@ -198,13 +199,23 @@ function askLess(q: Query, p: Planned, shape: Shape, maxRows = MAX_ROWS_CEILING)
  * Whether a resized plan reads few enough values. Folding per request, the largest request is estimated as the values
  * over the most codes a request can be split on.
  */
-function readable(q: Query, p: Plan, together: string | undefined, most = Number.POSITIVE_INFINITY): boolean {
+function readable(q: Query, p: Plan, together: string | undefined): boolean {
   const values = valuesRead(q, p);
-  if (values > most) return false;
   if (!together) return values <= MAX_VALUES;
   let codes = 1;
   for (const d of q.meta.dims) if (d.id !== together && splittable(q.sel[d.id], d)) codes = Math.max(codes, p.counts[d.id] ?? 1);
   return values <= MAX_READ && values / codes <= MAX_VALUES;
+}
+
+/** What the values of a question are made of: "400 RegioS x 31 Perioden x 1 measure". */
+export function madeOf(q: Query, p: Plan): string {
+  const of: string[] = [];
+  for (const d of q.meta.dims) {
+    const n = p.counts[d.id] ?? 1;
+    if (n > 1) of.push(`${n} ${d.id}`);
+  }
+  of.push(`${q.measures.length} ${q.measures.length === 1 ? "measure" : "measures"}`);
+  return of.join(" x ");
 }
 
 /** Refuses a plan that reads more values than one answer may (see MAX_VALUES and, folding per request, MAX_READ). */
@@ -213,22 +224,21 @@ export function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?
   const max = shape.together ? MAX_READ : MAX_VALUES;
   const part = p.part ?? 0;
   if (values <= max && part <= MAX_VALUES) return;
-  const of: string[] = [];
-  for (const d of q.meta.dims) {
-    const n = p.counts[d.id] ?? 1;
-    if (n > 1) of.push(`${n} ${d.id}`);
-  }
-  of.push(`${q.measures.length} ${q.measures.length === 1 ? "measure" : "measures"}`);
-  const hint = askLess(q, p, shape, maxRows);
+  const own = shape.sentence?.(p);
+  const hint = askLess(q, p, shape, maxRows) + (own ? ` ${own}` : "");
   // the factors multiply to the values of the whole question, so they are named only with that number
-  assertValues(values, of.join(" x "), hint, part === values ? MAX_VALUES : max);
+  assertValues(values, madeOf(q, p), hint, part === values ? MAX_VALUES : max);
   // what is left is one request of several that is too large
   throw inputError(`one request of this question reads about ${part} values; one answer reads at most ${MAX_VALUES}`, hint);
 }
 
-/** What to ask instead, so that at most `most` values are read. */
-export function askFewer(q: Query, p: Planned, most: number): string {
-  return askLess(q, p, { suggest: most });
+/**
+ * What to ask instead, where the caller says what passes: a question with fewer codes or measures, and its plan with
+ * the rows that are left. `passes` holds for any smaller question when it holds for one.
+ */
+export function askFewer(q: Query, p: Planned, passes: (q: Query, p: Plan) => boolean): string {
+  const factors = factorsOf(q, p, []);
+  return fitting(factors, (counts) => passes(...resized(q, p, factors, counts)));
 }
 
 /** The hint of the maxRows refusal: above the highest maxRows, raising it is no way out. */
@@ -248,11 +258,13 @@ function statlineSentence(bron: string): string | undefined {
 function assertWithin(q: Query, p: Planned, maxRows: number, shape: Shape): void {
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
-  const sentence = shape.sentence ?? statlineSentence(q.meta.bron);
-  const more = sentence ? ` ${sentence}` : "";
-  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows) + more);
+  const more = (): string => {
+    const sentence = shape.sentence?.(p) ?? statlineSentence(q.meta.bron);
+    return sentence ? ` ${sentence}` : "";
+  };
+  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows) + more());
   const columns = countedColumns(q, p, shape);
-  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows) + more);
+  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows) + more());
 }
 
 /**
