@@ -53,11 +53,11 @@ function thrown(f: () => unknown): ToolInputError {
 
 describe("source rows of every shape", () => {
   test.each([
-    ["every buurt, one complete year", { prefix: "BU" }, 1, 14_500],
-    ["every buurt, 6 separate months", { prefix: "BU" }, 6, 87_000],
-    ["every wijk, year to date against last year", { prefix: "WK" }, 24, 79_200],
-    ["every wijk, 36 months", { prefix: "WK" }, 36, 118_800],
-    ["every wijk, complete years 2012..2025", { prefix: "WK" }, 14, 46_200],
+    ["every buurt, one complete year", { prefix: "BU" }, 1, 15_000],
+    ["every buurt, 6 separate months", { prefix: "BU" }, 6, 90_000],
+    ["every wijk, year to date against last year", { prefix: "WK" }, 24, 84_000],
+    ["every wijk, 28 months", { prefix: "WK" }, 28, 98_000],
+    ["every wijk, complete years 2012..2025", { prefix: "WK" }, 14, 49_000],
     ["every gemeente, every month since 2012", { prefix: "GM" }, 179, 80_550],
     ["every woonplaats, 3 years", { prefix: "WP" }, 36, 93_600],
     ["buurten of Amsterdam, every month since 2012", { prefix: "BU0363" }, 177, 97_350],
@@ -71,23 +71,23 @@ describe("source rows of every shape", () => {
   });
 
   test.each([
-    ["every buurt over 9 months", { prefix: "BU" }, 9],
-    ["every wijk over 37 months", { prefix: "WK" }, 37],
-    ["every woonplaats over 47 months", { prefix: "WP" }, 47],
+    ["every buurt over 7 months", { prefix: "BU" }, 7],
+    ["every wijk over 29 months", { prefix: "WK" }, 29],
+    ["every woonplaats over 39 months", { prefix: "WP" }, 39],
   ])("%s is refused", (_name, q, keys) => {
     expect(() => checkFeedBudget(estimateRows(q, keys, null))).toThrow(`more than ${MAX_ROWS}`);
   });
 
   test("categories multiply the rows", () => {
-    expect(estimateRows({ prefix: "WK" }, 2, cats(7))).toBe(3_300 * 2 * 7);
+    expect(estimateRows({ prefix: "WK" }, 2, cats(7))).toBe(3_500 * 2 * 7);
     expect(useFeed({ prefix: "WK" }, 1, cats(4))).toBe(true);
     expect(useFeed({ prefix: "WK0363" }, 1, null)).toBe(false);
   });
 
-  test("the limit is 120 000 rows, both sides", () => {
-    expect(MAX_ROWS).toBe(120_000);
-    expect(() => checkFeedBudget(120_000)).not.toThrow();
-    expect(() => checkFeedBudget(120_001)).toThrow("reads about 120001 rows");
+  test("the limit is 100 000 rows, both sides", () => {
+    expect(MAX_ROWS).toBe(100_000);
+    expect(() => checkFeedBudget(100_000)).not.toThrow();
+    expect(() => checkFeedBudget(100_001)).toThrow("reads about 100001 rows");
   });
 });
 
@@ -131,15 +131,15 @@ const base = { ds: "misdrijven" as const };
 describe("refusals name numbers that pass", () => {
   test("too many source rows: months, regions and categories", () => {
     const e = refusedWithNumbers({ q: { ...base, geos: geos(181) }, groups: months(24), cats: cats(59) });
-    expect(e.hint).toContain("at most 11 of the 24 months");
-    expect(e.hint).toContain("at most 84 of the 181 regions");
-    expect(e.hint).toContain("at most 27 of the 59 categories");
+    expect(e.hint).toContain("at most 9 of the 24 months");
+    expect(e.hint).toContain("at most 70 of the 181 regions");
+    expect(e.hint).toContain("at most 23 of the 59 categories");
     expect(e.hint).toContain("complete year");
   });
 
   test("years are named as years, with room for the longest ones", () => {
     const e = refusedWithNumbers({ q: { ...base, prefix: "WK" }, groups: years(1, 1, 12, 12, 12, 11), cats: null });
-    expect(e.hint).toContain("at most 3 of the 6 years");
+    expect(e.hint).toContain("at most 2 of the 6 years");
   });
 
   test("what the caller of a tool cannot choose is left out", () => {
@@ -153,7 +153,7 @@ describe("refusals name numbers that pass", () => {
 
   test("when no single factor is enough, one combination is named", () => {
     const e = thrown(() => check({ q: { ...base, prefix: "BU" }, groups: months(24), cats: cats(59) }));
-    expect(e.hint).toContain("1 of the 24 months with at most 8 of the 59 categories");
+    expect(e.hint).toContain("1 of the 24 months with at most 6 of the 59 categories");
   });
 
   test("cells of a data table: rows x (5 + topics + rate columns), both sides", () => {
@@ -168,7 +168,10 @@ describe("refusals name numbers that pass", () => {
   });
 
   test("more rows than maxRows can ever allow: numbers instead of 'raise maxRows'", () => {
-    const e = refusedWithNumbers({ q: { ...base, geos: geos(181), maxRows: 100_000, one: true }, groups: months(10), cats: cats(59) });
+    // one more period that shares its month with another: 96 111 source rows make 106 790 rows of the answer
+    const nine = months(9);
+    const groups = new Map([...nine, ["2030", [...nine.values()][0] as string[]]]);
+    const e = refusedWithNumbers({ q: { ...base, geos: geos(181), maxRows: 100_000, one: true }, groups, cats: cats(59) });
     expect(e.message).toBe("this selection gives up to 106790 rows (more than maxRows 100000)");
     expect(e.hint).not.toContain("raise maxRows");
   });
@@ -185,10 +188,10 @@ describe("refusals name numbers that pass", () => {
 
   test("through a tool: no data request, and the suggested call is accepted", async () => {
     const e = await inputError("politie_ranking", { level: "buurt", period: "laatste:12" });
-    expect(e.message).toBe("this selection reads about 174000 rows from the source (more than 120000)");
-    expect(e.hint).toContain("at most 8 of the 12 months");
+    expect(e.message).toBe("this selection reads about 180000 rows from the source (more than 100000)");
+    expect(e.hint).toContain("at most 6 of the 12 months");
     expect(dataCalls()).toEqual([]);
-    await call("politie_ranking", { level: "buurt", period: "laatste:8" });
+    await call("politie_ranking", { level: "buurt", period: "laatste:6" });
     expect(dataCalls().length).toBeGreaterThan(0);
   });
 });
@@ -209,7 +212,7 @@ describe("two periods compared", () => {
     const labels = [...groups.keys()];
     const compared = [new Set(labels.slice(0, 3)), new Set(labels.slice(3))];
     const e = thrown(() => check({ q: { ...base, prefix: "WK", compared }, groups, cats: null }));
-    // one year in each period is 24 month keys (79 200 rows), two are 48
+    // one year in each period is 24 month keys (84 000 rows), two are 48
     expect(e.hint).toStartWith("Ask for less, for example at most 1 of the 3 years in each of the two periods.");
   });
 });
@@ -237,13 +240,13 @@ describe("more rows than estimated", () => {
       const link = `${u.origin}${u.pathname}?$skip=${next}`;
       return new Response(`{"value":${page},"odata.nextLink":"${link}"}`, { headers: { "content-type": "application/json" } });
     });
-    // six months of every buurt name 87 000 rows: one request may bring all one answer reads
+    // six months of every buurt name 90 000 rows: one request may bring all one answer reads
     const input = { level: "buurt", period: "2025-01..2025-06" };
     const e = await inputError("politie_ranking", input);
-    expect(e.message).toBe("this selection reads more than 120000 rows from the source, the most one answer reads");
+    expect(e.message).toBe("this selection reads more than 100000 rows from the source, the most one answer reads");
     expect(e.hint).toContain("fewer");
-    // 13 pages pass 120 000 rows
-    expect(dataCalls().length).toBe(13);
+    // 11 pages pass 100 000 rows
+    expect(dataCalls().length).toBe(11);
     useRoute(ok);
     await call("politie_ranking", input);
     expect(dataCalls().length).toBeGreaterThan(0);
@@ -261,8 +264,8 @@ describe("what one request may bring", () => {
   test.each([
     // one region of one year names one row: 10 000 rows are what any request may bring
     ["a small selection", { geos: geos(1) }, 10_000],
-    // every buurt of one year names 14 500 rows
-    ["a large one: four times its estimate", { prefix: "BU" }, 58_000],
+    // every buurt of one year names 15 000 rows
+    ["a large one: four times its estimate", { prefix: "BU" }, 60_000],
   ] as const)("%s, both sides", async (_name, where, most) => {
     const spec: QuerySpec = { ds: "misdrijven", periode: "2025", ...where };
     serveRows(most + 1);
@@ -324,7 +327,7 @@ describe("large reads wait for a place", () => {
   }
 
   test("a large politie read waits and says that it is busy; no data was asked", async () => {
-    // every buurt of one year: 14 500 rows count as 36 250 values
+    // every buurt of one year: 15 000 rows count as 37 500 values
     const r = await h.session.run(drive(run({ dataset: "misdrijven", level: "buurt", period: "2025", top: 5, minBase: 0 }, "politie_ranking")));
     expect(r).toMatchObject({ _tag: "Failure", failure: { _tag: "UpstreamError", reason: "overloaded" } });
     expect(dataCalls()).toEqual([]);

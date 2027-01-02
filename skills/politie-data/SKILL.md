@@ -82,8 +82,8 @@ Connect the server:
   its counts are known.
 - `maxRows` (data tools, trend, year-to-date; default 2 500): regions × categories × periods above it are refused
   before fetching. Narrow (one category instead of `alle`, fewer months) or raise it.
-- One answer reads at most 120,000 source rows (areas × months or years × categories): every buurt over at most 8
-  separate months, every wijk over 36, every woonplaats over 46. A complete year, or `within` a gemeente, reads far
+- One answer reads at most 100,000 source rows (areas × months or years × categories): every buurt over at most 6
+  separate months, every wijk over 28, every woonplaats over 38. A complete year, or `within` a gemeente, reads far
   less. A refusal names numbers that fit. A large question may wait for its turn and can answer "busy": then try
   again.
 - `category`: name fragment (`woning`, `fiets`, `verward`), code (`1.1.1`, `E33`), code prefix (`1.4` = every violence

@@ -796,7 +796,7 @@ describe("straight to the feed", () => {
     expect(feedData().length).toBeGreaterThan(0);
   });
 
-  test("a nationwide wijk query over several months (3 300 × 4 months) goes to the feed too", async () => {
+  test("a nationwide wijk query over several months (3 500 × 4 months) goes to the feed too", async () => {
     await call("politie_ranking", { level: "wijk", period: "laatste:4" });
     expect(apiData()).toEqual([]);
     expect(feedData().length).toBeGreaterThan(0);
@@ -879,8 +879,8 @@ describe("request URL length", () => {
 
 describe("row budget", () => {
   test.each([
-    ["exactly MAX_ROWS passes", 120_000, true],
-    ["one over is refused", 120_001, false],
+    ["exactly MAX_ROWS passes", 100_000, true],
+    ["one over is refused", 100_001, false],
     ["exactly the ODataApi cap (10 000) passes", 10_000, true],
     ["10 001 passes too (the feed carries it)", 10_001, true],
   ])("%s", (_n, est, ok) => {
@@ -890,11 +890,11 @@ describe("row budget", () => {
   });
   test("estimateRows: every shape is areas × periods × categories", () => {
     const q = { ds: "misdrijven" as const, prefix: "BU" };
-    expect(estimateRows(q, 11, null)).toBe(14_500 * 11);
-    expect(estimateRows(q, 1, null)).toBe(14_500);
+    expect(estimateRows(q, 11, null)).toBe(15_000 * 11);
+    expect(estimateRows(q, 1, null)).toBe(15_000);
     expect(estimateRows({ ...q, geos: [{ code: "BU1", naam: "", kind: "BU" }] }, 11, null)).toBe(11);
     expect(estimateRows({ ...q, prefix: "BU0363" }, 11, null)).toBe(550 * 11);
-    expect(estimateRows({ ...q, prefix: "WK" }, 11, null)).toBe(3_300 * 11);
+    expect(estimateRows({ ...q, prefix: "WK" }, 11, null)).toBe(3_500 * 11);
     expect(MAX_ROWS).toBeGreaterThan(CAP);
   });
 });

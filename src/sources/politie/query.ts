@@ -195,17 +195,20 @@ function selectTopics(all: Prop[], q: QuerySpec): Prop[] {
 /**
  * Source rows above which a query is refused. The ODataApi answers up to CAP (10 000) rows; above that the ODataFeed
  * pages by 10 000 rows in about 0.8 s a page (measured 2026-12-19: 47022NED, buurten, one topic 0.75 s, every topic
- * 0.8 s, 1.0-1.4 MB a page), so 120 000 rows are 12 pages, about 12 s of download: far inside the 180 s deadline, with
- * room for slow days, retries and the fold. A nationwide buurt query over 9 months is 130 000 rows and is refused.
+ * 0.8 s, 1.0-1.4 MB a page), so 100 000 rows are 10 pages, about 10 s of download: far inside the 180 s deadline, with
+ * room for slow days, retries and the fold. A nationwide buurt query over 7 months is 105 000 rows and is refused.
  */
-export const MAX_ROWS = 120_000;
+export const MAX_ROWS = 100_000;
 /** The most a tool's `maxRows` can be raised to. */
 export const MAX_ROWS_CEILING = 100_000;
 /** A police row costs what two to three CBS values cost: how a read counts against the places for large reads. */
 const VALUES_PER_ROW = 2.5;
 
-/** Areas of a whole level (2026 indeling); any other level has at most OTHER_AREAS. */
-const LEVEL_AREAS: Readonly<Record<string, number>> = { BU: 14_500, WK: 3_300, WP: 2_600 };
+/**
+ * Areas of a whole level; any other level has at most OTHER_AREAS. Measured on 47022NED in January 2027: 3 444 wijken
+ * and 14 821 buurten, rounded up.
+ */
+const LEVEL_AREAS: Readonly<Record<string, number>> = { BU: 15_000, WK: 3_500, WP: 2_600 };
 /** Areas of one level inside one gemeente (`BU0363`), at most. */
 const GEMEENTE_AREAS: Readonly<Record<string, number>> = { BU: 550, WK: 130 };
 const OTHER_AREAS = 450;
