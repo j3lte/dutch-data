@@ -10,7 +10,9 @@ import { dataSources } from "./docs/pages.ts";
 
 const root = join(import.meta.dirname, "..");
 
-const ASSETS = ["banner", "evals", "http-request", "overview", "release", "tool-call"];
+// Only the pictures that a page in the package shows. The banner and the overview are in the README, which loads them
+// from GitHub; the one of the evals is in evals/README.md, which does not ship. `files` in package.json leaves them out.
+const ASSETS = ["http-request", "release", "tool-call"];
 
 // the docs for people ship too: an installed package is often what an agent reads. The pages follow the registry.
 const DOCS: readonly string[] = [

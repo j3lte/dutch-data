@@ -313,24 +313,33 @@ function v3Route(t: FakeTable, host: string, api: string, entity: string, url: U
       for (const m of t.measures) row[m.id] = value({ ...o, Measure: m.id });
       rows.push(pick(row, p.get("$select")));
     }
-    const top = p.get("$top");
-    if (top) rows.splice(Number(top));
+    // as CBS: $skip first, then at most $top rows, and a feed pages those with a next link
+    const skip = Number(p.get("$skip") ?? 0);
+    const top = p.has("$top") ? Number(p.get("$top")) : undefined;
+    const wanted = rows.slice(skip, top === undefined ? undefined : skip + top);
     const cap = t.capAt ?? 10_000;
-    if (api === "ODataApi" && rows.length > cap)
+    if (api === "ODataApi" && wanted.length > cap)
       return new Response(JSON.stringify({ "odata.error": { code: "", message: { lang: "en-US", value: `The response exceeds the limit; select less than ${cap === 10_000 ? "10000" : cap} records … less than 10000 records` } } }), { status: 500 });
     if (api === "ODataFeed") {
-      const skip = Number(p.get("$skip") ?? 0);
-      const page = rows.slice(skip, skip + cap);
-      const next = skip + cap < rows.length ? (() => {
+      const next = wanted.length > cap ? (() => {
         const u = new URL(url);
         u.searchParams.set("$skip", String(skip + cap));
+        if (top !== undefined) u.searchParams.set("$top", String(top - cap));
         return u.toString();
       })() : undefined;
-      return json({ value: page, ...(next ? { "odata.nextLink": next } : {}) });
+      return json({ value: wanted.slice(0, cap), ...(next ? { "odata.nextLink": next } : {}) });
     }
-    return json({ value: rows });
+    return json({ value: wanted });
   }
   return new Response(`no fake v3 entity ${entity} on ${host}`, { status: 404 });
+}
+
+const ONE_TABLE = /^Identifier eq '((?:[^']|'')*)'$/;
+
+/** The tables a catalog request lists: all of them, or the one of an `Identifier eq` filter. */
+function asked(tables: FakeTable[], url: URL): FakeTable[] {
+  const id = ONE_TABLE.exec(url.searchParams.get("$filter") ?? "")?.[1]?.replaceAll("''", "'");
+  return id === undefined ? tables : tables.filter((t) => t.id === id);
 }
 
 /** Route function for mockFetch serving the given tables. */
@@ -339,13 +348,13 @@ export function fakeCbs(tables: FakeTable[]): (url: URL) => Response | undefined
   return (url: URL) => {
     const path = decodeURIComponent(url.pathname);
     if (url.hostname === V3 && path === "/ODataCatalog/Tables")
-      return json({ value: tables.filter((t) => t.backend !== "derden").map(v3CatalogRow) });
-    if (url.hostname === DERDEN && path === "/ODataCatalog/Tables") return json({ value: tables.filter((t) => t.backend === "derden").map(v3CatalogRow) });
+      return json({ value: asked(tables, url).filter((t) => t.backend !== "derden").map(v3CatalogRow) });
+    if (url.hostname === DERDEN && path === "/ODataCatalog/Tables") return json({ value: asked(tables, url).filter((t) => t.backend === "derden").map(v3CatalogRow) });
     if (url.hostname === V4 && path === "/odata/v1/CBS/Datasets") {
       const filter = url.searchParams.get("$filter") ?? "";
       const words = [...filter.matchAll(/contains\(tolower\(Description\),'([^']*)'\)/g)].map((m) => m[1] as string);
       const active = filter.includes("Status eq 'Regulier'");
-      const listed = tables.filter((t) => (t.backend === "v4" || t.backend === "lag") && (!active || (t.status ?? "Regulier") === "Regulier"));
+      const listed = asked(tables, url).filter((t) => (t.backend === "v4" || t.backend === "lag") && (!active || (t.status ?? "Regulier") === "Regulier"));
       const hits = words.length ? listed.filter((t) => words.every((w) => (t.description ?? "").toLowerCase().includes(w))) : listed;
       return json({
         value: hits.map((t) => ({

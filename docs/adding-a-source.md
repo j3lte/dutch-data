@@ -260,6 +260,21 @@ return { ...summary, volledig_document: wholeDocument(offer, document, { parts: 
 - The source must answer 200, uncompressed (the server asks for `accept-encoding: identity`), with a `content-length`
   or chunked: anything else could hide a cut-off document.
 
+### Offer a table as a file
+
+A table that a tool makes itself has no URL at the source. `Downloads.offerFile` lets the tool write it, part by part,
+to a file on the hosted server, behind the same kind of link. `cbs_query` is the only tool that does this. Before you
+add another:
+
+- Its rows are never about persons, and the licence allows passing the data on.
+- It sets `exportsTable: true`. Without it `offerFile` is a defect, and `test/app/registry.test.ts` holds the list of
+  tools that may.
+- It checks `mode` of `Downloads` and the size of the table before it asks the source for data: with `off` and `local`
+  there is no place for a file.
+- It writes rows while it reads them, never a whole table in memory, and fails when a page is missing: a part must
+  never look like the whole table. Lines go through `csvLine` (`src/lib/csv-write.ts`), which keeps a cell from being
+  read as a formula.
+
 ## ToolDef fields
 
 Fields of `defineTool({ … })` (step 4).
@@ -273,6 +288,7 @@ Fields of `defineTool({ … })` (step 4).
 | `readOnly` | `true` | Always |
 | `requiresEnv` | Keys this tool needs, all of them | The tool is hidden without them (see [API keys](#api-keys)) |
 | `requiresOneOf` | Keys of which one is enough | The tool works partly with any of them |
+| `exportsTable` | `true` when the tool may offer its table as a file | See [Offer a table as a file](#offer-a-table-as-a-file) |
 | `raw` | `true` for a raw passthrough | Hidden with `RAW_TOOLS=false` |
 | `outputFormat` | `"json"` | Only for output that is a format of its own (GeoJSON) |
 | `deadlineSeconds` | `180` | When the handler can reach a route whose per-attempt timeout is 60 s or more (bulk observations, CSV, Socrata). Everything else keeps the 60 s default. Test which tools have it |

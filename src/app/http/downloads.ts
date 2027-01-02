@@ -1,6 +1,8 @@
 /**
  * `GET /download/<code>`: the temporary links of `serve` with `PUBLIC_URL`. A tool offers one document
- * (`Downloads.offer`), and the route streams it from the source with the server's own API key.
+ * (`Downloads.offer`), and the route streams it from the source with the server's own API key; or a table that it
+ * writes itself (`Downloads.offerFile`), which the route streams from a file without a name (files.ts). The code, the
+ * limits and the route are the same for both; a file asks no source.
  *
  * The route answers without a bearer token, so the code is the only thing it takes from the caller: 32 random bytes,
  * kept here only as their SHA-256, for 15 minutes and 5 downloads. A link stands for a GET without a body and nothing
@@ -17,10 +19,22 @@ import type { Context } from "effect";
 import { HttpServerError, HttpServerResponse } from "effect/http";
 import type { HttpServerRequest } from "effect/http";
 import { withDeadline } from "../../core/deadline.ts";
-import { checkRequest, contentTypeFor, copyRequest, headerText, safeFilename, type Downloadable, type DownloadRequest, type Downloads } from "../../core/downloads.ts";
+import {
+  checkExports,
+  checkRequest,
+  contentTypeFor,
+  copyRequest,
+  headerText,
+  safeFilename,
+  type Downloadable,
+  type DownloadFile,
+  type DownloadRequest,
+  type Downloads,
+} from "../../core/downloads.ts";
 import { isTooLarge, SourceUnavailable, ToolTimeout, UpstreamError } from "../../core/errors.ts";
 import type { Opened, RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { isBun } from "../../runtime/index.ts";
+import type { FileLink, HeldFile, HeldFiles } from "./files.ts";
 import { digest, tokenBuckets, type Buckets } from "./guards.ts";
 
 type Response = HttpServerResponse.HttpServerResponse;
@@ -37,6 +51,13 @@ export const DOWNLOAD = {
   openSeconds: 60,
   transferMs: 300_000,
 } as const;
+
+/**
+ * What a failed body waits before the platform is told. Bun (seen with 1.4.4) can miss a body stream that fails within
+ * about 1 ms of the last part it was given: it then neither ends the answer nor closes the connection, not even at its
+ * `idleTimeout`, so the client of a cut download waits for ever. From 2 ms on it was never missed.
+ */
+const CUT_DELAY_MS = 50;
 
 const PREFIX = "/download/";
 
@@ -59,16 +80,22 @@ export interface DownloadServer {
   serve(req: Request, path: string, client: string): Effect.Effect<Response, never, Scope.Scope>;
 }
 
+/** What a link stands for: a document of a source, or a file that is held here. */
+type Item = { downloadable: Downloadable; file?: undefined } | (DownloadFile & { file: HeldFile; downloadable?: undefined });
+
 interface Entry {
-  downloadable: Downloadable;
+  item: Item;
   expiresAt: number;
   left: number;
+  /** Ends the timer of a file's link. */
+  cancel?: () => void;
 }
 
 /** State of one `downloadServer`. */
 interface Store {
   base: string;
   upstream: Context.Service.Shape<typeof Upstream>;
+  files: HeldFiles | undefined;
   /** By the SHA-256 of the code; insertion order is expiry order. */
   codes: Map<string, Entry>;
   requests: Buckets;
@@ -81,6 +108,8 @@ interface Store {
 interface Transfer {
   source: string;
   client: string;
+  /** Held until the transfer ends, for a link to a file. */
+  file: HeldFile | undefined;
   started: number;
   bytes: number;
   /** The first ending recorded; without one the request's scope closed under us: the client left, or a shutdown. */
@@ -91,23 +120,63 @@ function hashOf(code: string): string {
   return digest(code).toString("base64");
 }
 
+/** The one way an entry goes: a link to a file lets go of it. */
+function drop(store: Store, hash: string): void {
+  const entry = store.codes.get(hash);
+  if (!entry) return;
+  store.codes.delete(hash);
+  entry.cancel?.();
+  if (entry.item.file) store.files?.letGo(entry.item.file);
+}
+
 /** Make room: what expired goes, and past the limit the oldest. */
-function sweep(codes: Map<string, Entry>, now: number): void {
-  for (const [hash, entry] of codes) {
-    if (entry.expiresAt > now && codes.size < DOWNLOAD.maxCodes) return;
-    codes.delete(hash);
+function sweep(store: Store, now: number): void {
+  for (const [hash, entry] of store.codes) {
+    if (entry.expiresAt > now && store.codes.size < DOWNLOAD.maxCodes) return;
+    drop(store, hash);
   }
+}
+
+/** The links to files, the oldest first: these may go to make room, never a link to a document. */
+function fileLinks(store: Store): FileLink[] {
+  const links: FileLink[] = [];
+  for (const [hash, { item }] of store.codes) {
+    if (item.file) links.push({ file: item.file, drop: () => drop(store, hash) });
+  }
+  return links;
+}
+
+/** A new code for `item`. Synchronous: no other fiber sees the store between the sweep and the entry. */
+function issue(store: Store, item: Item, now: number) {
+  const code = randomBytes(32).toString("base64url");
+  const hash = hashOf(code);
+  const expiresAt = now + DOWNLOAD.ttlMs;
+  sweep(store, now);
+  const entry: Entry = { item, expiresAt, left: DOWNLOAD.perCode };
+  store.codes.set(hash, entry);
+  return { hash, entry, offer: { _tag: "link" as const, url: `${store.base}${PREFIX}${code}`, expiresAt, downloads: DOWNLOAD.perCode } };
 }
 
 const offer = Effect.fn("app.downloads.offer")(function* (store: Store, d: Downloadable) {
   yield* checkRequest(d.request);
-  const code = yield* Effect.sync(() => randomBytes(32).toString("base64url"));
-  const now = yield* Clock.currentTimeMillis;
-  const expiresAt = now + DOWNLOAD.ttlMs;
-  sweep(store.codes, now);
   const downloadable = { request: copyRequest(d.request), filename: d.filename, licence: d.licence };
-  store.codes.set(hashOf(code), { downloadable, expiresAt, left: DOWNLOAD.perCode });
-  return { _tag: "link" as const, url: `${store.base}${PREFIX}${code}`, expiresAt, downloads: DOWNLOAD.perCode };
+  return issue(store, { downloadable }, yield* Clock.currentTimeMillis).offer;
+});
+
+/**
+ * What the timer of a link runs. Made here, outside `register`: a function made inside a generator can keep all that the
+ * generator held, for as long as the timer waits.
+ */
+function dropper(store: Store, hash: string): () => void {
+  return () => drop(store, hash);
+}
+
+/** The link of a finished file, with the timer that drops it when nobody asks. */
+const register = Effect.fn("app.downloads.register")(function* (store: Store, files: HeldFiles, d: DownloadFile, file: HeldFile) {
+  const now = yield* Clock.currentTimeMillis;
+  const { hash, entry, offer } = issue(store, { source: d.source, filename: d.filename, licence: d.licence, file }, now);
+  entry.cancel = yield* files.later(DOWNLOAD.ttlMs, dropper(store, hash));
+  return { ...offer, bytes: file.bytes };
 });
 
 /** On every answer of the route. */
@@ -127,7 +196,7 @@ function retryLater(status: number, message: string, seconds: number): Response 
   return plain(status, message, { "retry-after": String(seconds) });
 }
 
-function documentHeaders(d: Downloadable): { headers: Record<string, string>; contentType: string } {
+function documentHeaders(d: Pick<Downloadable, "filename" | "licence">): { headers: Record<string, string>; contentType: string } {
   const filename = safeFilename(d.filename);
   return {
     headers: {
@@ -143,14 +212,14 @@ function documentHeaders(d: Downloadable): { headers: Record<string, string>; co
 const CODE = /^[A-Za-z0-9_-]{43}$/;
 
 /** The live entry of the code in `path`; an expired one is dropped on the way. */
-function lookup(codes: Map<string, Entry>, path: string, now: number): { hash: string; entry: Entry } | undefined {
+function lookup(store: Store, path: string, now: number): { hash: string; entry: Entry } | undefined {
   const code = path.slice(PREFIX.length);
   if (!CODE.test(code)) return undefined;
   const hash = hashOf(code);
-  const entry = codes.get(hash);
+  const entry = store.codes.get(hash);
   if (!entry) return undefined;
   if (now < entry.expiresAt) return { hash, entry };
-  codes.delete(hash);
+  drop(store, hash);
   return undefined;
 }
 
@@ -174,32 +243,37 @@ function giveBack(store: Store, client: string): void {
   else store.atOnce.delete(client);
 }
 
-type Admission = { response: Response; transfer?: undefined } | { downloadable: Downloadable; transfer: Transfer };
+type Admission = { response: Response; transfer?: undefined } | { item: Item; transfer: Transfer };
 
 /**
  * Everything decided before the source is asked. Synchronous, so the check and the taking of a slot and a use are one
- * step: of two requests for the last download one finds nothing.
+ * step: of two requests for the last download one finds nothing. A file is held in that same step, before the last
+ * use drops its entry, which would close it.
  */
 function admit(store: Store, method: string, path: string, client: string, now: number): Admission {
   if (method !== "GET" && method !== "HEAD") return { response: plain(405, "method not allowed", { allow: "GET, HEAD" }) };
-  const found = lookup(store.codes, path, now);
+  const found = lookup(store, path, now);
   if (!found) return { response: plain(404, "This download link is not valid or has expired. Ask for a new one.") };
   // only a working code spends from the bucket: guessing must not lock a client out of its own link
   const wait = store.requests.take(client, 1, now);
   if (wait > 0) return { response: retryLater(429, "Too many download requests. Try again later.", wait) };
   const { hash, entry } = found;
-  const { downloadable } = entry;
-  if (method === "HEAD") return { response: headOf(downloadable) };
+  const { item } = entry;
+  if (method === "HEAD") return { response: headOf(item) };
   const refusal = full(store, client);
   if (refusal) return { response: refusal };
+  // before the slot: a `hold` that throws must not keep one
+  if (item.file) store.files?.hold(item.file);
   take(store, client);
-  if (--entry.left === 0) store.codes.delete(hash);
-  return { downloadable, transfer: { source: downloadable.request.source, client, started: now, bytes: 0 } };
+  if (--entry.left === 0) drop(store, hash);
+  const source = item.file ? item.source : item.downloadable.request.source;
+  return { item, transfer: { source, client, file: item.file, started: now, bytes: 0 } };
 }
 
-/** The document's headers without a length, which only asking the source would tell. */
-function headOf(d: Downloadable): Response {
-  const { headers, contentType } = documentHeaders(d);
+/** The headers of a link: of a file with its length, of a document without, which only asking the source would tell. */
+function headOf(item: Item): Response {
+  const { headers, contentType } = documentHeaders(item.downloadable ?? item);
+  if (item.file) return HttpServerResponse.empty({ status: 200, headers: { ...headers, "content-length": String(item.file.bytes), "content-type": contentType } });
   // Bun announces `content-length: 0` for a bodiless answer unless the framing is named
   const framing: Record<string, string> = isBun() ? { "transfer-encoding": "chunked" } : {};
   return HttpServerResponse.empty({ status: 200, headers: { ...headers, ...framing, "content-type": contentType } });
@@ -212,9 +286,10 @@ function ended(t: Transfer, result: string, status?: number): void {
 /** The slot's finalizer: it runs once, so a transfer gives its slot back and is logged exactly once. */
 const finish = Effect.fn("app.downloads.finish")(function* (store: Store, t: Transfer) {
   giveBack(store, t.client);
+  if (t.file) store.files?.letGo(t.file);
   const ms = Math.round((yield* Clock.currentTimeMillis) - t.started);
   yield* Effect.logInfo("download").pipe(
-    Effect.annotateLogs({ source: t.source, bytes: t.bytes, ms, result: t.end?.result ?? "interrupted", status: t.end?.status }),
+    Effect.annotateLogs({ source: t.source, kind: t.file ? "file" : undefined, bytes: t.bytes, ms, result: t.end?.result ?? "interrupted", status: t.end?.status }),
   );
 });
 
@@ -288,9 +363,11 @@ const refused = Effect.fn("app.downloads.refused")(function* (t: Transfer, scope
 /**
  * The body as the platform gets it. Every failure, a defect too, becomes a failure with `undefined`: the connection is
  * cut (a broken document never looks complete), the platform has no URL to log, and Bun prints nothing (for an Error
- * it writes its source and stack to stderr). An interrupt is not a failure and passes.
+ * it writes its source and stack to stderr). The transfer's `scope` is closed at once, and the failure is passed on
+ * `CUT_DELAY_MS` later. An interrupt is not a failure and passes.
  */
-function relay(t: Transfer, body: Opened["body"]): Stream.Stream<Uint8Array, undefined> {
+function relay(t: Transfer, scope: Scope.Closeable, body: Stream.Stream<Uint8Array, unknown>): Stream.Stream<Uint8Array, undefined> {
+  const cut = Effect.uninterruptible(Scope.close(scope, Exit.void)).pipe(Effect.andThen(Effect.sleep(CUT_DELAY_MS)), Effect.andThen(Effect.fail(undefined)));
   return body.pipe(
     Stream.tap((chunk) => Effect.sync(() => void (t.bytes += chunk.byteLength))),
     Stream.catchCause((cause) => {
@@ -298,7 +375,7 @@ function relay(t: Transfer, body: Opened["body"]): Stream.Stream<Uint8Array, und
       const failure = Cause.squash(cause);
       if (failure instanceof UpstreamError) ended(t, failure.reason, failure.status || undefined);
       else ended(t, "error");
-      return Stream.fail(undefined);
+      return Stream.fromEffect(cut);
     }),
     Stream.onExit((exit) => Effect.sync(() => void (Exit.isSuccess(exit) && ended(t, "complete")))),
   );
@@ -335,6 +412,17 @@ const expire = Effect.fn("app.downloads.expire")(function* (req: Request, t: Tra
   yield* Effect.uninterruptible(Effect.andThen(Scope.close(scope, Exit.void), Effect.sync(() => disconnect(req))));
 });
 
+/**
+ * Stream a held file: nothing is asked of a source. It is still open after the time limit while its link has
+ * downloads left, so a late pull is refused here.
+ */
+const sendFile = Effect.fn("app.downloads.sendFile")(function* (files: HeldFiles, req: Request, item: Item & { file: HeldFile }, t: Transfer, scope: Scope.Closeable) {
+  yield* Effect.forkScoped(expire(req, t, scope));
+  const body = files.read(item.file).pipe(Stream.tap(() => (t.end ? Effect.fail(t.end.result) : Effect.void)));
+  const { headers, contentType } = documentHeaders(item);
+  return HttpServerResponse.stream(relay(t, scope, body), { status: 200, headers, contentType, contentLength: item.file.bytes });
+});
+
 /** Ask the source and stream its answer; `scope` owns the fetch and the slot. */
 const transfer = Effect.fn("app.downloads.transfer")(function* (store: Store, req: Request, d: Downloadable, t: Transfer, scope: Scope.Closeable) {
   const spec = specFor(d.request);
@@ -354,7 +442,7 @@ const transfer = Effect.fn("app.downloads.transfer")(function* (store: Store, re
   }
   yield* Effect.forkScoped(expire(req, t, scope));
   const { headers, contentType } = documentHeaders(d);
-  return HttpServerResponse.stream(relay(t, body), { status: 200, headers, contentType, ...(length === undefined ? {} : { contentLength: length }) });
+  return HttpServerResponse.stream(relay(t, scope, body), { status: 200, headers, contentType, ...(length === undefined ? {} : { contentLength: length }) });
 });
 
 const respond = Effect.fn("app.downloads.respond")(function* (store: Store, req: Request, path: string, client: string) {
@@ -366,8 +454,10 @@ const respond = Effect.fn("app.downloads.respond")(function* (store: Store, req:
     (a) => (a.transfer ? finish(store, a.transfer) : Effect.void),
   ).pipe(Scope.provide(scope));
   if (!admission.transfer) return admission.response;
-  const t = admission.transfer;
-  return yield* transfer(store, req, admission.downloadable, t, scope).pipe(Effect.tapDefect(() => Effect.sync(() => ended(t, "error"))));
+  const { item, transfer: t } = admission;
+  // an entry with a file is only there with a place for files
+  const body = item.file ? sendFile(store.files as HeldFiles, req, item, t, scope) : transfer(store, req, item.downloadable, t, scope);
+  return yield* body.pipe(Effect.tapDefect(() => Effect.sync(() => ended(t, "error"))));
 });
 
 /** A bug: a fixed answer, and no more in the log than the kind of error (its text could name the source). */
@@ -388,10 +478,21 @@ function fallback(cause: Cause.Cause<never>): Effect.Effect<Response> {
   return clientLeft(cause) ? Effect.failCause(cause) : Effect.succeed(plain(503, "The server is shutting down."));
 }
 
-export function downloadServer(base: string, upstream: Context.Service.Shape<typeof Upstream>): DownloadServer {
-  const store: Store = { base, upstream, codes: new Map(), requests: tokenBuckets(DOWNLOAD.perClientPerMinute), active: 0, atOnce: new Map() };
+/**
+ * Without `files` the server keeps no tables: `offerFile` then dies. `clientOf` names who asks for a file, from within
+ * the tool call.
+ */
+export function downloadServer(base: string, upstream: Context.Service.Shape<typeof Upstream>, files?: HeldFiles, clientOf: Effect.Effect<string> = Effect.succeed("everybody")): DownloadServer {
+  const store: Store = { base, upstream, files, codes: new Map(), requests: tokenBuckets(DOWNLOAD.perClientPerMinute), active: 0, atOnce: new Map() };
+  const offerFile: Context.Service.Shape<typeof Downloads>["offerFile"] = (file, write, tooLargeHint) =>
+    Effect.andThen(
+      checkExports,
+      files
+        ? Effect.flatMap(clientOf, (client) => files.make(write, { client, tooLargeHint, links: () => fileLinks(store), register: (held) => register(store, files, file, held) }))
+        : Effect.die(new Error("offerFile on a server without a place for files (a bug)")),
+    );
   return {
-    downloads: { offer: (d) => offer(store, d) },
+    downloads: { mode: "link", offer: (d) => offer(store, d), offerFile },
     // interruptible inside the catch: a client that leaves before the source answered stops the exchange
     serve: (req, path, client) => respond(store, req, path, client).pipe(Effect.interruptible, Effect.catchCause(fallback)),
   };

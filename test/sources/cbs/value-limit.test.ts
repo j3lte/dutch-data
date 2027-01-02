@@ -155,7 +155,8 @@ describe.each([
   test("one measure more is refused before any data request, and before maxRows", async () => {
     const e = await refused("cbs_query", { table: id, filters: query.filters, measures: all(11) });
     expect(e.message).toBe("this question reads about 220000 values (20000 RegioS x 11 measures); one answer reads at most 200000");
-    expect(e.hint).toBe("Ask for less, for example at most 10 of the 11 measures (with maxRows 20000), or at most 18181 of the 20000 RegioS (with maxRows 18181), as a level within one provincie or gemeente.");
+    // the lines after it say where CBS has its own files (statline-hint.test.ts)
+    expect(e.hint?.split("\n")[0]).toBe("Ask for less, for example at most 10 of the 11 measures (with maxRows 20000), or at most 18181 of the 20000 RegioS (with maxRows 18181), as a level within one provincie or gemeente.");
   });
   test("countOnly still answers above the limit", async () => {
     const r = await call<{ schatting: number }>("cbs_query", { ...query, measures: all(11), countOnly: true });
@@ -203,7 +204,7 @@ describe("cells", () => {
     serve([four4(45)]);
     const e = await refused("cbs_query", input);
     expect(e.message).toBe("this answer would hold about 405000 cells (45000 rows of 9 columns); one answer holds at most 400000");
-    expect(e.hint).toBe("Ask for less, for example at most 44 of the 45 D, or at most 9 of the 10 A, or at most 9 of the 10 B.");
+    expect(e.hint).toBe("Ask for less, for example at most 44 of the 45 D, or at most 9 of the 10 A, or at most 9 of the 10 B.\nIf the user wants a file: on StatLine they can select fewer than 1000000 cells and save them as CSV, with the download icon at the top right: https://opendata.cbs.nl/statline/#/CBS/nl/dataset/CELLS/table\nOr the whole table as a ZIP with codes, which can be hundreds of MB: https://datasets.cbs.nl/csv/CBS/nl/CELLS");
   });
 });
 

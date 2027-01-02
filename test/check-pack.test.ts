@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { formatBytes, PACK_FILES, packProblems, parsePackOutput, type PackReport } from "../scripts/check-pack.ts";
 import { sources } from "../src/app/registry.ts";
@@ -48,10 +49,19 @@ describe("packProblems", () => {
 });
 
 describe("PACK_FILES and the docs", () => {
-  test("every file under docs/ ships, so an installed package can read them; each is named", () => {
-    const root = join(import.meta.dirname, "..");
-    const onDisk = [...new Bun.Glob("docs/**/*").scanSync({ cwd: root })].toSorted();
-    expect(PACK_FILES.filter((p) => p.startsWith("docs/")).toSorted()).toEqual(onDisk);
+  const root = join(import.meta.dirname, "..");
+  const onDisk = [...new Bun.Glob("docs/**/*").scanSync({ cwd: root })].toSorted();
+  const isPicture = (path: string) => path.startsWith("docs/assets/");
+
+  test("every page under docs/ ships, so an installed package can read them; each is named", () => {
+    expect(PACK_FILES.filter((p) => p.startsWith("docs/") && !isPicture(p)).toSorted()).toEqual(onDisk.filter((p) => !isPicture(p)));
+  });
+
+  test("of the pictures exactly those ship that a page in the package shows", () => {
+    const pages = PACK_FILES.filter((p) => p.startsWith("docs/") && p.endsWith(".md")).map((p) => readFileSync(join(root, p), "utf8")).join("\n");
+    const shown = [...pages.matchAll(/["(](?:\.\.\/)?(assets\/[\w-]+\.svg)/g)].map((m) => `docs/${m[1]}`);
+    expect(shown.length).toBeGreaterThan(0);
+    expect(PACK_FILES.filter(isPicture).toSorted()).toEqual([...new Set(shown)].toSorted());
   });
 
   test("a new source's page is on the list without an edit here", () => {

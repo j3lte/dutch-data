@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { Cause, Effect, Exit } from "effect";
+import { Cause, Effect, Exit, Schema } from "effect";
 import type { AppConfig } from "../../src/core/config.ts";
-import { contentTypeFor, copyRequest, Downloads, headerText, noLinks, safeFilename, wholeDocument, type Downloadable, type DownloadOffer, type DownloadRequest } from "../../src/core/downloads.ts";
+import { contentTypeFor, copyRequest, Downloads, ExportsTable, headerText, noLinks, safeFilename, wholeDocument, type Downloadable, type DownloadOffer, type DownloadRequest } from "../../src/core/downloads.ts";
 import type { ToolInputError } from "../../src/core/errors.ts";
+import { runTool } from "../../src/core/runner.ts";
+import { defineTool } from "../../src/core/tool.ts";
 import { withKey, withOptionalKey, type KeyInfo } from "../../src/core/keys.ts";
 import { runTest, runTestExit } from "../support/effect.ts";
 
@@ -137,5 +139,64 @@ describe("a key on a DownloadRequest", () => {
     const optional: Effect.Effect<DownloadRequest, never, AppConfig> = withOptionalKey(DOC.request, info);
     const got = await runTest(Effect.all([required, optional]), { env: { RDW_APP_TOKEN: key } });
     for (const request of got) expect(request).toEqual({ ...DOC.request, headers: { "x-api-key": key }, secret: key });
+  });
+});
+
+const FILE = { source: "test", filename: "table.csv", licence: "Bron: Voorbeeld, CC BY 4.0" };
+
+function defectText(exit: Exit.Exit<unknown, unknown>): string {
+  if (!Exit.isFailure(exit)) throw new Error("expected a defect");
+  const reason = exit.cause.reasons[0];
+  if (reason?._tag !== "Die") throw new Error(Cause.pretty(exit.cause));
+  return (reason.defect as Error).message;
+}
+
+describe("a file without links", () => {
+  test.each([
+    ["local", Downloads.use((d) => Effect.succeed(d))],
+    ["off", Effect.succeed(noLinks)],
+  ] as const)("%s: the mode says so, offerFile dies and writes nothing", async (mode, service) => {
+    let written = false;
+    const write = () => Effect.sync(() => void (written = true));
+    for (const exports of [true, false]) {
+      const exit = await runTestExit(
+        Effect.flatMap(service, (d) => {
+          expect(d.mode).toBe(mode);
+          return Effect.provideService(d.offerFile(FILE, write), ExportsTable, exports);
+        }),
+      );
+      expect(defectText(exit)).toContain("offerFile");
+    }
+    expect(written).toBe(false);
+  });
+});
+
+describe("ExportsTable", () => {
+  const seen = (exportsTable: boolean) =>
+    defineTool({
+      name: "fake_table",
+      description: "Fake.",
+      parameters: Schema.Struct({}),
+      readOnly: true,
+      ...(exportsTable ? { exportsTable: true as const } : {}),
+      handler: () => Effect.map(ExportsTable, (exports) => ({ exports })),
+    });
+
+  test("is false without a tool call", async () => {
+    expect(await runTest(Effect.map(ExportsTable, (v) => v))).toBe(false);
+  });
+
+  test.each([true, false])("the runner sets it from the tool: %p, with and without a deadline", async (exportsTable) => {
+    for (const deadline of [true, false]) {
+      const outcome = await runTest(runTool(seen(exportsTable), {}, { decode: true, deadline, format: "json" }));
+      expect(JSON.parse(outcome.text)).toEqual({ exports: exportsTable });
+    }
+  });
+});
+
+describe("wholeDocument of a file", () => {
+  test("says how large it is", () => {
+    const offer = { _tag: "link", url: "https://mcp.example.org/download/abc", expiresAt: 0, downloads: 5, bytes: 1234 } as const;
+    expect(wholeDocument(offer, FILE, HINTS)).toMatchObject({ url: offer.url, bytes: 1234, licentie: FILE.licence });
   });
 });

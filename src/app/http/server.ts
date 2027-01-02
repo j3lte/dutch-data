@@ -26,6 +26,7 @@ import { VERSION } from "../../version.ts";
 import { instructions, PROTOCOLS, toolRegistrations } from "../mcp/toolkit.ts";
 import { sources } from "../registry.ts";
 import { downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "./downloads.ts";
+import { heldFiles, type HeldFilesOptions } from "./files.ts";
 import {
   AUTH_FAILURES_PER_MIN,
   authorized,
@@ -142,8 +143,13 @@ const refusePost = Effect.fn("app.refusePost")(function* (gate: Gate, req: Reque
   return refuseBatch(gate, key, calls.count, yield* Clock.currentTimeMillis);
 });
 
-function keyOf(gate: Gate, req: Request): string {
-  return clientKey(req.headers["x-forwarded-for"], Option.getOrElse(req.remoteAddress, () => "unknown"), gate.config);
+function keyOf(config: Config, req: Request): string {
+  return clientKey(req.headers["x-forwarded-for"], Option.getOrElse(req.remoteAddress, () => "unknown"), config);
+}
+
+/** The client of the tool call that runs now, by the key of the rate limit; one name for all without a request. */
+function callerOf(config: Config): Effect.Effect<string> {
+  return Effect.map(Effect.serviceOption(HttpServerRequest.HttpServerRequest), (req) => (Option.isSome(req) ? keyOf(config, req.value) : "no request"));
 }
 
 /** The steps in the order of the module comment; each refusal short-circuits the rest. */
@@ -152,11 +158,11 @@ const route = Effect.fn("app.route")(function* <E>(gate: Gate, next: Effect.Effe
   const path = pathOf(req);
   if (path === undefined) return text(400, "bad request");
   if (path === "/healthz") return yield* next;
-  if (gate.downloads && isDownloadPath(path)) return yield* gate.downloads.serve(req, path, keyOf(gate, req));
+  if (gate.downloads && isDownloadPath(path)) return yield* gate.downloads.serve(req, path, keyOf(gate.config, req));
   if (path !== gate.config.mcpPath) return text(404, "not found");
   const origin = req.headers["origin"];
   if (origin !== undefined && !originAllowed(origin, gate.config.allowedOrigins)) return text(403, "origin not allowed");
-  const key = keyOf(gate, req);
+  const key = keyOf(gate.config, req);
   const now = yield* Clock.currentTimeMillis;
   const refused = refuseAuth(gate, req.headers["authorization"], key, now) ?? refuseRate(gate, key, 1, now);
   if (refused) return refused;
@@ -279,11 +285,16 @@ function routes(config: Config, list: readonly Source[], downloads: DownloadServ
   return Layer.mergeAll(health, middleware).pipe(Layer.provide(mcp));
 }
 
-export function httpApp(config: Config, list: readonly Source[] = sources): Layer.Layer<never, never, HttpRouter.HttpRouter | ToolServices> {
+/** With PUBLIC_URL: the download links, and the files behind them, which live as long as the app. */
+const linksOf = Effect.fn("app.links")(function* (config: Config, publicUrl: string, files: HeldFilesOptions) {
+  return downloadServer(publicBase(publicUrl), yield* Upstream, yield* heldFiles(files), callerOf(config));
+});
+
+/** `files`: where and how the tables are kept, for tests. */
+export function httpApp(config: Config, list: readonly Source[] = sources, files: HeldFilesOptions = {}): Layer.Layer<never, never, HttpRouter.HttpRouter | ToolServices> {
   const { publicUrl } = config;
-  return Layer.unwrap(
-    Effect.map(Upstream, (upstream) => routes(config, list, publicUrl === undefined ? undefined : downloadServer(publicBase(publicUrl), upstream))),
-  );
+  if (publicUrl === undefined) return routes(config, list, undefined);
+  return Layer.unwrap(Effect.map(linksOf(config, publicUrl, files), (downloads) => routes(config, list, downloads)));
 }
 
 /** `AUTH_TOKEN` and `PUBLIC_URL` checks for `serve`. Never puts the token or a secret path in a message. */

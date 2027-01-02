@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { DISCLAIMER } from "../../src/app/disclaimer.ts";
 import { Effect, Schema } from "effect";
 import { CacheStore } from "../../src/core/cache/store.ts";
@@ -417,5 +419,23 @@ describe("tools that need a key", () => {
     test("every SOURCE_ENV name belongs to exactly one source", () => {
       for (const name of SOURCE_ENV) expect([name, data.filter((s) => s.keys?.some((k) => k.name === name)).length]).toEqual([name, 1]);
     });
+  });
+});
+
+/** Tools whose table may leave the server as a file. One word: "cbs_query". */
+const EXPORTING: readonly string[] = ["cbs_query"];
+const EXPORT_RULE =
+  "exportsTable is never for a tool whose rows are about persons; the licence must allow passing the data on; the size of the table is checked before the fetch. A tool that keeps these rules is added to EXPORTING.";
+
+describe("exportsTable", () => {
+  test("only the listed tools may offer their table as a file", () => {
+    const exporting = sources.flatMap((s) => s.tools.filter((t) => t.exportsTable).map((t) => t.name));
+    expect(exporting, EXPORT_RULE).toEqual([...EXPORTING]);
+  });
+
+  test("no source gives itself the permission: the runner does", () => {
+    const dir = join(import.meta.dir, "..", "..", "src", "sources");
+    const naming = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && readFileSync(join(dir, f), "utf8").includes("ExportsTable"));
+    expect(naming).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { TestClock } from "effect/testing";
-import { Downloads, type Downloadable } from "../../../src/core/downloads.ts";
+import { Downloads, noLinks, type Downloadable } from "../../../src/core/downloads.ts";
 import { uriOf } from "../../../src/sources/dso/data.ts";
 import { drive, runTest } from "../../support/effect.ts";
 import { BOTH, call, callE, documentList, documents, fails, notes, OUTSIDE, P_HOST, regelingen, notFound, requests, route, session, TODAY, UTRECHT_PLAN, type Obj, type Request } from "./helpers.ts";
@@ -113,7 +113,7 @@ describe("dso_text of a document that is not in force yet", () => {
 
   test("read two years ahead, said first, with the link to the same version", async () => {
     const offered: Downloadable[] = [];
-    const service = Downloads.of({ offer: (d) => Effect.sync(() => ({ _tag: "link" as const, url: `https://example.org/d/${offered.push(d)}`, expiresAt: 0, downloads: 3 })) });
+    const service = Downloads.of({ ...noLinks, offer: (d) => Effect.sync(() => ({ _tag: "link" as const, url: `https://example.org/d/${offered.push(d)}`, expiresAt: 0, downloads: 3 })) });
     const program = Effect.andThen(TestClock.setTime(EVENING), callE("dso_text", { document: id }));
     const out = await runTest(drive(Effect.provideService(program, Downloads, service)), { route: route({ p }), env: BOTH, clock: "test" });
     expect(out.document).toEqual({ id, soort: "Programma", titel: "Beleidsprogramma Economie", versie: 1, vanaf: "2027-01-01" });

@@ -115,6 +115,11 @@ export interface Shape {
    * fold each request's rows on their own. What is read in all may then be up to MAX_READ.
    */
   together?: string;
+  /**
+   * A sentence that the refusals on values, rows and cells add to their hint, asked only when a plan is refused. Where
+   * it gives none, they say where CBS has its own files (`ownFiles`).
+   */
+  sentence?: (p: Planned) => string | undefined;
 }
 
 /** A factor of the size of a question: the measures, or the selected codes of one dimension. */
@@ -202,23 +207,45 @@ function readable(q: Query, p: Plan, together: string | undefined): boolean {
   return values <= MAX_READ && values / codes <= MAX_VALUES;
 }
 
-/** Refuses a plan that reads more values than one answer may (see MAX_VALUES and, folding per request, MAX_READ). */
-function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?: number): void {
-  const values = valuesRead(q, p);
-  const max = shape.together ? MAX_READ : MAX_VALUES;
-  const part = p.part ?? 0;
-  if (values <= max && part <= MAX_VALUES) return;
+/** What the values of a question are made of: "400 RegioS x 31 Perioden x 1 measure". */
+export function madeOf(q: Query, p: Plan): string {
   const of: string[] = [];
   for (const d of q.meta.dims) {
     const n = p.counts[d.id] ?? 1;
     if (n > 1) of.push(`${n} ${d.id}`);
   }
   of.push(`${q.measures.length} ${q.measures.length === 1 ? "measure" : "measures"}`);
-  const hint = askLess(q, p, shape, maxRows);
+  return of.join(" x ");
+}
+
+/** What a refusal adds to its hint: the sentence of the tool, or else where CBS has its own files. */
+function addition(q: Query, p: Planned, shape: Shape): string {
+  const sentence = shape.sentence?.(p);
+  return sentence ? ` ${sentence}` : ownFiles(q.meta);
+}
+
+/** Refuses a plan that reads more values than one answer may (see MAX_VALUES and, folding per request, MAX_READ). */
+export function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?: number): void {
+  const values = valuesRead(q, p);
+  const max = shape.together ? MAX_READ : MAX_VALUES;
+  const part = p.part ?? 0;
+  if (values <= max && part <= MAX_VALUES) return;
+  const hint = askLess(q, p, shape, maxRows) + addition(q, p, shape);
   // the factors multiply to the values of the whole question, so they are named only with that number
-  assertValues(values, of.join(" x "), hint, part === values ? MAX_VALUES : max);
+  assertValues(values, madeOf(q, p), hint, part === values ? MAX_VALUES : max);
   // what is left is one request of several that is too large
   throw inputError(`one request of this question reads about ${part} values; one answer reads at most ${MAX_VALUES}`, hint);
+}
+
+/**
+ * What to ask instead, where the caller says what passes: a question with fewer codes or measures, and its plan with
+ * the rows that are left. `passes` holds for any smaller question when it holds for one. The numbers it names pass by
+ * that estimate: a choice of the codes with the longest names can still be too large, and then the next refusal names a
+ * smaller number.
+ */
+export function askFewer(q: Query, p: Planned, passes: (q: Query, p: Plan) => boolean): string {
+  const factors = factorsOf(q, p, []);
+  return fitting(factors, (counts) => passes(...resized(q, p, factors, counts)));
 }
 
 /** The hint of the maxRows refusal: above the highest maxRows, raising it is no way out. */
@@ -227,13 +254,27 @@ function maxRowsHint(q: Query, p: Planned, shape: Shape, rows: number, maxRows: 
   return q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
 }
 
+const STATLINE = "https://opendata.cbs.nl/statline/";
+
+/**
+ * Where the user gets CBS's own files of a table that is too large here, each on a line of its own that ends in the
+ * address: a selection on the StatLine page, and the ZIP of the whole table, which CBS has for Dutch v4 tables only.
+ * Empty for a table of another source. Nothing here asks for the ZIP or checks that it is there.
+ */
+export function ownFiles(meta: Meta): string {
+  if (!meta.bron.startsWith(STATLINE)) return "";
+  const page = `\nIf the user wants a file: on StatLine they can select fewer than 1000000 cells and save them as CSV, with the download icon at the top right: ${meta.bron}`;
+  if (meta.backend !== "v4" || !meta.bron.includes("/CBS/nl/")) return page;
+  return `${page}\nOr the whole table as a ZIP with codes, which can be hundreds of MB: https://datasets.cbs.nl/csv/CBS/nl/${meta.id}`;
+}
+
 /** The checks of planWithin, the values first: raising maxRows would not help there. */
 function assertWithin(q: Query, p: Planned, maxRows: number, shape: Shape): void {
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
-  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows));
+  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows) + addition(q, p, shape));
   const columns = countedColumns(q, p, shape);
-  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows));
+  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows) + addition(q, p, shape));
 }
 
 /**
@@ -593,13 +634,13 @@ function cell(m: Measure, v: unknown): Cell {
 }
 
 /** Dimensions of a query split into fixed ("Title (code)", one selected code) and varying (code → title for labels). */
-interface DimSplit {
+export interface DimSplit {
   fixed: Record<string, string>;
   varying: Dim[];
   titles: Map<string, Map<string, string>>;
 }
 
-function splitDims(q: Query, cls: Record<string, CodeList>): DimSplit {
+export function splitDims(q: Query, cls: Record<string, CodeList>): DimSplit {
   const out: DimSplit = { fixed: {}, varying: [], titles: new Map() };
   for (const d of q.meta.dims) {
     const cl = codeList(cls, d.id);
@@ -619,10 +660,24 @@ function splitDims(q: Query, cls: Record<string, CodeList>): DimSplit {
 
 /** Response rows of all requests → one wide row per combination of the varying dimensions (v4: long → wide). */
 export function pivot(q: Query, cls: Record<string, CodeList>, raw: readonly RawRow[]): { fixed: Record<string, string>; varying: Dim[]; rows: Row[] } {
-  const { fixed, varying, titles } = splitDims(q, cls);
-  const put = valueWriter(q);
+  const split = splitDims(q, cls);
   const rows = new Map<string, Row>();
+  wideRows(q, split, raw, rows);
+  const { fixed, varying } = split;
+  const out = [...rows.values()];
+  if (q.meta.backend === "v4" && !q.top && varying.length) sortByTableOrder(out, varying, cls);
+  return { fixed, varying, rows: out };
+}
+
+/**
+ * Adds response rows to `rows`, one wide row per combination of the varying dimensions, in order of arrival. A row that
+ * is there already is written further. Returns the key of the last response row, undefined when there is none.
+ */
+export function wideRows(q: Query, split: DimSplit, raw: readonly RawRow[], rows: Map<string, Row>): string | undefined {
+  const { varying, titles } = split;
+  const put = valueWriter(q);
   const keyParts = new Array<string>(varying.length);
+  let last: string | undefined;
   for (const r of raw) {
     readKey(q.meta.id, varying, r, keyParts);
     const k = keyParts.join("|");
@@ -632,10 +687,9 @@ export function pivot(q: Query, cls: Record<string, CodeList>, raw: readonly Raw
       rows.set(k, row);
     }
     put(row, r);
+    last = k;
   }
-  const out = [...rows.values()];
-  if (q.meta.backend === "v4" && !q.top && varying.length) sortByTableOrder(out, varying, cls);
-  return { fixed, varying, rows: out };
+  return last;
 }
 
 /** The varying dimensions' codes of a response row into `keyParts` (reused across rows). */
@@ -759,7 +813,7 @@ const readFolded = Effect.fn("cbs.readFolded")(function* (q: Query, p: Planned, 
 });
 
 /** The pivoted rows as a Result: ranked client-side (v3 ignores $orderby; several v4 chunks each hold their own top), provisional periods, notes. */
-function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { rows: Row[]; dropped: number }): Result {
+export function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { rows: Row[]; dropped: number }): Result {
   const { meta } = q;
   const out = q.top && (meta.backend === "v3" || p.urls.length > 1) ? rankRows(kept.rows, (q.measures[0] as Measure).key, q.top) : kept.rows;
   const time = meta.dims.find(isTime);
@@ -830,7 +884,7 @@ function pageEstimate(q: Query, p: Plan): number {
   return q.top && q.meta.backend === "v4" ? Math.min(per, q.top.n) : per;
 }
 
-function tooManyRead(): ToolInputError {
+export function tooManyRead(): ToolInputError {
   return inputError(`this question reads more than ${MAX_VALUES} values, the most one answer reads`, "Ask for fewer periods or measures.");
 }
 
@@ -890,7 +944,7 @@ function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError | ToolIn
  * Code lists carry historical codes (merged gemeenten, old wijken): drop rows that are empty for every
  * measure when the selection was expanded from a prefix/group/* rather than listed explicitly.
  */
-function dropEmptyRows(q: Query, varying: readonly Dim[], rows: Row[]): { rows: Row[]; dropped: number } {
+export function dropEmptyRows(q: Query, varying: readonly Dim[], rows: Row[]): { rows: Row[]; dropped: number } {
   if (!varying.some((d) => isExpanded(q.sel[d.id]))) return { rows, dropped: 0 };
   const kept = rows.filter((r) => q.measures.some((m) => r[m.key] != null));
   return { rows: kept, dropped: rows.length - kept.length };

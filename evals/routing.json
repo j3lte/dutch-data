@@ -2936,5 +2936,19 @@
     "eerste_tool": [
       "bodem_cpt"
     ]
+  },
+  {
+    "id": "route-302",
+    "vraag": "Zet voor elke buurt van Nederland de gemiddelde huizenwaarde van het CBS in een csv, dan open ik die zelf in Excel.",
+    "skills": [
+      "cbs-data"
+    ],
+    "eerste_tool": [
+      "cbs_query",
+      "cbs_neighbourhood",
+      "cbs_search_tables",
+      "cbs_table_info",
+      "cbs_codes"
+    ]
   }
 ]

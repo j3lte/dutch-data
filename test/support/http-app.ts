@@ -5,6 +5,7 @@
 import { expect } from "bun:test";
 import { Effect, Layer, Option, type Scope } from "effect";
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from "effect/http";
+import type { HeldFilesOptions } from "../../src/app/http/files.ts";
 import { httpApp } from "../../src/app/http/server.ts";
 import { AppConfig, type Config } from "../../src/core/config.ts";
 import { loggerLayer, type LogLevel } from "../../src/core/log.ts";
@@ -38,13 +39,14 @@ export function app(
   list: readonly Source[],
   lines: string[] = [],
   level: LogLevel = "info",
+  files: HeldFilesOptions = {},
 ): Effect.Effect<{ send: Send; config: Config }, never, ToolServices | Scope.Scope> {
   return Effect.gen(function* () {
     const config = yield* AppConfig;
     const services = yield* Effect.context<ToolServices>();
     // the logger is part of the app's context: requests run in the handler's own runtime, not in this fiber
     const layer = Layer.mergeAll(
-      httpApp(config, list).pipe(Layer.provide(Layer.succeedContext(services))),
+      httpApp(config, list, files).pipe(Layer.provide(Layer.succeedContext(services))),
       Layer.succeedContext(services).pipe(Layer.merge(loggerLayer(level, (l) => void lines.push(l)))),
     );
     const web = HttpRouter.toWebHandler(layer, { disableLogger: true, middleware: withTestIp });

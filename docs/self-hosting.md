@@ -165,8 +165,14 @@ https://mcp.example.org/dutch-data/download/<code>
 The server fetches the document with its own key and streams it to whoever opens the link. The link and the answer do
 not hold the key. Only `serve` makes these links.
 
-`dso_text` is the tool that offers them, for a long document of the Omgevingswet. With stdio or the CLI it gives no
-link: read the document in parts.
+Two tools offer them:
+
+- `dso_text`, for a long document of the Omgevingswet. With stdio or the CLI it gives no link: read the document in
+  parts.
+- `cbs_query` with `asFile`, for rows of a CBS table that the user wants as a file, of at most 500 000 values and 12 MB. The server
+  writes the table to a CSV file and sends that file to whoever opens the link: see
+  [CSV files of tables](#csv-files-of-tables). With stdio or the CLI there is no link: send the output of the CLI to
+  a file.
 
 **Turn it on:** set `PUBLIC_URL` to the address your users reach the server at, with the path prefix if your proxy
 strips one (`https://mcp.example.org/dutch-data`). Leave `MCP_PATH` out: every link shows this address, so a secret path
@@ -177,22 +183,61 @@ there are no links: a tool then says that the whole document is not available he
 
 - **The code is the credential.** Whoever has the link can open it, without your bearer token. The code is 32 random
   bytes; it expires after 15 minutes. A wrong, expired or used-up code gets the same `404`.
-- **What a link can reach:** only the one document that a tool offered. The route takes no URL, host or path from the
+- **What a link can reach:** only the one document or table that a tool offered. The route takes no URL, host or path from the
   visitor, and answers `GET` and `HEAD` only.
 - **Limits:** 5 downloads per link, 64 MiB per document, 20 requests per client and minute, 8 downloads at once (3 per
   client), 5 minutes per download, 1 000 links at a time (a new one replaces the oldest). A link preview in a chat app can use one of the 5. Behind a proxy, set
   [`TRUST_PROXY`](#reverse-proxy-and-tls): without it all clients count as one.
 - **Memory:** documents are streamed, not held. Eight slow downloads of 60 MiB at once took about 90 MB extra here.
-- **Cost:** every download is a new request to the source, with your key and within the source's own rate limit. Check
-  that the terms of your key allow passing documents on.
+- **Cost:** every download of a document is a new request to the source, with your key and within the source's own rate
+  limit. Check that the terms of your key allow passing documents on. A download of a table asks the source nothing.
 - **Several replicas, restarts:** links live in the memory of the process that made them. Run one replica, or route
-  a client to the same one (sticky sessions). A restart ends all links.
+  a client to the same one (sticky sessions). A restart ends all links, and so does a host that stops an idle server
+  (`auto_stop_machines` on Fly.io), also before the 15 minutes are over.
 - **A key in the document:** when the source repeats your key in its answer, the server overwrites it with `*`. It does
   not find a key inside a compressed document (zip, some PDFs) or in another encoding (base64).
 - **A download that breaks off** shows as failed, not as a shorter document. Ask the tool for a new link once the
   five downloads are used.
 - **Who can open it:** a person, in a browser. Don't count on the assistant itself: Claude's API, for one, does not let
   its web fetch open a URL that came only from its MCP connector.
+
+### CSV files of tables
+
+`cbs_query` with `asFile` keeps its file on disk until the fifth download, for at most 15 minutes. A download that
+starts just before the 15 minutes are over can keep the file up to 5 minutes longer.
+
+- **Where:** in the system's temporary folder, `/tmp` in the Docker image. Set `TMPDIR` to use another folder. Nothing
+  is written in `CACHE_DIR`.
+- **A file has no name.** The server removes the name as soon as the file is open, so `ls` does not show it and no
+  other program can open it by a path; `df` does count its space. The system frees that space when the server closes
+  the file, and also when the server crashes or is killed. A crash while a file is being made can leave a folder
+  `dutch-data-…` that is empty or holds one empty file.
+- **How much:** at most 500 000 values and 12 MB per file, 128 MB and 32 files in all. The server makes no file when
+  less than 256 MB would stay free on that disk. A row of one measure takes about 40 bytes, and a file of few measures
+  can reach 12 MB before 500 000 values, depending on its dimensions. A call may read up to 1 000 000 values for its
+  file, because combinations without a value are read and left out. A table that by its code lists would become more
+  than twice 12 MB is refused before reading, also when most of it is empty.
+- **How long:** 500 000 values take about half a minute, and up to a minute and a half for an old (v3) table of one
+  measure or a table that is mostly empty. One file is made at a time, and a call waits at most a minute for another
+  file; then it is told that the server is busy.
+- **Places:** one file is made at a time and three calls can wait for it. One client has at most 2 of these 4 places;
+  its next call is told that the server is busy.
+- **Who loses a link when there is no room:** the client that holds the largest share of the files, counted by number or
+  by size. Its oldest link goes first, so a client that makes many files loses its own. A file that is being downloaded
+  keeps its link. When removing links would not make enough room, no link goes and `asFile` asks to try again later.
+- **One address counts as one client:** clients are told apart as for the rate limit. Everybody behind a proxy without
+  [`TRUST_PROXY`](#reverse-proxy-and-tls), or behind one hosted assistant, shares the 2 places and one share.
+- **Every export asks CBS again** for the rows of the table, also an export that is refused half-way because the file
+  becomes too large. Before the rows it asks CBS for the change date of the table, and after more than one request for
+  rows it asks the date once more. When the date differs, there is no file.
+- **It must be a local disk.** When the temporary folder cannot hold a file without a name (some network folders), is
+  full or is read-only, `asFile` answers with an error and everything else goes on. A container with a read-only file
+  system needs a writable `/tmp`.
+- **A temporary folder in memory** (`tmpfs`) keeps the files in the server's memory. The server then holds at most
+  32 MB of them, so two slow downloads of large files can keep new files from being made for some minutes. To keep them
+  out of memory, mount a folder of a local disk on `/tmp`, or set `TMPDIR` to one.
+- **Bun sends no `Content-Length`** with the download of a file. A client then sees a cut file only over HTTP/1.1, so the
+  proxy must speak that to the server: see [Reverse proxy and TLS](#reverse-proxy-and-tls).
 
 ### Let only this path through without a token
 

@@ -8,8 +8,10 @@ import { FetchHttpClient } from "effect/http";
 import { servicesLayer } from "../../src/app/cli.ts";
 import { registerLimits, sources as effectSources } from "../../src/app/registry.ts";
 import { loadConfig } from "../../src/core/config.ts";
+import { Downloads } from "../../src/core/downloads.ts";
 import { loggerLayer } from "../../src/core/log.ts";
 import type { ToolDef, ToolServices } from "../../src/core/tool.ts";
+import { keepingDownloads } from "./keeping-downloads.ts";
 
 const effectTools = new Map<string, ToolDef>(effectSources.flatMap((s) => s.tools).map((t) => [t.name, t] as const));
 
@@ -35,10 +37,11 @@ function runEffectTool(t: ToolDef, input: Record<string, unknown>): Effect.Effec
   return registerLimits(effectSources).pipe(Effect.andThen(decoded), Effect.flatMap((i) => t.handler(i)));
 }
 
-async function callIn(on: Runtime, name: string, input: Record<string, unknown>): Promise<unknown> {
+async function callIn(on: Runtime, name: string, input: Record<string, unknown>, files?: string[]): Promise<unknown> {
   const t = effectTools.get(name);
   if (t) {
-    const exit = await on.runPromiseExit(runEffectTool(t, input));
+    const run = runEffectTool(t, input);
+    const exit = await on.runPromiseExit(files ? Effect.provideService(run, Downloads, keepingDownloads(files)) : run);
     if (Exit.isSuccess(exit)) return exit.value;
     throw Cause.squash(exit.cause);
   }
@@ -48,6 +51,11 @@ async function callIn(on: Runtime, name: string, input: Record<string, unknown>)
 /** Run a tool by name with raw input (validated by its schema), returning the handler's data. */
 export function callTool(name: string, input: Record<string, unknown> = {}): Promise<unknown> {
   return callIn(services(), name, input);
+}
+
+/** `callTool` as on a server with links: what the tool offers as a file is added to `files`. */
+export function callForFile(files: string[], name: string, input: Record<string, unknown>): Promise<unknown> {
+  return callIn(services(), name, input, files);
 }
 
 /** `callTool` on services of its own: another environment, or a `fetch` that watches the requests. Close it after use. */

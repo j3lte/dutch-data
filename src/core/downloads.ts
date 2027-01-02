@@ -2,9 +2,10 @@
  * Downloads: temporary links through which the HTTP server streams one large upstream document with its own API key.
  * A handler describes the document (`Downloadable`) and gets an offer back; only `serve` with `PUBLIC_URL` can make a
  * link, so the default layer offers none. `wholeDocument` words each offer for the tool's answer; the other helpers make
- * what goes into the download's headers safe.
+ * what goes into the download's headers safe. A table that a tool makes itself is offered with `offerFile`.
  */
 import { Context, Effect, Layer } from "effect";
+import type { ToolInputError } from "./errors.ts";
 import type { RequestSpec } from "./http/upstream.ts";
 import type { ThrottleSpec } from "./http/throttle.ts";
 
@@ -71,16 +72,64 @@ export type DownloadOffer =
   /** stdio and CLI: no HTTP server. */
   | { readonly _tag: "local" };
 
+/**
+ * The largest file that a tool writes. A spreadsheet opens it at once, a slow connection fetches it within the time of
+ * one download, and many of them fit on the disk of a small server.
+ */
+export const FILE_BYTES = 12 * 1024 * 1024;
+
+/**
+ * A table that a tool writes itself: nothing of it is asked again when the link is used. It holds strings only: a server
+ * keeps what it says as long as the link, and a function here would keep whatever it closes over just as long.
+ */
+export interface DownloadFile {
+  source: string;
+  /** With extension, as in `Downloadable`. */
+  filename: string;
+  /** As in `Downloadable`. */
+  licence: string;
+}
+
+/** What to ask instead when the file gets larger than a file may be; `bytes` were written by then. */
+export type TooLargeHint = (bytes: number) => string;
+
+export type FileOffer = Extract<DownloadOffer, { _tag: "link" }> & { readonly bytes: number };
+
+/** Writes the whole file, part by part, through `add`. */
+export type FileWriter<E, R> = (add: (text: string) => Effect.Effect<void, ToolInputError>) => Effect.Effect<void, E, R>;
+
+/**
+ * Whether the tool call under way may offer a file. The runner sets it from `ToolDef.exportsTable`; a source never
+ * does, so that a tool cannot give itself the permission.
+ */
+export const ExportsTable = Context.Reference<boolean>("dutch-data/ExportsTable", { defaultValue: () => false });
+
 export class Downloads extends Context.Service<
   Downloads,
   {
+    /** So that a handler can refuse before it asks the source anything. */
+    readonly mode: "link" | "off" | "local";
     offer(d: Downloadable): Effect.Effect<DownloadOffer>;
+    /**
+     * Dies with `off` and `local`, and in a tool without `exportsTable`; `write` then never runs. `write` and
+     * `tooLargeHint` are used while the file is written and not kept after it.
+     */
+    offerFile<E, R>(file: DownloadFile, write: FileWriter<E, R>, tooLargeHint?: TooLargeHint): Effect.Effect<FileOffer, E | ToolInputError, R>;
   }
 >()("dutch-data/Downloads") {}
 
+/** Dies in a tool call whose tool does not have `exportsTable`. */
+export const checkExports: Effect.Effect<void> = Effect.flatMap(ExportsTable, (exports) =>
+  exports ? Effect.void : Effect.die(new Error("offerFile in a tool without exportsTable (a bug in the source)")),
+);
+
 /** A `Downloads` that makes no links. It checks the request all the same, so that a source's own tests find a mistake. */
-function withoutLinks(tag: "off" | "local"): Context.Service.Shape<typeof Downloads> {
-  return Downloads.of({ offer: (d) => Effect.as(checkRequest(d.request), { _tag: tag }) });
+function withoutLinks(mode: "off" | "local"): Context.Service.Shape<typeof Downloads> {
+  return Downloads.of({
+    mode,
+    offer: (d) => Effect.as(checkRequest(d.request), { _tag: mode }),
+    offerFile: () => Effect.die(new Error(`offerFile on a server without links (a bug in the source: check mode, it is "${mode}")`)),
+  });
 }
 
 /** `serve` without PUBLIC_URL. */
@@ -90,12 +139,13 @@ export const noLinks = withoutLinks("off");
 export const downloadsLayer: Layer.Layer<Downloads> = Layer.succeed(Downloads, withoutLinks("local"));
 
 /** What the tool tells its caller about the whole document; put it in the answer under one field. */
-export function wholeDocument(offer: DownloadOffer, d: Pick<Downloadable, "licence">, hints: { parts: string; cli: string }): Record<string, string> {
+export function wholeDocument(offer: DownloadOffer | FileOffer, d: Pick<Downloadable, "licence">, hints: { parts: string; cli: string }): Record<string, string | number> {
   if (offer._tag === "link")
     return {
       url: offer.url,
       geldigTot: new Date(offer.expiresAt).toISOString(),
       licentie: d.licence,
+      ...("bytes" in offer ? { bytes: offer.bytes } : {}),
       let_op: `Temporary link: give it to the user as it is. Anyone who has it can download the document until it expires, at most ${offer.downloads} times.`,
     };
   if (offer._tag === "off") return { let_op: `The whole document is not available on this server (its owner has not turned on download links). ${hints.parts}` };

@@ -98,6 +98,7 @@ const ADDED_SINCE_020: Record<string, Record<string, Record<string, unknown>>> =
   // the classification years reach back to 1996 (#42); an old call decodes the same
   cbs_region: { year: { type: "string", pattern: "^\\d{4}$", description: "Classification year (1996 on); default current." } },
   cbs_query: {
+    asFile: { type: "boolean", description: "Only when the user asks for a file: every row that filters, level and period select, as CSV behind a temporary link for the user." },
     compareTo: CBS_COMPARE_TO,
     // widened enum (#31): per1000 with perInhabitant
     sortBy: { type: "string", enum: ["verschil", "verschil_pct", "per1000"], description: "With compareTo: verschil or verschil_pct (default; verschil for a %). With perInhabitant: per1000." },
