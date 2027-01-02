@@ -157,7 +157,7 @@ dutch-data cbs query <table> [flags]
 
 ### `cbs_raw`
 
-Raw OData GET on CBS for what cbs_query can't express (\$count, `<Dim>Groups`). v4: filtering on Value gives 400. v3: codes are space-padded; ranges and \$orderby silently wrong.
+Raw OData GET on CBS for what cbs_query can't express (\$count, `<Dim>Groups`). v4: filtering on Value gives 400. v3: codes are space-padded; ranges and \$orderby silently wrong. A \$top above limit+1 is cut; over 16 MB is refused.
 
 A raw passthrough. Hidden with `RAW_TOOLS=false`.
 
@@ -168,7 +168,7 @@ dutch-data cbs raw <path> [flags]
 | Parameter | CLI flag | Type | Default | Description |
 |---|---|---|---|---|
 | `path` | `--path` | string | required | Path under datasets.cbs.nl/odata/v1 (`CBS/03759ned/Observations`), or a full opendata/dataderden.cbs.nl URL. |
-| `params` | `--params` | object or string |  | OData options (\$filter, \$select, \$top, …), object or string. A \$top above limit + 1 is cut; answers over 16 MB are refused. |
+| `params` | `--params` | object or string |  | OData options (\$filter, \$select, \$top, …), object or string. |
 | `limit` | `--limit` | integer, 1–10000 | `500` | Max rows; `afgekapt` marks a cut-off. |
 
 ### `cbs_population`

@@ -293,12 +293,12 @@ const rawTool = defineTool({
   title: "Raw CBS OData request",
   description:
     "Raw OData GET on CBS for what cbs_query can't express ($count, `<Dim>Groups`). v4: filtering on Value gives 400. v3: codes are " +
-    "space-padded; ranges and $orderby silently wrong.",
+    "space-padded; ranges and $orderby silently wrong. A $top above limit+1 is cut; over 16 MB is refused.",
   parameters: Schema.Struct({
     path: str("Path under datasets.cbs.nl/odata/v1 (`CBS/03759ned/Observations`), or a full opendata/dataderden.cbs.nl URL.", { min: 1, trim: true }),
     params: Schema.optionalKey(
       Schema.Union([Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite])), Schema.String]).annotate({
-        description: "OData options ($filter, $select, $top, …), object or string. A $top above limit + 1 is cut; answers over 16 MB are refused.",
+        description: "OData options ($filter, $select, $top, …), object or string.",
       }),
     ),
     limit: intDefault("Max rows; `afgekapt` marks a cut-off.", 500, { min: 1, max: 10_000 }),
