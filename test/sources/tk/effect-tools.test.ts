@@ -639,9 +639,18 @@ describe("generic and errors", () => {
     expect(await call("tk_raw", { path: PERSON, top: 300, count: true })).toEqual({ count: 1, rows, afgekapt: false });
   });
 
-  test("tk_raw: a 204 for a whole collection is no empty list", async () => {
+  test.each(["Zaak", "Zaak/$count", "Persoon/5273fd25-9818-4ab2-a0de-b5780250b094/PersoonReis/$count"])("tk_raw: a 204 for a whole collection or a count is an error: %s", async (path) => {
     mock(() => new Response(null, { status: 204 }));
-    expect((await outcome("tk_raw", { path: "Zaak" })).isError).toBe(true);
+    expect((await outcome("tk_raw", { path })).isError).toBe(true);
+  });
+
+  test.each([{}, { count: true }])("tk_raw: a 204 in place of the second page is an error, and the rows before it are not \"nothing\", %j", async (more) => {
+    const path = "Persoon/5273fd25-9818-4ab2-a0de-b5780250b094/PersoonReis";
+    const rows = Array.from({ length: 250 }, (_, i) => ({ Bestemming: `b${i}` }));
+    const next = `https://gegevensmagazijn.tweedekamer.nl/OData/v5/${path}?$count=true&$skiptoken=Id-x`;
+    const calls = mock((u) => (u.search.includes("skiptoken") ? new Response(null, { status: 204 }) : json({ value: rows, "@odata.count": 300, "@odata.nextLink": next })));
+    expect((await outcome("tk_raw", { path, top: 300, ...more })).isError).toBe(true);
+    expect(calls).toHaveLength(2);
   });
 
   test("tk_raw: another refusal under an entity is not asked again", async () => {

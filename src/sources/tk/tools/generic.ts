@@ -16,6 +16,8 @@ const MAX_RAW = 1000;
 const SINGLE_PATH = /\(|\/\$count$|\/[0-9a-fA-F-]{36}$/;
 /** What hangs under one entity: a list (Persoon/<guid>/PersoonReis), one entity or one value, which only the answer tells. */
 const UNDER_ENTITY = /\/[0-9a-fA-F-]{36}\//;
+/** The address of a count, or of a later page of a list: a 204 there is no "nothing". */
+const COUNT_OR_LATER_PAGE = /\/\$count(?:\?|$)|skip(?:token)?=/i;
 
 const DEFAULT_SETS = [
   "Persoon",
@@ -189,7 +191,7 @@ function isNoCollection(e: unknown): boolean {
 
 /** What a path from one entity leads to; null for the 204 by which OData says that there is nothing. */
 function orNone(found: Tk<unknown>): Tk<unknown> {
-  return Effect.catchIf(found, (e) => e instanceof UpstreamError && e.status === 204, () => Effect.succeed(null));
+  return Effect.catchIf(found, (e) => e instanceof UpstreamError && e.status === 204 && !COUNT_OR_LATER_PAGE.test(e.url ?? ""), () => Effect.succeed(null));
 }
 
 /** Rows as is, or an object when there is a count or a truncation to report. */
