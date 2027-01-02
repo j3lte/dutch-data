@@ -354,11 +354,14 @@ describe("cbs_raw", () => {
     expect(capped.rijen.length).toBe(10);
     expect(capped.afgekapt).toBe(true);
     expect(capped.let).toContain("first 10 rows");
-    // the caller's own $top is kept
-    const own = await call<{ url: string; rijen: unknown[]; afgekapt?: boolean; let: string }>("cbs_raw", { path: "CBS/03759ned/LeeftijdCodes", params: { $top: 20 }, limit: 10 });
-    expect(own.url).toEndWith("?$top=20");
+    // the caller's own $top is kept up to limit + 1, and cut to it above
+    const own = await call<{ url: string; rijen: unknown[]; afgekapt?: boolean; let: string }>("cbs_raw", { path: "CBS/03759ned/LeeftijdCodes", params: { $top: 11 }, limit: 10 });
+    expect(own.url).toEndWith("?$top=11");
     expect(own.afgekapt).toBe(true);
-    expect(own.let).toContain("showing 10 of 20");
+    expect(own.let).toContain("showing 10 of 11");
+    const above = await call<{ url: string; let: string }>("cbs_raw", { path: "CBS/03759ned/LeeftijdCodes", params: { $top: 20 }, limit: 10 });
+    expect(above.url).toEndWith("?$top=11");
+    expect(above.let).toContain("first 10 rows");
     const all = await call<{ rijen: unknown[]; afgekapt?: boolean }>("cbs_raw", { path: "CBS/03759ned/GeslachtCodes" });
     expect(all.afgekapt).toBeUndefined();
     const q = await call<{ rijen: { Value: number }[] }>("cbs_raw", {

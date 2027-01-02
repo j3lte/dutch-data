@@ -624,3 +624,70 @@ describe("large reads", () => {
     expect(MAX_VALUES).toBeGreaterThan(40_000);
   });
 });
+
+// ---------- cbs_raw ----------
+
+describe("cbs_raw", () => {
+  const path = "CBS/03759ned/Observations";
+  function sent(): string {
+    return decodeURIComponent(session.world.calls.at(-1)?.url ?? "");
+  }
+  test.each([
+    ["in params", { path, params: { $top: 5_000 } }],
+    ["in the URL", { path: `${path}?$top=5000` }],
+    ["in the URL, encoded", { path: `${path}?%24top=5000` }],
+    ["in params, encoded", { path, params: "%24top=5000" }],
+    ["written twice", { path: `${path}?$top=5`, params: { $TOP: 100_000 } }],
+  ])("a $top above the limit is cut to limit + 1: %s", async (_name, input) => {
+    serve([BEVOLKING]);
+    await call("cbs_raw", { ...input, limit: 10 });
+    expect(sent().match(/\$top=\d+/gi)).toContain("$top=11");
+    expect(sent()).not.toMatch(/\$top=(5000|100000)/i);
+  });
+  test("a $top within the limit is the caller's own", async () => {
+    serve([BEVOLKING]);
+    await call("cbs_raw", { path, params: { $top: 11 }, limit: 10 });
+    expect(sent()).toEndWith("?$top=11");
+  });
+  test("a v3 host: cut to the row cap", async () => {
+    serve([BEVOLKING]);
+    await call("cbs_raw", { path: "https://opendata.cbs.nl/ODataApi/OData/03759ned/TypedDataSet?$top=50000", limit: 10_000 });
+    expect(sent()).toContain("$top=10000");
+    expect(sent()).not.toContain("50000");
+  });
+  test("a body over 16 MB is an input error, and the limit it names passes for a wide table", async () => {
+    // 600 columns of a few digits: wider than the tables of the host
+    const row = JSON.stringify(Object.fromEntries(Array.from({ length: 600 }, (_, i) => [`Kolom_${i}`, 12_345.6])));
+    const page = (n: number) => `{"value":[${Array.from({ length: n }, () => row).join(",")}]}`;
+    const pages = new Map([10_000, 501].map((n) => [n, page(n)]));
+    serve([BEVOLKING], (u) => text(pages.get(Number(u.searchParams.get("$top"))) ?? "", 200, "application/json"));
+    const e = (await call("cbs_raw", { path, limit: 9_999 }).catch((x: unknown) => x)) as ToolInputError;
+    expect(e).toBeInstanceOf(ToolInputError);
+    expect(e.message).toBe("this answer is over 16 MB");
+    expect(e.hint).toBe("Use limit 500 (the default, which fits for every table), or add $select with the columns you need.");
+    const r = await call<{ aantal: number }>("cbs_raw", { path, limit: 500 });
+    expect(r.aantal).toBe(500);
+  });
+  test.each([
+    [500, PLACES + 1],
+    [1_000, PLACES],
+  ])("limit %i: %i requests at once", async (limit, atOnce) => {
+    const held = latch(
+      () => json({ value: [] }),
+      () => true,
+    );
+    current = held.route;
+    await session.run(
+      drive(
+        Effect.gen(function* () {
+          const fibers = yield* Effect.forEach(Array.from({ length: PLACES + 1 }, (_, i) => i), (i) => Effect.forkChild(callE("cbs_raw", { path, params: { $filter: `x eq ${i}` }, limit })), { concurrency: 1 });
+          yield* until(() => held.started() === atOnce, "the first requests");
+          yield* holds(() => held.started() === atOnce, "the rest waits");
+          held.open();
+          yield* Effect.forEach(fibers, Fiber.join);
+        }),
+      ),
+    );
+    expect(held.started()).toBe(PLACES + 1);
+  });
+});
