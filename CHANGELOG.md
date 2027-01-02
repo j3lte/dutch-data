@@ -1,5 +1,22 @@
 # @j3lte/dutch-data
 
+## 0.17.0
+
+### Minor Changes
+
+- [#246](https://github.com/j3lte/dutch-data/pull/246) [`9b4784c`](https://github.com/j3lte/dutch-data/commit/9b4784ca80962a3ae2db8c38cf85cd01ee638c68) - `cbs_query` can give a selection of a CBS table as a CSV file: on a self-hosted server with download links, `asFile` answers with the first rows and a temporary link for the user (at most 500,000 values and 12 MB).
+  A question that is too large says how to get the rows as a file, and the README shows how to make a CSV with the CLI.
+
+### Patch Changes
+
+- [#248](https://github.com/j3lte/dutch-data/pull/248) [`2300139`](https://github.com/j3lte/dutch-data/commit/2300139c978e021e40676ff84a36d28c449af05f) - A damaged answer is an error now, and no longer "none" or 0: when a source leaves out its rows or its count, the tool says so and nothing of it is stored. An empty result that the source did send stays a normal answer.
+  When a connection breaks halfway through an answer, most tools try the request again.
+  `tk_raw` returns the entity when a path leads to one (`FractieZetelPersoon/<guid>/Persoon`); it was a refused query, or an empty list with a `top` of 250 or more.
+
+- [#248](https://github.com/j3lte/dutch-data/pull/248) [`2300139`](https://github.com/j3lte/dutch-data/commit/2300139c978e021e40676ff84a36d28c449af05f) - "Bergen (NH)" and "Bergen (L)" now name one gemeente, also where a source writes "(NH.)" or "(LI)". In the Politie tools "Bergen (NH)" is the gemeente; add level `woonplaats` for the town.
+  A province in brackets is taken at its word: "Rijswijk (NB)" no longer becomes Rijswijk in Zuid-Holland.
+  `bodem_cpt` names the nearest conductivity readings when the depth you ask has none.
+
 ## 0.16.0
 
 ### Minor Changes
