@@ -15,7 +15,7 @@ import { ToolInputError } from "../../src/core/errors.ts";
 import { keyUsable } from "../../src/core/keys.ts";
 import { closeTools } from "../support/call-tool.ts";
 
-export { callTool } from "../support/call-tool.ts";
+export { callForFile, callTool } from "../support/call-tool.ts";
 
 export interface LiveCase {
   name: string;

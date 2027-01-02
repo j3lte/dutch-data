@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 import { Effect, Fiber, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { Downloads, type FileWriter } from "../../../src/core/downloads.ts";
+import { Downloads } from "../../../src/core/downloads.ts";
 import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
@@ -15,6 +15,7 @@ import { TABLES as WITHIN_TABLES } from "../../fixtures/cbs/within-years.ts";
 import { json, runTest, world, type Route, type TestOptions, type TestServices } from "../../support/effect.ts";
 import { testFolder, type TestFolder } from "../../support/held-files.ts";
 import { app, INIT, messages, post, session } from "../../support/http-app.ts";
+import { keepingDownloads } from "../../support/keeping-downloads.ts";
 import { latch, until } from "../../support/latch.ts";
 import { pagedCbs } from "../../support/paged-cbs.ts";
 
@@ -36,22 +37,6 @@ function table(id: string, regions: number, years: number, more: Partial<FakeTab
 
 const SMALL = table("SMALL", 4, 3);
 const ALL = { table: "SMALL", filters: { RegioS: "*", Perioden: "*" }, asFile: true };
-
-/** The link mode of `serve`, keeping each file in memory. */
-function keeping(files: string[]) {
-  return Downloads.of({
-    mode: "link",
-    offer: () => Effect.die(new Error("no link to a document here")),
-    offerFile: <E, R>(_file: unknown, write: FileWriter<E, R>) => {
-      let text = "";
-      const add = (part: string) => Effect.sync(() => void (text += part));
-      return Effect.map(write(add), () => {
-        files.push(text);
-        return { _tag: "link" as const, url: `https://mcp.example.org/download/${files.length}`, expiresAt: 0, downloads: 5, bytes: Buffer.byteLength(text) };
-      });
-    },
-  });
-}
 
 function ask(input: Record<string, unknown>): Effect.Effect<ToolOutcome, never, ToolServices> {
   return runTool(QUERY, input, { decode: true, deadline: false, format: "json" });
@@ -75,7 +60,7 @@ interface Asked {
 /** One `cbs_query` on a server with links (or, with `links: false`, on stdio). */
 async function query(input: Record<string, unknown>, tables: FakeTable[] = [SMALL], o: TestOptions & { links?: boolean } = {}): Promise<Asked> {
   const files: string[] = [];
-  const call = o.links === false ? ask(input) : Effect.provideService(ask(input), Downloads, keeping(files));
+  const call = o.links === false ? ask(input) : Effect.provideService(ask(input), Downloads, keepingDownloads(files));
   const outcome = await runTest(call, { route: pagedCbs(tables, { sparse: true }), ...o });
   return { outcome, files, calls: world().calls.map((c) => c.url) };
 }
@@ -133,7 +118,7 @@ describe("the answer", () => {
 
   test("two calls, two links: nothing of it is cached", async () => {
     const files: string[] = [];
-    const twice = Effect.provideService(Effect.all([ask(ALL), ask(ALL)]), Downloads, keeping(files));
+    const twice = Effect.provideService(Effect.all([ask(ALL), ask(ALL)]), Downloads, keepingDownloads(files));
     const [a, b] = await runTest(twice, { route: pagedCbs([SMALL]) });
     expect(a.text).toContain("download/1");
     expect(b.text).toContain("download/2");
@@ -227,7 +212,7 @@ describe("the refusals on rows and on cells name asFile", () => {
     const t = source.tools.find((x) => x.name === "cbs_migration") as ToolDef;
     const decoded = Schema.decodeUnknownEffect(t.parameters)({ level: "gemeente", period: "*", maxRows: 1 }) as Effect.Effect<never, Schema.SchemaError>;
     const call = runTool(t, Effect.runSync(decoded), { decode: false, deadline: false, format: "json" });
-    const outcome = await runTest(Effect.provideService(call, Downloads, keeping([])), { route: pagedCbs([table("37259ned", 500, 11)]) });
+    const outcome = await runTest(Effect.provideService(call, Downloads, keepingDownloads([])), { route: pagedCbs([table("37259ned", 500, 11)]) });
     expect(outcome.isError).toBe(true);
     expect(outcome.text).not.toContain("asFile");
   });

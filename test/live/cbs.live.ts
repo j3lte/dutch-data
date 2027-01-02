@@ -3,7 +3,7 @@
  */
 import { ToolInputError } from "../../src/core/errors.ts";
 import type { Result } from "../../src/sources/cbs/types.ts";
-import { assert, callTool, type LiveCase } from "./index.ts";
+import { assert, callForFile, callTool, type LiveCase } from "./index.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -323,6 +323,19 @@ export const cases: LiveCase[] = [
     async run() {
       const r = (await callTool("cbs_region", { name: "VR13" })) as { aantal: number };
       assert(r.aantal === 6, `${r.aantal} gemeenten`);
+    },
+  },
+  {
+    // 31,730 observations, so CBS must honour the page size and give a next link, with the values in the order of Id
+    name: "file over two pages",
+    async run() {
+      const files: string[] = [];
+      const r = (await callForFile(files, "cbs_query", { table: "03759ned", level: "gemeente", period: "1988..2025", measures: "M000352", asFile: true })) as Result & { rijenTotaal: number };
+      const table = files[0]?.split("\r\n\r\n")[0]?.split("\r\n").slice(1) ?? [];
+      assert(table.length === r.rijenTotaal && table.length > 18_000, `${table.length} lines for ${r.rijenTotaal} rows`);
+      assert(new Set(table.map((line) => line.split(";", 3).join(";"))).size === table.length, "a region and period twice");
+      const inhabitants = table.filter((line) => line.includes(";2025JJ00;")).reduce((sum, line) => sum + Number(line.split(";").at(-1)), 0);
+      assert(inhabitants > 17_900_000 && inhabitants < 18_200_000, `${inhabitants} inhabitants in 2025`);
     },
   },
 ];
