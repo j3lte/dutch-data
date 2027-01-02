@@ -57,6 +57,8 @@ export interface QuerySpec {
   rowHint?: string;
   /** What the caller of the tool cannot ask less of: a refusal names no number for it. */
   fixed?: readonly Choice[];
+  /** The period labels of each of two compared periods: a number of months or years is then named for each. */
+  compared?: readonly ReadonlySet<string>[];
 }
 
 export type Choice = "periods" | "regions" | "categories";
@@ -262,19 +264,42 @@ interface Option extends Factor {
   apply: (s: Size, n: number) => Size;
 }
 
-/** Years when every period is one, else months; a suggestion of `n` years holds for the `n` with the most months. */
-function periodOption(groups: ReadonlyMap<string, readonly string[]>, size: Size): Option {
-  if (![...groups.keys()].every((k) => YEAR_LABEL.test(k)))
-    return { kind: "periods", name: "months", count: size.keys, apply: (s, n) => ({ ...s, keys: n, periods: Math.min(s.periods, n) }) };
-  const longest = [...groups.values()].map((ks) => ks.length).sort((a, b) => b - a);
-  const keys = [0];
-  for (const n of longest) keys.push((keys.at(-1) ?? 0) + n);
-  return { kind: "periods", name: "years", count: groups.size, apply: (s, n) => ({ ...s, keys: keys[n] ?? s.keys, periods: n }) };
+/** `sum[n]` is the period keys of the `n` longest groups of a period. */
+function longestSums(groups: readonly (readonly string[])[]): number[] {
+  const sum = [0];
+  for (const n of groups.map((ks) => ks.length).sort((a, b) => b - a)) sum.push((sum.at(-1) ?? 0) + n);
+  return sum;
+}
+
+/**
+ * Years when every period is one, else months; a suggestion of `n` years holds for the `n` with the most months.
+ * Of two compared periods both must keep the same number, so the number named is what each of them can ask.
+ */
+function periodOption(groups: ReadonlyMap<string, readonly string[]>, size: Size, compared?: readonly ReadonlySet<string>[]): Option {
+  const sides = compared?.map((labels) => [...labels].map((l) => groups.get(l) ?? [])) ?? [[...groups.values()]];
+  const note = compared && (() => " in each of the two periods");
+  const inYears = [...groups.keys()].every((k) => YEAR_LABEL.test(k));
+  const sums = sides.map(longestSums);
+  const count = Math.max(...sums.map((sum) => (inYears ? sum.length - 1 : (sum.at(-1) ?? 0))));
+  const keysOf = (n: number): number => {
+    if (!inYears) return sides.length * n;
+    let keys = 0;
+    for (const sum of sums) keys += sum[Math.min(n, sum.length - 1)] ?? 0;
+    return keys;
+  };
+  return {
+    kind: "periods",
+    name: inYears ? "years" : "months",
+    count,
+    ...(note ? { note } : {}),
+    // compared periods can share months, so their sum can exceed what is read
+    apply: (s, n) => ({ ...s, keys: Math.min(s.keys, keysOf(n)), periods: Math.min(s.periods, sides.length * n) }),
+  };
 }
 
 function options(q: QuerySpec, groups: ReadonlyMap<string, readonly string[]>, size: Size): Option[] {
   const all: Option[] = [
-    periodOption(groups, size),
+    periodOption(groups, size, q.compared),
     // only listed regions can be fewer: a level has the areas it has
     { kind: "regions", name: "regions", count: q.geos?.length ?? 1, apply: (s, n) => ({ ...s, areas: n, listed: n }) },
     { kind: "categories", name: "categories", count: size.cats, apply: (s, n) => ({ ...s, cats: n }) },

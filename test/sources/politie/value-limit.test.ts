@@ -193,6 +193,27 @@ describe("refusals name numbers that pass", () => {
   });
 });
 
+describe("two periods compared", () => {
+  test("months are counted per period: the call with the number named is accepted", async () => {
+    const e = await inputError("politie_ranking", { level: "buurt", period: "2025-01..2025-06", compareTo: "2024-01..2024-06" });
+    expect(e.hint).toContain("of the 6 months in each of the two periods");
+    expect(dataCalls()).toEqual([]);
+    const n = Number(/at most (\d+) of the 6 months/.exec(e.hint ?? "")?.[1]);
+    const to = String(n).padStart(2, "0");
+    await call("politie_ranking", { level: "buurt", period: `2025-01..2025-${to}`, compareTo: `2024-01..2024-${to}` });
+    expect(dataCalls().length).toBeGreaterThan(0);
+  });
+
+  test("years are counted per period too, with room for the longest ones of both", () => {
+    const groups = years(12, 12, 12, 12, 12, 12);
+    const labels = [...groups.keys()];
+    const compared = [new Set(labels.slice(0, 3)), new Set(labels.slice(3))];
+    const e = thrown(() => check({ q: { ...base, prefix: "WK", compared }, groups, cats: null }));
+    // one year in each period is 24 month keys (79 200 rows), two are 48
+    expect(e.hint).toStartWith("Ask for less, for example at most 1 of the 3 years in each of the two periods.");
+  });
+});
+
 describe("more rows than estimated", () => {
   const url = "https://dataderden.cbs.nl/ODataApi/OData/47013NED/TypedDataSet?$format=json";
   const limit = { maxRows: 2, refusal: () => refusal("too many rows") };

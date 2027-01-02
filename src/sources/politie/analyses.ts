@@ -585,6 +585,7 @@ const areaValues = Effect.fn("politie.areaValues")(function* (o: AreaInput, keep
     rates,
     // the areas are those of the level, or of the area named in `within`
     fixed: ["regions"],
+    ...(vs ? { compared: [sides.cur, sides.prev] } : {}),
   });
   const k = slug((yield* fromPure(() => pickTopic(r.topics, o.topic))).Title);
   const min = o.minBase;
