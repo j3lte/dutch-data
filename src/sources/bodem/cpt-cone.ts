@@ -365,14 +365,16 @@ function extentOf(found: readonly Found[]): [number, number] | undefined {
 
 /**
  * Says what the CPT does have. A quantity without any reading is not named, because the CPT holds it nowhere. A range
- * that overlaps what was measured lies between two readings, and "from ... to" would then seem to contradict the note.
+ * that overlaps what was measured lies between two readings: "from ... to" would then seem to contradict the note, so
+ * it says "between ... but not in this range". It speaks of these quantities only: conductivity may have readings there.
  */
 function outsideNote(found: readonly Found[], [first, last]: [number, number], { from = -Infinity, to = Infinity }: ConeAsked): string {
   const names = found.filter((f) => f.whole.n > 0).map((f) => f.quantity.english);
   const none = `There is no ${listed(names, "or")} in the range asked.`;
-  if (from <= last && to >= first) return `${none} The readings of this CPT lie between ${m(first)} and ${m(last)} m, with none in this range.`;
+  const has = `${none} This CPT has ${names.length === 1 ? "it" : "them"}`;
+  if (from <= last && to >= first) return `${has} between ${m(first)} and ${m(last)} m, but not in this range.`;
   const where = first === last ? `at ${m(first)} m` : `from ${m(first)} to ${m(last)} m`;
-  return `${none} This CPT has ${names.length === 1 ? "it" : "them"} ${where}.`;
+  return `${has} ${where}.`;
 }
 
 /** `flags` says per column what the object measured; `height` is that of the reference point, for m NAP. */

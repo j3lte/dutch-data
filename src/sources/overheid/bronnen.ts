@@ -654,7 +654,7 @@ export const BRONNEN: readonly Bron[] = [
       { trefwoorden: ["grondlaag", "grondlagen"], bij: ["verf", "verven", "muurverf", "grondverf", "acrylverf", "olieverf", "lak", "lakken", "lakwerk", "latex", "canvas", "schilder", "schilderwerk", "schilderen", "schilderij", "schilderijen", "primer", "kozijn", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
       // friction between people is no reading of a cone
-      { trefwoorden: ["local friction"], bij: ["residents", "neighbours", "neighbors", "council", "municipality", "motion", "motions", "ruling", "rulings"] },
+      { trefwoorden: ["local friction"], bij: ["residents", "neighbours", "neighbors", "council", "motion", "motions", "ruling", "rulings"] },
       // salt groundwater as a subject of papers, money, plans or pollution is for those sources; beside papers and money "grondwater" alone still counts
       { trefwoorden: SALT_GROUNDWATER, bij: [...TALKED_ABOUT, ...PLAN, ...POLLUTION, "kwaliteit", "quality"] },
       // the name of the measurement is hardly ever said of anything else: a water board or a source beside it changes nothing

@@ -215,6 +215,9 @@ describe("routing to the BRO (bodem)", () => {
     "local friction in the council",
     "motions on local friction in the neighbourhood",
     "ruling on local friction",
+    "local friction between neighbors",
+    "motion on local friction",
+    "rulings on local friction",
   ])("%s is not for bodem", (q) => {
     expect(top(q)).not.toBe("bodem");
   });
@@ -344,9 +347,14 @@ describe("routing to the BRO (bodem)", () => {
     "conusweerstand op 10 meter diepte bij Dam 1 in Amsterdam",
     "wrijvingsgetal per diepte in Gouda",
     "waar kan ik een sondeergrafiek bekijken",
+    "welke conusweerstanden zijn er gemeten",
+    "wrijvingsgetallen bij de dijk in Lent",
+    "waar vind ik sondeergrafieken",
+    "plaatselijke wrijving op 10 meter diepte bij Goes",
     "cone resistance below 10 m near Goes",
     "friction ratio at 10 m depth near Gouda",
     "local friction below 10 m near Goes",
+    "local friction below 10 m in the municipality of Goes",
     "sleeve friction at 5 m depth near Goes",
     "geleidbaarheid van de ondergrond op 15 meter diepte",
     "electrical conductivity of the soil near Middelburg",

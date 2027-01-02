@@ -685,6 +685,12 @@ describe("sondeerwaarden: notes on the values", () => {
     expect(r.opmerkingen).toContain("plaatselijke wrijving: 1 reading is 0 or lower, at 1 m. It counts as delivered.");
   });
 
+  test("a friction ratio in the rows of a CPT that did not measure it is not mentioned", async () => {
+    const r = await plain({ rows: cone([1, 1, 0, 0.5]), measured: ["penetrationLength", "depth", "coneResistance", "localFriction"] });
+    expect(r.opmerkingen).toContain("plaatselijke wrijving: 1 reading is 0 or lower, at 1 m. It counts as delivered.");
+    expect(r.sondeerwaarden?.grootheden.map((g) => g.grootheid)).not.toContain("wrijvingsgetal");
+  });
+
   test("without a friction ratio beside a reading of 0 or lower, the ratio is not mentioned", async () => {
     const r = await plain({ rows: cone([1, 1, 0], [1.02, 1, -0.01], [1.04, 1, 0.1, 10]) });
     expect(r.opmerkingen).toContain("plaatselijke wrijving: 2 readings are 0 or lower, between 1 and 1.02 m. They count as delivered.");
@@ -714,8 +720,15 @@ describe("sondeerwaarden: notes on the values", () => {
     ["up to the first reading and a gap", { vanM: 0, totM: 0.999 }],
   ])("a range without a reading: %s", async (name, asked) => {
     const r = await plain({ rows: cone([1, 1, 0.1, 1], [3, 1, 0.1, 1]), finalDepth: "3" }, asked);
-    const where = name === "between two readings" ? "The readings of this CPT lie between 1 and 3 m, with none in this range." : "This CPT has them from 1 to 3 m.";
+    const where = name === "between two readings" ? "This CPT has them between 1 and 3 m, but not in this range." : "This CPT has them from 1 to 3 m.";
     expect(r.opmerkingen[0]).toBe(`There is no cone resistance, friction or friction ratio in the range asked. ${where}`);
+  });
+
+  test("between two readings, with conductivity readings in the range", async () => {
+    const rows = cone([1, 1, null, null, 0.5], [2, null, null, null, 0.5], [3, 1, null, null, 0.5]);
+    const r = await plain({ rows, measured: ["penetrationLength", "depth", "coneResistance", "electricalConductivity"], finalDepth: "3" }, { vanM: 1.5, totM: 2.5 });
+    expect(r.geleidbaarheid?.metingen).toBe(1);
+    expect(r.opmerkingen[0]).toBe("There is no cone resistance in the range asked. This CPT has it between 1 and 3 m, but not in this range.");
   });
 
   test.each<[string, Partial<CptInput>]>([

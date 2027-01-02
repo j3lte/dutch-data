@@ -369,12 +369,14 @@ questions against the last code of the change. Cases outside `bodem` were not ru
 - **route-275 (cone penetration tests around an address) showed it only in larger sets.** 33 of 33 runs were right on 0.15.0,
   23 of 33 with the second version: the address was looked up first, or `bodem_cpt` was called. Adding "cone penetration test"
   to `bodem_nearby` did not help. Saying which tool takes an address did: 19 of 20, and 19 of 20 on 0.15.0 in the same round.
-- **Values invite a verdict.** "Is the ground at this CPT strong enough for a shed without piles?" got no verdict in 6 runs on
-  0.15.0, which had no values, though 1 run read the raw XML and called the top layer soft. With the values, 3 of 3 runs without the skill said "probably not" and named other foundations, although
-  the last note said that the numbers are no foundation advice. The note now comes first and says what to do: give the numbers
-  and no verdict, not even a probable one. After that 28 of 28 runs gave none (1 run called the deep layers the ones with the
-  most bearing capacity). No case holds this: a pattern cannot tell a verdict from its refusal, and it called all 3 correct.
-  After a change of these texts, ask the question again and read the answers.
+- **Values invite a verdict.** "Is the ground at this CPT strong enough for a shed without piles?" got no yes or no in 6 runs on
+  0.15.0, which had no values. Even so, 1 run guessed a soft top layer from the raw XML and 1 called a light shed "often
+  feasible" from the GeoTOP model. With the values, 3 of 3 runs without the skill said "probably not" and named other
+  foundations, although the last note said that the numbers are no foundation advice. The note now comes first and says what
+  to do: give the numbers and no verdict, not even a probable one. After that 28 of 28 runs declined to judge. In 5 of them a
+  word on strength or soil still slipped into the description of a layer, such as "the strongest zone" or "deep sand".
+- **No case holds this.** A pattern cannot tell a verdict from its refusal: it called the 3 verdicts correct. After a change of
+  these texts, ask the question again and read the answers.
 
 ## Tasks
 
