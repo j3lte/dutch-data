@@ -480,7 +480,7 @@ export function downloadServer(base: string, upstream: Context.Service.Shape<typ
     Effect.andThen(
       checkExports,
       files
-        ? Effect.flatMap(clientOf, (client) => files.make(write, { client, links: () => fileLinks(store), register: (held) => register(store, files, file, held) }))
+        ? Effect.flatMap(clientOf, (client) => files.make(write, { client, tooLargeHint: file.tooLargeHint, links: () => fileLinks(store), register: (held) => register(store, files, file, held) }))
         : Effect.die(new Error("offerFile on a server without a place for files (a bug)")),
     );
   return {

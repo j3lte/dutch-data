@@ -13,7 +13,7 @@ import * as nodeFs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, FiberSet, Semaphore, Stream, type Fiber, type Scope } from "effect";
-import type { FileWriter } from "../../core/downloads.ts";
+import { FILE_BYTES, type FileWriter } from "../../core/downloads.ts";
 import { ToolInputError } from "../../core/errors.ts";
 
 const MB = 1024 * 1024;
@@ -35,11 +35,12 @@ export interface FileLimits {
 }
 
 /**
- * 12 MB holds 100,000 rows of one measure with their codes and names. In 128 MB the eight transfers at once and the
+ * A row of one measure with its codes and names is about 38 bytes (table 03759ned), so one file of `FILE_BYTES` holds
+ * about 330,000 of them: this limit stops a file of one or two measures, not the number of its values. In 128 MB the eight transfers at once and the
  * file being written always fit. `keepFree` is twice that, so that files alone never leave a machine without room for
  * the cache, the logs or the system.
  */
-export const FILES: FileLimits = { maxBytes: 12 * MB, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, perClient: 2, keepFree: 256 * MB, totalInMemory: 32 * MB };
+export const FILES: FileLimits = { maxBytes: FILE_BYTES, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, perClient: 2, keepFree: 256 * MB, totalInMemory: 32 * MB };
 
 /** What is written, and read back, in one call. */
 const CHUNK = 64 * 1024;
@@ -95,6 +96,8 @@ export interface FileLink {
 export interface Shelf<A> {
   /** Who asks: each client has its own share of the places and of the room. */
   client: string;
+  /** As in `DownloadFile`. */
+  tooLargeHint?: ((bytes: number) => string) | undefined;
   /** The links to files, the oldest first, so that some can go when room is needed. */
   links(): readonly FileLink[];
   /**
@@ -139,8 +142,8 @@ function busy(): ToolInputError {
   return new ToolInputError({ message: "The server is busy making other files.", hint: "Try again in a minute, or ask for less." });
 }
 
-function tooLarge(maxBytes: number): ToolInputError {
-  return new ToolInputError({ message: `the file is larger than ${maxBytes / MB} MB`, hint: "Ask for less." });
+function tooLarge(maxBytes: number, hint = "Ask for less."): ToolInputError {
+  return new ToolInputError({ message: `the file is larger than ${maxBytes / MB} MB`, hint });
 }
 
 /** One warning with the code of the error only: its text names a path. */
@@ -280,7 +283,7 @@ async function writeAll(handle: Handle, data: Uint8Array, at: number): Promise<v
 }
 
 /** Collects what is added to parts of `CHUNK` and writes them; after a failure nothing more is taken. */
-function writer(handle: Handle, maxBytes: number) {
+function writer(handle: Handle, maxBytes: number, hint: Shelf<unknown>["tooLargeHint"]) {
   let pending: Uint8Array[] = [];
   let waiting = 0;
   let total = 0;
@@ -302,7 +305,7 @@ function writer(handle: Handle, maxBytes: number) {
       if (failure) return Effect.fail(failure);
       const part = Buffer.from(text);
       total += part.length;
-      if (total > maxBytes) return Effect.fail((failure = tooLarge(maxBytes)));
+      if (total > maxBytes) return Effect.fail((failure = tooLarge(maxBytes, hint?.(total))));
       pending.push(part);
       waiting += part.length;
       return waiting >= CHUNK ? flush : Effect.void;
@@ -320,7 +323,7 @@ const making = Effect.fn("app.files.making")(function* <A, E, R>(state: State, w
   yield* room(state, () => shelf.links());
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.flatMap(open(state, shelf.client), (file) => {
-      const out = writer(file.handle, state.limits.maxBytes);
+      const out = writer(file.handle, state.limits.maxBytes, shelf.tooLargeHint);
       // only the maker can be interrupted: what follows it is one step with the entry
       return restore(Effect.suspend(() => write(out.add))).pipe(
         // stopped meanwhile: the file is closed, and gets no last write and no entry

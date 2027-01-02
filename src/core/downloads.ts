@@ -72,6 +72,12 @@ export type DownloadOffer =
   /** stdio and CLI: no HTTP server. */
   | { readonly _tag: "local" };
 
+/**
+ * The largest file that a tool writes. A spreadsheet opens it at once, a slow connection fetches it within the time of
+ * one download, and many of them fit on the disk of a small server.
+ */
+export const FILE_BYTES = 12 * 1024 * 1024;
+
 /** A table that a tool writes itself: nothing of it is asked again when the link is used. */
 export interface DownloadFile {
   source: string;
@@ -79,6 +85,8 @@ export interface DownloadFile {
   filename: string;
   /** As in `Downloadable`. */
   licence: string;
+  /** What to ask instead when the file gets larger than a file may be; `bytes` were written by then. */
+  tooLargeHint?(bytes: number): string;
 }
 
 export type FileOffer = Extract<DownloadOffer, { _tag: "link" }> & { readonly bytes: number };
