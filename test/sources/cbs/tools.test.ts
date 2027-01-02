@@ -9,7 +9,7 @@ import { TestClock } from "effect/testing";
 import { BUDGETS, wireToolsOf } from "../../../scripts/tool-size.ts";
 import { Cache } from "../../../src/core/cache/cache.ts";
 import { CacheStore } from "../../../src/core/cache/store.ts";
-import { ToolInputError } from "../../../src/core/errors.ts";
+import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import { UpstreamSettings } from "../../../src/core/http/settings.ts";
 import { runTool } from "../../../src/core/runner.ts";
 import { inputJsonSchema } from "../../../src/core/schema.ts";
@@ -789,6 +789,29 @@ describe("cbs_neighbourhood", () => {
   test("measures the newest table answers cost no older metadata", async () => {
     await call("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners" });
     expect(calls.filter((c) => c.url.includes("86165NED"))).toEqual([]);
+  });
+  test("maxRows also holds for measures that only an older table has", async () => {
+    const input = { within: "Amsterdam", measures: "Gemiddeld inkomen per inwoner", maxRows: 1 };
+    await expect(call("cbs_neighbourhood", input)).rejects.toThrow(/2 rows \(more than maxRows 1\)/);
+  });
+  /** The ranking with every read of the older table's values failing for `reason`. */
+  function olderFails(reason: "overloaded" | "status"): Promise<Result & { jaar: string }> {
+    const failure = new UpstreamError({ source: "cbs", status: 500, message: `older values: ${reason}`, reason });
+    const input = { within: "Utrecht", level: "buurt", rankBy: "Gemiddelde WOZ-waarde van woningen", top: 2 };
+    const spy = Effect.flatMap(Cache, (real) =>
+      Effect.provideService(callE("cbs_neighbourhood", input), Cache, {
+        cached: (r, f) => (r.key.includes("86165NED/Observations") ? Effect.fail(failure) : real.cached(r, f)),
+        peek: real.peek,
+      }),
+    );
+    return session.run(drive(spy)) as Promise<Result & { jaar: string }>;
+  }
+  test("a busy answer for an older table reaches the caller", async () => {
+    await expect(olderFails("overloaded")).rejects.toThrow("older values: overloaded");
+  });
+  test("an older table that the source does not answer is skipped", async () => {
+    const r = await olderFails("status");
+    expect(r.tabel).toBe("86358NED");
   });
   test("a measure no table has is still refused", async () => {
     await expect(call("cbs_neighbourhood", { areas: "Jordaan", measures: "Aantal inwoners,Zonnepanelen" })).rejects.toThrow(/no measure matches "Zonnepanelen" in 86358NED/);
