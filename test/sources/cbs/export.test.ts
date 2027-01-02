@@ -166,6 +166,20 @@ test("a query split into several requests", async () => {
   }
 });
 
+test("a table that CBS changes between two requests of a plan, each of one page", async () => {
+  const meta = pagedCbs([table("T", "v4", 900, 1, 2)]);
+  let stamp = 0;
+  // the catalog is read whole for the plan; the date of one table is what the export asks
+  route = (url, call) =>
+    url.searchParams.get("$filter") === "Identifier eq 'T'" ? json({ value: [{ Identifier: "T", Modified: `2026-06-0${++stamp}T00:00:00+02:00` }] }) : meta(url, call);
+  const [q, p] = await query("T", { RegioS: gemeenten(900).map((c) => c.id).join(","), Perioden: "*" });
+  expect(p.urls.length).toBeGreaterThan(1);
+  const e = await failure(write(q, p));
+  expect((e as UpstreamError).message).toContain("CBS published a new version of the table while it was read");
+  expect(dataCalls()).toHaveLength(p.urls.length);
+  expect(stamp).toBe(2);
+});
+
 test("v3 reads the feed, page by page, without a Prefer header", async () => {
   // the catalog is read once, so every table is listed from the start; its feed pages have `capAt` rows
   const tables = (capAt?: number) => Array.from({ length: 13 }, (_, i) => ({ ...table(`V${i + 1}`, "v3", 4, 3, 3), ...(capAt ? { capAt } : {}) }));
