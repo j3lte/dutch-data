@@ -1,6 +1,6 @@
 /** Source-agnostic name/string helpers (src/lib/text.ts). */
 import { describe, expect, test } from "bun:test";
-import { aliasPhrases, base, called, escapeRegExp, nameKey, norm, normQuotes, placeAlias, slug, splitList, tidyLines } from "../../src/lib/text.ts";
+import { aliasPhrases, base, called, escapeRegExp, inOtherProvince, nameKey, norm, normQuotes, placeAlias, slug, spellings, splitList, tidyLines } from "../../src/lib/text.ts";
 
 describe("norm", () => {
   test.each([
@@ -20,6 +20,7 @@ describe("nameKey", () => {
     ["Bergen (N.H.)", "bergen (nh)"],
     ["Bergen (L.)", "Bergen (L)"],
     ["Bergen (LI)", "Bergen (L.)"],
+    ["Bergen (LI.)", "Bergen (L)"],
     ["Hengelo (O.)", " Hengelo  (O) "],
     ["Rijswijk (ZH.)", "RIJSWIJK (ZH)"],
   ])("%j and %j are one name", (a, b) => {
@@ -46,6 +47,40 @@ describe("nameKey", () => {
   });
 });
 
+describe("spellings", () => {
+  test.each([
+    ["Bergen (LI)", ["Bergen (LI)", "Bergen (L)"]],
+    ["Bergen (li.)", ["Bergen (li.)", "Bergen (L)"]],
+    ["Bergen (L)", ["Bergen (L)", "Bergen (LI)"]],
+    ["Bergen (L.)", ["Bergen (L.)", "Bergen (LI)"]],
+    ["Bergen (NH.)", ["Bergen (NH.)"]],
+    ["Bergen", ["Bergen"]],
+  ])("%j → %j", (name, want) => {
+    expect(spellings(name)).toEqual(want);
+  });
+});
+
+describe("inOtherProvince", () => {
+  test.each([
+    ["Rijswijk (NB)", "Rijswijk (ZH.)", true],
+    ["Hengelo (Gld.)", "Hengelo (O.)", true],
+    ["Bergen (Noord-Holland)", "Bergen (LI)", true],
+    ["Bergen (Noord Holland)", "Bergen (NH.)", false],
+    ["Hengelo (Overijssel)", "Hengelo (O.)", false],
+    ["Hengelo (OV)", "Hengelo (O.)", false],
+    ["Bergen (LB)", "Bergen (LI)", false],
+    // no provincie in one of the two, or a suffix that says something else
+    ["Rijswijk", "Rijswijk (ZH.)", false],
+    ["Rijswijk (NB)", "Rijswijk", false],
+    ["Utrecht (gemeente)", "Utrecht (PV)", false],
+    ["Haren (GR)", "Haren (gemeente)", false],
+    ["Rijswijk (NB) oost", "Rijswijk (ZH.)", false],
+  ])("%j and %j: %p", (a, b, want) => {
+    expect(inOtherProvince(a, b)).toBe(want);
+    expect(inOtherProvince(b, a)).toBe(want);
+  });
+});
+
 describe("called", () => {
   const LIST = ["Bergen op Zoom", "Bergen (L.)", "Bergen (NH.)", "Hengelo (O.)", "Utrecht (gemeente)"].map((naam) => ({ naam }));
   test.each<[string, string[]]>([
@@ -58,7 +93,12 @@ describe("called", () => {
     ["Utrecht", ["Utrecht (gemeente)"]],
     // still a question back: two gemeenten, and no suffix that tells which
     ["Bergen", ["Bergen (L.)", "Bergen (NH.)"]],
-    ["Bergen (Gld)", ["Bergen (L.)", "Bergen (NH.)"]],
+    // an unknown suffix tells nothing; that of a provincie excludes the others
+    ["Bergen (dorp)", ["Bergen (L.)", "Bergen (NH.)"]],
+    ["Bergen (Gld)", []],
+    ["Bergen (Limburg)", ["Bergen (L.)"]],
+    ["Hengelo (OV)", ["Hengelo (O.)"]],
+    ["Hengelo (Gld)", []],
     ["Berg", []],
   ])("%j → %j", (name, want) => {
     expect(called(LIST, name).map((x) => x.naam)).toEqual(want);

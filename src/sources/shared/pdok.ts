@@ -15,7 +15,7 @@ import { qs } from "../../lib/odata.ts";
 import { inNetherlands, parsePoint, rdToWgs84, type ParsedPoint } from "../../lib/rd.ts";
 import { closest } from "../../lib/closest.ts";
 import { officialProvince, PROVINCIES } from "../../lib/provinces.ts";
-import { aliasPhrases, nameKey, norm, placeAlias } from "../../lib/text.ts";
+import { aliasPhrases, nameKey, norm, placeAlias, spellings } from "../../lib/text.ts";
 
 /** Which source asks: its cache file and stats, and the breaker key PDOK failures count against. */
 export interface PdokCaller {
@@ -142,6 +142,12 @@ function ask(c: PdokCaller, p: Params, base = LOC): Pdok<LocDoc | undefined> {
 /** A value inside a Locatieserver "…" phrase: without quotes and backslashes (a trailing `\` makes the server answer 400). */
 export function quote(s: string): string {
   return s.replace(QUOTES, "");
+}
+
+/** The clause that asks for a whole name in one of `fields`, in each spelling a register may have. */
+export function nameFq(fields: readonly string[], name: string): string {
+  const clauses = fields.flatMap((field) => spellings(name).map((s) => `${field}:"${quote(s)}"`));
+  return clauses.length > 1 ? `(${clauses.join(" OR ")})` : clauses.join("");
 }
 
 /** One Locatieserver query; `approx` marks a fuzzy fallback. */
@@ -392,7 +398,7 @@ function fuzzyText(a: AddressInput): string {
 }
 
 function inPlaatsFq(plaats: string | undefined): string {
-  return plaats && !POSTCODE_ONLY.test(plaats) ? ` AND (woonplaatsnaam:"${quote(plaats)}" OR gemeentenaam:"${quote(plaats)}")` : "";
+  return plaats && !POSTCODE_ONLY.test(plaats) ? ` AND ${nameFq(["woonplaatsnaam", "gemeentenaam"], plaats)}` : "";
 }
 
 /** The filter for a place: "Amersfoort, Utrecht" names the province, "Lombok, Utrecht" the town of the same name. */
@@ -423,6 +429,8 @@ const ABBREV: Record<string, string> = {
   nh: "noord holland",
   zh: "zuid holland",
   lb: "limburg",
+  // as CBS writes "Bergen (L)" from 2027
+  li: "l",
   nb: "noord brabant",
   "1e": "eerste",
   "2e": "tweede",

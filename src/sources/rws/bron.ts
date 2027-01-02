@@ -12,6 +12,7 @@ import { parse } from "../../core/http/odata.ts";
 import { type RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { qs } from "../../lib/odata.ts";
 import { sqlString } from "../../lib/sql.ts";
+import { nameKey } from "../../lib/text.ts";
 import { serviceException } from "../../lib/wms.ts";
 import { LOC } from "../shared/pdok.ts";
 import { normalise } from "./catalog.ts";
@@ -135,7 +136,7 @@ const SUFFIX = / \([^)]*\)$/;
 /** The hit that is this gemeente: exact, else the one "Name (X)", else the alias; undefined when nothing is. */
 function matchGemeente(name: string, hits: readonly string[]): string | undefined {
   const want = normalise(name);
-  const exact = hits.find((h) => normalise(h) === want);
+  const exact = hits.find((h) => normalise(h) === want || nameKey(h) === nameKey(name));
   if (exact) return exact;
   const suffixed = hits.filter((h) => normalise(h.replace(SUFFIX, "")) === want);
   if (suffixed.length > 1) throw inputError(`'${name}' is ${suffixed.length} gemeenten: ${suffixed.join(", ")}`, "Give the gemeente as written there.");

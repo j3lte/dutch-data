@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import { CacheStore } from "../../../src/core/cache/store.ts";
 import { Effect } from "effect";
-import { attemptsFor, findAddressDoc, linkedParcels, locate, locateArea, parseSuffix, quote, reverseAt } from "../../../src/sources/shared/pdok.ts";
+import { attemptsFor, findAddressDoc, findStreetDoc, linkedParcels, locate, locateArea, parseSuffix, quote, reverseAt } from "../../../src/sources/shared/pdok.ts";
 import { json, runDrivenExit, runTest, runTestExit, world } from "../../support/effect.ts";
 
 const CALLER = { source: "overheid", breakerKey: "overheid-pdok" };
@@ -101,6 +101,12 @@ describe("locateArea", () => {
   ])("the suffix of a gemeente, with or without its dots: %s", async (name, naam) => {
     const bergens = ["Gemeente Bergen (L)", "Gemeente Bergen (NH)"].map((weergavenaam) => ({ type: "gemeente", weergavenaam, geometrie_ll: SQUARE }));
     for (const order of [bergens, bergens.toReversed()]) expect((await runTest(locateArea(CALLER, name), { route: () => docs(...order) })).naam).toBe(naam);
+  });
+
+  // PDOK may follow CBS in 2027
+  test.each(["Bergen (L)", "Bergen (L.)", "Bergen (LI)", "gemeente Bergen (L)"])("a gemeente that PDOK has as (LI): %s", async (name) => {
+    const bergens = ["Gemeente Bergen (NH)", "Gemeente Groot Bergen (L)", "Gemeente Bergen (LI)"].map((weergavenaam) => ({ type: "gemeente", weergavenaam, geometrie_ll: SQUARE }));
+    expect((await runTest(locateArea(CALLER, name), { route: () => docs(...bergens) })).naam).toBe("Gemeente Bergen (LI)");
   });
 
   test.each([
@@ -308,6 +314,7 @@ describe("address parsing: attemptsFor", () => {
     ["Dam 1A Amsterdam", 'type:adres AND huisnummer:1 AND straatnaam:"Dam" AND huisletter:"A" AND (woonplaatsnaam:"Amsterdam" OR gemeentenaam:"Amsterdam")'],
     ["Dam 1 Goes", 'type:adres AND huisnummer:1 AND straatnaam:"Dam" AND (woonplaatsnaam:"Goes" OR gemeentenaam:"Goes")'],
     ["Plein 1944 5, Nijmegen", 'type:adres AND huisnummer:5 AND straatnaam:"Plein 1944" AND (woonplaatsnaam:"Nijmegen" OR gemeentenaam:"Nijmegen")'],
+    ["Kerkstraat 2, Bergen (LI)", 'type:adres AND huisnummer:2 AND straatnaam:"Kerkstraat" AND (woonplaatsnaam:"Bergen (LI)" OR woonplaatsnaam:"Bergen (L)" OR gemeentenaam:"Bergen (LI)" OR gemeentenaam:"Bergen (L)")'],
     ["Laan 1940-1945 12, X", 'type:adres AND huisnummer:12 AND straatnaam:"Laan 1940-1945" AND (woonplaatsnaam:"X" OR gemeentenaam:"X")'],
     ["Oudegracht 99-1, Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisnummertoevoeging:("1" OR "01") AND (woonplaatsnaam:"Utrecht" OR gemeentenaam:"Utrecht")'],
     ["Oudegracht 99 B 2, Utrecht", 'type:adres AND huisnummer:99 AND straatnaam:"Oudegracht" AND huisletter:"B" AND huisnummertoevoeging:("2" OR "02") AND (woonplaatsnaam:"Utrecht" OR gemeentenaam:"Utrecht")'],
@@ -657,6 +664,31 @@ function doc(type: string, weergavenaam: string, gemeentecode: string, ll = "POI
 
 const HAAG = [doc("gemeente", "Gemeente 's-Gravenhage", "0518"), doc("woonplaats", "'s-Gravenhage, 's-Gravenhage, Zuid-Holland", "0518")];
 
+describe("findStreetDoc: a place with the suffix of its provincie", () => {
+  const street = (woonplaatsnaam: string, gemeentenaam: string, id: string) => ({ straatnaam: "Kerkstraat", woonplaatsnaam, gemeentenaam, openbareruimte_id: id, woonplaatscode: id });
+  // another street of that name in the gemeente, before the one in the woonplaats itself
+  const found = [street("Well L", "Bergen (LI)", "1"), street("Bergen (LI)", "Bergen (LI)", "2")];
+  const NH = street("Bergen (NH)", "Bergen (NH)", "3");
+
+  test.each<[string, string | undefined]>([
+    ["Kerkstraat", "Bergen (L)"],
+    ["Kerkstraat", "Bergen (LI)"],
+    ["Kerkstraat Bergen (L.)", undefined],
+    ["Kerkstraat Bergen (LI)", undefined],
+  ])("%s, %p", async (name, plaats) => {
+    const r = await runTest(findStreetDoc(CALLER, name, plaats), { route: () => docs(...found, ...(plaats ? [] : [NH])) });
+    expect(r?.doc.openbareruimte_id).toBe("2");
+    expect(r?.others).toEqual(["Kerkstraat, Well L (gemeente Bergen (LI))"]);
+  });
+
+  test("the request asks for a place in Limburg in both spellings", async () => {
+    await runTest(findStreetDoc(CALLER, "Kerkstraat", "Bergen (LI)"), { route: () => docs(...found) });
+    expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fq")).toBe(
+      'type:weg AND (woonplaatsnaam:"Bergen (LI)" OR woonplaatsnaam:"Bergen (L)" OR gemeentenaam:"Bergen (LI)" OR gemeentenaam:"Bergen (L)")',
+    );
+  });
+});
+
 describe("locate: a street must hold every word of the query", () => {
   test("'Spui Den Haag' is the Spui in Den Haag, not the hamlet Spui", async () => {
     const places = [doc("woonplaats", "Spui, Terneuzen, Zeeland", "0715"), ...HAAG];
@@ -704,6 +736,7 @@ describe("locate: other ways to write a place are not flagged", () => {
     ["plaats Den Haag", HAAG],
     ["Hengelo Gld", HENGELO],
     ["Hengelo (Gld)", HENGELO],
+    ["Bergen (LI)", [doc("gemeente", "Gemeente Bergen (L)", "0893")]],
     ["Raalte Ov", [doc("woonplaats", "Raalte, Raalte, Overijssel", "0177")]],
     ["Bergen NH", [doc("woonplaats", "Bergen, Bergen (NH.), Noord-Holland", "0373")]],
     ["Delft ZH", [doc("woonplaats", "Delft, Delft, Zuid-Holland", "0503")]],
@@ -715,6 +748,20 @@ describe("locate: other ways to write a place are not flagged", () => {
   ])("%s", async (input, places) => {
     const l = await runTest(locate(CALLER, input), { route: answers(places) });
     expect(l.benadering).toBeUndefined();
+  });
+
+  // in the order of a real answer (2027-01-02, the first two score the same), and with the first two turned round
+  const BERGENS = [doc("gemeente", "Gemeente Bergen (L)", "0893"), doc("gemeente", "Gemeente Bergen (NH)", "0373"), doc("gemeente", "Gemeente Bergen op Zoom", "0748")];
+  test.each([
+    ["Bergen (LI)", "0893"],
+    ["Bergen (L.)", "0893"],
+    ["Bergen (NH.)", "0373"],
+  ])("the suffix picks the gemeente: %s", async (input, gemeentecode) => {
+    for (const places of [BERGENS, [BERGENS[1]!, BERGENS[0]!, BERGENS[2]!]]) {
+      const l = await runTest(locate(CALLER, input), { route: answers(places) });
+      expect(l).toMatchObject({ gemeente: `GM${gemeentecode}` });
+      expect(l.benadering).toBeUndefined();
+    }
   });
 
   test("the province picks the town of that name", async () => {

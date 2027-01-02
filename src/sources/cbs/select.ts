@@ -6,7 +6,7 @@ import { inputError } from "../../core/errors.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { LEVEL_PREFIX } from "./tables.ts";
 import type { Code, CodeList, Dim, Group, Measure, Meta, Sel } from "./types.ts";
-import { base, nameKey, norm, slug, splitList } from "../../lib/text.ts";
+import { base, inOtherProvince, nameKey, norm, slug, splitList } from "../../lib/text.ts";
 
 /** Level name (singular from LEVEL_PREFIX, plural and other region types as aliases) → code prefix. */
 const LEVEL: ReadonlyMap<string, string> = new Map(Object.entries({
@@ -353,7 +353,7 @@ function nameCandidates(codes: readonly Code[], q: string, n: string, exact: rea
   // suffix: "Hengelo (Gld.)", abolished, is not "Hengelo (O.)"
   if (!cands.length || (!n.endsWith(")") && cands.every((c) => c.opgeheven))) {
     const bq = base(q);
-    const more = codes.filter((c) => base(c.title) === bq);
+    const more = codes.filter((c) => base(c.title) === bq && !inOtherProvince(q, c.title));
     if (more.length) cands = more;
   }
   if (!cands.length) cands = codes.filter((c) => norm(c.title).includes(n));

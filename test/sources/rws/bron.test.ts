@@ -94,6 +94,9 @@ describe("WFS calls", () => {
     expect(await runDriven(officialGemeente("sudwest fryslan"), { route: pdok(["Súdwest-Fryslân"]) })).toBe("Súdwest-Fryslân");
     expect(await runDriven(officialGemeente("Hengelo"), { route: pdok(["Hengelo (O)"]) })).toBe("Hengelo (O)");
     expect(await runDriven(officialGemeente("Den Bosch"), { route: pdok(["'s-Hertogenbosch", "De Bilt"]) })).toBe("'s-Hertogenbosch");
+    const bergens = ["Bergen (NH)", "Bergen (L)", "Bergen op Zoom"];
+    for (const [asked, name] of [["Bergen (NH.)", "Bergen (NH)"], ["Bergen (LI)", "Bergen (L)"], ["Bergen (L.)", "Bergen (L)"]] as const)
+      expect(await runDriven(officialGemeente(asked), { route: pdok(bergens) })).toBe(name);
     const bergen = await runDriven(Effect.flip(officialGemeente("Bergen")), { route: pdok(["Bergen (L)", "Bergen (NH)", "Bergen op Zoom"]) });
     expect(bergen).toBeInstanceOf(ToolInputError);
     expect(bergen.message).toContain("Bergen (L)");

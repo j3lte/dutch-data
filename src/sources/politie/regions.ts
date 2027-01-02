@@ -10,7 +10,7 @@ import { META_TTL, rows, type Pol, type PolFn } from "./client.ts";
 import { dim, geoKey, tableStamp } from "./meta.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { and, lit, or } from "../../lib/odata.ts";
-import { base, called, nameKey, norm, splitList } from "../../lib/text.ts";
+import { base, called, inOtherProvince, nameKey, norm, splitList } from "../../lib/text.ts";
 import { pad } from "./text.ts";
 
 export type DatasetName = "misdrijven" | "overlast" | "opheldering" | "reactietijd";
@@ -406,10 +406,10 @@ function matchPool(pool: Pool, nq: NameQuery): Pol<Geo | undefined> {
   return Effect.flatMap(pool.entries, (entries) => fromPure(() => pickFromPool(entries, nq, pool.strict)));
 }
 
-function pickFromPool({ list, normed, keys }: Entries, nq: NameQuery, strict: boolean): Geo | undefined {
-  const ei = keys.indexOf(nq.key);
+function pickFromPool({ list, normed }: Entries, nq: NameQuery, strict: boolean): Geo | undefined {
+  const ei = normed.indexOf(nq.q); // a name with brackets is found before, by its key (exactRegion)
   if (ei >= 0) return list[ei] as Geo;
-  const bm = list.filter((g) => base(g.naam) === nq.b).sort((x, y) => prefRank(x.kind) - prefRank(y.kind));
+  const bm = list.filter((g) => base(g.naam) === nq.b && !inOtherProvince(nq.input, g.naam)).sort((x, y) => prefRank(x.kind) - prefRank(y.kind));
   const best = bm.filter((g) => g.kind === bm[0]?.kind);
   if (best.length === 1) return best[0] as Geo;
   if (best.length > 1) throw inputError(`"${nq.input}" is ambiguous`, `Candidates: ${options(best)}. Pass a code.`);

@@ -71,6 +71,12 @@ describe("politie_find_region order", () => {
     expect(o.regios[0]?.code).toBe("GM0307");
   });
 
+  test("without a suffix a buurt of exactly that name does not go before the gemeenten", async () => {
+    wijken([["BU03730001", "Bergen"]]);
+    const o = await call<Hit[]>("politie_find_region", { query: "Bergen" });
+    expect(o.slice(0, 2).map((h) => h.code)).toEqual(["GM0373", "GM0893"]);
+  });
+
   test("names that start with it, then a later word, then fragments inside a word with regions first", async () => {
     wijken([
       ["BU03440001", "Vredenburg"],

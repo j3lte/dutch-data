@@ -149,6 +149,13 @@ describe("selection", () => {
       expect(matchCode(geoDim, old, name)).toBe(code);
       expect(matchCode(geoDim, renamed, name)).toBe(code);
     });
+    test("a suffix of another provincie is no match, in any spelling of it", () => {
+      const without = (codes: typeof old) => codes.filter((c) => c.id !== "GM0248");
+      for (const codes of [without(old), without(renamed)]) {
+        expect(matchCode(geoDim, codes, "Hengelo (Overijssel)")).toBe("GM0164");
+        for (const name of ["Hengelo (Gld)", "Hengelo (Gelderland)", "Bergen (Zeeland)"]) expect(() => matchCode(geoDim, codes, name)).toThrow();
+      }
+    });
     test("Bergen alone stays ambiguous", () => {
       for (const codes of [old, renamed]) expect(() => matchCode(geoDim, codes, "Bergen")).toThrow(/ambiguous/);
     });

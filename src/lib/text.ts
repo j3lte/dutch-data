@@ -23,7 +23,46 @@ const LIMBURG = "(li)";
  * "Bergen (LI)" from 2027; other registers have "(NH)" and "(L)".
  */
 export function nameKey(s: string): string {
-  return norm(s).replace(BRACKETS, (b) => (b === LIMBURG ? "(l)" : b.replaceAll(".", "")));
+  return norm(s).replace(BRACKETS, (b) => {
+    const bare = b.replaceAll(".", "");
+    return bare === LIMBURG ? "(l)" : bare;
+  });
+}
+
+const LIMBURG_SUFFIX = /\((li?)\.?\)/i;
+
+/** A name in each way a register may have it, for a request that asks for the whole name: "Bergen (LI)" is "Bergen (L)" too. */
+export function spellings(name: string): string[] {
+  const other = name.replace(LIMBURG_SUFFIX, (_, l: string) => (l.length === 1 ? "(LI)" : "(L)"));
+  return other === name ? [name] : [name, other];
+}
+
+/** How registers write the provincie after a name that several places have; the "(OV)" of CBS in 2027 is its "(O.)" of 2026. */
+const PROVINCE_SUFFIXES: readonly (readonly string[])[] = [
+  ["gr", "gn", "groningen"],
+  ["f", "fr", "frl", "fryslan", "friesland"],
+  ["dr", "drenthe"],
+  ["o", "ov", "overijssel"],
+  ["fl", "flevoland"],
+  ["gld", "gelderland"],
+  ["u", "ut", "utrecht"],
+  ["nh", "noord-holland"],
+  ["zh", "zuid-holland"],
+  ["z", "zl", "zeeland"],
+  ["nb", "noord-brabant"],
+  ["l", "li", "lb", "limburg"],
+];
+const PROVINCE_OF: ReadonlyMap<string, number> = new Map(PROVINCE_SUFFIXES.flatMap((forms, i) => forms.map((f) => [`(${f})`, i] as const)));
+
+/** The provincie that the suffix of a name stands for, as an index; undefined for no suffix or another one ("(gemeente)"). */
+function provinceOf(name: string): number | undefined {
+  return PROVINCE_OF.get(nameKey(TRAILING_PARENS.exec(name)?.[0] ?? "").replace(" ", "-"));
+}
+
+/** Whether two names say that they lie in different provincies: "Rijswijk (NB)" is not "Rijswijk (ZH.)". */
+export function inOtherProvince(a: string, b: string): boolean {
+  const [x, y] = [provinceOf(a), provinceOf(b)];
+  return x !== undefined && y !== undefined && x !== y;
 }
 
 /** norm, plus curly quotes and backticks as a straight `'` (court and person names: "’s-Hertogenbosch"). */
@@ -66,13 +105,16 @@ export function base(s: string): string {
   return ALIAS.get(b) ?? b;
 }
 
-/** Those called `name`: by the whole name, else without its suffix ("Bergen" is "Bergen (L.)" and "Bergen (NH.)"). */
+/**
+ * Those called `name`: by the whole name, else without its suffix ("Bergen" is "Bergen (L.)" and "Bergen (NH.)"), but
+ * never one of another provincie.
+ */
 export function called<T extends { naam: string }>(list: readonly T[], name: string): T[] {
   const key = nameKey(name);
   const whole = list.filter((x) => nameKey(x.naam) === key);
   if (whole.length) return whole;
   const b = base(name);
-  return list.filter((x) => base(x.naam) === b);
+  return list.filter((x) => base(x.naam) === b && !inOtherProvince(name, x.naam));
 }
 
 /** What a common or regional name stands for ("Ljouwert" → "leeuwarden", "Friesland" → "fryslan"); undefined when it has no alias. */

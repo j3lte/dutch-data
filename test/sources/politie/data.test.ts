@@ -207,6 +207,14 @@ describe("politie_crimes", () => {
     expect(o.rijen[0]?.code).toBe("WP3047");
   });
 
+  test("the suffix of another provincie is no match", async () => {
+    // level gemeente: no wijk "Rijswijk (NB)" can answer, and Rijswijk (ZH.) is another place
+    const e = await inputError("politie_crimes", { regions: "Rijswijk (NB)", level: "gemeente", period: "2025" });
+    expect(e.message).toContain('"Rijswijk (NB)"');
+    const o = await call<{ rijen: Row[] }>("politie_crimes", { regions: "Rijswijk (Zuid-Holland)", level: "gemeente", period: "2025" });
+    expect(o.rijen[0]?.code).toBe("GM0603");
+  });
+
   test("'Name (Gemeente)' never falls back to a same-named region elsewhere", async () => {
     // Haren in the gemeente Groningen: its wijken/buurten, not the woonplaats Haren (WP3253) elsewhere; the input
     // already has the gemeente, so the hint offers codes only
