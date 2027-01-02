@@ -78,16 +78,20 @@ export type DownloadOffer =
  */
 export const FILE_BYTES = 12 * 1024 * 1024;
 
-/** A table that a tool writes itself: nothing of it is asked again when the link is used. */
+/**
+ * A table that a tool writes itself: nothing of it is asked again when the link is used. It holds strings only: a server
+ * keeps what it says as long as the link, and a function here would keep whatever it closes over just as long.
+ */
 export interface DownloadFile {
   source: string;
   /** With extension, as in `Downloadable`. */
   filename: string;
   /** As in `Downloadable`. */
   licence: string;
-  /** What to ask instead when the file gets larger than a file may be; `bytes` were written by then. */
-  tooLargeHint?(bytes: number): string;
 }
+
+/** What to ask instead when the file gets larger than a file may be; `bytes` were written by then. */
+export type TooLargeHint = (bytes: number) => string;
 
 export type FileOffer = Extract<DownloadOffer, { _tag: "link" }> & { readonly bytes: number };
 
@@ -106,8 +110,11 @@ export class Downloads extends Context.Service<
     /** So that a handler can refuse before it asks the source anything. */
     readonly mode: "link" | "off" | "local";
     offer(d: Downloadable): Effect.Effect<DownloadOffer>;
-    /** Dies with `off` and `local`, and in a tool without `exportsTable`; `write` then never runs. */
-    offerFile<E, R>(file: DownloadFile, write: FileWriter<E, R>): Effect.Effect<FileOffer, E | ToolInputError, R>;
+    /**
+     * Dies with `off` and `local`, and in a tool without `exportsTable`; `write` then never runs. `write` and
+     * `tooLargeHint` are used while the file is written and not kept after it.
+     */
+    offerFile<E, R>(file: DownloadFile, write: FileWriter<E, R>, tooLargeHint?: TooLargeHint): Effect.Effect<FileOffer, E | ToolInputError, R>;
   }
 >()("dutch-data/Downloads") {}
 

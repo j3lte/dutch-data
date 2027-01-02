@@ -13,7 +13,7 @@ import * as nodeFs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, FiberSet, Semaphore, Stream, type Fiber, type Scope } from "effect";
-import { FILE_BYTES, type FileWriter } from "../../core/downloads.ts";
+import { FILE_BYTES, type FileWriter, type TooLargeHint } from "../../core/downloads.ts";
 import { ToolInputError } from "../../core/errors.ts";
 
 const MB = 1024 * 1024;
@@ -96,8 +96,8 @@ export interface FileLink {
 export interface Shelf<A> {
   /** Who asks: each client has its own share of the places and of the room. */
   client: string;
-  /** As in `DownloadFile`. */
-  tooLargeHint?: ((bytes: number) => string) | undefined;
+  /** As in `Downloads.offerFile`. */
+  tooLargeHint?: TooLargeHint | undefined;
   /** The links to files, the oldest first, so that some can go when room is needed. */
   links(): readonly FileLink[];
   /**

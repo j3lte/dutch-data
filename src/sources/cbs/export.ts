@@ -5,7 +5,7 @@
  */
 import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
-import { Downloads, FILE_BYTES, safeFilename, wholeDocument } from "../../core/downloads.ts";
+import { Downloads, FILE_BYTES, safeFilename, wholeDocument, type FileWriter } from "../../core/downloads.ts";
 import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { getJson, type PageLike } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
@@ -302,12 +302,7 @@ export const exportTable = Effect.fn("cbs.exportTable")(function* (q: Query, not
   const split = yield* fromPure(() => splitDims(q, p.cls));
   const date = dayAt(yield* Clock.currentTimeMillis);
   const tally: Tally = { rows: 0, empty: 0 };
-  const file = {
-    source: SOURCE_ID,
-    filename: safeFilename(`cbs-${q.meta.id}-${date}.csv`),
-    licence: "Bron: CBS, CC BY 4.0",
-    tooLargeHint: (bytes: number) => measuredHint(q, p, bytes, tally.rows),
-  };
+  const file = { source: SOURCE_ID, filename: safeFilename(`cbs-${q.meta.id}-${date}.csv`), licence: "Bron: CBS, CC BY 4.0" };
   const columns = csvColumns(q, split.varying);
   const shown: Row[] = [];
   let changed: Changed = {};
@@ -317,7 +312,7 @@ export const exportTable = Effect.fn("cbs.exportTable")(function* (q: Query, not
     if (note) addNote(r, note);
     return r;
   }
-  const offer = yield* downloads.offerFile(file, (add) =>
+  const write: FileWriter<MetaError, Upstream | Memo> = (add) =>
     Effect.gen(function* () {
       yield* add(csvHeader(columns));
       changed = yield* writeTable(q, p, tally, (rows) => {
@@ -326,7 +321,7 @@ export const exportTable = Effect.fn("cbs.exportTable")(function* (q: Query, not
         return add(csvRows(columns, rows));
       });
       yield* add(csvFooter(q, answer(), date));
-    }),
-  );
+    });
+  const offer = yield* downloads.offerFile(file, write, (bytes) => measuredHint(q, p, bytes, tally.rows));
   return { ...answer(), rijenTotaal: tally.rows, bestand: wholeDocument(offer, file, { parts: "", cli: "" }) };
 });

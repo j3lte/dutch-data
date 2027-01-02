@@ -688,6 +688,32 @@ describe("one at a time", () => {
     ));
 });
 
+describe("a link", () => {
+  test("keeps nothing of its maker", () =>
+    run(({ server }) =>
+      Effect.gen(function* () {
+        const owned: WeakRef<object>[] = [];
+        /** A file whose hint and writer close over an object of their own. */
+        const made = (i: number) => {
+          const own = { i };
+          owned.push(new WeakRef(own));
+          const hint = () => String(own.i);
+          const write: FileWriter<never, never> = (add) => add(hint()).pipe(Effect.orDie);
+          // the hint also hangs on the description: a server that keeps that object keeps the maker
+          const file = { ...FILE, tooLargeHint: hint };
+          return server.downloads.offerFile(file, write, hint).pipe(Effect.provideService(ExportsTable, true));
+        };
+        const paths: string[] = [];
+        for (let i = 0; i < 20; i++) paths.push((yield* made(i)).url.slice(BASE.length));
+        yield* turns(5);
+        Bun.gc(true);
+        // the collector may keep a few that something on the stack still looks like
+        expect(owned.filter((ref) => ref.deref() === undefined).length).toBeGreaterThanOrEqual(15);
+        expect(yield* held(server, paths)).toEqual(paths.map(() => 200));
+      }),
+    ));
+});
+
 describe("a timer", () => {
   const Caller = Context.Reference<string>("test/Caller", { defaultValue: () => "nobody" });
 

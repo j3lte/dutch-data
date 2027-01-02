@@ -163,11 +163,19 @@ const offer = Effect.fn("app.downloads.offer")(function* (store: Store, d: Downl
   return issue(store, { downloadable }, yield* Clock.currentTimeMillis).offer;
 });
 
+/**
+ * What the timer of a link runs. Made here, outside `register`: a function made inside a generator can keep all that the
+ * generator held, for as long as the timer waits.
+ */
+function dropper(store: Store, hash: string): () => void {
+  return () => drop(store, hash);
+}
+
 /** The link of a finished file, with the timer that drops it when nobody asks. */
 const register = Effect.fn("app.downloads.register")(function* (store: Store, files: HeldFiles, d: DownloadFile, file: HeldFile) {
   const now = yield* Clock.currentTimeMillis;
   const { hash, entry, offer } = issue(store, { source: d.source, filename: d.filename, licence: d.licence, file }, now);
-  entry.cancel = yield* files.later(DOWNLOAD.ttlMs, () => drop(store, hash));
+  entry.cancel = yield* files.later(DOWNLOAD.ttlMs, dropper(store, hash));
   return { ...offer, bytes: file.bytes };
 });
 
@@ -476,11 +484,11 @@ function fallback(cause: Cause.Cause<never>): Effect.Effect<Response> {
  */
 export function downloadServer(base: string, upstream: Context.Service.Shape<typeof Upstream>, files?: HeldFiles, clientOf: Effect.Effect<string> = Effect.succeed("everybody")): DownloadServer {
   const store: Store = { base, upstream, files, codes: new Map(), requests: tokenBuckets(DOWNLOAD.perClientPerMinute), active: 0, atOnce: new Map() };
-  const offerFile: Context.Service.Shape<typeof Downloads>["offerFile"] = (file, write) =>
+  const offerFile: Context.Service.Shape<typeof Downloads>["offerFile"] = (file, write, tooLargeHint) =>
     Effect.andThen(
       checkExports,
       files
-        ? Effect.flatMap(clientOf, (client) => files.make(write, { client, tooLargeHint: file.tooLargeHint, links: () => fileLinks(store), register: (held) => register(store, files, file, held) }))
+        ? Effect.flatMap(clientOf, (client) => files.make(write, { client, tooLargeHint, links: () => fileLinks(store), register: (held) => register(store, files, file, held) }))
         : Effect.die(new Error("offerFile on a server without a place for files (a bug)")),
     );
   return {
