@@ -131,9 +131,9 @@ function askAnswer<T, E>(url: string, o: ODataSpec<E>): Effect.Effect<T, Errors 
   return Effect.flatMap(askJson<T, E>(url, o), (body) => withoutError(body, url, o.source));
 }
 
-/** `null`, `{}`, or an object with nothing but the address of its description (v4 and v3). */
+/** `null`, `{}`, or an object with nothing but the address of its description (v4 and v3). An empty list is an answer: none. */
 function isEmpty(body: unknown): boolean {
-  return body === null || (typeof body === "object" && Object.keys(body).every((k) => k === "@odata.context" || k === "odata.metadata"));
+  return body === null || (typeof body === "object" && !Array.isArray(body) && Object.keys(body).every((k) => k === "@odata.context" || k === "odata.metadata"));
 }
 
 /**
@@ -142,20 +142,20 @@ function isEmpty(body: unknown): boolean {
  * unless the server says the query is not supported (some servers send bad syntax as a 500 too). An error in a body
  * with status 200 is a refusal, as a body that is not JSON is, and one that holds nothing (`null`, `{}`).
  */
-export function getJson<T, E = never>(url: string, o: ODataSpec<E>): Effect.Effect<T, Errors | E, Upstream> {
-  return Effect.flatMap(askAnswer<T, E>(url, o), (body) => {
-    return isEmpty(body) ? Effect.fail(lacking(NO_DATA, url, o.source)) : Effect.succeed(body);
-  });
-}
+export const getJson = Effect.fn("core.getJson")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<T, Errors | E, Upstream> {
+  const body = yield* askAnswer<T, E>(url, o);
+  return isEmpty(body) ? yield* lacking(NO_DATA, url, o.source) : body;
+});
 
 /**
  * GET one page of a collection. A body without a `value` list is a refusal: taken for an empty page it would end an
  * answer early without a word. The servers send `"value":[]` for an empty page (tk, CBS v3 and v4, dataderden; asked
  * 2027-01-02).
  */
-export function getPage<T, E = never>(url: string, o: ODataSpec<E>): Effect.Effect<ODataPage<T>, Errors | E, Upstream> {
-  return Effect.flatMap(askAnswer<ODataPage<T> | null, E>(url, o), (page) => Effect.map(rowsIn(page?.value, url, o.source), (value) => ({ ...page, value })));
-}
+export const getPage = Effect.fn("core.getPage")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<ODataPage<T>, Errors | E, Upstream> {
+  const page = yield* askAnswer<ODataPage<T> | null, E>(url, o);
+  return { ...page, value: yield* rowsIn(page?.value, url, o.source) };
+});
 
 /**
  * Server-driven paging: GET `first`, collect its rows, follow `@odata.nextLink` (v4) or `odata.nextLink` (v3) while

@@ -254,11 +254,12 @@ interface Asked {
   step?: number;
 }
 
-/** For a range without a reading above 0: where the nearest ones are, as the range can lie between two. */
+/** For a range without a reading other than 0: where the nearest ones are, as the range can lie between two. */
 function emptyRangeNote(range: Conductivity, whole: Conductivity, { from = -Infinity, to = Infinity }: Asked): string {
   const near = [whole.used.findLast((x) => x.mm < from), whole.used.find((x) => x.mm > to)].flatMap((x) => (x ? [`${m(x.mm)} m`] : []));
-  const above0 = (zeros: readonly Point[]) => (zeros.length ? " above 0" : "");
-  return `There is no conductivity reading${above0(range.zeros)} in the range asked. The nearest${above0(whole.zeros)} ${near.length === 1 ? "is" : "are"} at ${near.join(" and ")}.`;
+  // not "above 0": a reading below 0 is one too
+  const not0 = (zeros: readonly Point[]) => (zeros.length ? " other than 0" : "");
+  return `There is no conductivity reading${not0(range.zeros)} in the range asked. The nearest${not0(whole.zeros)} ${near.length === 1 ? "is" : "are"} at ${near.join(" and ")}.`;
 }
 
 interface Thinned {

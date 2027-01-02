@@ -601,6 +601,50 @@ describe("generic and errors", () => {
     await expect(call("tk_raw", { path: "Document/5273fd25-9818-4ab2-a0de-b5780250b094/resource" })).rejects.toBeInstanceOf(ToolInputError);
   });
 
+  const PERSON = "FractieZetelPersoon/5273fd25-9818-4ab2-a0de-b5780250b094/Persoon";
+  test.each<[string, string, unknown, unknown]>([
+    ["one entity", PERSON, { "@odata.context": "x", Achternaam: "Jansen" }, { Achternaam: "Jansen" }],
+    ["one value", `${PERSON}/Achternaam`, { "@odata.context": "x", value: "Jansen" }, { value: "Jansen" }],
+    ["a list", PERSON, { value: [{ Achternaam: "Jansen" }] }, [{ Achternaam: "Jansen" }]],
+    ["an empty list", PERSON, { value: [] }, []],
+  ])("tk_raw: under an entity hangs %s", async (_name, path, body, want) => {
+    allowNonV5Names(); // the check takes a property in a path for an entity
+    mock(() => json(body));
+    expect(await call("tk_raw", { path })).toEqual(want);
+  });
+
+  test.each<[string, string, unknown, string]>([
+    ["nothing, for a list", "Zaak", {}, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["an entity, for a list", "Zaak", { Nummer: "a" }, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["nothing, for one entity", "Zaak(5273fd25-9818-4ab2-a0de-b5780250b094)", {}, "no data in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["null, for one entity", "Zaak(5273fd25-9818-4ab2-a0de-b5780250b094)", null, "no data in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["nothing, under an entity", PERSON, {}, "no data in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["an error, under an entity", PERSON, { error: { message: "time limit" } }, "error in the answer from gegevensmagazijn.tweedekamer.nl: time limit"],
+  ])("tk_raw: an answer that holds %s, is a failure and is not stored", async (_name, path, body, said) => {
+    mock(() => json(body));
+    expect(await outcome("tk_raw", { path })).toMatchObject({ isError: true, text: expect.stringContaining(said) });
+    mock(() => json({ value: [{ Nummer: "b" }] }));
+    expect((await outcome("tk_raw", { path })).isError).toBe(false);
+  });
+
+  // the total of a list tool comes from the server; the rows read are no total
+  test.each<[string, Record<string, unknown>]>([
+    ["tk_agenda", {}],
+    ["tk_debate", { query: "zorg" }],
+    ["tk_commitments", {}],
+    ["tk_dossier", { dossier: "37097" }],
+    ["tk_search", { query: "zorg" }],
+    ["tk_questions", {}],
+    ["tk_motions", {}],
+    ["tk_register", { register: "geschenken" }],
+    ["tk_speaking_stats", {}],
+    ["tk_raw", { path: "Zaak", count: true }],
+    ["tk_raw", { path: PERSON, count: true }],
+  ])("%s: a list without its count is a failure", async (name, input) => {
+    mock(() => json({ value: [] }));
+    expect(await outcome(name, input)).toMatchObject({ isError: true, text: expect.stringContaining("no count in the answer from gegevensmagazijn.tweedekamer.nl") });
+  });
+
   test("tk_raw: cached for 15 minutes by path, params and top; an error is not stored", async () => {
     const calls = mock(() => json({ value: [{ Nummer: "a" }] }));
     const input = { path: "Zaak", select: "Nummer" };

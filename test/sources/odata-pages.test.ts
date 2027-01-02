@@ -8,6 +8,7 @@ import { Effect } from "effect";
 import { CacheStore } from "../../src/core/cache/store.ts";
 import { UpstreamError } from "../../src/core/errors.ts";
 import { catalog, catalogDerden, searchDescriptions } from "../../src/sources/cbs/catalog.ts";
+import { rawQuery } from "../../src/sources/cbs/explore.ts";
 import { CBS, v4All } from "../../src/sources/cbs/http.ts";
 import { v3Fetch } from "../../src/sources/cbs/v3.ts";
 import { rows as politieRows } from "../../src/sources/politie/client.ts";
@@ -55,5 +56,22 @@ describe.each(READERS)("%s", (_name, source, read) => {
     expect(got.e).toBeInstanceOf(UpstreamError);
     expect(got.e).toMatchObject({ source, status: 200, reason: "refused" });
     expect(got.entries).toEqual([0]);
+  });
+});
+
+// tk_raw has the same cases in tk/effect-tools.test.ts
+describe.each([["v4", "CBS/T/Properties"], ["v3", "https://opendata.cbs.nl/ODataApi/OData/T/TableInfos"]])("cbs_raw on %s", (_name, path) => {
+  test.each([[{}], [null], [{ "@odata.context": "x" }], [{ "odata.metadata": "x" }]])("%j is no answer, and is not stored", async (body) => {
+    let sent: unknown = body;
+    const got = await runTest(
+      Effect.gen(function* () {
+        const e = yield* Effect.flip(rawQuery(path, undefined));
+        sent = { Title: "T" };
+        return { e, next: yield* rawQuery(path, undefined) };
+      }),
+      { route: () => json(sent) },
+    );
+    expect(got.e).toMatchObject({ source: "cbs", status: 200, reason: "refused" });
+    expect(got.next).toMatchObject({ waarde: { Title: "T" } });
   });
 });

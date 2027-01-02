@@ -1,9 +1,10 @@
 /** Generic OData access: counts, distributions, change counts, raw queries (read-only GETs on the gegevensmagazijn). */
 import { Effect, Schema } from "effect";
-import { inputError } from "../../../core/errors.ts";
+import { inputError, UpstreamError } from "../../../core/errors.ts";
+import { NO_ROWS } from "../../../core/http/count.ts";
 import { optBool, optInt, optStr, optStrList, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
-import { applyPages, clean, count, counted, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type Params, type TkFn } from "../odata.ts";
+import { applyPages, clean, count, counted, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type ListResult, type Params, type Tk, type TkFn } from "../odata.ts";
 import { isDay, nlDate } from "../../../lib/dates.ts";
 import { failOnV4Names } from "../v5-check.ts";
 
@@ -14,6 +15,8 @@ const ISO_OR_DAY = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2}))?$/;
 const MAX_RAW = 1000;
 /** A key, a $count or a key at the end: one response, not a collection to page. */
 const SINGLE_PATH = /\(|\/\$count$|\/[0-9a-fA-F-]{36}$/;
+/** What hangs under one entity: a list (Persoon/<guid>/PersoonReis), one entity or one value, which only the answer tells. */
+const UNDER_ENTITY = /\/[0-9a-fA-F-]{36}\//;
 
 const DEFAULT_SETS = [
   "Persoon",
@@ -164,9 +167,16 @@ const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown>
     const r = yield* applyPages<unknown>(o.path, p, o.top ?? MAX_RAW, RAW_TTL_S);
     return shaped(r.rows, undefined, r.afgekapt);
   }
-  const r = yield* (o.count ? counted : list)<unknown>(o.path, p, o.top ?? 25, RAW_TTL_S);
-  return shaped(r.rows, r.count, r.more === true);
+  const page: Tk<ListResult<unknown>> = (o.count ? counted : list)(o.path, p, o.top ?? 25, RAW_TTL_S);
+  const rows = Effect.map(page, (r) => shaped(r.rows, r.count, r.more === true));
+  if (!UNDER_ENTITY.test(o.path)) return yield* rows;
+  return yield* rows.pipe(Effect.catchIf(isNoList, () => Effect.map(one<unknown>(o.path, p, RAW_TTL_S), (entity) => clean(entity))));
 });
+
+/** An answer without a list of rows, where one entity may stand in its place. */
+function isNoList(e: unknown): boolean {
+  return e instanceof UpstreamError && e.reason === "refused" && e.message.startsWith(NO_ROWS);
+}
 
 /** Rows as is, or an object when there is a count or a truncation to report. */
 function shaped(rows: unknown[], c: number | undefined, more: boolean): unknown {

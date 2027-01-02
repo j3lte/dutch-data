@@ -131,14 +131,14 @@ const ask = Effect.fn("shared.gdr.ask")(function* <T>(
 });
 
 /** The features of one GDR query. */
-export function gdrQuery(c: GdrCaller, q: GdrQuery, cache: Kept): Effect.Effect<GdrResult, Failure, Upstream | Cache> {
+export const gdrQuery = Effect.fn("shared.gdr.query")(function* (c: GdrCaller, q: GdrQuery, cache: Kept): Effect.fn.Return<GdrResult, Failure, Upstream | Cache> {
   // `gdr2:` because the stored value is the projected GdrResult; `gdr:` rows (up to 30 days old) hold the raw ArcGIS
   // body and must never be read as one
   const read = (raw: RawAnswer, url: string) => Effect.map(rowsIn(raw.features, url, c.source), (rows) => ({ features: projected(rows), more: raw.exceededTransferLimit === true }));
-  return ask(c, q, { kind: "gdr2", form: gdrForm(q), read }, cache);
-}
+  return yield* ask(c, q, { kind: "gdr2", form: gdrForm(q), read }, cache);
+});
 
 /** How many features a GDR query has. */
-export function gdrCount(c: GdrCaller, q: GdrQuery, cache: Kept): Effect.Effect<number, Failure, Upstream | Cache> {
-  return ask(c, q, { kind: "gdrcount", form: `${gdrForm(q)}&returnCountOnly=true`, read: (raw, url) => countIn(raw.count, url, c.source) }, cache);
-}
+export const gdrCount = Effect.fn("shared.gdr.count")(function* (c: GdrCaller, q: GdrQuery, cache: Kept): Effect.fn.Return<number, Failure, Upstream | Cache> {
+  return yield* ask(c, q, { kind: "gdrcount", form: `${gdrForm(q)}&returnCountOnly=true`, read: (raw, url) => countIn(raw.count, url, c.source) }, cache);
+});

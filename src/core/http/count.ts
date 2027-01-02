@@ -21,14 +21,14 @@ export function lacking(what: string, url: string, source: string): UpstreamErro
 }
 
 /** `found` as the count the server sent, or a refusal where it is no number (NaN: nothing that reads as one). */
-export function countIn(found: unknown, url: string, source: string): Effect.Effect<number, UpstreamError> {
-  return typeof found === "number" && Number.isFinite(found) ? Effect.succeed(found) : Effect.fail(lacking("no count", url, source));
-}
+export const countIn = Effect.fn("core.countIn")(function* (found: unknown, url: string, source: string): Effect.fn.Return<number, UpstreamError> {
+  return typeof found === "number" && Number.isFinite(found) ? found : yield* lacking("no count", url, source);
+});
 
 /** `found` as the rows the server sent, or a refusal where it is no list. */
-export function rowsIn<T>(found: T[] | null | undefined, url: string, source: string): Effect.Effect<T[], UpstreamError> {
-  return Array.isArray(found) ? Effect.succeed(found) : Effect.fail(lacking(NO_ROWS, url, source));
-}
+export const rowsIn = Effect.fn("core.rowsIn")(function* <T>(found: T[] | null | undefined, url: string, source: string): Effect.fn.Return<T[], UpstreamError> {
+  return Array.isArray(found) ? found : yield* lacking(NO_ROWS, url, source);
+});
 
 /** The fields of an answer that hold its rows and its count. */
 export interface Need<R extends PropertyKey, C extends PropertyKey> {

@@ -255,7 +255,7 @@ describe("range and steps", () => {
   const at = (...readings: [number, number | null][]) => readings.map(([m, ec]) => [m, m, ec, 0]);
   const WHOLE = at([1, 0.5], [1.5, 0.6], [3, 0.7], [3.5, 0.8]);
   const NONE = "There is no conductivity reading in the range asked.";
-  const NONE_ABOVE_0 = "There is no conductivity reading above 0 in the range asked.";
+  const NONE_BUT_0 = "There is no conductivity reading other than 0 in the range asked.";
 
   test.each<[string, (number | null)[][], Partial<CptInput>, string]>([
     ["deeper than the readings", WHOLE, { vanM: 5, totM: 6 }, `${NONE} The nearest is at 3.5 m.`],
@@ -264,8 +264,9 @@ describe("range and steps", () => {
     ["higher, without a start", WHOLE, { totM: 0.5 }, `${NONE} The nearest is at 1 m.`],
     ["between two readings", WHOLE, { vanM: 2, totM: 2.5 }, `${NONE} The nearest are at 1.5 m and 3 m.`],
     ["between two readings, with a missing one", at([1, 0.5], [2, null], [3, 0.7]), { vanM: 1.5, totM: 2.5 }, `${NONE} The nearest are at 1 m and 3 m.`],
-    ["only a 0 in the range", at([1, 0.5], [2, 0], [3, 0.7]), { vanM: 1.5, totM: 2.5 }, `${NONE_ABOVE_0} The nearest above 0 are at 1 m and 3 m.`],
-    ["a 0 nearer than the nearest reading above 0", at([1, 0.5], [1.5, 0]), { vanM: 2, totM: 2.5 }, `${NONE} The nearest above 0 is at 1 m.`],
+    ["only a 0 in the range", at([1, 0.5], [2, 0], [3, 0.7]), { vanM: 1.5, totM: 2.5 }, `${NONE_BUT_0} The nearest other than 0 are at 1 m and 3 m.`],
+    ["a 0 nearer than the nearest reading above 0", at([1, 0.5], [1.5, 0]), { vanM: 2, totM: 2.5 }, `${NONE} The nearest other than 0 is at 1 m.`],
+    ["a reading below 0 nearest", at([1, 0.5], [2, -0.01], [3, 0]), { vanM: 2.5 }, `${NONE_BUT_0} The nearest other than 0 is at 2 m.`],
   ])("a range without a conductivity reading: %s", async (_name, rows, asked, said) => {
     const r = await run({ rows, finalDepth: "6" }, asked);
     expect(r.geleidbaarheid?.metingen).toBe(0);

@@ -514,7 +514,7 @@ describe("getJson: an error in a body with status 200", () => {
     expect(failure(exit)).toMatchObject({ status: 200, reason: "refused", message: "error in the answer from odata.example: time limit" });
   });
 
-  test.each([[{ Title: "T" }], [[1]], [7], ["text"], [{ error: null }], [{ "@odata.context": "$metadata#T", "@odata.null": true }]])("%j is given as it is", async (body) => {
+  test.each([[{ Title: "T" }], [[1]], [7], ["text"], [{ error: null }], [{ "@odata.context": "$metadata#T", "@odata.null": true }], [[]]])("%j is given as it is", async (body) => {
     expect(await runTest(getJson<unknown>(API, O), { route: () => json(body) })).toEqual(body);
   });
 });

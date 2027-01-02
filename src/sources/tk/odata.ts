@@ -222,10 +222,10 @@ function kept<T>(key: string, ttl: number, fetch: Effect.Effect<T, TkError, Upst
 }
 
 /** One request that is no list (entity by key, a path ending in `/$count`). With ttl > 0 served from / stored in the tk cache. */
-export function one<T>(path: string, p: Params = {}, ttl = 0): Tk<T> {
+export const one = Effect.fn("tk.one")(function* <T>(path: string, p: Params = {}, ttl = 0): TkFn<T> {
   const url = buildUrl(path, p);
-  return kept(url, ttl, getJson<T, ToolInputError>(url, TK_SPEC));
-}
+  return yield* kept(url, ttl, getJson<T, ToolInputError>(url, TK_SPEC));
+});
 
 /**
  * $top for a list capped at `max`: one row more than `max`, so a cut shows as an extra row (with $top the server sends
@@ -342,6 +342,7 @@ function dayOf(v: string | null | undefined): string | undefined {
 export function count(set: string, filter?: string, ttl = 0): Tk<number> {
   const url = buildUrl(set, { $filter: filter, $count: "true", $top: 0 });
   const asked = Effect.flatMap(getPage<unknown, ToolInputError>(url, TK_SPEC), (page) => countIn(page["@odata.count"], url, SOURCE_ID));
+  // `count:` because the stored value is a number; older versions kept the whole page under the URL alone
   return kept(`count:${url}`, ttl, asked);
 }
 
