@@ -187,17 +187,19 @@ function firstPage(q: Query, url: string): string {
 
 // a next link of CBS may write the `$` as `%24`
 const TOP = /(?:\$|%24)top=(\d+)/;
-const SKIP = /((?:\$|%24)skip=)(\d+)/;
+const SKIP = /(?:\$|%24)skip=(\d+)/;
 
 /**
  * The part after a page of `rows` rows that came without a next link: an address with a `$top` is done only when it
- * brought fewer rows than that.
+ * brought fewer rows than that. `first` is the address of the first part, so that every part asks its `$top`, also
+ * after next links of CBS that ended in a smaller one.
  */
-function nextPart(address: string, rows: number): string | undefined {
+function nextPart(q: Query, first: string, address: string, rows: number): string | undefined {
   const top = Number(TOP.exec(address)?.[1]);
   if (rows !== top) return undefined;
-  const skip = Number(SKIP.exec(address)?.[2] ?? 0) + top;
-  return SKIP.test(address) ? address.replace(SKIP, (_, name: string) => `${name}${skip}`) : `${address}&$skip=${skip}`;
+  // a part after this one would start at the same row
+  if (top === 0) throw refusal(q, "CBS gave the address of an empty page, so the file was not made; ask again later");
+  return `${first}&$skip=${Number(SKIP.exec(address)?.[1] ?? 0) + top}`;
 }
 
 /** One request, page by page. The combination a page ends with may go on in the next one: it waits for that. */
@@ -209,7 +211,8 @@ const writeRequest = Effect.fn("cbs.writeRequest")(function* <E, R>(
   const v3 = s.q.meta.backend === "v3";
   const options = { ...CBS, ...(v3 ? {} : { headers: V4_HEADERS }) };
   const asked = new Set<string>();
-  let url: string | undefined = firstPage(s.q, first);
+  const start = firstPage(s.q, first);
+  let url: string | undefined = start;
   let open = new Map<string, Row>();
   let waiting: string | undefined;
   while (url !== undefined) {
@@ -218,7 +221,7 @@ const writeRequest = Effect.fn("cbs.writeRequest")(function* <E, R>(
     s.requests++;
     const page: Page = yield* getJson<Page, UpstreamError>(address, options);
     const got = yield* fromPure(() => rowsOfPage(s.q, page));
-    url = page["@odata.nextLink"] ?? page["odata.nextLink"] ?? nextPart(address, got.length);
+    url = page["@odata.nextLink"] ?? page["odata.nextLink"] ?? (yield* fromPure(() => nextPart(s.q, start, address, got.length)));
     // a v3 row holds every measure
     s.read += got.length * (v3 ? s.q.measures.length : 1);
     if (s.read > FILE_READ) return yield* Effect.fail(tooMuchRead(s.q, s.p));

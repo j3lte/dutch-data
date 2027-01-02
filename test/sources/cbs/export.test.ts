@@ -368,6 +368,33 @@ describe("a v3 table of more than 20 measures", () => {
     expect(dataCalls().some((c) => c.url.includes("%24top="))).toBe(true);
   }, LONG);
 
+  test("is asked in parts of the first $top again after next links with a smaller one", async () => {
+    serve({ ...table("T", "v3", 900, 10, 27, () => 1), capAt: 3703 });
+    const [q, p] = await query("T");
+    const got = await go(write(q, p));
+    expect(got.tally.rows).toBe(9_000);
+    expect(new Set(got.rows.map((r) => JSON.stringify(r))).size).toBe(9_000);
+    // two next links of CBS finish the first part, and one address of our own has the rest
+    expect(dataCalls().length).toBe(4);
+    expect(pagesAsked().at(-1)).toEqual(["7407", "7407"]);
+    expect(dataCalls().at(-1)?.url).toContain("&$skip=7407");
+  }, LONG);
+
+  test("ends in a refusal where a next link asks for no rows", async () => {
+    serve({ ...table("T", "v3", 900, 10, 27, () => 1), capAt: 3000 });
+    const paged = route;
+    route = async (url, call) => {
+      const answer = (await paged(url, call)) as Response;
+      if (!url.pathname.endsWith("/TypedDataSet")) return answer;
+      const body = (await answer.json()) as { "odata.nextLink"?: string };
+      if (body["odata.nextLink"]) body["odata.nextLink"] = body["odata.nextLink"].replace(/%24top=\d+/, "%24top=0");
+      return json(body);
+    };
+    const [q, p] = await query("T");
+    expect(((await failure(write(q, p))) as UpstreamError).message).toContain("so the file was not made");
+    expect(dataCalls().length).toBe(2);
+  }, LONG);
+
   test("is refused when it holds more values than a file holds", async () => {
     serve(table("T", "v3", 1860, 10, 27, () => 1));
     const [q, p] = await query("T");
