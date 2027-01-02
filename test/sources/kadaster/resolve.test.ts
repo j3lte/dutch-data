@@ -388,6 +388,12 @@ describe("a street in several places", () => {
     }
   });
 
+  test.each(["Kerkstraat, Bergen (gemeente Bergen (NH.))", "Kerkstraat, Bergen (NH.)", "Kerkstraat Bergen (NH.)"])("the spelling of CBS for a place: %s", async (input) => {
+    const docs = [doc("Bergen", "Bergen (L)", "1", KALVER), doc(input.includes("gemeente") ? "Bergen" : "Bergen (NH)", "Bergen (NH)", "2", DAM)];
+    const r = await ask({ bag: names(DAM, KALVER), pdok: () => docs }, input);
+    expect(r.object.identificatie).toBe(DAM);
+  });
+
   test("a line of that list is accepted", async () => {
     const r = await ask({ bag: names(DAM, KALVER, STREET), pdok: () => beek }, "Kerkstraat, Beek (gemeente Berg en Dal)");
     expect(r.object.identificatie).toBe(KALVER);

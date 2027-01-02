@@ -6,7 +6,7 @@ import { inputError } from "../../core/errors.ts";
 import { pushTo } from "../../lib/multimap.ts";
 import { LEVEL_PREFIX } from "./tables.ts";
 import type { Code, CodeList, Dim, Group, Measure, Meta, Sel } from "./types.ts";
-import { base, norm, slug, splitList } from "../../lib/text.ts";
+import { base, nameKey, norm, slug, splitList } from "../../lib/text.ts";
 
 /** Level name (singular from LEVEL_PREFIX, plural and other region types as aliases) → code prefix. */
 const LEVEL: ReadonlyMap<string, string> = new Map(Object.entries({
@@ -245,12 +245,20 @@ export function groupCodes(cl: CodeList, q: string): string[] {
   return out;
 }
 
+/** Of titles with one `nameKey`: those as typed (`n`, normalised) when there are any. */
+function asTyped<T extends { title: string }>(alike: readonly T[], n: string): readonly T[] {
+  const typed = alike.filter((x) => norm(x.title) === n);
+  return typed.length ? typed : alike;
+}
+
 /** A group by id or exact title, else the first whose title contains `q`; an exact title of several groups throws. */
 function findGroup(groups: readonly Group[], q: string): Group {
-  const n = norm(q.replace(QUOTED, ""));
+  const name = q.replace(QUOTED, "");
+  const n = norm(name);
+  const key = nameKey(name);
   const byId = new Map<string, Group>();
   for (const g of groups) byId.set(g.id.toLowerCase(), g);
-  const byTitle = groups.filter((x) => norm(x.title) === n);
+  const byTitle = asTyped(groups.filter((x) => nameKey(x.title) === key), n);
   // the same title can label several groups ("Utrecht (PV)" under COROP per provincie and gemeenten per provincie)
   if (!byId.has(n) && byTitle.length > 1) {
     const options = byTitle.map((x) => `@${x.id} (in ${(x.parent && byId.get(x.parent.toLowerCase())?.title) ?? "top"})`);
@@ -296,7 +304,7 @@ interface CodeIndex {
   codes: readonly Code[];
   /** Upper-case id → id, the first code in list order wins. */
   byId: Map<string, string>;
-  /** Normalized title → codes in list order; built lazily by `titleIndex`. */
+  /** `nameKey` of the title → codes in list order; built lazily by `titleIndex`. */
   byTitle?: Map<string, readonly Code[]>;
 }
 
@@ -313,7 +321,7 @@ function codeIndex(codes: readonly Code[]): CodeIndex {
 function titleIndex(ix: CodeIndex): Map<string, readonly Code[]> {
   if (!ix.byTitle) {
     const byTitle = new Map<string, Code[]>(); // built mutable, shared read-only
-    for (const c of ix.codes) pushTo(byTitle, norm(c.title), c);
+    for (const c of ix.codes) pushTo(byTitle, nameKey(c.title), c);
     ix.byTitle = byTitle;
   }
   return ix.byTitle;
@@ -330,7 +338,7 @@ function matchIndexed(dim: Dim, ix: CodeIndex, q: string): string {
   if (hit !== undefined) return hit;
   const codes = ix.codes;
   const n = norm(q);
-  const exact = titleIndex(ix).get(n) ?? [];
+  const exact = asTyped(titleIndex(ix).get(nameKey(q)) ?? [], n);
   if (exact.length === 1 && !exact[0]?.opgeheven) return (exact[0] as Code).id;
   const cands = preferCurrent(nameCandidates(codes, q, n, exact));
   if (cands.length === 1) return (cands[0] as Code).id;
@@ -341,8 +349,9 @@ function matchIndexed(dim: Dim, ix: CodeIndex, q: string): string {
 /** Codes whose title is `q`; when none (or only abolished ones), base names; when still none, title fragments. */
 function nameCandidates(codes: readonly Code[], q: string, n: string, exact: readonly Code[]): readonly Code[] {
   let cands = exact;
-  if (!cands.length || cands.every((c) => c.opgeheven)) {
-    // "Zeeland" is an abolished gemeente (GM0877) and "Zeeland (PV)": look at the base names too
+  // "Zeeland" is an abolished gemeente (GM0877) and "Zeeland (PV)": look at the base names too. Not for a name with its
+  // suffix: "Hengelo (Gld.)", abolished, is not "Hengelo (O.)"
+  if (!cands.length || (!n.endsWith(")") && cands.every((c) => c.opgeheven))) {
     const bq = base(q);
     const more = codes.filter((c) => base(c.title) === bq);
     if (more.length) cands = more;

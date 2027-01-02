@@ -920,6 +920,31 @@ describe("cbs_region", () => {
     const lwd = await call<Record<string, unknown>>("cbs_region", { name: "Ljouwert", year: "2024" });
     expect(lwd).toMatchObject({ code: "GM0080", naam: "Leeuwarden", provincies: { code: "PV21" } });
   });
+  describe("gemeenten of one name", () => {
+    const BERGENS: [string, [string, string][]][] = [
+      ["2026", [["GM0373", "Bergen (NH.)"], ["GM0893", "Bergen (L.)"]]],
+      ["2027", [["GM0373", "Bergen (NH)"], ["GM0893", "Bergen (LI)"]]],
+    ];
+    const withBergens = (gemeenten: [string, string][]) => {
+      const row = { PV0001: "PV27", PV0002: "Noord-Holland", INW: 30_000 };
+      const rows = Object.fromEntries(gemeenten.map(([code]) => [code, row]));
+      route = fakeCbs([...ALL_TABLES, gebiedenTable("85000NED", "2024", { ...GEBIEDEN_ROWS, ...rows }, gemeenten.map(([id, title]) => ({ id, title })))]);
+    };
+    test.each(BERGENS)("in the spelling of %s, the suffix picks one with or without its dots", async (_year, gemeenten) => {
+      withBergens(gemeenten);
+      for (const [name, code] of [["Bergen (NH)", "GM0373"], ["Bergen (NH.)", "GM0373"], ["Bergen (L)", "GM0893"], ["Bergen (L.)", "GM0893"], ["Bergen (LI)", "GM0893"]])
+        expect(await call<Record<string, unknown>>("cbs_region", { name, year: "2024" })).toMatchObject({ code });
+      const both = await call<{ gemeenten: { code: string }[] }>("cbs_region", { name: "Bergen", year: "2024" });
+      expect(both.gemeenten.map((g) => g.code)).toEqual(["GM0373", "GM0893"]);
+    });
+    test("cbs_codes finds the suffix with or without its dots, and a dot outside brackets still counts", async () => {
+      withBergens(BERGENS[0]![1]);
+      const found = async (search: string) => (await call<{ codes: { id: string }[] }>("cbs_codes", { table: "85000NED", dimension: "RegioS", search })).codes.map((c) => c.id);
+      for (const search of ["Bergen (NH)", "Bergen (NH.)", "NH."]) expect(await found(search)).toEqual(["GM0373"]);
+      expect(await found("Bergen (LI)")).toEqual(["GM0893"]);
+      expect(await found("Bergen")).toEqual(["GM0373", "GM0893"]);
+    });
+  });
   test("no name: every gemeente with its provincie; cached (second call 0 requests)", async () => {
     const r = await call<{ gemeenten: Record<string, unknown>[] }>("cbs_region", {});
     expect(r.gemeenten[0]).toEqual({ code: "GM0344", naam: "Utrecht (gemeente)", provincie: "Utrecht" });

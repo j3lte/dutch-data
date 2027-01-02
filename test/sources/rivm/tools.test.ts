@@ -112,6 +112,10 @@ describe("rivm_health", () => {
     expect(await fails(healthTool, { gebied: "Nergenshuizen" })).toContain("no gemeente, wijk or buurt");
   });
 
+  test.each([["Bergen (NH)", "GM0373"], ["Bergen (NH.)", "GM0373"], ["Bergen (L)", "GM0893"], ["Bergen (LI)", "GM0893"]])("the suffix of a gemeente picks one, with or without its dots: %s", async (gebied, code) => {
+    expect((await call(healthTool, { gebied })).gebieden[0]?.code).toBe(code);
+  });
+
   test("a fragment of a name is marked as a partial match, a whole name is not", async () => {
     const out = await call(healthTool, { gebied: "Elandsgr", maat: "roken" });
     expect(out.gebieden[0]?.code).toBe("BU0363AB02");

@@ -25,7 +25,7 @@ import {
 } from "./regions.ts";
 import { resolveCategories } from "./selection.ts";
 import { splitSections } from "./text.ts";
-import { base, norm } from "../../lib/text.ts";
+import { base, nameKey, norm } from "../../lib/text.ts";
 import { replaceClosed } from "../../lib/xml.ts";
 
 const NEXT_UPDATE = /Wanneer komen er nieuwe cijfers\?\s*\n([^\n]+)/;
@@ -135,13 +135,24 @@ function startsAWord(name: string, nq: string): boolean {
   return false;
 }
 
-/** Order of the hits: the exact name (or base name), names that start with the query, a later word of it, fragments. */
-function hitRank(g: Geo, nq: string, bq: string): number {
+/** A name to find: normalised, as a whole name (`nameKey`), and its base form. */
+interface Wanted {
+  nq: string;
+  key: string;
+  bq: string;
+}
+
+/**
+ * Order of the hits: the name with the suffix that was asked for, the exact name (or base name), names that start with
+ * the query, a later word of it, fragments.
+ */
+function hitRank(g: Geo, { nq, key, bq }: Wanted): number {
   const name = plainName(g.naam);
+  if (key.endsWith(")") && nameKey(name) === key) return 0;
   const n = norm(name);
-  if (n === nq || base(name) === bq) return 0;
-  if (n.startsWith(nq) || base(name).startsWith(bq)) return 1;
-  return startsAWord(n, nq) ? 2 : 3;
+  if (n === nq || base(name) === bq) return 1;
+  if (n.startsWith(nq) || base(name).startsWith(bq)) return 2;
+  return startsAWord(n, nq) ? 3 : 4;
 }
 
 /** The first `top` hits; when more match, how many, so the list is not taken for all of them. */
@@ -156,8 +167,9 @@ function regionHits(wb: readonly Geo[], lists: readonly (readonly DimItem[])[], 
       const kind = x.Key.slice(0, 2);
       if ((!want || kind === want) && (norm(x.Title).includes(nq) || base(x.Title) === bq)) res.push({ code: x.Key, naam: x.Title, kind });
     }
+  const wanted = { nq, key: nameKey(o.q), bq };
   // stable: hits of one rank and kind keep their order
-  const ranked = res.map((g) => ({ g, r: hitRank(g, nq, bq), k: KIND_ORDER[g.kind] ?? 0 })).sort((a, b) => a.r - b.r || a.k - b.k);
+  const ranked = res.map((g) => ({ g, r: hitRank(g, wanted), k: KIND_ORDER[g.kind] ?? 0 })).sort((a, b) => a.r - b.r || a.k - b.k);
   const regios = ranked.slice(0, top).map(({ g }) => ({ code: g.code, naam: g.naam, kind: levelName(g.kind) }));
   if (res.length <= top) return regios;
   return { totaal: res.length, let: `${regios.length} of ${res.length} shown: raise top, or add level (gemeente narrows wijken/buurten only).`, regios };

@@ -6,7 +6,7 @@ import { fromPure, inputError, isTooLarge } from "../../core/errors.ts";
 import { getJson } from "../../core/http/odata.ts";
 import type { Memo } from "../../core/memo.ts";
 import { assertCells, inTurn, MAX_CELLS } from "../../core/value-limit.ts";
-import { norm } from "../../lib/text.ts";
+import { nameKey, norm } from "../../lib/text.ts";
 import { replaceClosed } from "../../lib/xml.ts";
 import { catalog, catalogById, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
 import { CBS, V3_CBS, V3_DERDEN, V4 } from "./http.ts";
@@ -250,14 +250,14 @@ function capped<T>(meta: { id: string; bron: string; modified: string }, dimensi
 /** Code list of one dimension (or the measures), filtered by a search fragment and/or a hierarchy group. */
 export const codes = Effect.fn("cbs.codes")(function* (input: CodesInput): ExploreFn<CodesResult<MeasureInfo> | CodesResult<CodeInfo>> {
   const meta = yield* getMeta(input.table, !!input.v3);
-  const n = norm(input.search ?? "");
+  const search = input.search ?? "";
   const lim = input.limit ?? 200;
-  if (MEASURE_DIM.test(input.dimension.trim())) return measureCodes(meta, n, lim);
+  if (MEASURE_DIM.test(input.dimension.trim())) return measureCodes(meta, norm(search), lim);
   const want = input.dimension.trim().toLowerCase();
   const d = meta.dims.find((x) => x.id.toLowerCase() === want);
   if (!d) return yield* inputError(`${meta.id} has no dimension ${input.dimension}`, `Dimensions: ${meta.dims.map((x) => x.id).join(", ")}, or Measure.`);
   const cl = yield* getCodes(meta, d.id);
-  return yield* fromPure(() => dimCodes(meta, d, cl, { group: input.group, n, lim }));
+  return yield* fromPure(() => dimCodes(meta, d, cl, { group: input.group, search, lim }));
 });
 
 function measureCodes(meta: Meta, n: string, lim: number): CodesResult<MeasureInfo> {
@@ -266,17 +266,28 @@ function measureCodes(meta: Meta, n: string, lim: number): CodesResult<MeasureIn
   return capped(meta, "Measure", out, lim);
 }
 
-/** Codes of a dimension, in a group and matching the search fragment `n`, capped to `lim`. */
-function dimCodes(meta: Meta, d: Dim, cl: CodeList, o: { group: string | undefined; n: string; lim: number }): CodesResult<CodeInfo> {
+/** Whether a title holds `search`, also when only the dots between its brackets differ: "Bergen (NH)" in "Bergen (NH.)". */
+function holds(search: string): (title: string) => boolean {
+  const n = norm(search);
+  const key = search.includes("(") ? nameKey(search) : undefined;
+  return (title) => norm(title).includes(n) || (key !== undefined && nameKey(title).includes(key));
+}
+
+/** Codes of a dimension, in a group and matching the search fragment, capped to `lim`. */
+function dimCodes(meta: Meta, d: Dim, cl: CodeList, o: { group: string | undefined; search: string; lim: number }): CodesResult<CodeInfo> {
   const gt = new Map(cl.groups.map((g) => [g.id, g.title]));
   let list = cl.codes;
   if (o.group?.trim()) {
     const gq = norm(o.group);
-    const ids = new Set(cl.groups.filter((g) => g.id.toLowerCase() === gq || norm(g.title).includes(gq)).map((g) => g.id));
+    const inTitle = holds(o.group);
+    const ids = new Set(cl.groups.filter((g) => g.id.toLowerCase() === gq || inTitle(g.title)).map((g) => g.id));
     if (!ids.size) throw inputError(`no group "${o.group}" in ${d.id}`, cl.groups.length ? `Groups: ${cl.groups.slice(0, 30).map((g) => `${g.id}=${g.title}`).join(", ")}.` : `${d.id} has no groups.`);
     list = list.filter((c) => c.group && ids.has(c.group));
   }
-  if (o.n) list = list.filter((c) => norm(`${c.id} ${c.title}`).includes(o.n));
+  if (o.search.trim()) {
+    const found = holds(o.search);
+    list = list.filter((c) => found(`${c.id} ${c.title}`));
+  }
   const out = capped(meta, d.id, list, o.lim);
   return {
     ...out,

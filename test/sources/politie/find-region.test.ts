@@ -34,6 +34,17 @@ describe("politie_find_region order", () => {
     expect(o[0]?.naam).toBe("Haren");
   });
 
+  test.each([
+    ["Bergen (NH)", ["GM0373", "WP3047"]],
+    ["Bergen (NH.)", ["GM0373", "WP3047"]],
+    ["Bergen (L)", ["GM0893"]],
+    ["Utrecht (PV)", ["PV26"]],
+  ])("a name with its suffix comes before the others of that name: %s", async (query, first) => {
+    const o = await call<Hit[]>("politie_find_region", { query, top: 50 });
+    expect(o.slice(0, first.length).map((h) => h.code)).toEqual(first);
+    expect(o.length).toBeGreaterThan(first.length);
+  });
+
   test("a cut list says how many there are", async () => {
     wijken(Array.from({ length: 8 }, (_, i) => [`BU0344000${i}`, `Amersfoortlaan ${i}`]));
     const o = await call<{ totaal: number; regios: Hit[]; let: string }>("politie_find_region", { query: "Amersfoort", top: 3 });

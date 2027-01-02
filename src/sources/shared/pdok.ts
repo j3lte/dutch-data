@@ -14,7 +14,7 @@ import { qs } from "../../lib/odata.ts";
 import { inNetherlands, parsePoint, rdToWgs84, type ParsedPoint } from "../../lib/rd.ts";
 import { closest } from "../../lib/closest.ts";
 import { officialProvince, PROVINCIES } from "../../lib/provinces.ts";
-import { aliasPhrases, norm, placeAlias } from "../../lib/text.ts";
+import { aliasPhrases, nameKey, norm, placeAlias } from "../../lib/text.ts";
 
 /** Which source asks: its cache file and stats, and the breaker key PDOK failures count against. */
 export interface PdokCaller {
@@ -771,20 +771,20 @@ const WITH_GEMEENTE = /^(.*?)\s*\(gemeente (.+)\)$/i;
 
 /** The street and then a place, also when a common name of the place was typed: "Spui Den Haag". */
 function isNameIn(asked: string, street: string, place: string | undefined): boolean {
-  return !!place && aliasPhrases(`${street} ${norm(place)}`) === aliasPhrases(asked);
+  return !!place && aliasPhrases(`${street} ${nameKey(place)}`) === aliasPhrases(asked);
 }
 
 /** Without a place, the name may be followed by the woonplaats or gemeente: "Coolsingel Rotterdam". */
 function isAskedStreet(d: StreetDoc, asked: string, placed: boolean): boolean {
-  const name = norm(d.straatnaam ?? "");
+  const name = nameKey(d.straatnaam ?? "");
   if (name === asked) return true;
   return !placed && [d.woonplaatsnaam, d.gemeentenaam].some((place) => isNameIn(asked, name, place));
 }
 
 /** The asked place is the woonplaats of the doc, not only its gemeente. */
 function inWoonplaats(d: StreetDoc, asked: string, plaats: string | undefined): boolean {
-  if (plaats === undefined) return isNameIn(asked, norm(d.straatnaam ?? ""), d.woonplaatsnaam);
-  return norm(d.woonplaatsnaam ?? "") === norm(placeAlias(plaats) ?? plaats);
+  if (plaats === undefined) return isNameIn(asked, nameKey(d.straatnaam ?? ""), d.woonplaatsnaam);
+  return nameKey(d.woonplaatsnaam ?? "") === nameKey(placeAlias(plaats) ?? plaats);
 }
 
 /** One line for each woonplaats, by its code: names are not unique. */
@@ -794,7 +794,7 @@ function severalPlaces(docs: readonly StreetDoc[]): string[] {
 }
 
 /**
- * The street with exactly this name (after `norm`) in the place, which is a woonplaats or a gemeente; undefined when
+ * The street with exactly this name (after `nameKey`) in the place, which is a woonplaats or a gemeente; undefined when
  * the Locatieserver has none. A woonplaats of that name goes before the other places that were found, which are in
  * `others`. Several woonplaatsen left over are an input error that lists them, each as a place that this function
  * accepts.
@@ -803,8 +803,8 @@ export const findStreetDoc = Effect.fn("shared.pdok.findStreetDoc")(function* (c
   const [, woonplaats = plaats, gemeente] = plaats?.match(WITH_GEMEENTE) ?? [];
   const q = woonplaats ? `${street} ${woonplaats}` : street;
   const page = yield* getPage<StreetDoc>(c, `${LOC}${qs({ q: quote(q), fq: `type:weg${inPlaatsFq(woonplaats)}`, fl: STREET_FL, rows: CANDIDATES })}`);
-  const asked = norm(street);
-  const named = page.docs.filter((d) => d.openbareruimte_id && isAskedStreet(d, asked, woonplaats !== undefined) && (!gemeente || norm(d.gemeentenaam ?? "") === norm(gemeente)));
+  const asked = nameKey(street);
+  const named = page.docs.filter((d) => d.openbareruimte_id && isAskedStreet(d, asked, woonplaats !== undefined) && (!gemeente || nameKey(d.gemeentenaam ?? "") === nameKey(gemeente)));
   const own = named.filter((d) => inWoonplaats(d, asked, woonplaats));
   const docs = own.length ? own : named;
   const places = severalPlaces(docs);
@@ -892,9 +892,9 @@ function bareName(d: AreaDoc): string {
 
 /** Rank key of a doc for query words (lower first): misses a word, not the exact name, type, server order. */
 function rankKey(d: AreaDoc, words: readonly string[], q: string, i: number): number[] {
-  const name = norm(d.weergavenaam);
+  const name = nameKey(d.weergavenaam);
   const misses = words.some((w) => !name.includes(w)) ? 1 : 0;
-  return [misses, bareName(d) === q ? 0 : 1, TYPE_RANK[d.type ?? ""] ?? 5, i];
+  return [misses, nameKey(bareName(d)) === q ? 0 : 1, TYPE_RANK[d.type ?? ""] ?? 5, i];
 }
 
 function compareKeys(a: number[], b: number[]): number {
@@ -905,7 +905,7 @@ function compareKeys(a: number[], b: number[]): number {
 /** The docs, most likely meant first (at most AREA_ROWS docs, a few words: the inner loops are tiny). */
 function rankAreas(docs: readonly AreaDoc[], name: string): AreaDoc[] {
   // folded like the names: "Fryslan" must equal "Fryslân"
-  const q = norm(name);
+  const q = nameKey(name);
   const words = q.split(WORDS).filter(Boolean);
   const keyed = docs.map((d, i) => ({ d, k: rankKey(d, words, q, i) }));
   keyed.sort((a, b) => compareKeys(a.k, b.k));

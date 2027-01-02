@@ -1,6 +1,6 @@
 /** Source-agnostic name/string helpers (src/lib/text.ts). */
 import { describe, expect, test } from "bun:test";
-import { aliasPhrases, base, escapeRegExp, norm, normQuotes, placeAlias, slug, splitList, tidyLines } from "../../src/lib/text.ts";
+import { aliasPhrases, base, called, escapeRegExp, nameKey, norm, normQuotes, placeAlias, slug, splitList, tidyLines } from "../../src/lib/text.ts";
 
 describe("norm", () => {
   test.each([
@@ -10,6 +10,58 @@ describe("norm", () => {
     ["'s-Hertogenbosch", "'s-hertogenbosch"],
   ])("%j → %j", (s, want) => {
     expect(norm(s)).toBe(want);
+  });
+});
+
+describe("nameKey", () => {
+  // CBS writes "(NH.)" and "(L.)" in the gemeenten of 2026, "(NH)" and "(LI)" in those of 2027
+  test.each([
+    ["Bergen (NH.)", "Bergen (NH)"],
+    ["Bergen (N.H.)", "bergen (nh)"],
+    ["Bergen (L.)", "Bergen (L)"],
+    ["Bergen (LI)", "Bergen (L.)"],
+    ["Hengelo (O.)", " Hengelo  (O) "],
+    ["Rijswijk (ZH.)", "RIJSWIJK (ZH)"],
+  ])("%j and %j are one name", (a, b) => {
+    expect(nameKey(a)).toBe(nameKey(b));
+  });
+  test.each([
+    ["Bergen (NH.)", "Bergen (L.)"],
+    ["Bergen (NH.)", "Bergen"],
+    ["Bergen (NH)", "Bergen NH"],
+    ["Hengelo (Gld)", "Hengelo (O.)"],
+    ["Haren-West e.o.", "Haren-West eo"],
+    ["Lithium (Li-ion)", "Lithium (L-ion)"],
+  ])("%j and %j are two", (a, b) => {
+    expect(nameKey(a)).not.toBe(nameKey(b));
+  });
+  test("without brackets it is norm", () => {
+    for (const s of ["St. Anna ter Muiden", "'s-Gravenhage", "Súdwest-Fryslân", "a (b"]) expect(nameKey(s)).toBe(norm(s));
+  });
+  test("linear on many open brackets", () => {
+    const s = "(".repeat(200_000);
+    const started = performance.now();
+    expect(nameKey(s)).toBe(s);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe("called", () => {
+  const LIST = ["Bergen op Zoom", "Bergen (L.)", "Bergen (NH.)", "Hengelo (O.)", "Utrecht (gemeente)"].map((naam) => ({ naam }));
+  test.each<[string, string[]]>([
+    ["Bergen (NH.)", ["Bergen (NH.)"]],
+    ["Bergen (NH)", ["Bergen (NH.)"]],
+    ["bergen (l)", ["Bergen (L.)"]],
+    ["Bergen (LI)", ["Bergen (L.)"]],
+    ["Hengelo (O)", ["Hengelo (O.)"]],
+    ["Hengelo", ["Hengelo (O.)"]],
+    ["Utrecht", ["Utrecht (gemeente)"]],
+    // still a question back: two gemeenten, and no suffix that tells which
+    ["Bergen", ["Bergen (L.)", "Bergen (NH.)"]],
+    ["Bergen (Gld)", ["Bergen (L.)", "Bergen (NH.)"]],
+    ["Berg", []],
+  ])("%j → %j", (name, want) => {
+    expect(called(LIST, name).map((x) => x.naam)).toEqual(want);
   });
 });
 

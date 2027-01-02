@@ -15,6 +15,17 @@ export function norm(s: string): string {
   return s.toLowerCase().normalize("NFD").replace(DIACRITICS, "").replace(SPACES, " ").trim();
 }
 
+const BRACKETS = /\([^()]*\)/g;
+const LIMBURG = "(li)";
+
+/**
+ * `norm` for comparing whole names: CBS wrote "Bergen (NH.)" and "Bergen (L.)" up to 2026, and writes "Bergen (NH)" and
+ * "Bergen (LI)" from 2027; other registers have "(NH)" and "(L)".
+ */
+export function nameKey(s: string): string {
+  return norm(s).replace(BRACKETS, (b) => (b === LIMBURG ? "(l)" : b.replaceAll(".", "")));
+}
+
 /** norm, plus curly quotes and backticks as a straight `'` (court and person names: "’s-Hertogenbosch"). */
 export function normQuotes(s: string): string {
   return norm(s).replace(CURLY_QUOTES, "'");
@@ -53,6 +64,15 @@ const LEADING_S = /^(?:['’‘`]s|s)[- ](?=\S)/;
 export function base(s: string): string {
   const b = norm(s.replace(TRAILING_PARENS, "")).replace(LEADING_S, "'s-");
   return ALIAS.get(b) ?? b;
+}
+
+/** Those called `name`: by the whole name, else without its suffix ("Bergen" is "Bergen (L.)" and "Bergen (NH.)"). */
+export function called<T extends { naam: string }>(list: readonly T[], name: string): T[] {
+  const key = nameKey(name);
+  const whole = list.filter((x) => nameKey(x.naam) === key);
+  if (whole.length) return whole;
+  const b = base(name);
+  return list.filter((x) => base(x.naam) === b);
 }
 
 /** What a common or regional name stands for ("Ljouwert" → "leeuwarden", "Friesland" → "fryslan"); undefined when it has no alias. */

@@ -190,11 +190,21 @@ describe("politie_crimes", () => {
     ["Groningen (PV)", "PV20"],
     ["Amsterdam (RE)", "RE05"],
     ["Bergen (NH.)", "GM0373"],
+    // without its dot too: the gemeente goes before the woonplaats "Bergen (NH)", as for "Utrecht"
+    ["Bergen (NH)", "GM0373"],
+    ["Bergen (L)", "GM0893"],
+    ["Bergen (LI)", "GM0893"],
+    ["Rijswijk (ZH)", "GM0603"],
     ["Utrecht (gemeente)", "GM0344"],
     ["Centrum (Alkmaar)", "WK036100"],
   ])("'Name (Gemeente)': %s → %s", async (regions, code) => {
     const o = await call<{ rijen: Row[] }>("politie_crimes", { regions, period: "2025" });
     expect(o.rijen[0]?.code).toBe(code);
+  });
+
+  test("the woonplaats with the name of a gemeente: by level", async () => {
+    const o = await call<{ rijen: Row[] }>("politie_crimes", { regions: "Bergen (NH)", level: "woonplaats", period: "2025" });
+    expect(o.rijen[0]?.code).toBe("WP3047");
   });
 
   test("'Name (Gemeente)' never falls back to a same-named region elsewhere", async () => {

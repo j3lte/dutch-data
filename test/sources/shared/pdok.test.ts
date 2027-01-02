@@ -92,6 +92,17 @@ describe("locateArea", () => {
     expect((await runTest(locateArea(CALLER, "Sudwest Fryslan"), { route })).naam).toBe("Gemeente Súdwest-Fryslân");
   });
 
+  // PDOK writes "(NH)" and "(L)", CBS "(NH.)" and "(L.)", and "(LI)" from 2027
+  test.each([
+    ["Bergen (NH.)", "Gemeente Bergen (NH)"],
+    ["gemeente Bergen (NH)", "Gemeente Bergen (NH)"],
+    ["Bergen (L.)", "Gemeente Bergen (L)"],
+    ["Bergen (LI)", "Gemeente Bergen (L)"],
+  ])("the suffix of a gemeente, with or without its dots: %s", async (name, naam) => {
+    const bergens = ["Gemeente Bergen (L)", "Gemeente Bergen (NH)"].map((weergavenaam) => ({ type: "gemeente", weergavenaam, geometrie_ll: SQUARE }));
+    for (const order of [bergens, bergens.toReversed()]) expect((await runTest(locateArea(CALLER, name), { route: () => docs(...order) })).naam).toBe(naam);
+  });
+
   test.each([
     ["Ljouwert", "leeuwarden"],
     ["Friesland", "fryslan"],

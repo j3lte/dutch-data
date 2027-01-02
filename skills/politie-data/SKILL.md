@@ -73,8 +73,8 @@ Connect the server:
   gemeenten ("Centrum") errors with the candidates and their gemeente: add the gemeente in brackets
   (`"Centrum (Alkmaar)"`, `"Centrum (GM0361)"`) or pass the code. A gemeente in brackets is searched, never a
   same-named region elsewhere: `"Rijswijk (Altena)"` is the wijk in Altena, not the gemeente Rijswijk (ZH.). A whole
-  title wins first (`"Bergen (NH.)"`, `"Rijswijk (NB)"`). Default: Nederland (`NL01`). `level` resolves a bare name
-  at one level (`"Utrecht"` + level `"provincie"` → `PV26`).
+  title wins first (`"Rijswijk (NB)"`, and `"Bergen (NH)"` with or without the dot of `"Bergen (NH.)"`). Default:
+  Nederland (`NL01`). `level` resolves a name at one level (`"Utrecht"` + level `"provincie"` → `PV26`).
 - `period`: `laatste` (default: latest month), `laatste:N` = the last N **months**, one row each (`laatste:12`; the
   cbs tools count `laatste:N` in years), `2025`, `2025-03`, `2020..2025`, `2025-01..2025-06`, comma lists. The current
   year sums its months so far and is labelled `2026 (t/m november)`; a summed period that misses months in the source
