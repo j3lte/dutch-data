@@ -103,7 +103,7 @@ const askJson = Effect.fn("core.askJson")(function* <T, E = never>(url: string, 
   const up = yield* Upstream;
   const spec: RequestSpec = { source: o.source, url, headers: o.headers ?? HEADERS, ...tuning(o) };
   // `reply` gives the body of an error, and asks again for a 2xx body that breaks off, as `Upstream.json` does
-  const got = yield* up.reply({ ...spec, allowStatus: ERROR_BODY_STATUS, laxErrors: true });
+  const got = yield* up.reply({ ...spec, allowStatus: ERROR_BODY_STATUS });
   if (got.status >= 200 && got.status < 300) return yield* parse<T>(got.body, url, o.source, got.status);
   const message = odataMessage(got.body);
   if (got.status === 400) {

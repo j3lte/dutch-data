@@ -256,6 +256,12 @@ describe("tenderned_tender", () => {
     expect((out.gerelateerd as Obj[])[0]?.publicatieId).toBe("436615");
   });
 
+  test("an answer without its list of documents says that they are not known", async () => {
+    const without = (u: URL, c: Parameters<typeof route>[1]) => (u.pathname.endsWith("/documenten") ? json({ links: {} }) : route(u, c));
+    const { out } = await call("tenderned_tender", { publicatieId: "454829" }, without);
+    expect(out).toMatchObject({ documenten: null, documentenTotaal: null });
+  });
+
   test("the public URL works as id", async () => {
     const { out } = await call("tenderned_tender", { publicatieId: "https://www.tenderned.nl/aankondigingen/overzicht/454829" }, route);
     expect(out.publicatieId).toBe("454829");

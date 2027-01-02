@@ -602,15 +602,38 @@ describe("generic and errors", () => {
   });
 
   const PERSON = "FractieZetelPersoon/5273fd25-9818-4ab2-a0de-b5780250b094/Persoon";
-  test.each<[string, string, unknown, unknown]>([
-    ["one entity", PERSON, { "@odata.context": "x", Achternaam: "Jansen" }, { Achternaam: "Jansen" }],
-    ["one value", `${PERSON}/Achternaam`, { "@odata.context": "x", value: "Jansen" }, { value: "Jansen" }],
-    ["a list", PERSON, { value: [{ Achternaam: "Jansen" }] }, [{ Achternaam: "Jansen" }]],
-    ["an empty list", PERSON, { value: [] }, []],
-  ])("tk_raw: under an entity hangs %s", async (_name, path, body, want) => {
-    allowNonV5Names(); // the check takes a property in a path for an entity
-    mock(() => json(body));
-    expect(await call("tk_raw", { path })).toEqual(want);
+  const NO_COLLECTION = "The query specified in the URI is not valid. The requested resource is not a collection. Query options $filter, $orderby, $count, $skip, and $top can be applied only on collections.";
+  /** As the server answers for one entity or value (live 2027-01-02): the options of a list are a 400. */
+  const entityServer = (answer: () => Response) =>
+    mock((u) => (["$filter", "$orderby", "$count", "$skip", "$top"].some((o) => u.searchParams.has(o)) ? json({ error: { code: "", message: NO_COLLECTION } }, 400) : answer()));
+
+  describe.each([{}, { top: 300 }])("tk_raw under an entity, %j", (more) => {
+    test.each<[string, string, () => Response, unknown]>([
+      ["one entity", PERSON, () => json({ "@odata.context": "x", Achternaam: "Jansen" }), { Achternaam: "Jansen" }],
+      ["one value", `${PERSON}/Achternaam`, () => json({ "@odata.context": "x", value: "Jansen" }), { value: "Jansen" }],
+      ["nothing", PERSON, () => new Response(null, { status: 204 }), null],
+    ])("%s", async (_name, path, answer, want) => {
+      allowNonV5Names(); // the check takes a property in a path for an entity
+      entityServer(answer);
+      expect(await call("tk_raw", { path, ...more })).toEqual(want);
+    });
+
+    test.each([{ rows: [] }, { rows: [{ Achternaam: "Jansen" }] }])("a list, $rows", async ({ rows }) => {
+      const calls = mock((u) => json({ value: rows, ...(u.searchParams.has("$count") ? { "@odata.count": rows.length } : {}) }));
+      expect(await call("tk_raw", { path: PERSON, ...more })).toEqual(rows);
+      expect(calls).toHaveLength(1);
+    });
+  });
+
+  test("tk_raw: another refusal under an entity is not asked again", async () => {
+    const calls = mock(() => json({ error: { code: "", message: "The query is not valid" } }, 400));
+    expect(await outcome("tk_raw", { path: PERSON, select: "Achternaam" })).toMatchObject({ isError: true, text: expect.stringContaining("The query is not valid") });
+    expect(calls).toHaveLength(1);
+  });
+
+  test.each([{ count: true }, { filter: "Verwijderd eq false" }])("tk_raw: one entity has no %j, and the server says so", async (option) => {
+    entityServer(() => json({ Achternaam: "Jansen" }));
+    expect(await outcome("tk_raw", { path: PERSON, ...option })).toMatchObject({ isError: true, text: expect.stringContaining("can be applied only on collections") });
   });
 
   test.each<[string, string, unknown, string]>([
@@ -618,7 +641,9 @@ describe("generic and errors", () => {
     ["an entity, for a list", "Zaak", { Nummer: "a" }, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
     ["nothing, for one entity", "Zaak(5273fd25-9818-4ab2-a0de-b5780250b094)", {}, "no data in the answer from gegevensmagazijn.tweedekamer.nl"],
     ["null, for one entity", "Zaak(5273fd25-9818-4ab2-a0de-b5780250b094)", null, "no data in the answer from gegevensmagazijn.tweedekamer.nl"],
-    ["nothing, under an entity", PERSON, {}, "no data in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["nothing, under an entity", PERSON, {}, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["a count without its rows, under an entity", PERSON, { "@odata.count": 3 }, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
+    ["a next page without its rows, under an entity", PERSON, { "@odata.nextLink": "https://gegevensmagazijn.tweedekamer.nl/x" }, "no rows in the answer from gegevensmagazijn.tweedekamer.nl"],
     ["an error, under an entity", PERSON, { error: { message: "time limit" } }, "error in the answer from gegevensmagazijn.tweedekamer.nl: time limit"],
   ])("tk_raw: an answer that holds %s, is a failure and is not stored", async (_name, path, body, said) => {
     mock(() => json(body));

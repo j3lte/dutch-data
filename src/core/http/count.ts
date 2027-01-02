@@ -5,9 +5,10 @@
  *
  * Use these only for a server that sends its 0 and its empty list. Asked with a filter that nothing matches
  * (2027-01-02, or seen in stored answers), these do: the Tweede Kamer (OData and Debat Direct), ArcGIS (Online, and the
- * server of Rijkswaterstaat), PDOK (Locatieserver, OGC API, WFS), the SRU services of KOOP, TenderNed,
- * OpenBesluitvorming, the Algoritmeregister, open.overheid.nl, Open Rechtspraak, Luchtmeetnet, CKAN and Socrata.
- * api.politie.nl answers 204 without a body instead.
+ * server of Rijkswaterstaat), the accidents of Rijkswaterstaat (WFS), PDOK (Locatieserver, OGC API, WFS), the SRU
+ * services of KOOP, TenderNed, OpenBesluitvorming, the Algoritmeregister, open.overheid.nl, Rechtspraak (the search, and
+ * Open Rechtspraak), Luchtmeetnet, the tables of DUO, CKAN and Socrata. api.politie.nl answers 204 without a body
+ * instead. The lists of vaarweginformatie.nl are never empty: its reader refuses a 0 too.
  */
 import { Effect } from "effect";
 import { UpstreamError } from "../errors.ts";

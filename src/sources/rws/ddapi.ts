@@ -91,9 +91,10 @@ function refusal(body: string): string {
  * (e.g. "Locatie 'x' niet gevonden …", "De startdatum mag niet na de einddatum zijn …"), which is about the input.
  */
 export function ddapiAnswer(status: number, body: string, url: string): unknown {
-  if (status === 204 || body === "") return NO_DATA;
+  // before the empty body: the text of a refusal that broke off is "" too
   if (status === 400)
     throw inputError(`the DD-API refused the request: ${refusal(body) || "no reason given"}`, "Check the location code with rws_locations, the grootheid and the period (van before tot).");
+  if (status === 204 || body === "") return NO_DATA;
   try {
     return JSON.parse(body) as unknown;
   } catch {

@@ -1,7 +1,6 @@
 /** Generic OData access: counts, distributions, change counts, raw queries (read-only GETs on the gegevensmagazijn). */
 import { Effect, Schema } from "effect";
-import { inputError, UpstreamError } from "../../../core/errors.ts";
-import { NO_ROWS } from "../../../core/http/count.ts";
+import { inputError, ToolInputError, UpstreamError } from "../../../core/errors.ts";
 import { optBool, optInt, optStr, optStrList, str } from "../../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../../core/tool.ts";
 import { applyPages, clean, count, counted, groupBy, list, MAX_APPLY_PAGES, one, PAGE, truncatedNavs, type ListResult, type Params, type Tk, type TkFn } from "../odata.ts";
@@ -167,15 +166,28 @@ const rawQuery = Effect.fn("tk.rawQuery")(function* (o: RawInput): TkFn<unknown>
     const r = yield* applyPages<unknown>(o.path, p, o.top ?? MAX_RAW, RAW_TTL_S);
     return shaped(r.rows, undefined, r.afgekapt);
   }
-  const page: Tk<ListResult<unknown>> = (o.count ? counted : list)(o.path, p, o.top ?? 25, RAW_TTL_S);
-  const rows = Effect.map(page, (r) => shaped(r.rows, r.count, r.more === true));
-  if (!UNDER_ENTITY.test(o.path)) return yield* rows;
-  return yield* rows.pipe(Effect.catchIf(isNoList, () => Effect.map(one<unknown>(o.path, p, RAW_TTL_S), (entity) => clean(entity))));
+  const max = o.top ?? 25;
+  // from 250 rows on no $top is sent, and a $count makes the server tell one entity from a list in its place
+  if (max >= PAGE && UNDER_ENTITY.test(o.path)) p.$count = "true";
+  const page: Tk<ListResult<unknown>> = (o.count ? counted : list)(o.path, p, max, RAW_TTL_S);
+  return yield* page.pipe(
+    Effect.map((r) => shaped(r.rows, o.count ? r.count : undefined, r.more === true)),
+    Effect.catchIf(isNoCollection, () => Effect.map(oneOrNone(o.path, { ...p, $count: o.count ? "true" : undefined }), clean)),
+  );
 });
 
-/** An answer without a list of rows, where one entity may stand in its place. */
-function isNoList(e: unknown): boolean {
-  return e instanceof UpstreamError && e.reason === "refused" && e.message.startsWith(NO_ROWS);
+/**
+ * The refusal of a page size on a path to one entity or value, such as `FractieZetelPersoon/<guid>/Persoon`: "The
+ * requested resource is not a collection. Query options $filter, $orderby, $count, $skip, and $top can be applied only
+ * on collections." (live 2027-01-02). Without it the same path gives what it leads to.
+ */
+function isNoCollection(e: unknown): boolean {
+  return e instanceof ToolInputError && e.message.includes("is not a collection");
+}
+
+/** What a path leads to; null for the 204 by which OData says that there is nothing. */
+function oneOrNone(path: string, p: Params): Tk<unknown> {
+  return one<unknown>(path, p, RAW_TTL_S).pipe(Effect.catchIf((e) => e instanceof UpstreamError && e.status === 204, () => Effect.succeed(null)));
 }
 
 /** Rows as is, or an object when there is a count or a truncation to report. */

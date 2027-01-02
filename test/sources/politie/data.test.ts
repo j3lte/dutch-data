@@ -207,6 +207,11 @@ describe("politie_crimes", () => {
     expect(o.rijen[0]?.code).toBe("WP3047");
   });
 
+  test("the hint searches a name without its brackets: the town is called \"Bergen L\"", async () => {
+    const e = await inputError("politie_crimes", { regions: "Bergen (L)", level: "woonplaats", period: "2025" });
+    expect(e.hint).toContain('politie_find_region ("Bergen")');
+  });
+
   test("the suffix of another provincie is no match", async () => {
     // level gemeente: no wijk "Rijswijk (NB)" can answer, and Rijswijk (ZH.) is another place
     const e = await inputError("politie_crimes", { regions: "Rijswijk (NB)", level: "gemeente", period: "2025" });

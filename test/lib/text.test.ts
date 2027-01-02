@@ -79,6 +79,26 @@ describe("inOtherProvince", () => {
     expect(inOtherProvince(a, b)).toBe(want);
     expect(inOtherProvince(b, a)).toBe(want);
   });
+
+  const PROVINCES = [
+    ["GR", "Gn.", "Groningen"],
+    ["F", "Fr.", "FRL", "Fryslân", "Friesland"],
+    ["Dr.", "Drenthe"],
+    ["O.", "OV", "Overijssel"],
+    ["Fl.", "Flevoland"],
+    ["Gld.", "Gelderland"],
+    ["U", "Ut.", "Utrecht"],
+    ["NH.", "Noord-Holland", "Noord Holland"],
+    ["ZH.", "Zuid-Holland", "Zuid Holland"],
+    ["Z.", "Zl.", "Zeeland"],
+    ["NB.", "Noord-Brabant", "Noord Brabant"],
+    ["L.", "LI", "LB", "Limburg"],
+  ];
+  const FORMS = PROVINCES.flatMap((forms, province) => forms.map((form) => ({ form, province })));
+  test.each(FORMS)("($form) is its own provincie and no other", ({ form, province }) => {
+    const others = FORMS.filter((o) => inOtherProvince(`A (${form})`, `A (${o.form})`));
+    expect(others).toEqual(FORMS.filter((o) => o.province !== province));
+  });
 });
 
 describe("called", () => {
@@ -102,6 +122,11 @@ describe("called", () => {
     ["Berg", []],
   ])("%j → %j", (name, want) => {
     expect(called(LIST, name).map((x) => x.naam)).toEqual(want);
+  });
+
+  test("the whole name goes before one with a suffix", () => {
+    const list = [{ naam: "Hengelo" }, { naam: "Hengelo (Gld)" }];
+    expect(called(list, "Hengelo")).toEqual([{ naam: "Hengelo" }]);
   });
 });
 

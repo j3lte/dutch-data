@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Effect } from "effect";
 import { UpstreamError } from "../../../src/core/errors.ts";
 import { documentsAt, documentsOf, geometryOf, getPlannen, getPresenteren, objectsWith, plansAt, searchPlannen, searchPresenteren } from "../../../src/sources/dso/client.ts";
+import { resetMidBody } from "../../support/broken-bodies.ts";
 import { drive, json, runTest, text, world, type Route, type TestServices } from "../../support/effect.ts";
 
 const P = "https://service.omgevingswet.overheid.nl/publiek/omgevingsdocumenten/api/presenteren/v8";
@@ -95,6 +96,15 @@ describe("refusals", () => {
     const e = await failure(getPlannen(["plannen", "NL.IMRO.none"]), () => new Response("", { status: 404 }));
     expect(e).toMatchObject({ status: 404 });
     expect(e.message).toContain("unknown document");
+  });
+
+  test("a 404 whose body breaks off is asked again, and is no unknown plan", async () => {
+    const plan = getPlannen(["plannen", "NL.IMRO.none"]);
+    const broken = await failure(plan, () => resetMidBody("terminated", 404));
+    expect(broken).toMatchObject({ reason: "network" });
+    const e = await failure(plan, () => (world().calls.length === 1 ? resetMidBody("terminated", 404) : new Response("", { status: 404 })));
+    expect(e.message).toContain("unknown document");
+    expect(world().calls).toHaveLength(2);
   });
 
   test("a 200 that is no JSON is an outage", async () => {

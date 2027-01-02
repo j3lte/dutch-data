@@ -120,10 +120,11 @@ export interface Reply {
 }
 
 /**
- * `laxErrors`: the body of an answer without a 2xx status (`allowStatus`) is only there for a message. One that breaks
- * off or is too large is "", and not asked again; the deadline still ends the exchange.
+ * The body of an answer without a 2xx status (`allowStatus`) is only there for a message: one that breaks off or is too
+ * large is "", and not asked again; the deadline still ends the exchange. `wholeErrors` is for a caller to whom an error
+ * without a body means something of its own: one that breaks off is asked again then, as a 2xx is.
  */
-export type ReplySpec = RequestSpec & { laxErrors?: boolean };
+export type ReplySpec = RequestSpec & { wholeErrors?: boolean };
 
 /** What `scan` read: bytes pushed, whether `push` stopped it, whether it stopped past `maxBytes`. */
 export interface Scanned {
@@ -752,7 +753,7 @@ function readChecked(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
   });
 }
 
-/** An error body for a message (`laxErrors`): an unreadable one counts as empty, but a spent deadline stays a deadline. */
+/** An error body for a message: an unreadable one counts as empty, but a spent deadline stays a deadline. */
 function readErrorBody(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<string>, UpstreamError> {
   const empty: Read<string> = { _tag: "value", value: "" };
   return readText(x, res).pipe(
@@ -763,7 +764,7 @@ function readErrorBody(x: Exchange, res: HttpClientResponse.HttpClientResponse):
 
 /** `reply`: `readChecked`, with the status and headers of the response beside the body. */
 function readReply(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<Reply>, UpstreamError> {
-  const read = x.spec.laxErrors && !isOk(res.status) ? readErrorBody(x, res) : readChecked(x, res);
+  const read = isOk(res.status) || x.spec.wholeErrors ? readChecked(x, res) : readErrorBody(x, res);
   const { status, headers } = res;
   return Effect.map(read, (r) => (r._tag === "value" ? { _tag: "value", value: { status, headers, body: r.value, retriesLeft: x.retriesLeft } } : r));
 }

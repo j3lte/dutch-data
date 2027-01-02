@@ -317,8 +317,9 @@ const oneWijkBuurt = Effect.fn("politie.oneWijkBuurt")(function* (input: string,
   return yield* pickWijkBuurt(yield* searchWijkBuurtTiered(input, kind, ds), input, kind, isRegio);
 });
 
+/** The search goes without what stands in brackets: the woonplaats "Bergen L" is not found with "Bergen (L)". */
 function noRegion(input: string): ToolInputError {
-  return inputError(`no region matches "${input}"`, `Search with politie_find_region ("${input}").`);
+  return inputError(`no region matches "${input}"`, `Search with politie_find_region ("${QUALIFIED.exec(input.trim())?.[1] ?? input}").`);
 }
 
 /** Whether an input is a code (GM0363, WK0363AB, …) rather than a name. */

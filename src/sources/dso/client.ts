@@ -137,7 +137,8 @@ const send = Effect.fn("dso.send")(function* (api: Api, segments: readonly strin
   const search = body === undefined ? { headers: api.headers } : { method: "POST" as const, headers: { ...api.headers, ...api.bodyHeaders }, body: JSON.stringify(body) };
   const spec = yield* withKey({ source: SOURCE, url, ...search, throttle: api.throttle, breakerKey: api.throttle.key, allowStatus: [400, 401, 404] }, api.key);
   const config = yield* AppConfig;
-  return yield* requestParsed<unknown>(spec, refusal(config, api, url)).pipe(
+  // whole errors: a 404 without a body says that there is no such plan, one that broke off does not
+  return yield* requestParsed<unknown>({ ...spec, wholeErrors: true }, refusal(config, api, url)).pipe(
     // a page instead of data: `requestParsed` calls that a refusal, which no stored answer may replace
     Effect.catchIf(
       (e) => e instanceof UpstreamError && e.message.startsWith(INVALID_JSON),

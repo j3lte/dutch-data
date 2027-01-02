@@ -7,13 +7,13 @@
 import { Effect } from "effect";
 import type { SourceUnavailable, ToolInputError, UpstreamError } from "../errors.ts";
 import { parse } from "./odata.ts";
-import { Upstream, type RequestSpec } from "./upstream.ts";
+import { type ReplySpec, Upstream } from "./upstream.ts";
 
 type Refusal = ToolInputError | UpstreamError;
 
 /** Request `spec` (list the statuses `refuse` handles in `allowStatus`), read the body and parse it as JSON. */
 export const requestParsed = Effect.fn("core.requestParsed")(function* <T>(
-  spec: RequestSpec,
+  spec: ReplySpec,
   refuse?: (status: number, body: string, headers: Readonly<Record<string, string>>) => Refusal | undefined,
 ): Effect.fn.Return<T, Refusal | SourceUnavailable, Upstream> {
   const up = yield* Upstream;

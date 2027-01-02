@@ -25,6 +25,7 @@ import { boundaries } from "../../src/sources/politie/pdok.ts";
 import { searchRun as raad } from "../../src/sources/raad/search.ts";
 import { fleetCount } from "../../src/sources/rdw/fleet.ts";
 import { zoekRechters } from "../../src/sources/rechtspraak/judges.ts";
+import { count as rulings } from "../../src/sources/rechtspraak/search.ts";
 import { accidentFeatures, accidentHits, gemeenteOf } from "../../src/sources/rws/bron.ts";
 import { gdrQuery } from "../../src/sources/shared/gdr.ts";
 import { fetchKoopSru, fetchKoopTerms, KOOP_SRU, numberOfRecords } from "../../src/sources/shared/koop-sru.ts";
@@ -45,6 +46,8 @@ const LOCATIESERVER = '{"response":{"numFound":0,"start":0,"maxScore":0,"numFoun
 const KOOP_EMPTY = readFileSync(join(import.meta.dir, "../fixtures/bekendmakingen/empty.xml"), "utf8");
 const KOOP_FACET = '<sru:searchRetrieveResponse><sru:numberOfRecords>16031</sru:numberOfRecords><sru:facetedResults><facet:facet><facet:index>w.activiteit</facet:index><facet:terms/></facet:facet></sru:facetedResults></sru:searchRetrieveResponse>';
 
+const FEED_EMPTY = `<feed xmlns="http://www.w3.org/2005/Atom"><title type="text">Rechtspraak Open Data (Uitspraken)</title><subtitle type="text">Aantal gevonden ECLI's: 0</subtitle></feed>`;
+
 interface Reader {
   name: string;
   source: string;
@@ -62,13 +65,16 @@ interface Reader {
 }
 
 const READERS: readonly Reader[] = [
-  { name: "algoritmes: a search", source: "algoritmes", read: algoritmes({ zoek: "qqxx", limit: 5, pagina: 1 }), none: '{"results":[],"total_count":0,"filter_data":{"organisationtype":[],"organisation":[]},"selected_filters":[]}', gives: { totaal: 0 }, needs: ["results", "total_count"] },
+  { name: "algoritmes: a search", source: "algoritmes", read: algoritmes({ zoek: "qqxx", limit: 5, pagina: 1 }), none: '{"results":[],"total_count":0,"filter_data":{"organisationtype":[],"organisation":[]},"selected_filters":[]}', gives: { totaal: 0 }, needs: ["results", "total_count", "filter_data"] },
   { name: "bekendmakingen: a search", source: "bekendmakingen", read: Effect.map(fetchKoopSru(KOOP, KOOP_SRU, "hint"), numberOfRecords), none: KOOP_EMPTY, gives: 0, needs: [/<sru:numberOfRecords>\d+<\/sru:numberOfRecords>/] },
   { name: "bekendmakingen: a facet without terms", source: "bekendmakingen", read: fetchKoopTerms(KOOP, KOOP_SRU, "hint"), none: KOOP_FACET, gives: { totaal: 16_031, terms: [] }, needs: [/<sru:numberOfRecords>\d+<\/sru:numberOfRecords>/, /<facet:facet>.*<\/facet:facet>/] },
   { name: "duo: the datasets", source: "duo", read: datasets(), none: '{"success":true,"result":{"count":0,"results":[]}}', gives: [], needs: ["result", "result.results"], unseen: true },
-  { name: "duo: the rows of a table", source: "duo", read: duoSearch("t", { limit: 5 }), none: '{"success":true,"result":{"fields":[{"id":"_id"},{"id":"PLAATS"}],"records":[],"total":0}}', gives: { total: 0, fields: ["PLAATS"], records: [] }, needs: ["result", "result.fields", "result.records", "result.total"], unseen: true },
+  { name: "duo: the rows of a table", source: "duo", read: duoSearch("t", { limit: 5 }), none: '{"success":true,"result":{"fields":[{"id":"_id"},{"id":"PLAATS"}],"records":[],"total":0}}', gives: { total: 0, fields: ["PLAATS"], records: [] }, needs: ["result", "result.fields", "result.records", "result.total"] },
   { name: "lucht: a paged list", source: "lucht", read: luchtPages("/measurements", {}, { cache: { key: "m", ttlSeconds: 60 } }), none: '{"pagination": {"last_page": 0, "first_page": 1, "prev_page": 1, "current_page": 1, "page_list": [], "next_page": 0}, "data": []}', gives: [], needs: ["data", "pagination", "pagination.last_page"] },
   { name: "overheid: rows of ArcGIS", source: "overheid", read: arcgis(`${IP}/arcgis/rest/services/L/FeatureServer/0`, QUERY), none: '{"displayFieldName":"naam","fields":[{"name":"naam","type":"esriFieldTypeString"}],"features":[]}', gives: { rijen: [] }, needs: ["features"], before: (u) => (u.pathname.endsWith("/query") ? undefined : json({ name: "l", fields: [] })) },
+  // a service and a collection to choose from, which hold no rows
+  { name: "overheid: the layers of ArcGIS", source: "overheid", read: arcgis(`${IP}/arcgis/rest/services/L/FeatureServer`, QUERY), none: '{"layers":[{"id":0,"name":"l"}]}', gives: { rijen: [] }, needs: ["layers"], before: (u) => (u.pathname.endsWith("/query") ? json({ features: [] }) : u.pathname.endsWith("/0") ? json({ name: "l", fields: [] }) : undefined) },
+  { name: "overheid: the collections of an OGC API", source: "overheid", read: ogc(`${IP}/ogc/v1`, QUERY), none: '{"collections":[{"id":"c","title":"C"}]}', gives: { rijen: [] }, needs: ["collections"], before: (u) => (u.pathname.endsWith("/conformance") ? json({ conformsTo: [] }) : u.pathname.endsWith("/items") ? text(FEATURES) : undefined) },
   { name: "overheid: rows of an OGC API", source: "overheid", read: ogc(`${IP}/ogc/v1/collections/c`, QUERY), none: FEATURES, gives: { rijen: [] }, needs: ["features"], before: (u) => (u.pathname.endsWith("/conformance") ? json({ conformsTo: [] }) : undefined) },
   { name: "overheid: rows of a WFS", source: "overheid", read: wfs(`${IP}/wfs`, QUERY), none: '{"type":"FeatureCollection","name":"gemeente_gegeneraliseerd","features":[]}', gives: { rijen: [] }, needs: ["features"], before: (u) => (u.searchParams.get("request") === "GetCapabilities" ? text("<FeatureType><Name>t</Name></FeatureType>", 200, "application/xml") : undefined) },
   { name: "overheid: a count of Socrata", source: "overheid", read: socrata("https://opendata.rdw.nl/resource/m9d7-ebf2.json", { ...QUERY, count: true }), none: '[{"aantal":"0"}]', gives: { totaal: 0 }, needs: ["0", "0.aantal"] },
@@ -83,14 +89,18 @@ const READERS: readonly Reader[] = [
   // a group that is there has its count
   { name: "rdw: a count per group", source: "rdw", read: fleetCount({ dataset: "voertuigen", top: 5 }), none: '[{"voertuigsoort":"Bus","aantal":"3"}]', gives: { totaal: 3 }, needs: ["0.aantal"] },
   { name: "rechtspraak: judges", source: "rechtspraak", read: zoekRechters("qqxx"), none: '{"count":0,"data":[]}', gives: { totaal: 0 }, needs: ["count"] },
+  { name: "rechtspraak: judges that are there", source: "rechtspraak", read: zoekRechters("qqxx"), none: '{"count":1,"data":[{"id":"a","toon_naam":"A"}]}', gives: { totaal: 1 }, needs: ["data"] },
+  // a 0 needs no list
+  { name: "rechtspraak: no judges and no list", source: "rechtspraak", read: zoekRechters("qqxx"), none: '{"count":0}', gives: { totaal: 0, rechters: [] }, needs: ["count"], unseen: true },
+  { name: "rechtspraak: the number of rulings", source: "rechtspraak", read: rulings({ type: "Uitspraak" }), none: FEED_EMPTY, gives: 0, needs: [/Aantal gevonden ECLI's: 0/] },
   { name: "rws: objects", source: "rws", read: gdrQuery(GDR, { service: "s", layer: 0, where: "1=1", outFields: ["*"] }, { ttlSeconds: 60 }), none: '{"displayFieldName":"complex_naam","fieldAliases":{"naam":"naam"},"fields":[{"name":"naam","type":"esriFieldTypeString","alias":"naam","length":100}],"features":[]}', gives: { features: [], more: false }, needs: ["features"] },
-  { name: "rws: accidents", source: "rws", read: accidentFeatures("ongevallen_2024", "a='b'", 5), none: '{"type":"FeatureCollection","features":[],"totalFeatures":0,"numberMatched":0,"numberReturned":0}', gives: [], needs: ["features"], unseen: true },
-  { name: "rws: the number of accidents", source: "rws", read: accidentHits("ongevallen_2024", "a='b'"), none: '<wfs:FeatureCollection numberMatched="0" numberReturned="0"/>', gives: 0, needs: [/numberMatched="0" /], unseen: true },
+  { name: "rws: accidents", source: "rws", read: accidentFeatures("ongevallen_2024", "a='b'", 5), none: '{"type":"FeatureCollection","features":[],"totalFeatures":0,"numberMatched":0,"numberReturned":0}', gives: [], needs: ["features"] },
+  { name: "rws: the number of accidents", source: "rws", read: accidentHits("ongevallen_2024", "a='b'"), none: '<wfs:FeatureCollection numberMatched="0" numberReturned="0"/>', gives: 0, needs: [/numberMatched="0" /] },
   { name: "rws: a gemeente", source: "rws", read: gemeenteOf("Qqxx"), none: LOCATIESERVER, gives: { naam: "Qqxx", code: null }, needs: ["response", "response.docs"] },
   { name: "tenderned: a search", source: "tenderned", read: listPage([], 0, 1, false), none: '{"content":[],"first":true,"last":true,"totalElements":0,"totalPages":0,"size":1,"numberOfElements":0,"number":0}', gives: { content: [], totalElements: 0 }, needs: ["content", "totalElements"] },
   { name: "tk: the debates of a day", source: "tk", read: ddAgenda("2026-12-27"), none: '{"date":"2026-12-27","currentDate":"2027-01-02","debates":[],"liveNotifications":[],"categories":[],"documents":[]}', gives: [], needs: ["debates"] },
   { name: "wetten: a search", source: "wetten", read: liveFind({ query: "qqxx", peildatum: "2027-01-02", max: 5 }), none: '<?xml version="1.0"?><searchRetrieveResponse xmlns="http://docs.oasis-open.org/ns/search-ws/sruResponse"><version>2.0</version><numberOfRecords>0</numberOfRecords><records/></searchRetrieveResponse>', gives: { versions: [], totaal: 0 }, needs: [/<numberOfRecords>0<\/numberOfRecords>/] },
-  { name: "woo: a search", source: "woo", read: wooSearch(new URLSearchParams(), searchRoute("t", new URLSearchParams())), none: '{"filters":{"beschikbaarSinds":[],"documentsoort":[],"informatiecategorie":[],"organisatie":[],"thema":[]},"resultaten":[],"totaal":0}', gives: { totaal: 0 }, needs: ["resultaten", "totaal"] },
+  { name: "woo: a search", source: "woo", read: wooSearch(new URLSearchParams(), searchRoute("t", new URLSearchParams())), none: '{"filters":{"beschikbaarSinds":[],"documentsoort":[],"informatiecategorie":[],"organisatie":[],"thema":[]},"resultaten":[],"totaal":0}', gives: { totaal: 0 }, needs: ["resultaten", "totaal", "filters"] },
 ];
 
 /** api.politie.nl has no empty list: it answers 204 without a body (asked for stations at sea). */
@@ -156,6 +166,12 @@ describe.each(POLITIE)("$name", ({ read, list, gives }) => {
 
   test.each([["204 without a body", () => new Response(null, { status: 204 })], ["an empty list", () => json({ iterator, [list]: [] })]])("%s is nothing found", async (_name, answer) => {
     expect(await runDriven(read, { route: served(answer) })).toMatchObject(gives as object);
+  });
+
+  // the list of stations has no total, and the news gives none
+  test.if(list === "documenten")("items without their total: the total is not known", async () => {
+    const got = await runDriven(read, { route: served(() => json({ iterator, [list]: [{ uid: "a", titel: "b" }] })) });
+    expect(got).toMatchObject({ totaal: null, getoond: 1 });
   });
 
   test("a 200 without the list is refused and not stored", async () => {

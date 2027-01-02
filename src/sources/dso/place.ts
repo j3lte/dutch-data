@@ -29,7 +29,6 @@ export const OFF_PARCEL = "the address point does not lie on its linked parcel";
 export const SWAPPED_NOTE = "read as lon,lat and swapped to lat,lon";
 const GEMEENTE_WORD = /^gemeente\s+/i;
 const DIGIT = /\d/;
-const DOTS = /\./g;
 
 type Xy = [number, number];
 
@@ -196,9 +195,9 @@ function pointPlace(naam: string, p: ParsedPoint): Effect.Effect<Place, ToolInpu
   return Effect.succeed({ naam, soort: "punt", punt: safePoint([rd.x, rd.y]), percelen: [], notities });
 }
 
-/** Gemeente names without diacritics and dots: "Sudwest-Fryslan" is "Súdwest-Fryslân", "Bergen (NH.)" is "Bergen (NH)", "Bergen (LI)" is "Bergen (L)". */
+/** Gemeente names as `nameKey` has them, with any quotes: "Sudwest-Fryslan" is "Súdwest-Fryslân", "Bergen (NH.)" is "Bergen (NH)", "Bergen (LI)" is "Bergen (L)". */
 function gemeenteKey(name: string): string {
-  return nameKey(normQuotes(name)).replace(DOTS, "");
+  return nameKey(normQuotes(name));
 }
 
 /** The one gemeente called `name`; "Bergen" is none of "Bergen (L)" and "Bergen (NH)" and is asked back. */
