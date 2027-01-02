@@ -203,7 +203,7 @@ function readable(q: Query, p: Plan, together: string | undefined): boolean {
 }
 
 /** Refuses a plan that reads more values than one answer may (see MAX_VALUES and, folding per request, MAX_READ). */
-function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?: number): void {
+export function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?: number): void {
   const values = valuesRead(q, p);
   const max = shape.together ? MAX_READ : MAX_VALUES;
   const part = p.part ?? 0;
@@ -593,13 +593,13 @@ function cell(m: Measure, v: unknown): Cell {
 }
 
 /** Dimensions of a query split into fixed ("Title (code)", one selected code) and varying (code → title for labels). */
-interface DimSplit {
+export interface DimSplit {
   fixed: Record<string, string>;
   varying: Dim[];
   titles: Map<string, Map<string, string>>;
 }
 
-function splitDims(q: Query, cls: Record<string, CodeList>): DimSplit {
+export function splitDims(q: Query, cls: Record<string, CodeList>): DimSplit {
   const out: DimSplit = { fixed: {}, varying: [], titles: new Map() };
   for (const d of q.meta.dims) {
     const cl = codeList(cls, d.id);
@@ -619,10 +619,24 @@ function splitDims(q: Query, cls: Record<string, CodeList>): DimSplit {
 
 /** Response rows of all requests → one wide row per combination of the varying dimensions (v4: long → wide). */
 export function pivot(q: Query, cls: Record<string, CodeList>, raw: readonly RawRow[]): { fixed: Record<string, string>; varying: Dim[]; rows: Row[] } {
-  const { fixed, varying, titles } = splitDims(q, cls);
-  const put = valueWriter(q);
+  const split = splitDims(q, cls);
   const rows = new Map<string, Row>();
+  wideRows(q, split, raw, rows);
+  const { fixed, varying } = split;
+  const out = [...rows.values()];
+  if (q.meta.backend === "v4" && !q.top && varying.length) sortByTableOrder(out, varying, cls);
+  return { fixed, varying, rows: out };
+}
+
+/**
+ * Adds response rows to `rows`, one wide row per combination of the varying dimensions, in order of arrival. A row that
+ * is there already is written further. Returns the key of the last response row, undefined when there is none.
+ */
+export function wideRows(q: Query, split: DimSplit, raw: readonly RawRow[], rows: Map<string, Row>): string | undefined {
+  const { varying, titles } = split;
+  const put = valueWriter(q);
   const keyParts = new Array<string>(varying.length);
+  let last: string | undefined;
   for (const r of raw) {
     readKey(q.meta.id, varying, r, keyParts);
     const k = keyParts.join("|");
@@ -632,10 +646,9 @@ export function pivot(q: Query, cls: Record<string, CodeList>, raw: readonly Raw
       rows.set(k, row);
     }
     put(row, r);
+    last = k;
   }
-  const out = [...rows.values()];
-  if (q.meta.backend === "v4" && !q.top && varying.length) sortByTableOrder(out, varying, cls);
-  return { fixed, varying, rows: out };
+  return last;
 }
 
 /** The varying dimensions' codes of a response row into `keyParts` (reused across rows). */
@@ -759,7 +772,7 @@ const readFolded = Effect.fn("cbs.readFolded")(function* (q: Query, p: Planned, 
 });
 
 /** The pivoted rows as a Result: ranked client-side (v3 ignores $orderby; several v4 chunks each hold their own top), provisional periods, notes. */
-function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { rows: Row[]; dropped: number }): Result {
+export function toResult(q: Query, p: Planned, fixed: Record<string, string>, kept: { rows: Row[]; dropped: number }): Result {
   const { meta } = q;
   const out = q.top && (meta.backend === "v3" || p.urls.length > 1) ? rankRows(kept.rows, (q.measures[0] as Measure).key, q.top) : kept.rows;
   const time = meta.dims.find(isTime);
@@ -830,7 +843,7 @@ function pageEstimate(q: Query, p: Plan): number {
   return q.top && q.meta.backend === "v4" ? Math.min(per, q.top.n) : per;
 }
 
-function tooManyRead(): ToolInputError {
+export function tooManyRead(): ToolInputError {
   return inputError(`this question reads more than ${MAX_VALUES} values, the most one answer reads`, "Ask for fewer periods or measures.");
 }
 
@@ -890,7 +903,7 @@ function fetchRows(q: Query, p: Plan): Effect.Effect<RawRow[], CbsError | ToolIn
  * Code lists carry historical codes (merged gemeenten, old wijken): drop rows that are empty for every
  * measure when the selection was expanded from a prefix/group/* rather than listed explicitly.
  */
-function dropEmptyRows(q: Query, varying: readonly Dim[], rows: Row[]): { rows: Row[]; dropped: number } {
+export function dropEmptyRows(q: Query, varying: readonly Dim[], rows: Row[]): { rows: Row[]; dropped: number } {
   if (!varying.some((d) => isExpanded(q.sel[d.id]))) return { rows, dropped: 0 };
   const kept = rows.filter((r) => q.measures.some((m) => r[m.key] != null));
   return { rows: kept, dropped: rows.length - kept.length };
