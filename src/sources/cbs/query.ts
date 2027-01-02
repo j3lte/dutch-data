@@ -4,7 +4,7 @@
  * on the biggest listed dimension and fetched in parallel — then pivoted long → wide with labels from the cached
  * code lists.
  */
-import { Effect } from "effect";
+import { Effect, Semaphore } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { DEFAULT_MAX_ARG_LENGTH } from "../../core/arg-length.ts";
 import { fromPure, inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
@@ -724,20 +724,25 @@ const readResult = Effect.fn("cbs.readResult")(function* (q: Query, p: Planned):
 /**
  * Each request read, pivoted with the whole query and folded on its own; as many side by side as MAX_VALUES allows.
  * With more than one request the rows are put in table order at the end, as one request gives them.
+ *
+ * Folds take turns with other calls: a request that comes from the store has nothing to wait for, so there is a yield
+ * before each fold. They take turns among themselves too, or the readers would all yield at once.
  */
 const readFolded = Effect.fn("cbs.readFolded")(function* (q: Query, p: Planned, fold: { together: string; rows: Fold }): Effect.fn.Return<Result, MetaError, Upstream | Cache> {
   const concurrency = Math.max(1, Math.min(4, Math.floor(MAX_VALUES / (p.part ?? MAX_VALUES))));
   const one = requests(q, p, MAX_READ);
+  const folding = yield* Semaphore.make(1);
   const parts = yield* Effect.forEach(
     p.urls,
     (u) =>
-      Effect.flatMap(one(u), (raw) =>
-        fromPure(() => {
+      Effect.flatMap(one(u), (raw) => {
+        const folded = fromPure(() => {
           const { fixed, varying, rows } = pivot(q, p.cls, raw);
           const kept = dropEmptyRows(q, varying, rows);
           return { fixed, varying, rows: fold.rows(kept.rows), dropped: kept.dropped };
-        }),
-      ),
+        });
+        return Semaphore.withPermit(folding)(Effect.andThen(Effect.yieldNow, folded));
+      }),
     { concurrency },
   );
   const rows: Row[] = [];

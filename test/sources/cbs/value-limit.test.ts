@@ -698,6 +698,49 @@ describe("what one call reads in all", () => {
   });
 });
 
+// ---------- other calls get their turn ----------
+
+describe("a fold of stored requests", () => {
+  const small = table("SMALL", "v4", [{ id: "RegioS", kind: "GeoDimension", codes: gemeenten(2) }], 1);
+
+  test("another fiber gets a turn between two folds", async () => {
+    const value = gemeenten(2).map((g) => ({ Measure: "M0", RegioS: g.id, Value: 1 }));
+    serve([small], (u, c) => (isData(u) ? json({ value }) : route(u, c)));
+    const log: string[] = [];
+    const rows = <T>(x: T): T => {
+      log.push("fold");
+      return x;
+    };
+    const other = Effect.gen(function* () {
+      for (;;) {
+        log.push("other");
+        yield* Effect.yieldNow;
+      }
+    });
+    await session.run(
+      drive(
+        Effect.gen(function* () {
+          const q = yield* buildQuery("SMALL", { RegioS: "*" });
+          const planned = yield* plan(q);
+          const urls = Array.from({ length: 6 }, (_, i) => `https://odata4.cbs.nl/CBS/SMALL/Observations?part=${i}`);
+          // small requests are read four at a time
+          const read = run(q, { ...planned, urls, shares: urls.map(() => 2), part: 2 }, { together: "Leeftijd", rows });
+          yield* read;
+          // the second read is answered from the store: nothing waits for the host
+          log.length = 0;
+          const turns = yield* Effect.forkChild(other);
+          yield* read;
+          yield* Fiber.interrupt(turns);
+        }),
+      ),
+    );
+    expect(dataCalls().length).toBe(6);
+    const folds = log.flatMap((x, i) => (x === "fold" ? [i] : []));
+    expect(folds.length).toBe(6);
+    expect(folds.filter((at, i) => i > 0 && at === (folds[i - 1] as number) + 1)).toEqual([]);
+  });
+});
+
 // ---------- more rows than estimated ----------
 
 /** The refusal of a read that got more rows than the code lists promised. */
