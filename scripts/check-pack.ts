@@ -38,9 +38,10 @@ export const PACK_FILES: readonly string[] = [
 // with each source. 2026-12-22 (#134): 1.27 MB with cbg, whose list of assessed medicine ingredient names alone packs to
 // ~40 kB. 2026-12-24 (#146): 1.36 MB with dso, its client, document reader and four tools. The same day (#170):
 // 1.46 MB with docs/, so that an installed package has a page per source. 2027-01-01 (#229): 1.55 MB
-// with bodem_cpt and bodem_regis, their code and their docs, no new file or dependency. Past 1.6 MB something got bundled
-// or shipped by accident.
-export const MAX_TARBALL_BYTES = 1_600_000;
+// with bodem_cpt and bodem_regis, their code and their docs, no new file or dependency. 2027-01-02: 1.60 MB with CSV files
+// of CBS tables and fixes; nothing is in the bundle twice, and no file is without a reader. Past 1.7 MB something got
+// bundled or shipped by accident.
+export const MAX_TARBALL_BYTES = 1_700_000;
 
 export interface PackFile {
   path: string;
