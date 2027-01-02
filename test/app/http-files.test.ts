@@ -740,6 +740,61 @@ describe("files that have stopped", () => {
       }),
     ));
 
+  test("a file asked for after the stop is busy, and none is opened", () =>
+    run(({ folder }) =>
+      Effect.gen(function* () {
+        const { server, stop } = yield* stoppable(folder);
+        yield* stop;
+        expect((yield* refusal(offer(server, writing("abc"))))[0]).toBe(BUSY);
+        expect(folder.log.opens).toBe(0);
+      }),
+    ));
+
+  test("a stop while the maker runs: what it added is not written, and it is no warning", () =>
+    run(({ folder, lines }) =>
+      Effect.gen(function* () {
+        const { server, stop } = yield* stoppable(folder);
+        let writes = 0;
+        folder.hooks.write = (real, ...args) => (writes++, real(...args));
+        const asked = gate();
+        const release = gate();
+        const write: FileWriter<never, never> = (add) =>
+          add("abc").pipe(
+            Effect.orDie,
+            Effect.andThen(Effect.sync(asked.open)),
+            Effect.andThen(Effect.promise(() => release.opened)),
+          );
+        const making = yield* Effect.forkDetach(offer(server, write));
+        yield* Effect.promise(() => asked.opened);
+        yield* stop;
+        release.open();
+        expect(interrupted(yield* Fiber.await(making))).toBe(true);
+        expect(writes).toBe(0);
+        expect(warnings(lines)).toEqual([]);
+      }),
+    ));
+
+  test("a stop during the last write gives no link", () =>
+    run(({ folder }) =>
+      Effect.gen(function* () {
+        const { server, stop } = yield* stoppable(folder);
+        const written = gate();
+        const release = gate();
+        folder.hooks.write = async (real, ...args) => {
+          const result = await real(...args);
+          written.open();
+          await release.opened;
+          return result;
+        };
+        const making = yield* Effect.forkDetach(offer(server, writing("abc")));
+        yield* Effect.promise(() => written.opened);
+        yield* stop;
+        release.open();
+        expect(interrupted(yield* Fiber.await(making))).toBe(true);
+        expect(folder.log.perHandle).toEqual([1]);
+      }),
+    ));
+
   test("a request for a link whose file is closed takes no slot", () =>
     run(({ folder }) =>
       Effect.gen(function* () {

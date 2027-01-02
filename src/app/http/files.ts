@@ -370,8 +370,7 @@ export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOpti
     later: (ms, task) =>
       Effect.sleep(ms).pipe(
         Effect.andThen(Effect.sync(task)),
-        // forked from an uninterruptible step, and the end of the scope must not wait for the sleep
-        Effect.interruptible,
+        // a forked fiber can be interrupted, also from an uninterruptible step: the scope does not wait for the sleep
         Effect.forkIn(state.scope),
         Effect.asVoid,
       ),
