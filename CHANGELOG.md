@@ -1,5 +1,22 @@
 # @j3lte/dutch-data
 
+## 0.16.0
+
+### Minor Changes
+
+- [#243](https://github.com/j3lte/dutch-data/pull/243) [`a783480`](https://github.com/j3lte/dutch-data/commit/a7834803c5e851a22b974d83c56afe900d41b547) - `bodem_cpt` also gives the cone resistance, local friction and friction ratio of a CPT per depth step (`sondeerwaarden`), next to the electrical conductivity. `ookGemeten` no longer lists these three.
+  `bodem_cpt` and `bodem_nearby` give the DINOloket page where a person can view a CPT (`pagina`).
+  When a conductivity table has readings of exactly 0, every row now has `nulwaarden`.
+
+### Patch Changes
+
+- [#245](https://github.com/j3lte/dutch-data/pull/245) [`99f9448`](https://github.com/j3lte/dutch-data/commit/99f9448f33811a58eddbc3ae48d04b9a28920fdf) - Find veiligheidsregio's, GGD regions, politie-eenheden and arbeidsmarktregio's again. Early in the year CBS lists a
+  partly filled "Gebieden in Nederland" for that year; the newest complete table is now used unless you ask for a year.
+
+- [#241](https://github.com/j3lte/dutch-data/pull/241) [`2324201`](https://github.com/j3lte/dutch-data/commit/2324201d54814b3bca79e1f4e14ba9b9735387bf) - When a period is too long for `knmi_daily` or `knmi_hourly`, the error now gives a link to KNMI's own CSV of it for named stations, so the data can still be downloaded as a file.
+
+- [#244](https://github.com/j3lte/dutch-data/pull/244) [`34859ca`](https://github.com/j3lte/dutch-data/commit/34859ca325a8af6d8a454472c9090e68340e9da1) - Questions that ask very many values of a CBS or police table now get a clear answer that says how to ask for less, with numbers that fit. There is a limit on the number of values in one answer (200,000, rows x measures); ordinary questions still work, and the mean age per gemeente works for up to 33 years in one call.
+
 ## 0.15.0
 
 ### Minor Changes
