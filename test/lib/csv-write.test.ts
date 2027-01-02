@@ -49,8 +49,16 @@ describe("csvLine", () => {
     ["a minus", "-x", "'-x"],
     ["an at sign", "@SUM", "'@SUM"],
     ["a tab", "\tx", "'\tx"],
-    ["a carriage return", "\rx", '"\'\rx"'],
-    ["a line feed", "\nx", '"\'\nx"'],
+    ["a carriage return in front", "\rx", " x"],
+    ["a line feed in front", "\nx", " x"],
+    ["a formula after a line feed", "\n=1+1", "' =1+1"],
+    ["a formula after spaces", "  =1+1", "'  =1+1"],
+    ["a code after a line feed", "\n0738", '"="" 0738"""'],
+    ["a run of line breaks is one space", "a\r\n\n\rb", "a b"],
+    ["a formula on a next line", "a\n=1+1", "a =1+1"],
+    ["a line separator", "a\u2028=1+1", "a =1+1"],
+    ["a paragraph separator", "a\u2029=1+1", "a =1+1"],
+    ["a formula after a line separator", "\u2028=1+1", "' =1+1"],
     ["a full-width equals sign", "＝1", "'＝1"],
     ["a full-width plus", "＋1", "'＋1"],
     ["a full-width minus", "－1", "'－1"],
@@ -58,7 +66,7 @@ describe("csvLine", () => {
     ["a formula character inside", "a=b", "a=b"],
     ["a semicolon", "a;b", '"a;b"'],
     ["a quote", 'a"b', '"a""b"'],
-    ["a line break inside", "a\r\nb", '"a\r\nb"'],
+    ["a line break inside", "a\r\nb", "a b"],
     ["a formula that needs quotes", '=HYPERLINK("x";"y")', '"\'=HYPERLINK(""x"";""y"")"'],
     ["a comma stays", "a, b", "a, b"],
   ])("%s", (_name, cell, written) => {
@@ -80,7 +88,7 @@ describe("csvLine", () => {
       ['"Bergen" (L.)', "a\r\nb", "x;y"],
       ["", "'", "q"],
     ];
-    expect(parse(rows.map(csvLine).join(""))).toEqual(rows);
+    expect(parse(rows.map(csvLine).join(""))).toEqual(rows.map((row) => row.map((cell) => cell.replace("\r\n", " "))));
   });
 });
 

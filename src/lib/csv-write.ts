@@ -10,11 +10,16 @@ export const BOM = "\uFEFF";
 // of digits, an exponent, a number in brackets (read as negative), more than 15 digits. Text with a comma ("12,5") and
 // month names stay as they are: a reader wants the number of the first, and no code of a table looks like the second.
 const READ_AS_NUMBER = /^(?:0\d+|\d+(?:[./:-]\d+)+|\d+(?:\.\d+)?[eE][+-]?\d+|\(\d+(?:\.\d+)?\)|\d{16,})$/;
-const READ_AS_FORMULA = /^[=+\-@\t\r\n＝＋－＠]/;
-const NEEDS_QUOTES = /[;"\r\n]/;
+const READ_AS_FORMULA = /^[=+\-@\t＝＋－＠]/;
+// a program that splits the file into lines itself does not look at quotes, so a cell holds no line break
+const LINE_BREAKS = /[\r\n\u2028\u2029]+/g;
+const NEEDS_QUOTES = /[;"]/;
 
-function textCell(text: string): string {
-  const safe = READ_AS_NUMBER.test(text.trim()) ? `="${text}"` : READ_AS_FORMULA.test(text) ? `'${text}` : text;
+function textCell(cell: string): string {
+  const text = cell.replace(LINE_BREAKS, " ");
+  // also behind spaces, which a spreadsheet may trim
+  const formula = READ_AS_FORMULA.test(text) || READ_AS_FORMULA.test(text.trimStart());
+  const safe = READ_AS_NUMBER.test(text.trim()) ? `="${text}"` : formula ? `'${text}` : text;
   return NEEDS_QUOTES.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
