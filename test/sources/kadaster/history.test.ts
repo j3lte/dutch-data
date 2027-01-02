@@ -515,6 +515,24 @@ describe("the asked address on another day", () => {
     expect(note(r)).toEqual([]);
   });
 
+  test.each([["the street of that day", OLDSTREET], ["the asked street", STREET]])("%s could not be read: no claim that it is another address", async (_label, failing) => {
+    const fake = moved({ begin: "2009-01-01", street: OLDSTREET }, OTHER);
+    fake.bag[`openbareruimten/${OLDSTREET}/lvc`] = lvc(opr(OLDSTREET, "Zijstraat", { begin: "1990-01-01" }));
+    fake.bag[`openbareruimten/${failing}/lvc`] = notFound("openbareruimte");
+    const r = await ask(fake, "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(r.fouten.map((f: any) => f.onderdeel)).toContain(`openbareruimte ${failing}`);
+    expect(r.notities.join(" ")).toContain("On 2012-01-01 the main address of the object was ");
+    expect(note(r)).toEqual([]);
+    expect(other(r)).toEqual([]);
+  });
+
+  test("one street id is one street, also when its history could not be read", async () => {
+    const fake = moved({ begin: "2009-01-01", street: STREET }, OTHER);
+    fake.bag[`openbareruimten/${STREET}/lvc`] = notFound("openbareruimte");
+    const r = await ask(fake, "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(other(r)).toEqual([`On 2012-01-01 the address had another nummeraanduiding (${OTHER}) in the register.`]);
+  });
+
   test("asked by the id of a nummeraanduiding: no word of an asked address", async () => {
     const r = await ask(moved({ begin: "2009-01-01", nr: 30, street: STREET }, OTHER), NEW_NUM, "2012-01-01");
     expect(r.notities).toContain("On 2012-01-01 the main address of the object was Voorbeeldstraat 30, 3512HJ.");

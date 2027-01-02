@@ -201,12 +201,13 @@ function askedAddress(gevraagd: Gevraagd, names: Names): Written {
   return { straatId: known?.straatId, nummer: gevraagd.nummer ?? known?.nummer };
 }
 
-/** One street, or two with one name: a street can get a new id and keep its name. */
-function sameStreet(names: Names, a: string, b: string | undefined): boolean {
-  const named = (id: string) => (names.straten.get(id) ?? []).map((r) => r.facts.naam);
-  if (a === b || b === undefined) return a === b;
-  const first = new Set(named(a));
-  return named(b).some((naam) => first.has(naam));
+/** One street, or two with one name: a street can get a new id and keep its name. Undefined when one of the two was not read. */
+function sameStreet(names: Names, a: string, b: string | undefined): boolean | undefined {
+  if (a === b) return true;
+  const [first, second] = [names.straten.get(a), names.straten.get(b ?? "")];
+  if (!first || !second) return undefined;
+  const named = new Set(first.map((r) => r.facts.naam));
+  return second.some((r) => named.has(r.facts.naam));
 }
 
 /** Undefined when it cannot be told: the street of a second address of an object is not read. */
