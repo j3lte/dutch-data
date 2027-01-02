@@ -391,7 +391,7 @@ function fallback(cause: Cause.Cause<never>): Effect.Effect<Response> {
 export function downloadServer(base: string, upstream: Context.Service.Shape<typeof Upstream>): DownloadServer {
   const store: Store = { base, upstream, codes: new Map(), requests: tokenBuckets(DOWNLOAD.perClientPerMinute), active: 0, atOnce: new Map() };
   return {
-    downloads: { offer: (d) => offer(store, d) },
+    downloads: { mode: "link", offer: (d) => offer(store, d), offerFile: () => Effect.die(new Error("this server has no place for files")) },
     // interruptible inside the catch: a client that leaves before the source answered stops the exchange
     serve: (req, path, client) => respond(store, req, path, client).pipe(Effect.interruptible, Effect.catchCause(fallback)),
   };

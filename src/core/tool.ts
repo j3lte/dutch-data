@@ -39,6 +39,11 @@ export interface ToolDef<S extends Parameters = Parameters> {
    */
   raw?: true;
   /**
+   * May offer its table as a file (`Downloads.offerFile`). Never for a tool whose rows are about persons; the licence
+   * must allow passing the data on; its size is checked before the fetch.
+   */
+  exportsTable?: true;
+  /**
    * Force JSON for this tool's result, whatever the format setting says: for output that is a standard format of its
    * own (GeoJSON), which TOON would make invalid and larger.
    */

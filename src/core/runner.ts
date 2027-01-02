@@ -17,6 +17,7 @@ import { formatResult, type Format } from "../format.ts";
 import { StaleNotes, staleLine, type StaleNote } from "./cache/stale.ts";
 import { withDeadline } from "./deadline.ts";
 import { argLengthError } from "./arg-length.ts";
+import { ExportsTable } from "./downloads.ts";
 import { enumHints } from "./enum-hint.ts";
 import { clientMessage, fromPure, ToolInputError } from "./errors.ts";
 import { normalizeArgs, paramHints } from "./param-alias.ts";
@@ -102,7 +103,7 @@ function execute(tool: ToolDef, input: unknown, o: RunOptions) {
   const handled = (o.decode ? decodeInput(tool, input) : Effect.succeed(input)).pipe(
     // the decoded input is the tool's own schema's Type
     Effect.flatMap((decoded) => {
-      const run = tool.handler(decoded as never);
+      const run = tool.handler(decoded as never).pipe(Effect.provideService(ExportsTable, tool.exportsTable === true));
       return o.deadline ? run.pipe(withDeadline(tool.name, deadlineOf(tool, decoded))) : run;
     }),
   );

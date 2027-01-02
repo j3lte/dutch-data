@@ -19,6 +19,7 @@ const LONG: Fake = { p: ofLength(9_000) };
 function linking() {
   const offered: Downloadable[] = [];
   const service = Downloads.of({
+    ...noLinks,
     offer: (d) => Effect.sync(() => ({ _tag: "link" as const, url: `https://example.org/d/${offered.push(d)}`, expiresAt: 0, downloads: 3 })),
   });
   return { offered, service };
