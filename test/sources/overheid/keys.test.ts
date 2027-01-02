@@ -163,13 +163,20 @@ describe("a source with keys", () => {
 
 describe("sources without keys", () => {
   test("say what the registry says, whatever is configured", () => {
-    for (const b of BRONNEN.filter((x) => x.id !== "dso")) {
+    for (const b of BRONNEN.filter((x) => x.id !== "dso" && x.id !== "kadaster")) {
       expect(b.keyed, b.id).toBeUndefined();
       for (const config of [cfg("none"), cfg("both", { hosted: true, processMode: "server" })]) {
         expect(bronView(b, config)).toMatchObject({ tools: b.skill?.tools ?? null, voorbeelden: b.skill?.voorbeelden ?? null, let: b.let ?? null, api: { sleutel: b.api.sleutel } });
         expect(bronRow(b, config)).toEqual({ id: b.id, naam: b.naam, skill: b.skill?.naam ?? null, tools: b.skill?.tools ?? null, api: b.api.type, sleutel: b.api.sleutel, wat: b.wat });
       }
     }
+  });
+
+  test("name no tool that a missing key can hide", () => {
+    const hidden = BRONNEN.flatMap((b) => b.keyed?.tools.map((t) => t.name) ?? []);
+    expect(hidden.length).toBeGreaterThan(0);
+    const said = BRONNEN.filter((b) => !b.keyed).map((b) => [b.id, hidden.filter((name) => `${b.wat} ${b.let ?? ""}`.includes(name))]);
+    expect(said.filter(([, names]) => names?.length)).toEqual([]);
   });
 });
 

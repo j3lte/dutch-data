@@ -138,11 +138,13 @@ Both mechanisms can be combined. The stdio server (`mcp`) and CLI runs never use
 
 ## Upstream API keys
 
-Only the Omgevingswet source (`dso`) needs API keys; all other sources work without one
+Only the sources `dso` (Omgevingswet) and `kadaster` (BAG history) need API keys; all other sources work without one
 ([the keys](../README.md#api-keys)). Set them in the server's environment, for example in `deploy/.env`.
 
 - **Everybody who can reach the server uses your keys.** Many key terms are personal: a key may only be used by the
   person or body it was issued to. Read the terms, and set `AUTH_TOKEN` (or OAuth) on a server with a key.
+- The published terms of the Kadaster do not say whether one key for the BAG API may serve several users of a server. Its
+  limit of 50,000 requests a day counts for the key, so for all your users together.
 - Without a key, the tools that need it are hidden. `dutch_data_sources` tells users that only the server's owner can
   set it.
 - Key values are not logged. An API that repeats a key has it replaced by `***` in error messages and in bodies read

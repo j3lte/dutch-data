@@ -36,7 +36,7 @@ const BU_CODE = /^BU\d{4}\w{4}$/;
 const WK_CODE = /^WK\d{4}\w{2}$/;
 const GM_CODE = /^GM\d{4}$/;
 const POSTCODE = /^(\d{4})\s?([A-Za-z]{2})(?:\s+(\d+)(.*))?$/i;
-const POSTCODE_ONLY = /^\d{4}\s?[A-Z]{2}$/i;
+export const POSTCODE_ONLY = /^\d{4}\s?[A-Z]{2}$/i;
 const STREET_NUMBER = /^(.+)\s+(\d+)(.*)$/;
 /** A street that ends in "99 B": that is a number and a letter, so the real number comes later ("Oudegracht 99 B 2"). */
 const ENDS_NUMBER_LETTER = /\s\d+[\s-]*[a-z]$/i;
@@ -263,7 +263,7 @@ export function parseSuffix(tail: string): HouseSuffix {
 }
 
 /** An address as typed: street or postcode, huisnummer, letter, toevoeging, place. */
-interface AddressInput {
+export interface AddressInput {
   /** The input without its ", plaats" comma, for the free-text query. */
   text: string;
   nummer: string;
@@ -292,7 +292,7 @@ function tidy(s: string): string {
 }
 
 /** Text before and after the last comma: "straat 12, Plaats". */
-function splitPlace(input: string): { q: string; plaats?: string } {
+export function splitPlace(input: string): { q: string; plaats?: string } {
   const s = tidy(input);
   const comma = s.lastIndexOf(",");
   return comma >= 0 ? { q: s.slice(0, comma).trim(), plaats: s.slice(comma + 1).trim() } : { q: s.trim() };
@@ -310,7 +310,7 @@ function splitNumber(q: string): { straat: string; nummer: string; tail: string 
 }
 
 /** "straat 12[A][-1][ plaats][, Plaats]" or "postcode 12[A]": undefined when no huisnummer is given (a place, a street, a postcode). */
-function parseAddress(s: string): AddressInput | undefined {
+export function parseAddress(s: string): AddressInput | undefined {
   const { q, plaats } = splitPlace(s);
   const pc = q.match(POSTCODE);
   if (pc?.[3]) {
@@ -330,12 +330,12 @@ function parseAddress(s: string): AddressInput | undefined {
 }
 
 /** "3511 99": a postcode without its two letters is no address (and no place); the fuzzy search would answer anyway. */
-function lacksLetters(s: string): boolean {
+export function lacksLetters(s: string): boolean {
   const adr = splitNumber(splitPlace(s).q);
   return !!adr && !LETTER.test(adr.straat);
 }
 
-function noLetters(input: string) {
+export function noLetters(input: string) {
   return inputError(`"${input}" is no address: a postcode needs its two letters ('3511AB 99')`, "Or give street + number + place ('Dam 1, Amsterdam').");
 }
 
@@ -619,7 +619,7 @@ function sameToevoeging(a: string | undefined, b: string | undefined): boolean {
 }
 
 /** The doc's letter and toevoeging are the asked ones; `loose`: a lone asked letter may also be the toevoeging. */
-function sameSuffix(d: AdresDoc, x: HouseSuffix, loose = false): boolean {
+export function sameSuffix(d: Pick<AdresDoc, "huisletter" | "huisnummertoevoeging">, x: HouseSuffix, loose = false): boolean {
   if (upper(d.huisletter) === upper(x.letter) && sameToevoeging(d.huisnummertoevoeging, x.toevoeging)) return true;
   return loose && !d.huisletter && sameToevoeging(d.huisnummertoevoeging, x.letter);
 }
@@ -754,6 +754,64 @@ const findAddress = Effect.fn("shared.pdok.findAddress")(function* (c: PdokCalle
 export function findAddressDoc<D extends AdresDoc = AdresDoc>(c: PdokCaller, input: string, fl: string, placeHint = ""): Pdok<FoundAddress<D>> {
   return findAddress(c, input, fl, placeHint) as Pdok<FoundAddress<D>>;
 }
+
+/** A street doc of the Locatieserver (`type:weg`). */
+export interface StreetDoc extends PdokDoc {
+  weergavenaam: string;
+  straatnaam?: string;
+  woonplaatsnaam?: string;
+  gemeentenaam?: string;
+  openbareruimte_id?: string;
+  woonplaatscode?: string;
+}
+
+const STREET_FL = "weergavenaam,straatnaam,woonplaatsnaam,woonplaatscode,gemeentenaam,openbareruimte_id";
+/** "Beek (gemeente Berg en Dal)": how the list of several places tells places of one name apart. */
+const WITH_GEMEENTE = /^(.*?)\s*\(gemeente (.+)\)$/i;
+
+/** The street and then a place, also when a common name of the place was typed: "Spui Den Haag". */
+function isNameIn(asked: string, street: string, place: string | undefined): boolean {
+  return !!place && aliasPhrases(`${street} ${norm(place)}`) === aliasPhrases(asked);
+}
+
+/** Without a place, the name may be followed by the woonplaats or gemeente: "Coolsingel Rotterdam". */
+function isAskedStreet(d: StreetDoc, asked: string, placed: boolean): boolean {
+  const name = norm(d.straatnaam ?? "");
+  if (name === asked) return true;
+  return !placed && [d.woonplaatsnaam, d.gemeentenaam].some((place) => isNameIn(asked, name, place));
+}
+
+/** The asked place is the woonplaats of the doc, not only its gemeente. */
+function inWoonplaats(d: StreetDoc, asked: string, plaats: string | undefined): boolean {
+  if (plaats === undefined) return isNameIn(asked, norm(d.straatnaam ?? ""), d.woonplaatsnaam);
+  return norm(d.woonplaatsnaam ?? "") === norm(placeAlias(plaats) ?? plaats);
+}
+
+/** One line for each woonplaats, by its code: names are not unique. */
+function severalPlaces(docs: readonly StreetDoc[]): string[] {
+  const places = new Map(docs.map((d) => [d.woonplaatscode ?? d.woonplaatsnaam, `${d.straatnaam}, ${d.woonplaatsnaam}${d.gemeentenaam ? ` (gemeente ${d.gemeentenaam})` : ""}`]));
+  return [...places.values()];
+}
+
+/**
+ * The street with exactly this name (after `norm`) in the place, which is a woonplaats or a gemeente; undefined when
+ * the Locatieserver has none. A woonplaats of that name goes before the other places that were found, which are in
+ * `others`. Several woonplaatsen left over are an input error that lists them, each as a place that this function
+ * accepts.
+ */
+export const findStreetDoc = Effect.fn("shared.pdok.findStreetDoc")(function* (c: PdokCaller, street: string, plaats: string | undefined): PdokFn<{ doc: StreetDoc; url: string; others: string[] } | undefined> {
+  const [, woonplaats = plaats, gemeente] = plaats?.match(WITH_GEMEENTE) ?? [];
+  const q = woonplaats ? `${street} ${woonplaats}` : street;
+  const page = yield* getPage<StreetDoc>(c, `${LOC}${qs({ q: quote(q), fq: `type:weg${inPlaatsFq(woonplaats)}`, fl: STREET_FL, rows: CANDIDATES })}`);
+  const asked = norm(street);
+  const named = page.docs.filter((d) => d.openbareruimte_id && isAskedStreet(d, asked, woonplaats !== undefined) && (!gemeente || norm(d.gemeentenaam ?? "") === norm(gemeente)));
+  const own = named.filter((d) => inWoonplaats(d, asked, woonplaats));
+  const docs = own.length ? own : named;
+  const places = severalPlaces(docs);
+  if (places.length > 1) return yield* inputError(`"${q}" is a street in several places`, `Add the place: ${places.join("; ")}`);
+  const [doc] = docs;
+  return doc ? { doc, url: page.url, others: severalPlaces(named.filter((d) => !docs.includes(d))) } : undefined;
+});
 
 /** A parcel doc as far as the link needs it; the caller's `fl` decides which more fields it carries. */
 export interface ParcelDoc extends PdokDoc {

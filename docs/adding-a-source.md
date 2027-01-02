@@ -105,7 +105,7 @@ by hand.
 
 | Source | Remark at the top | "API keys" section at the bottom |
 | --- | --- | --- |
-| Key required, for all tools or for some (`dso`) | yes | yes |
+| Key required, for all tools or for some (`dso`, `kadaster`) | yes | yes |
 | Key optional (`rdw`) | no | yes |
 | No key | no | no |
 

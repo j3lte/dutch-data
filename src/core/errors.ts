@@ -6,8 +6,8 @@ import { Cause, Data, Effect } from "effect";
 
 /**
  * Why an upstream call failed. `refused`: our own refusal (bad URL, SSRF, oversized body, …), never retried, counted
- * or answered from the cache. `overloaded`: our own throttle queue for the source is full; not the source's fault (not
- * counted), but a stored value may answer it.
+ * or answered from the cache. `overloaded`: our own throttle queue for the source is full, or a quota of ours (a day
+ * limit of an API key) is used up; not the source's fault (not counted), but a stored value may answer it.
  */
 export type UpstreamReason = "network" | "timeout" | "status" | "refused" | "deadline" | "overloaded";
 

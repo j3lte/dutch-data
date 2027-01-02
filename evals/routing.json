@@ -2794,5 +2794,97 @@
       "overheid_route",
       "overheid_search_datasets"
     ]
+  },
+  {
+    "id": "route-288",
+    "vraag": "Hoeveel m² en welk gebruiksdoel had Dam 1 in Amsterdam op 1 januari 2012 volgens de BAG?",
+    "skills": [
+      "kadaster"
+    ],
+    "eerste_tool": [
+      "kadaster_history"
+    ]
+  },
+  {
+    "id": "route-289",
+    "vraag": "Hoe heette de Johan Cruijff Boulevard in Amsterdam vóór 2020?",
+    "skills": [
+      "kadaster"
+    ],
+    "eerste_tool": [
+      "kadaster_history"
+    ]
+  },
+  {
+    "id": "route-290",
+    "vraag": "Pand 0344100000131504 is gesloopt. Wat staat er nu op die plek?",
+    "skills": [
+      "kadaster"
+    ],
+    "eerste_tool": [
+      "kadaster_history"
+    ]
+  },
+  {
+    "id": "route-291",
+    "vraag": "Is verblijfsobject 0344010000063882 gesplitst, en in welke adressen?",
+    "skills": [
+      "kadaster"
+    ],
+    "eerste_tool": [
+      "kadaster_history"
+    ]
+  },
+  {
+    "id": "route-292",
+    "vraag": "Since when is the building unit 0344010000144874 registered as a home?",
+    "skills": [
+      "kadaster"
+    ],
+    "eerste_tool": [
+      "kadaster_history"
+    ]
+  },
+  {
+    "id": "route-293",
+    "vraag": "Wat is het gebruiksdoel en de oppervlakte van Stadsplateau 1 in Utrecht?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_address"
+    ]
+  },
+  {
+    "id": "route-294",
+    "vraag": "Wanneer is het gebouw op Coolsingel 40 in Rotterdam gebouwd?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_address"
+    ]
+  },
+  {
+    "id": "route-295",
+    "vraag": "In what year was the building at Domplein 29, Utrecht built?",
+    "skills": [
+      "pdok"
+    ],
+    "eerste_tool": [
+      "pdok_address"
+    ]
+  },
+  {
+    "id": "route-296",
+    "vraag": "Mag ik Coolsingel 40 in Rotterdam verbouwen tot woningen volgens het bestemmingsplan?",
+    "skills": [
+      "omgevingswet"
+    ],
+    "eerste_tool": [
+      "dso_zoning",
+      "dso_documents",
+      "dso_rules"
+    ]
   }
 ]

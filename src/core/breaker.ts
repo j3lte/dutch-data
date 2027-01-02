@@ -9,7 +9,7 @@
  *   says nothing about the source, so the breaker goes back to open with its old, already expired deadline and the next
  *   call probes again: it can never stay stuck in half-open.
  *
- * A success the caller marks `inconclusive` (a 5xx handed back as a value so its body can be read) is not a success:
+ * A success the caller marks `inconclusive` (a 429 or 5xx handed back as a value so the caller can read it) is not a success:
  * it neither resets the failures nor closes a probe, it says nothing either way (like an interrupt).
  *
  * Time comes from `Clock`, so TestClock drives it. State is in memory per process, bounded: keys come from callers too

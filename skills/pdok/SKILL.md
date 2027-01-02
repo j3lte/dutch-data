@@ -1,6 +1,6 @@
 ---
 name: pdok
-description: "Dutch addresses, buildings and parcels from PDOK / Kadaster (pdok_* tools): the BAG facts of an address (bouwjaar, oppervlakte, gebruiksdoel, status), kadastrale percelen with their size, which gemeente, wijk, buurt, woonplaats or waterschap a point or address lies in, and the panden or objects around a point. Use whenever the user asks about one address, building or parcel, even when PDOK isn't named (\"bouwjaar van mijn huis\", \"oppervlakte Dam 1\", \"hoe groot is het perceel\", \"welk kadastraal perceel is dit\", \"in welke buurt ligt deze coördinaat\", \"panden rond dit adres\", \"BAG gegevens\", \"kadastrale grootte\", \"what year was this house built\", \"which parcel is this address on\"). Not for crime or safety of an area (politie-data), statistics of a buurt (cbs-data), boundary map files (dutch_data_map), counts per gemeente, the height of a building or the ground (bodem), map values at an address such as heat or noise (overheid-data), or BGT, BRT and other PDOK datasets (overheid-data)."
+description: "Dutch addresses, buildings and parcels from PDOK / Kadaster (pdok_* tools): the BAG facts of an address (bouwjaar, oppervlakte, gebruiksdoel, status), kadastrale percelen with their size, which gemeente, wijk, buurt, woonplaats or waterschap a point or address lies in, and the panden or objects around a point. Use whenever the user asks about one address, building or parcel, even when PDOK isn't named (\"bouwjaar van mijn huis\", \"oppervlakte Dam 1\", \"hoe groot is het perceel\", \"welk kadastraal perceel is dit\", \"in welke buurt ligt deze coördinaat\", \"panden rond dit adres\", \"BAG gegevens\", \"kadastrale grootte\", \"what year was this house built\", \"which parcel is this address on\"). Not for crime or safety of an area (politie-data), statistics of a buurt (cbs-data), address history (kadaster), boundary map files (dutch_data_map), counts per gemeente, the height of a building or the ground (bodem), map values at an address such as heat or noise (overheid-data), or BGT, BRT and other PDOK datasets (overheid-data)."
 ---
 
 # PDOK (addresses, buildings, parcels)
@@ -45,6 +45,9 @@ Connect the server:
   `dutch_data_map`; counts or groups over a whole gemeente (how many panden per bouwjaar) → `overheid-data`
   (`overheid_query`); BGT, BRT, WFS or other PDOK datasets → `overheid-data`; a place name, not an address →
   `cbs_region` or `politie_area`
+- What an address, home or building was before, on a past date, a split, a demolition, the former name of a street → the
+  `kadaster` skill (`kadaster_history`, needs a free key). This source has only the present: never conclude from it what
+  was there before.
 - How high a building is: the BAG has no heights → the `bodem` skill (`bodem_place`, `oppervlak`).
 - Whether a building is a rijksmonument, its architect and history → the `rijksmonumenten` skill (`rce_monument`).
 

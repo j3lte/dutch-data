@@ -10,8 +10,9 @@
  * - Retries on network errors, timeouts, 429 and 5xx: backoff `backoffMs × 2^i × [0.75, 1.25)`, or `Retry-After`
  *   (seconds or HTTP date) up to `maxRetryAfterMs`; a longer one fails at once. A wait that would end past the
  *   deadline's margin is not started (`reason: "deadline"`).
- * - The whole exchange, retries included, runs inside the source's `Breaker`. A 5xx handed back through `allowStatus`
- *   is inconclusive for it: no success, no counted failure. (Only 5xx: no caller allows a 429.)
+ * - The whole exchange, retries included, runs inside the source's `Breaker`. A 429 or 5xx handed back through
+ *   `allowStatus` is inconclusive for it: no success, no counted failure (a caller that reads the body of such a
+ *   reply decides itself, and can `count` it).
  * - Redirects are followed by hand (`redirect: "manual"`), at most `maxRedirects`: caller headers (API keys) never
  *   reach another origin, 303 (and 301/302 after POST) continue as GET without body, an invalid `Location` or a
  *   non-http(s) target is refused. With `publicOnly` every hop passes `checkPublicUrl` first and is pinned to the
@@ -88,7 +89,7 @@ export interface RequestSpec {
   /** Breaker key; default `source`. */
   breakerKey?: string;
   /**
-   * Only `Upstream.text` applies it; ignored by json/bytes/request. A 2xx body that fails this check (an HTML page
+   * Only `Upstream.text` and `reply` apply it; ignored by json/bytes/request. A 2xx body that fails this check (an HTML page
    * where data was promised) fails the exchange inside the breaker's guard as `reason: "status"`, status 503: counted,
    * stale-fallback-eligible, and NOT retried (the same page would come back). A status let through by `allowStatus`
    * is never checked. The message is `acceptBodyMessage`.
@@ -105,6 +106,16 @@ export interface RequestSpec {
 }
 
 export type CacheOption<A> = Omit<CacheRoute<A>, "source">;
+
+/**
+ * What `reply` gives of one exchange; header names are in lower case. `headers` are as they came: only the body is
+ * checked for the spec's `secret`, so a caller must not copy a header value into an error or a result.
+ */
+export interface Reply {
+  status: number;
+  headers: Readonly<Record<string, string>>;
+  body: string;
+}
 
 /** What `scan` read: bytes pushed, whether `push` stopped it, whether it stopped past `maxBytes`. */
 export interface Scanned {
@@ -172,10 +183,16 @@ export class Upstream extends Context.Service<
      * some PDFs) is not found, nor one in another encoding (base64, HTML entities). `contentType` has it as `***`.
      */
     open(spec: RequestSpec): Effect.Effect<Opened, Errors, Scope.Scope>;
+    /**
+     * The status, headers and body as text of one exchange, for a caller that reads them all and must judge the body:
+     * `acceptBody` runs inside the breaker's guard, so that a page with status 200 is counted and does not pass as a
+     * success.
+     */
+    reply(spec: RequestSpec): Effect.Effect<Reply, Errors>;
     stats(): Effect.Effect<Record<string, HttpStats>>;
     /**
      * Count `error` for the spec's breaker key as if an exchange had failed with it: for a failure seen outside one
-     * (an allowed 5xx whose follow-up the deadline cut). Not counted while the breaker is open or probing.
+     * (an allowed 5xx whose follow-up the deadline cut, or an allowed 429). Not counted while the breaker is open or probing.
      */
     count(spec: RequestSpec, error: UpstreamError): Effect.Effect<void>;
   }
@@ -218,7 +235,7 @@ interface Exchange {
   stats: HttpStats;
   /** Clock time the current try's budget started: the body read gets what is left of it. */
   started: number;
-  /** Status of the response handed back (an `allowStatus` 5xx included), for the breaker's verdict. */
+  /** Status of the response handed back (an `allowStatus` 429 or 5xx included), for the breaker's verdict. */
   status?: number;
 }
 
@@ -626,7 +643,7 @@ const run = Effect.fn("core.upstream.run")(function* <A>(ctx: Ctx, breaker: Cont
   const settings = yield* UpstreamSettings;
   const x = exchangeFor(ctx, spec, settings, 0, spec.retries ?? settings.retries);
   // An allowed 5xx handed back as a value is not a success: it must not wipe the source's counted failures
-  return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume), () => (x.status ?? 200) >= 500);
+  return yield* breaker.guard(spec.breakerKey ?? spec.source, spec.source, exchange(ctx, x, consume), () => isRetryableStatus(x.status ?? 200));
 });
 
 function keep(_x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<HttpClientResponse.HttpClientResponse>> {
@@ -714,6 +731,11 @@ function readChecked(x: Exchange, res: HttpClientResponse.HttpClientResponse): E
     if (r._tag !== "value" || !ok || !acceptBody || acceptBody(r.value)) return Effect.succeed(r);
     return fail(x.spec, "status", acceptBodyMessage ?? "2xx response body not accepted (unexpected content)", 503);
   });
+}
+
+/** `reply`: `readChecked`, with the status and headers of the response beside the body. */
+function readReply(x: Exchange, res: HttpClientResponse.HttpClientResponse): Effect.Effect<Read<Reply>, UpstreamError> {
+  return readChecked(x, res).pipe(Effect.map((r) => (r._tag === "value" ? { _tag: "value", value: { status: res.status, headers: res.headers, body: r.value } } : r)));
 }
 
 /** Invalid JSON (an HTML error page) is a refusal naming the host, as `src/lib/json.ts` words it. */
@@ -937,6 +959,7 @@ const make = Effect.gen(function* () {
     },
     text: (spec) => routed(cache, spec, spec.cache, body(spec, readChecked)),
     bytes: (spec) => body(spec, readBody),
+    reply: (spec) => body(spec, readReply),
     read: (res, spec) => readResponse(ctx, res, spec),
     scan: (res, spec, push) => scanResponse(ctx, res, spec, push),
     stats: () => Effect.sync(() => Object.fromEntries([...ctx.stats].map(([k, v]) => [k, { ...v }]))),

@@ -39,6 +39,9 @@ Building and planning rules at an address (omgevingsplan, verordeningen, old bes
 the DSO and Ruimtelijke plannen APIs, each with a free key) go to the `omgevingswet` skill (`dso_documents`,
 `dso_rules`, `dso_zoning`, `dso_text`).
 
+The history of an address, building or street in the BAG (the Kadaster's BAG API, with a free key) goes to the `kadaster`
+skill (`kadaster_history`). The BAG as it is now goes to `pdok`, without a key.
+
 From the BRO and the AHN: soil type and groundwater depth at an address (soil map, groundwater model, ground height), the height of a
 building or tree, soil drillings, cone penetration tests and their electrical conductivity, groundwater levels, and fresh
 or salt groundwater (verzilting, formatieweerstand). These and TNO's subsurface models GeoTOP and REGIS II (doorlatendheid,

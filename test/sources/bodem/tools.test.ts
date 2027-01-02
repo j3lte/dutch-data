@@ -46,7 +46,7 @@ const textOf = (r: { content: readonly unknown[] }) => (r.content as { text: str
 
 describe("bodem tools", () => {
   test("is registered before overheid, with nine read-only tools, bodem_place first and every parameter described", () => {
-    expect(sources.map((s) => s.id).slice(-3)).toEqual(["dso", "bodem", "overheid"]);
+    expect(sources.map((s) => s.id).slice(-3)).toEqual(["kadaster", "bodem", "overheid"]);
     expect(source.tools.map((t) => t.name)).toEqual(["bodem_place", "bodem_nearby", "bodem_groundwater", "bodem_drilling", "bodem_cpt", "bodem_resistivity", "bodem_geotop", "bodem_regis", "bodem_pointcloud"]);
     for (const t of source.tools) {
       expect(t.readOnly).toBe(true);

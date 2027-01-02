@@ -188,7 +188,7 @@ describe("routing", () => {
       const text = JSON.stringify(b);
       expect(text).not.toContain("bun ");
       expect(text).not.toContain(".ts ");
-      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|kiesraad|rce|roo|cbg|dso|bodem|wetten|rws|ndw)_\*$/);
+      if (b.skill) expect(b.skill.tools).toMatch(/^(cbs|politie|tk|rechtspraak|rdw|pdok|lucht|knmi|tenderned|bekendmakingen|raad|algoritmes|rijksfin|woo|duo|rivm|kiesraad|rce|roo|cbg|dso|kadaster|bodem|wetten|rws|ndw)_\*$/);
     }
   });
   test("every data source with its own tools is named by a registry source", () => {
@@ -1367,6 +1367,7 @@ describe("routing English and Dutch questions", () => {
     ["gemeenten", "waar staan de afvalcontainers", "where are the waste containers"],
     ["dataoverheid", "welke datasets staan in de catalogus", "what is in the Dutch data catalogue"],
     ["api-register", "welke openapi specificaties zijn er voor developers", "which APIs are in the API register"],
+    ["kadaster", "is deze woning gesplitst", "what is the address history of this home"],
   ];
 
   test("the table covers every registry source", () => {
@@ -2325,5 +2326,53 @@ describe("the skill's table of known maps", () => {
     const listed = rows.map((r) => r.split("|").slice(2, 4).map((c) => c.trim().replaceAll("`", "")).join(" "));
     const topics = (BRON_BY_ID.get("kaartlagen")?.onderwerpen ?? []).map((o) => `${o.dataset} ${o.layer ?? ""}`);
     expect(listed.sort()).toEqual(topics.sort());
+  });
+});
+
+// what an address, building or street was before is the BAG history; what it is now stays with PDOK
+describe("routing to the BAG history (kadaster)", () => {
+  test.each([
+    "is deze woning gesplitst",
+    "wat stond hier vroeger",
+    "hoe heette deze straat vroeger",
+    "wanneer is dit pand gesloopt",
+    "geschiedenis van een adres",
+    "zijn er in dit gebouw appartementen samengevoegd",
+    "former street name",
+    "address history",
+    "was this home split into apartments",
+    "when was this building demolished",
+    "what stood here before",
+  ])("the past of one address, building or street: %s", (q) => {
+    expect(route(q)[0]?.bron.id).toBe("kadaster");
+  });
+
+  test.each([
+    ["bouwjaar van dit adres", "bag-brk"],
+    ["oppervlakte van Dam 1", "bag-brk"],
+    ["wat is het bouwjaar van mijn huis", "bag-brk"],
+    ["hoeveel woningen zijn er gesloopt", "cbs"],
+    ["geschiedenis van het rijksmonument Domplein 29", "rce"],
+  ])("the present, counts and monuments stay where they are: %s", (q, id) => {
+    expect(route(q)[0]?.bron.id).toBe(id);
+  });
+
+  test.each([
+    "is er een sloopvergunning aangevraagd voor een pand",
+    "welke gemeenten zijn in 2023 samengevoegd",
+    "geschiedenis van de Nederlandse gemeenten",
+    "uitgesplitst per regeling",
+    "hoe was het weer vroeger",
+    "sloopplannen voor dit gebouw",
+  ])("no match for kadaster: %s", (q) => {
+    expect(route(q).map((m) => m.bron.id)).not.toContain("kadaster");
+  });
+
+  test("without its key the source still routes, and says where to ask for one", () => {
+    const view = bronView(BRON_BY_ID.get("kadaster")!, CONFIG);
+    expect((view.api as { sleutel: string }).sleutel).toStartWith("KADASTER_BAG_API_KEY: hier niet ingesteld; aanvragen: https://");
+    const advice = advise(route("is deze woning gesplitst"), [], [], ["woning", "gesplitst"], CONFIG).join("\n");
+    expect(advice).toContain("KADASTER_BAG_API_KEY");
+    expect(advice).not.toContain("kadaster_history:");
   });
 });

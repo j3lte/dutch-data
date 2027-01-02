@@ -15,6 +15,7 @@ import { inputJsonSchema, intDefault, optStr, optStrList, boolDefault, optOneOf,
 import { defineTool, type Source, type ToolDef } from "../../src/core/tool.ts";
 import { runTest, world } from "../support/effect.ts";
 import { snapshotTool } from "../support/parity.ts";
+import { everyRequired } from "../../src/core/keys.ts";
 import { loadPlatform } from "../../src/runtime/index.ts";
 import { signalTeardown } from "../../src/runtime/teardown.ts";
 import { idIs, INIT_2025_06, spawnMain } from "../support/spawn.ts";
@@ -22,7 +23,7 @@ import { idIs, INIT_2025_06, spawnMain } from "../support/spawn.ts";
 const HOUR = 3_600_000;
 
 /** The real registry has sources that need keys: with these none of them is hidden. */
-const DSO_KEYS = { DSO_API_KEY: "fake-key-presenteren", DSO_PLANNEN_API_KEY: "fake-key-plannen" };
+const SOURCE_KEYS = { DSO_API_KEY: "fake-key-presenteren", DSO_PLANNEN_API_KEY: "fake-key-plannen", KADASTER_BAG_API_KEY: "fake-key-bag" };
 
 /** Lets the fake fetch's promises and other real macrotasks settle. */
 const flush = Effect.promise(() => new Promise<void>((r) => setTimeout(r, 5)));
@@ -151,7 +152,7 @@ describe("MCP toolkit", () => {
   });
 
   test("instructions: one line per enabled source on the real registry, accidents named as Rijkswaterstaat", () => {
-    const base = { sources: undefined, rawTools: true, sourceEnv: DSO_KEYS, keysFromProxy: [] } as unknown as Config;
+    const base = { sources: undefined, rawTools: true, sourceEnv: SOURCE_KEYS, keysFromProxy: [] } as unknown as Config;
     const all = instructions(base);
     expect(all).toContain("- Rijkswaterstaat: water levels, registered road accidents (BRON, not CBS), roads, bridges, locks.\n");
     // one line per data source, then the map line
@@ -181,7 +182,7 @@ describe("MCP toolkit", () => {
   test("instructions on the real registry: tk_raw among the raw passthroughs, none with RAW_TOOLS=false", () => {
     const base = { sources: undefined, rawTools: true, sourceEnv: {}, keysFromProxy: [] } as unknown as Config;
     const all = instructions(base);
-    for (const name of ["tk_raw", "cbs_raw", "politie_raw", "rechtspraak_raw", "overheid_get", "overheid_ckan"]) expect(all).toContain(name);
+    expect(all).toContain(" The raw passthroughs (*_raw, overheid_get, overheid_ckan) are only for");
     const tkOnly = instructions({ ...base, sources: ["tk"] } as Config);
     expect(tkOnly).toContain("Tweede Kamer");
     expect(tkOnly).not.toContain("Rechtspraak");
@@ -197,7 +198,7 @@ describe("MCP toolkit", () => {
     ...source("keyed", "Keyed data", [tool({ name: "keyed_open", handler: () => Effect.succeed(1) }), tool({ name: "keyed_locked", requiresEnv: ["RDW_APP_TOKEN"], handler: () => Effect.succeed(1) })]),
     keys: [keyInfo],
   };
-  const KEY_LINE = "Not available here without an API key: Keyed data: keyed_locked (RDW_APP_TOKEN). dutch_data_sources says what each unlocks and where to request it.";
+  const KEY_LINE = "Not available here without an API key: keyed_locked (RDW_APP_TOKEN). dutch_data_sources says what each unlocks and where to request it.";
 
   for (const [label, env, present] of [
     ["without a key", {}, false],
@@ -234,14 +235,25 @@ describe("MCP toolkit", () => {
     const whole: Source = { ...keyed, id: "whole", name: "Whole data", tools: [locked("whole_get")] };
     const two: Source = { ...keyed, tools: [...keyed.tools, locked("keyed_more")] };
     expect(instructions(base, [whole])).toContain("\nNot available here without an API key: Whole data (RDW_APP_TOKEN). ");
-    expect(instructions(base, [two, whole])).toContain("\nNot available here without an API key: Keyed data: keyed_locked, keyed_more (RDW_APP_TOKEN); Whole data (RDW_APP_TOKEN). ");
+    expect(instructions(base, [two, whole])).toContain("\nNot available here without an API key: keyed_locked, keyed_more (RDW_APP_TOKEN); Whole data (RDW_APP_TOKEN). ");
   });
 
-  test("instructions: the key line keeps the real registry within the budgets, and only for selected sources", () => {
-    const base = { sources: undefined, rawTools: true, sourceEnv: DSO_KEYS, keysFromProxy: [] } as unknown as Config;
-    const all = instructions(base, [...sources, keyed]);
-    expect(all.endsWith(`\n${KEY_LINE}`)).toBe(true);
-    expect(all.length).toBeLessThan(3000);
+  // a server can have any of the keys: with some of them, the key line comes on top of the source lines they unlock
+  test("instructions: the real registry stays under 3,000 characters with every combination of its keys", () => {
+    const names = [...new Set(sources.flatMap(everyRequired))];
+    expect(names.length).toBeGreaterThan(1);
+    const tooLong: string[] = [];
+    for (let mask = 0; mask < 2 ** names.length; mask++) {
+      const sourceEnv = Object.fromEntries(names.filter((_, i) => mask & (1 << i)).map((name) => [name, "fake-key-0123456789"]));
+      const { length } = instructions({ sources: undefined, rawTools: true, sourceEnv, keysFromProxy: [] } as unknown as Config);
+      if (length >= 3000) tooLong.push(`${Object.keys(sourceEnv).join("+") || "no key"}: ${length}`);
+    }
+    expect(tooLong).toEqual([]);
+  });
+
+  test("instructions: the key line ends the text, and only for selected sources", () => {
+    const base = { sources: undefined, rawTools: true, sourceEnv: SOURCE_KEYS, keysFromProxy: [] } as unknown as Config;
+    expect(instructions(base, [...sources, keyed]).endsWith(`\n${KEY_LINE}`)).toBe(true);
     expect(instructions({ ...base, sources: ["cbs"] } as Config, [...sources, keyed])).not.toContain("API key");
   });
 
