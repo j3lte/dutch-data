@@ -201,10 +201,18 @@ function askedAddress(gevraagd: Gevraagd, names: Names): Written {
   return { straatId: known?.straatId, nummer: gevraagd.nummer ?? known?.nummer };
 }
 
+/** One street, or two with one name: a street can get a new id and keep its name. */
+function sameStreet(names: Names, a: string, b: string | undefined): boolean {
+  const named = (id: string) => (names.straten.get(id) ?? []).map((r) => r.facts.naam);
+  if (a === b || b === undefined) return a === b;
+  const first = new Set(named(a));
+  return named(b).some((naam) => first.has(naam));
+}
+
 /** Undefined when it cannot be told: the street of a second address of an object is not read. */
-function sameAddress(asked: Written, then: Written): boolean | undefined {
+function sameAddress(names: Names, asked: Written, then: Written): boolean | undefined {
   if (asked.nummer && asked.nummer !== then.nummer) return false;
-  return asked.nummer && asked.straatId ? asked.straatId === then.straatId : undefined;
+  return asked.nummer && asked.straatId ? sameStreet(names, asked.straatId, then.straatId) : undefined;
 }
 
 /**
@@ -218,7 +226,7 @@ function addressNote({ datum, target, names }: OnDate, row: Row<ObjectFacts> | u
   const asked = askedAddress(gevraagd, names);
   const then = rowOn(names.adressen.get(id) ?? [], datum)?.facts;
   if (id === gevraagd.nummeraanduiding && (!then || !asked.nummer || then.nummer === asked.nummer)) return undefined;
-  const same = then && sameAddress(asked, then);
+  const same = then && sameAddress(names, asked, then);
   if (same) return notes.otherNumber(datum, id);
   // with a BAG id of a nummeraanduiding no address was typed
   return notes.otherAddress(datum, answer.addressOn(names, id, datum) ?? `nummeraanduiding ${id}`, same === false && gevraagd.nummer !== undefined);

@@ -143,6 +143,19 @@ describe("the rules", () => {
     expect(got.ernaast).toEqual(["b"]);
   });
 
+  test("an unmeasured object under another document does not make a clear kind of an unclear one", () => {
+    const got = invented({ me: [[USE, 50], [GONE, 50]], a: [null, [USE, 200]], c: [null, [USE, 1]] }, { c: { document: "other" } });
+    expect(soort(got)).toEqual(["onduidelijk", false]);
+    expect(got.entry?.objecten.map((o) => o.identificatie)).toEqual(["me", "a"]);
+    expect(got.ernaast).toEqual(["c"]);
+  });
+
+  test("no kind under the own document and an unclear one under both: that one", () => {
+    const got = invented({ me: [[USE, 50], [GONE, 50]], a: [[USE, 50], [GONE, 50]], b: [null, [USE, 30]], c: [null, [USE, 30]] }, { b: { document: "other" }, c: { document: "other" } });
+    expect(soort(got)).toEqual(["onduidelijk", false]);
+    expect(got.entry?.objecten).toHaveLength(4);
+  });
+
   test("a version that did not begin that day is not touched", () => {
     const got = invented({ me: [[USE, 50], [GONE, 50]], a: [null, [USE, 50]] }, { a: { begin: "2019-01-01" } });
     expect(got).toMatchObject({ entry: null, reden: "alleen" });

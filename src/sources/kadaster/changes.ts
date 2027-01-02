@@ -253,7 +253,8 @@ function chosen(all: readonly Part[], self: ObjectHit, dag: string, pand: string
   const own = all.filter((p) => p.after.document === self.document);
   const mine = entryOf([...own], own.length === all.length, self, dag, pand);
   const whole = mine && mine.soort !== "onduidelijk" ? null : entryOf([...all], false, self, dag, pand);
-  if (whole && (!mine || whole.soort !== "onduidelijk")) return { entry: whole, ernaast: [] };
+  // with an area that is not known, the sums cannot make all of them clearer than the own ones
+  if (whole && (!mine || (whole.soort !== "onduidelijk" && tallyOf(all).measured))) return { entry: whole, ernaast: [] };
   return { entry: mine, ernaast: mine ? all.filter((p) => p.after.document !== self.document).map((p) => p.after.id) : [] };
 }
 

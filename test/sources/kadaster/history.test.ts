@@ -507,6 +507,14 @@ describe("the asked address on another day", () => {
     expect(note(r)).toEqual(["On 2012-01-01 the main address of the object was Zijstraat 28, 3512HJ, not the asked one."]);
   });
 
+  test("another nummeraanduiding in a street with another id and the same name is the same address", async () => {
+    const fake = moved({ begin: "2009-01-01", street: "0344300000000009" }, OTHER);
+    fake.bag["openbareruimten/0344300000000009/lvc"] = lvc(opr("0344300000000009", "Voorbeeldstraat", { begin: "1990-01-01" }));
+    const r = await ask(fake, "Voorbeeldstraat 28, Utrecht", "2012-01-01");
+    expect(other(r)).toEqual([`On 2012-01-01 the address had another nummeraanduiding (${OTHER}) in the register.`]);
+    expect(note(r)).toEqual([]);
+  });
+
   test("asked by the id of a nummeraanduiding: no word of an asked address", async () => {
     const r = await ask(moved({ begin: "2009-01-01", nr: 30, street: STREET }, OTHER), NEW_NUM, "2012-01-01");
     expect(r.notities).toContain("On 2012-01-01 the main address of the object was Voorbeeldstraat 30, 3512HJ.");
