@@ -3,16 +3,22 @@
  * into rows and handed on before the next one is asked. The rows are those of `run`, in the order of CBS. A file is
  * never a part of the table: whatever would leave something out, or put a row in twice, is an error.
  */
-import { Effect } from "effect";
-import { type ToolInputError, fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import { Clock, Effect } from "effect";
+import type { Cache } from "../../core/cache/cache.ts";
+import { Downloads, safeFilename, wholeDocument } from "../../core/downloads.ts";
+import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { followNextLinks } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { inTurn, MAX_VALUES } from "../../core/value-limit.ts";
+import { dayAt } from "../../lib/dates.ts";
 import type { RawRow } from "../../lib/odata.ts";
+import { csvColumns, csvFooter, csvHeader, csvRows } from "./csv.ts";
 import { CBS, SOURCE_ID, type CbsError } from "./http.ts";
-import { dropEmptyRows, splitDims, tooManyRead, valuesRead, wideRows, type DimSplit, type Planned } from "./query.ts";
-import type { Meta, Query, Row } from "./types.ts";
+import type { MetaError } from "./meta.ts";
+import { assertReadable, dropEmptyRows, plan, splitDims, toResult, tooManyRead, valuesRead, wideRows, type DimSplit, type Planned } from "./query.ts";
+import type { Meta, Query, Result, Row } from "./types.ts";
+import { addNote } from "./util.ts";
 
 /**
  * The most values (rows x measures) one file holds, counted as they are written. A file is for a person with a
@@ -127,4 +133,48 @@ export const writeTable = Effect.fn("cbs.writeTable")(function* <E, R>(
   each: (rows: Row[]) => Effect.Effect<void, E, R>,
 ): Effect.fn.Return<void, E | CbsError | ToolInputError, R | Upstream | Memo> {
   yield* inTurn(valuesRead(q, p), writeRequests(q, p, tally, each), SOURCE_ID);
+});
+
+/** Rows of a file that the answer shows. */
+const SHOWN = 5;
+
+/** The plan of a file. It is answered in no rows or cells, so only what it reads can be too much. */
+const planFile = Effect.fn("cbs.planFile")(function* (q: Query): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
+  const p = yield* plan(q);
+  yield* fromPure(() => assertReadable(q, p)).pipe(
+    Effect.catchTag("ToolInputError", (e) => Effect.fail(new ToolInputError({ message: e.message, hint: `${e.hint} A file holds at most ${FILE_VALUES} values.${zipHint(q.meta)}` }))),
+  );
+  return p;
+});
+
+/** The answer of `cbs_query` with `asFile`: the first rows, the number of rows and the link to the CSV of them all. */
+export type FileAnswer = Result & { rijenTotaal: number; bestand: Record<string, string | number> };
+
+/** The whole table as a CSV behind a link. `note` is what the tool has to say about the selection it made. */
+export const exportTable = Effect.fn("cbs.exportTable")(function* (q: Query, note: string | undefined): Effect.fn.Return<FileAnswer, MetaError, Upstream | Cache | Memo | Downloads> {
+  const downloads = yield* Downloads;
+  const p = yield* planFile(q);
+  const split = yield* fromPure(() => splitDims(q, p.cls));
+  const date = dayAt(yield* Clock.currentTimeMillis);
+  const file = { source: SOURCE_ID, filename: safeFilename(`cbs-${q.meta.id}-${date}.csv`), licence: "Bron: CBS, CC BY 4.0" };
+  const columns = csvColumns(q, split.varying);
+  const tally: Tally = { rows: 0, empty: 0 };
+  const shown: Row[] = [];
+  function answer(): Result {
+    const r = toResult(q, p, split.fixed, { rows: shown, dropped: tally.empty });
+    if (note) addNote(r, note);
+    return r;
+  }
+  const offer = yield* downloads.offerFile(file, (add) =>
+    Effect.gen(function* () {
+      yield* add(csvHeader(columns));
+      yield* writeTable(q, p, tally, (rows) => {
+        // a few rows
+        for (let i = 0; shown.length < SHOWN && i < rows.length; i++) shown.push(rows[i] as Row);
+        return add(csvRows(columns, rows));
+      });
+      yield* add(csvFooter(q, answer(), date));
+    }),
+  );
+  return { ...answer(), rijenTotaal: tally.rows, bestand: wholeDocument(offer, file, { parts: "", cli: "" }) };
 });

@@ -3,14 +3,17 @@
  * shortcuts for demographics, neighbourhoods and regional classifications.
  */
 import { Effect, Schema } from "effect";
+import { Downloads } from "../../core/downloads.ts";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { boolDefault, intDefault, oneOfDefault, optBool, optInt, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { migration, migrationByCountry, origin, population, pyramid } from "./demography.ts";
 import { AGGREGATE_TO, aggregateQuery, aggregateTarget, aggregator, classificationRequests, type AggregateTo, type AggSpec } from "./aggregate.ts";
 import { checkSortBy, compareFilter, compareMeasure, runCompare } from "./compare.ts";
+import { exportTable } from "./export.ts";
 import { codes, methodology, rawQuery, searchTables, tableInfo } from "./explore.ts";
 import { getMeta, type MetaError, type MetaServices } from "./meta.ts";
+import { V3_DERDEN } from "./http.ts";
 import { neighbourhood } from "./neighbourhood.ts";
 import { rateQuery, rateTarget } from "./rates.ts";
 import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
@@ -18,7 +21,7 @@ import { geoSel, LEVELS, regionLookup } from "./regions.ts";
 import { addNote } from "./util.ts";
 import { isGeo, isTime } from "./select.ts";
 import { dropPrevious, trendColumns, withTrend } from "./trend.ts";
-import type { Meta, Loaded } from "./types.ts";
+import type { Meta, Loaded, Query } from "./types.ts";
 
 // ---------- shared field descriptions ----------
 
@@ -179,6 +182,7 @@ const queryParameters = Schema.Struct({
   minInhabitants: optInt("perInhabitant: drop smaller regions (ranking a level: default 5000 gemeente, 500 wijk/buurt).", { min: 0 }),
   countOnly: boolDefault("Only estimate size and requests.", false),
   maxRows: MAX_ROWS_FIELD,
+  asFile: optBool("Only when the user asks for a file: the whole table as CSV, behind a temporary link for the user."),
   v3: V3,
 });
 
@@ -245,6 +249,36 @@ function checkRateOptions(input: QueryInput): void {
   if (input.minInhabitants !== undefined) throw inputError("minInhabitants filters rates", "Add perInhabitant: true.");
 }
 
+const ASK_FILE = "If the user wants the whole table as a file, ask it again with asFile: true.";
+
+/** A table that CBS publishes itself: only such a one leaves the server as a file. */
+function ownTable(meta: Meta): boolean {
+  return meta.catalog === "CBS" && meta.host !== V3_DERDEN;
+}
+
+/** What asFile cannot go with, and where it gives no file; refused before anything is asked. */
+function checkFile(input: QueryInput, mode: "link" | "off" | "local"): void {
+  const other = (["countOnly", "top", "compareTo", "perInhabitant", "aggregateTo"] as const).find((k) => input[k]);
+  if (other) throw inputError(`asFile gives the whole table, so it cannot be combined with ${other}`, `Leave out ${other}, or leave out asFile.`);
+  if (mode === "local") throw inputError("No files here.", "Run the same query in the CLI and redirect its output (see the README), or ask for less.");
+  if (mode === "off") throw inputError("The whole document is not available on this server (its owner has not turned on download links).", "Leave asFile out and ask for less.");
+}
+
+/** cbs_query with asFile: the selection made, written out whole. */
+const fileResult = Effect.fn("cbs.fileResult")(function* (input: QueryInput, f: Record<string, string>, loaded: Loaded, note: string | undefined) {
+  if (!ownTable(loaded.meta))
+    return yield* inputError("asFile is only for tables of CBS itself", `${loaded.meta.id} is published by another body. Leave asFile out and ask for less.`);
+  return yield* exportTable(yield* buildQuery(input.table, f, input.measures, { top: undefined, asc: false, v3: input.v3, loaded }), note);
+});
+
+/** The plain answer: a few rows, with the previous period next to each where that applies. */
+const plainResult = Effect.fn("cbs.plainResult")(function* (input: QueryInput, q: Query) {
+  // asFile is named only where asking for it would be taken
+  const asFile = (yield* Downloads).mode === "link" && !input.top && ownTable(q.meta);
+  const shape = { extra: trendColumns, ...(asFile ? { sentence: ASK_FILE } : {}) };
+  return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows, shape))));
+});
+
 /** cbs_query on the selection made: plain, counted, compared, per inhabitant or aggregated. */
 const queryResult = Effect.fn("cbs.queryResult")(function* (input: QueryInput, f: Record<string, string>, loaded: Loaded) {
   const table = input.table;
@@ -261,7 +295,7 @@ const queryResult = Effect.fn("cbs.queryResult")(function* (input: QueryInput, f
   if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
   if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
   if (agg) return yield* aggregateQuery(q, agg, input);
-  return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows, { extra: trendColumns }))));
+  return yield* plainResult(input, q);
 });
 
 const queryTool = defineTool({
@@ -274,13 +308,18 @@ const queryTool = defineTool({
     "Rows mix hierarchy levels: never sum all. null = unknown, not 0.",
   parameters: queryParameters,
   readOnly: true,
+  exportsTable: true,
   positional: ["table"],
   deadlineSeconds: OBSERVATIONS,
   handler: Effect.fn("cbs.cbs_query")(function* (input) {
     const table = input.table.trim();
     yield* fromPure(() => checkSortBy(input.sortBy, input.compareTo));
     yield* fromPure(() => checkRateOptions(input));
+    const { mode } = yield* Downloads;
+    if (input.asFile) yield* fromPure(() => checkFile(input, mode));
     const { f, loaded, note } = yield* queryFilters({ ...input, table });
+    // the note goes into the file too
+    if (input.asFile) return yield* fileResult({ ...input, table }, f, loaded, note);
     const out = yield* queryResult({ ...input, table }, f, loaded);
     if (note) addNote(out as { let?: string }, note);
     return out;

@@ -115,6 +115,8 @@ export interface Shape {
    * fold each request's rows on their own. What is read in all may then be up to MAX_READ.
    */
   together?: string;
+  /** A sentence that the refusals on rows and on cells add to their hint. */
+  sentence?: string | undefined;
 }
 
 /** A factor of the size of a question: the measures, or the selected codes of one dimension. */
@@ -231,9 +233,10 @@ function maxRowsHint(q: Query, p: Planned, shape: Shape, rows: number, maxRows: 
 function assertWithin(q: Query, p: Planned, maxRows: number, shape: Shape): void {
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
-  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows));
+  const more = shape.sentence ? ` ${shape.sentence}` : "";
+  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows) + more);
   const columns = countedColumns(q, p, shape);
-  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows));
+  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows) + more);
 }
 
 /**

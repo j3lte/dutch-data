@@ -423,7 +423,7 @@ describe("tools that need a key", () => {
 });
 
 /** Tools whose table may leave the server as a file. One word: "cbs_query". */
-const EXPORTING: readonly string[] = [];
+const EXPORTING: readonly string[] = ["cbs_query"];
 const EXPORT_RULE =
   "exportsTable is never for a tool whose rows are about persons; the licence must allow passing the data on; the size of the table is checked before the fetch. A tool that keeps these rules is added to EXPORTING.";
 

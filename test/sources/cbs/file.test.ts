@@ -1,0 +1,347 @@
+/**
+ * `cbs_query` with `asFile`: the whole table as a CSV behind a link on a server with links, and nothing written
+ * anywhere else. Every refusal comes before the data is asked.
+ */
+import { describe, expect, test } from "bun:test";
+import { Effect, Fiber, Schema } from "effect";
+import { TestClock } from "effect/testing";
+import { Downloads, type FileWriter } from "../../../src/core/downloads.ts";
+import { runTool, type ToolOutcome } from "../../../src/core/runner.ts";
+import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
+import { source } from "../../../src/sources/cbs/index.ts";
+import { BOM } from "../../../src/lib/csv-write.ts";
+import type { FakeCode, FakeDim, FakeTable } from "../../fixtures/cbs/fake.ts";
+import { TABLES as WITHIN_TABLES } from "../../fixtures/cbs/within-years.ts";
+import { json, runTest, world, type Route, type TestOptions, type TestServices } from "../../support/effect.ts";
+import { testFolder, type TestFolder } from "../../support/held-files.ts";
+import { app, INIT, messages, post, session } from "../../support/http-app.ts";
+import { latch, until } from "../../support/latch.ts";
+import { pagedCbs } from "../../support/paged-cbs.ts";
+
+const QUERY = source.tools.find((t) => t.name === "cbs_query") as ToolDef;
+const ASK = "If the user wants the whole table as a file, ask it again with asFile: true.";
+const LONG = 30_000;
+
+function codes(n: number, code: (i: number) => string): FakeCode[] {
+  return Array.from({ length: n }, (_, i) => ({ id: code(i), title: `Naam ${code(i)}` }));
+}
+
+function table(id: string, regions: number, years: number, more: Partial<FakeTable> = {}): FakeTable {
+  const dims: FakeDim[] = [
+    { id: "RegioS", title: "Regio's", kind: "GeoDimension", codes: codes(regions, (i) => `GM${String(i + 1).padStart(4, "0")}`) },
+    { id: "Perioden", kind: "TimeDimension", codes: codes(years, (i) => `${2015 + i}JJ00`) },
+  ];
+  return { id, title: `Tabel ${id}`, backend: "v4", dims, measures: [{ id: "M0", title: "Aantal" }], ...more };
+}
+
+const SMALL = table("SMALL", 4, 3);
+const ALL = { table: "SMALL", filters: { RegioS: "*", Perioden: "*" }, asFile: true };
+
+/** The link mode of `serve`, keeping each file in memory. */
+function keeping(files: string[]) {
+  return Downloads.of({
+    mode: "link",
+    offer: () => Effect.die(new Error("no link to a document here")),
+    offerFile: <E, R>(_file: unknown, write: FileWriter<E, R>) => {
+      let text = "";
+      const add = (part: string) => Effect.sync(() => void (text += part));
+      return Effect.map(write(add), () => {
+        files.push(text);
+        return { _tag: "link" as const, url: `https://mcp.example.org/download/${files.length}`, expiresAt: 0, downloads: 5, bytes: Buffer.byteLength(text) };
+      });
+    },
+  });
+}
+
+function ask(input: Record<string, unknown>): Effect.Effect<ToolOutcome, never, ToolServices> {
+  return runTool(QUERY, input, { decode: true, deadline: false, format: "json" });
+}
+
+interface Answer {
+  rijen: Record<string, unknown>[];
+  rijenTotaal: number;
+  bestand: Record<string, unknown>;
+  kolommen: Record<string, unknown>;
+  let?: string;
+}
+
+interface Asked {
+  outcome: ToolOutcome;
+  files: string[];
+  /** The URLs asked of CBS. */
+  calls: string[];
+}
+
+/** One `cbs_query` on a server with links (or, with `links: false`, on stdio). */
+async function query(input: Record<string, unknown>, tables: FakeTable[] = [SMALL], o: TestOptions & { links?: boolean } = {}): Promise<Asked> {
+  const files: string[] = [];
+  const call = o.links === false ? ask(input) : Effect.provideService(ask(input), Downloads, keeping(files));
+  const outcome = await runTest(call, { route: pagedCbs(tables, { sparse: true }), ...o });
+  return { outcome, files, calls: world().calls.map((c) => c.url) };
+}
+
+function answer(a: Asked): Answer {
+  expect(a.outcome.text).not.toBe("Internal error while running the tool.");
+  expect(a.outcome.isError).toBe(false);
+  return JSON.parse(a.outcome.text) as Answer;
+}
+
+function dataCalls(calls: readonly string[]): string[] {
+  return calls.filter((u) => /\/(Observations|TypedDataSet)/.test(u));
+}
+
+function refused(a: Asked): string {
+  expect(a.outcome.isError).toBe(true);
+  expect(a.files).toEqual([]);
+  expect(dataCalls(a.calls)).toEqual([]);
+  return a.outcome.text;
+}
+
+describe("the answer", () => {
+  test("the first 5 rows, the number of rows and the link; the file holds them all", async () => {
+    const a = await query(ALL);
+    const r = answer(a);
+    expect(r.rijen).toHaveLength(5);
+    expect(r.rijenTotaal).toBe(12);
+    // no trend columns: they are our own calculation
+    expect(Object.keys(r.kolommen)).toEqual(["aantal"]);
+    expect(Object.keys(r.rijen[0] ?? {})).toEqual(["RegioS", "RegioS_titel", "Perioden", "Perioden_titel", "aantal"]);
+    expect(r.bestand).toMatchObject({ url: "https://mcp.example.org/download/1", licentie: "Bron: CBS, CC BY 4.0", bytes: Buffer.byteLength(a.files[0] ?? "") });
+    const lines = (a.files[0] ?? "").split("\r\n");
+    expect(lines[0]).toBe(`${BOM}Regio's (code);Regio's;Perioden (code);Perioden;Aantal (aantal)`);
+    expect(lines.slice(1, 13).every((l) => /^GM000\d;Naam GM000\d;201\dJJ00;Naam 201\dJJ00;1$/.test(l))).toBe(true);
+    expect(lines[13]).toBe("");
+    expect(lines[15]).toBe("Tabel;SMALL: Tabel SMALL");
+    expect(lines).toContain("StatLine;https://opendata.cbs.nl/statline/#/CBS/nl/dataset/SMALL/table");
+  });
+
+  test("the file of a fixed dimension names it below the table", async () => {
+    const a = await query({ ...ALL, filters: { RegioS: "*", Perioden: "2016" } });
+    expect(a.files[0]).toContain("Vast: Perioden;Naam 2016JJ00 (2016JJ00)\r\n");
+  });
+
+  test("maxRows does not count for a file", async () => {
+    expect(answer(await query({ ...ALL, maxRows: 1 })).rijenTotaal).toBe(12);
+  });
+
+  test("a note on the gemeenten goes into the answer once and into the file", async () => {
+    const a = await query({ table: "85999NED", within: "VR09", level: "gemeente", period: "2019..2025", asFile: true }, WITHIN_TABLES);
+    const note = "within VR09: the gemeenten of 2019 to 2025 combined";
+    expect(answer(a).let).toBe(note);
+    expect(a.files[0]).toContain(`Let op;${note}\r\n`);
+  });
+
+  test("two calls, two links: nothing of it is cached", async () => {
+    const files: string[] = [];
+    const twice = Effect.provideService(Effect.all([ask(ALL), ask(ALL)]), Downloads, keeping(files));
+    const [a, b] = await runTest(twice, { route: pagedCbs([SMALL]) });
+    expect(a.text).toContain("download/1");
+    expect(b.text).toContain("download/2");
+    expect(dataCalls(world().calls.map((c) => c.url))).toHaveLength(2);
+  });
+});
+
+describe("refusals before any request", () => {
+  test.each([
+    ["countOnly", { countOnly: true }],
+    ["top", { top: 3 }],
+    ["compareTo", { compareTo: "2015" }],
+    ["perInhabitant", { perInhabitant: true }],
+    ["aggregateTo", { aggregateTo: "provincie" }],
+  ])("asFile with %s", async (name, more) => {
+    const a = await query({ ...ALL, ...more });
+    expect(refused(a)).toContain(`asFile gives the whole table, so it cannot be combined with ${name}`);
+    expect(a.calls).toEqual([]);
+  });
+
+  test("stdio and the CLI", async () => {
+    const a = await query(ALL, [SMALL], { links: false });
+    expect(refused(a)).toBe("No files here.\nRun the same query in the CLI and redirect its output (see the README), or ask for less.");
+    expect(a.calls).toEqual([]);
+  });
+
+  test("serve without PUBLIC_URL", async () => {
+    const off = Downloads.of({ mode: "off", offer: () => Effect.die(new Error("no")), offerFile: () => Effect.die(new Error("no file here")) });
+    const outcome = await runTest(Effect.provideService(ask(ALL), Downloads, off), { route: pagedCbs([SMALL]) });
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain("The whole document is not available on this server (its owner has not turned on download links).");
+    expect(world().calls).toEqual([]);
+  });
+});
+
+describe("refusals before any data request", () => {
+  test("a table of another body than CBS", async () => {
+    const a = await query({ ...ALL, table: "OTHER" }, [table("OTHER", 2, 2, { backend: "derden" })]);
+    expect(refused(a)).toContain("asFile is only for tables of CBS itself");
+  });
+
+  test.each([
+    ["a Dutch v4 table has CBS's zip", "v4", true],
+    ["a v3 table has none", "v3", false],
+  ] as const)("a question that reads far more than a file holds: %s", async (_name, backend, zip) => {
+    const a = await query({ ...ALL, table: "HUGE" }, [table("HUGE", 20_000, 11, { backend })]);
+    const text = refused(a);
+    expect(text).toContain("this question reads about 220000 values");
+    expect(text).toContain("A file holds at most 100000 values.");
+    expect(text.includes("https://datasets.cbs.nl/CSV/CBS/nl/HUGE (it can be hundreds of megabytes)")).toBe(zip);
+  });
+
+  test("an estimate above what a file holds passes when fewer values are there", async () => {
+    // 132 000 by the code lists, 2 000 in the table
+    const t = table("GAPS", 12_000, 11, { value: (o) => (Number(o.RegioS?.slice(2)) <= 2_000 && o.Perioden === "2015JJ00" ? 1 : null) });
+    expect(answer(await query({ ...ALL, table: "GAPS" }, [t])).rijenTotaal).toBe(2_000);
+  }, LONG);
+});
+
+// ---------- the refusals of the plain query ----------
+
+const MANY = table("MANY", 500, 11);
+
+function cells(): FakeTable {
+  const dims: FakeDim[] = ["A", "B", "C", "D"].map((id, i) => ({ id, kind: "Dimension", codes: codes(i === 3 ? 45 : 10, (n) => `${id}${n}`) }));
+  return { id: "CELLS", title: "CELLS", backend: "v4", dims, measures: [{ id: "M0", title: "Aantal" }] };
+}
+
+describe("the refusals on rows and on cells name asFile", () => {
+  const rows = { table: "MANY", filters: { RegioS: "*", Perioden: "*" } };
+  const wide = { table: "CELLS", filters: { A: "*", B: "*", C: "*", D: "*" }, maxRows: 100_000 };
+
+  test.each([
+    ["rows", rows, MANY],
+    ["cells", wide, cells()],
+  ])("%s, on a server with links", async (_name, input, t) => {
+    expect(refused(await query(input, [t]))).toContain(ASK);
+  });
+
+  test.each([
+    ["without links", rows, MANY, false],
+    ["with top, which asFile does not take", { ...rows, top: 5_000 }, table("MANY", 500, 11, { backend: "v3" }), true],
+    ["for a table of another body", rows, table("MANY", 500, 11, { backend: "derden" }), true],
+  ])("not %s", async (_name, input, t, links) => {
+    const text = refused(await query(input, [t], { links }));
+    expect(text).toContain("rows");
+    expect(text).not.toContain("asFile");
+  });
+
+  test("not in other tools", async () => {
+    const t = source.tools.find((x) => x.name === "cbs_migration") as ToolDef;
+    const decoded = Schema.decodeUnknownEffect(t.parameters)({ level: "gemeente", period: "*", maxRows: 1 }) as Effect.Effect<never, Schema.SchemaError>;
+    const call = runTool(t, Effect.runSync(decoded), { decode: false, deadline: false, format: "json" });
+    const outcome = await runTest(Effect.provideService(call, Downloads, keeping([])), { route: pagedCbs([table("37259ned", 500, 11)]) });
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).not.toContain("asFile");
+  });
+});
+
+// ---------- on the server, with real files ----------
+
+const ENV = { PUBLIC_URL: "https://mcp.example.org/dutch-data", RATE_LIMIT_PER_MIN: "0" };
+
+async function onServer(o: TestOptions & { route: Route }, body: (server: Server, folder: TestFolder) => Effect.Effect<void, never, TestServices>): Promise<void> {
+  const folder = testFolder();
+  try {
+    await runTest(
+      Effect.flatMap(serverWith(folder), (server) => body(server, folder)),
+      { ...o, env: ENV },
+    );
+    expect(folder.allClosed()).toBe(true);
+    expect(folder.left()).toEqual([]);
+  } finally {
+    folder.remove();
+  }
+}
+
+function serverWith(folder: TestFolder) {
+  return Effect.gen(function* () {
+    const { send } = yield* app([source], [], "info", { dir: folder.dir, fs: folder.fs });
+    const headers = yield* session(send, INIT.params.protocolVersion);
+    let id = 10;
+    const call = (args: Record<string, unknown>) =>
+      Effect.gen(function* () {
+        const body = { jsonrpc: "2.0", id: id++, method: "tools/call", params: { name: "cbs_query", arguments: args } };
+        const result = (yield* messages(yield* send(post(body, headers))))[0]?.result;
+        return { text: (result?.content as Array<{ text: string }>)[0]?.text ?? "", isError: result?.isError === true };
+      });
+    const download = (text: string) =>
+      Effect.gen(function* () {
+        const path = /https:\/\/mcp\.example\.org\/dutch-data(\/download\/[A-Za-z0-9_-]{43})/.exec(text)?.[1];
+        const res = yield* send(new Request(`http://localhost${path}`));
+        return { headers: res.headers, body: new TextDecoder("utf-8", { ignoreBOM: true }).decode(yield* Effect.promise(() => res.arrayBuffer())) };
+      });
+    return { call, download };
+  });
+}
+
+type Server = Effect.Success<ReturnType<typeof serverWith>>;
+
+describe("on a server with links", () => {
+  test("the link gives the CSV of the whole table", () =>
+    onServer({ route: pagedCbs([SMALL], { pageSize: 5 }) }, ({ call, download }) =>
+      Effect.gen(function* () {
+        const r = yield* call(ALL);
+        expect(r.isError).toBe(false);
+        const file = yield* download(r.text);
+        expect(file.headers.get("content-disposition")).toMatch(/filename="cbs-SMALL-\d{4}-\d{2}-\d{2}\.csv"/);
+        expect(file.body.startsWith(`${BOM}Regio's (code);`)).toBe(true);
+        expect(file.body.split("\r\n").filter((l) => l.startsWith("GM"))).toHaveLength(12);
+      }),
+    ));
+
+  test("a page that fails half-way leaves no file and no link", () => {
+    const paged = pagedCbs([SMALL], { pageSize: 5 });
+    const route: Route = (url, c) => (url.searchParams.has("$skip") ? json({ error: { message: "no" } }, 400) : paged(url, c));
+    return onServer({ route }, ({ call }, folder) =>
+      Effect.gen(function* () {
+        const r = yield* call(ALL);
+        expect(r.isError).toBe(true);
+        expect(r.text).not.toContain("/download/");
+        expect(folder.log.opens).toBe(1);
+        expect(folder.log.closes).toBe(1);
+      }),
+    );
+  });
+
+  test("an export that runs out of time gives back its turn and its place", () => {
+    const big = table("BIG", 25_000, 1, { value: () => 1 });
+    const paged = pagedCbs([big]);
+    let hang = true;
+    let hung = 0;
+    const route: Route = (url, c) => {
+      if (!hang || !url.pathname.endsWith("/Observations")) return paged(url, c);
+      hung++;
+      return new Promise<Response>(() => {});
+    };
+    return onServer({ route, clock: "test" }, ({ call }) =>
+      Effect.gen(function* () {
+        const input = { table: "BIG", filters: { RegioS: "*" }, asFile: true };
+        const first = yield* Effect.forkChild(call(input));
+        yield* until(() => hung === 1, "the export reads", 2_000);
+        yield* TestClock.adjust("200 seconds");
+        expect((yield* Fiber.join(first)).isError).toBe(true);
+        hang = false;
+        // the next file gets its turn, and it reads without waiting
+        expect((yield* call(input)).text).toContain("/download/");
+      }),
+    );
+  }, LONG);
+
+  test("an export and two large questions at the same time all finish", () => {
+    const big = table("BIG", 25_000, 1);
+    const paged = pagedCbs([big]);
+    const empty: Route = (url, c) => (url.pathname.endsWith("/Observations") ? json({ value: [] }) : paged(url, c));
+    const gate = latch(empty, (u) => u.pathname.endsWith("/Observations"));
+    return onServer({ route: gate.route }, ({ call }) =>
+      Effect.gen(function* () {
+        const input = { table: "BIG", filters: { RegioS: "*" }, maxRows: 100_000 };
+        const all = yield* Effect.forkChild(
+          Effect.all([call({ ...input, asFile: true }), call(input), call({ ...input, filters: { RegioS: "GM*" } })], { concurrency: 3 }),
+        );
+        // two places: the third waits for one of them
+        yield* until(() => gate.started() === 2, "two large reads", 2_000);
+        gate.open();
+        for (const r of yield* Fiber.join(all)) expect(r.isError).toBe(false);
+        expect(gate.started()).toBe(3);
+      }),
+    );
+  }, LONG);
+});
