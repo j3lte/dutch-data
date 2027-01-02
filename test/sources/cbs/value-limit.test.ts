@@ -10,10 +10,10 @@ import { withDeadline } from "../../../src/core/deadline.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { DEFAULT_MAX_ARG_LENGTH } from "../../../src/core/arg-length.ts";
-import { MAX_VALUES, PLACES } from "../../../src/core/value-limit.ts";
+import { MAX_READ, MAX_VALUES, NO_WAIT, PLACES } from "../../../src/core/value-limit.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
 import { valuesRead as libValuesRead } from "../../../src/sources/cbs/lib.ts";
-import { buildQuery, requests, run, valuesRead, type Plan } from "../../../src/sources/cbs/query.ts";
+import { buildQuery, plan, requests, run, valuesRead, type Plan } from "../../../src/sources/cbs/query.ts";
 import type { Query } from "../../../src/sources/cbs/types.ts";
 import { type FakeCode, type FakeDim, type FakeMeasure, type FakeTable, fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES, BEVOLKING, KWB_2025, KWB_2026, ONTWIKKELING } from "../../fixtures/cbs/tables.ts";
@@ -122,7 +122,7 @@ describe("valuesRead", () => {
     return { meta: { backend }, measures: measures(n), ...(top ? { top: { n: top, desc: true } } : {}) } as unknown as Query;
   }
   function p(rows: number, urls = 1): Plan {
-    return { rows, urls: Array.from({ length: urls }, () => ""), estimate: 0, counts: {} };
+    return { rows, urls: Array.from({ length: urls }, () => ""), estimate: 0, counts: {}, shares: [] };
   }
   test.each([
     ["v4: rows x measures", q("v4", 5), p(18_310), 91_550],
@@ -669,9 +669,9 @@ describe("what one call reads in all", () => {
     ["mean age", { gemiddeldeLeeftijd: true }],
     ["age bands", { ageBands: "0-17,65+" }],
   ])("%s: a request that brings more than it may is refused", async (_name, extra) => {
-    serveRows(withGemeenten(BEVOLKING, 2), 200_001);
+    serveRows(withGemeenten(BEVOLKING, 2), NO_WAIT + 1);
     const e = await call("cbs_population", { level: "gemeente", period: "2025", ...extra }).catch((x: unknown) => x);
-    expect((e as ToolInputError).message).toBe(MORE);
+    expect((e as ToolInputError).message).toBe(ONE);
     expect(dataCalls().length).toBe(1);
   });
 });
@@ -680,6 +680,8 @@ describe("what one call reads in all", () => {
 
 /** The refusal of a read that got more rows than the code lists promised. */
 const MORE = "this question reads more than 200000 values, the most one answer reads";
+/** The same of one request of a small selection, which may bring no more than a read without waiting. */
+const ONE = "one request of this question brought more than 20000 values, several times what its selection holds";
 const FEWER = "Ask for fewer periods or measures.";
 
 function isData(u: URL): boolean {
@@ -707,14 +709,14 @@ describe("more rows than estimated", () => {
   }
 
   test.each([
-    ["v4 next links", small, { table: "SMALL", filters: { RegioS: "*" } }, 100_000, 3],
-    ["v3 feed links", WIDE, { table: "WIDE", filters: { Soort: "*" } }, 1_500, 2],
-  ])("%s: refused, no page after that, nothing stored", async (_name, t, input, rows, pages) => {
+    ["v4 next links", small, { table: "SMALL", filters: { RegioS: "*" } }, 9_000, 3, ONE],
+    ["v3 feed links", WIDE, { table: "WIDE", filters: { Soort: "*" } }, 1_500, 2, MORE],
+  ])("%s: refused, no page after that, nothing stored", async (_name, t, input, rows, pages, refusal) => {
     serveRows(t, rows, true);
-    expect(await failure(input)).toBe(MORE);
+    expect(await failure(input)).toBe(refusal);
     expect(dataCalls().length).toBe(pages);
     // asked again: a part was not stored as the whole
-    expect(await failure(input)).toBe(MORE);
+    expect(await failure(input)).toBe(refusal);
     expect(dataCalls().length).toBe(2 * pages);
   });
   test("v3 with many measures asks for one row more than it may read, and refuses that many", async () => {
@@ -726,7 +728,8 @@ describe("more rows than estimated", () => {
     expect(dataCalls().length).toBe(2);
   });
   test("several requests that pass the limit together, also when their pages are stored", async () => {
-    const listed = table("LISTED", "v4", [{ id: "RegioS", kind: "GeoDimension", codes: gemeenten(1_500) }], 1);
+    // 150 000 values selected, so each request may bring all one answer reads
+    const listed = table("LISTED", "v4", [{ id: "RegioS", kind: "GeoDimension", codes: gemeenten(1_500) }], 100);
     serveRows(listed, 100_000);
     const input = { table: "LISTED", filters: { RegioS: gemeenten(1_500).map((c) => c.id).join(",") } };
     expect(await failure(input)).toBe(MORE);
@@ -743,16 +746,61 @@ describe("more rows than estimated", () => {
     expect([a?.message, b?.message]).toEqual([MORE, MORE]);
     expect(dataCalls().length).toBe(1);
   });
-  /** One read of `n` requests of three rows each, with room for `total` values. */
-  function reads(n: number, total: number) {
+  /** One read of `n` requests of three rows each (or of `share` values), with room for `total` values. */
+  function reads(n: number, total: number, share = 3) {
     return Effect.gen(function* () {
       const q = yield* buildQuery("SMALL", { RegioS: "*" });
       const urls = Array.from({ length: n }, (_, i) => `https://odata4.cbs.nl/CBS/SMALL/Observations?part=${i}`);
-      const p: Plan = { urls, rows: 3 * n, estimate: 3 * n, counts: {} };
+      const p: Plan = { urls, rows: share * n, estimate: share * n, counts: {}, shares: urls.map(() => share) };
       const read = requests(q, p, total);
       return yield* Effect.forEach(urls, read);
     });
   }
+
+  test.each([
+    ["a small request may bring what needs no wait", 3, NO_WAIT, true],
+    ["and not one value more", 3, NO_WAIT + 1, false],
+    ["a large one four times what its selection holds", 30_000, 120_000, true],
+    ["and not one value more", 30_000, 120_001, false],
+    ["never more than one answer reads", 100_000, MAX_VALUES + 1, false],
+  ])("%s", async (_name, share, rows, ok) => {
+    serveRows(small, rows);
+    const got = await session.run(drive(Effect.result(reads(1, MAX_READ, share))));
+    expect(got._tag).toBe(ok ? "Success" : "Failure");
+  });
+  test("a v3 row counts as one value per measure", async () => {
+    // WIDE has 100 measures: 200 rows are the 20 000 values a small request may bring
+    for (const [rows, ok] of [[200, true], [201, false]] as const) {
+      serveRows(WIDE, rows);
+      const got = await session.run(
+        drive(
+          Effect.result(
+            Effect.gen(function* () {
+              const q = yield* buildQuery("WIDE", { Soort: "S0001" });
+              const u = `https://opendata.cbs.nl/ODataApi/OData/WIDE/TypedDataSet?rows=${rows}`;
+              return yield* requests(q, { urls: [u], rows: 1, estimate: 1, counts: {}, shares: [100] }, MAX_READ)(u);
+            }),
+          ),
+        ),
+      );
+      expect(got._tag).toBe(ok ? "Success" : "Failure");
+    }
+  });
+  test("each request has its own share: the values of the codes it selects", async () => {
+    serve([BIG]);
+    const { q, p } = await session.run(
+      drive(
+        Effect.gen(function* () {
+          const q = yield* buildQuery("BIG", { RegioS: gemeenten(1_501).map((c) => c.id).join(",") }, "M0,M1");
+          return { q, p: yield* plan(q) };
+        }),
+      ),
+    );
+    expect(p.urls.length).toBeGreaterThan(1);
+    const regions = p.urls.map((u) => (new URL(u).searchParams.get("$filter") ?? "").match(/'GM\d{4}'/g)?.length ?? 0);
+    const perRegion = q.measures.length * (p.rows / 1_501);
+    expect(p.shares).toEqual(regions.map((n) => n * perRegion));
+  });
 
   test.each([
     [6, true],

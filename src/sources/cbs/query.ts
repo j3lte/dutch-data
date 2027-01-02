@@ -10,7 +10,7 @@ import { DEFAULT_MAX_ARG_LENGTH } from "../../core/arg-length.ts";
 import { fromPure, inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { assertCells, assertValues, atMost, type Factor, fitting, inTurn, MAX_CELLS, MAX_READ, MAX_VALUES } from "../../core/value-limit.ts";
+import { assertCells, assertValues, atMost, type Factor, fitting, inTurn, MAX_CELLS, MAX_READ, MAX_VALUES, NO_WAIT } from "../../core/value-limit.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
 import { CBS, SOURCE_ID, V4_PAGE, v4All, type CbsError } from "./http.ts";
@@ -55,6 +55,8 @@ export interface Plan {
   split?: string;
   /** With `together`: the values of the largest request. */
   part?: number;
+  /** The values each request of `urls` selects: what it may bring follows from its own share. */
+  shares: number[];
 }
 
 /** Default rows a tool returns before it refuses (cbs_query and the shortcuts share it). */
@@ -314,22 +316,24 @@ export function compile(q: Query, cls: Record<string, CodeList>, together?: stri
  */
 function compileV3(ctx: UrlContext, sizes: Sizes): Plan {
   const { q, together } = ctx;
-  const partOf = (rows: number) => (together ? { part: rows * q.measures.length } : {});
-  if (sizes.estimate <= V3_CAP || q.top) return { urls: [requestUrl(ctx, q.sel)], ...sizes, ...partOf(sizes.rows) };
-  const fallback = (): Plan => ({ urls: [asFeed(requestUrl(ctx, q.sel))], ...sizes, ...partOf(sizes.rows) });
+  // one request for the whole selection
+  const whole = sizes.rows * q.measures.length;
+  const one = (url: string): Plan => ({ urls: [url], ...sizes, shares: [whole], ...(together ? { part: whole } : {}) });
+  if (sizes.estimate <= V3_CAP || q.top) return one(requestUrl(ctx, q.sel));
+  const fallback = (): Plan => one(asFeed(requestUrl(ctx, q.sel)));
   const big = splitDim(q.sel, q.meta.dims, sizes.counts, together);
   if (!big) return fallback();
   const chunks = pageChunks(ctx, big, together ? foldingCap(sizes, big) : V3_CAP, sizes.estimate, q.sel);
-  let most = 0;
+  const shares: number[] = [];
   const urls = chunks.map((c) => {
     const rows = chunkRows(ctx, q.sel, c, sizes);
-    most = Math.max(most, rows);
+    shares.push(rows * q.measures.length);
     const url = requestUrl(ctx, c);
     // folded requests can hold more rows than the ODataApi answers: asking it first would only cost a refusal
     return together && rows > V3_CAP ? asFeed(url) : url;
   });
   if (urls.length > MAX_REQUESTS || urls.some((u) => urlLength(u) > 12_000)) return fallback();
-  return { urls, ...sizes, split: big.id, ...partOf(most) };
+  return { urls, ...sizes, split: big.id, shares, ...(together ? { part: largest(shares) } : {}) };
 }
 
 /** The same v3 request on the ODataFeed, which pages instead of refusing above the row cap. */
@@ -359,7 +363,10 @@ function compileV4(ctx: UrlContext, sizes: Sizes): Plan {
       "Narrow the selection: fewer codes or measures, or select a whole level, prefix or group (e.g. a gemeente's buurten as `BU0363*`) instead of listing codes.",
     );
   }
-  return { urls: fit.urls, ...sizes, ...(fit.split ? { split: fit.split } : {}), ...(ctx.together ? { part: fit.part } : {}) };
+  // a ranked request returns its own `top` at most: the server cuts it
+  const top = q.top?.n;
+  const shares = top === undefined ? fit.shares : fit.shares.map((n) => Math.min(n, top));
+  return { urls: fit.urls, ...sizes, shares, ...(fit.split ? { split: fit.split } : {}), ...(ctx.together ? { part: largest(fit.shares) } : {}) };
 }
 
 /** The second try: the same query with its complete groups collapsed to prefixes. */
@@ -369,13 +376,13 @@ function fitCollapsed(ctx: UrlContext, sizes: Sizes): ReturnType<typeof fitReque
 }
 
 /** The requests for one v4 selection, each within the URL limit; undefined when that cannot be done. */
-function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string[]; split?: string; part: number } | undefined {
+function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string[]; split?: string; shares: number[] } | undefined {
   const { q } = ctx;
   sel = dropCovered(sel);
   const single = requestUrl(ctx, sel);
   const paged = sizes.estimate > V4_PAGE && !q.top;
   const whole = sizes.rows * q.measures.length;
-  if (urlLength(single) <= V4_URL_MAX && !paged) return { urls: [single], part: whole };
+  if (urlLength(single) <= V4_URL_MAX && !paged) return { urls: [single], shares: [whole] };
   // Too big for one page, or for one URL: split an explicitly listed dimension into parallel chunks, halving the
   // chunks whose URL is still too long. A page-sized selection that does not split is fetched in nextLink pages.
   const big = paged ? splitDim(sel, q.meta.dims, sizes.counts, ctx.together) : undefined;
@@ -383,16 +390,15 @@ function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string
   if (chunks) {
     // unchanged dimensions share one Sel object across all chunks: the split ones are those that differ
     const split = q.meta.dims.filter((d) => chunks.some((c) => c[d.id] !== chunks[0]?.[d.id])).map((d) => d.id).join(",");
-    return { urls: chunks.map((s) => requestUrl(ctx, s)), part: largestChunk(ctx, sel, chunks, sizes), ...(split ? { split } : {}) };
+    const shares = chunks.map((c) => chunkRows(ctx, sel, c, sizes) * q.measures.length);
+    return { urls: chunks.map((s) => requestUrl(ctx, s)), shares, ...(split ? { split } : {}) };
   }
-  return urlLength(single) <= V4_URL_MAX ? { urls: [single], part: whole } : undefined;
+  return urlLength(single) <= V4_URL_MAX ? { urls: [single], shares: [whole] } : undefined;
 }
 
-/** The values of the largest of the chunks of `sel`. */
-function largestChunk(ctx: UrlContext, sel: SelMap, chunks: readonly SelMap[], sizes: Sizes): number {
-  let most = 0;
-  for (const c of chunks) most = Math.max(most, chunkRows(ctx, sel, c, sizes));
-  return most * ctx.q.measures.length;
+// at most MAX_REQUESTS shares
+function largest(shares: readonly number[]): number {
+  return Math.max(0, ...shares);
 }
 
 /** The rows one chunk of `sel` selects. */
@@ -821,21 +827,40 @@ function tooManyRead(): ToolInputError {
   return inputError(`this question reads more than ${MAX_VALUES} values, the most one answer reads`, "Ask for fewer periods or measures.");
 }
 
+/** How many times its own share a request may bring: a code list can lag behind the data. */
+const SHARE_MARGIN = 4;
+
+/**
+ * The values one request may bring: a few times what its own selection holds, at least what is read without waiting
+ * for a place, and never more than one answer reads. So a small question stays small whatever arrives.
+ */
+function mostValues(share: number): number {
+  return Math.min(MAX_VALUES, Math.max(NO_WAIT, SHARE_MARGIN * share));
+}
+
+function tooManyInOne(most: number): ToolInputError {
+  if (most === MAX_VALUES) return tooManyRead();
+  return inputError(`one request of this question brought more than ${most} values, several times what its selection holds`, "Ask for fewer periods or measures.");
+}
+
 /**
  * Reads one request of a plan. An estimate from code lists can be too low, so what arrives is bounded too: each request
- * inside its stored fetch (a part is never stored as the whole), and all requests together by `total` values. Make it
- * inside the effect that uses it: it adds up what its requests brought.
+ * inside its stored fetch by its own share (a part is never stored as the whole), and all requests together by `total`
+ * values. The bound follows from the URL, so callers that share a request agree on it. Make it inside the effect that
+ * uses it: it adds up what its requests brought.
  */
 export function requests(q: Query, p: Plan, total: number) {
   const v3 = q.meta.backend === "v3";
   // a v3 row holds every measure
   const perRow = v3 ? q.measures.length : 1;
-  const most = Math.floor(MAX_VALUES / perRow);
+  const shares = new Map(p.urls.map((u, i) => [u, p.shares[i] as number]));
   // a page this big is not stored: skip the cache round trip
   const bulky = pageEstimate(q, p) > V4_PAGE;
   let seen = 0;
   return (u: string) => {
-    const load = atMost(v3 ? v3Fetch(u, { ...CBS, max: most + 1 }) : v4All(u, most + 1), most, tooManyRead);
+    const values = mostValues(shares.get(u) ?? 0);
+    const most = Math.floor(values / perRow);
+    const load = atMost(v3 ? v3Fetch(u, { ...CBS, max: most + 1 }) : v4All(u, most + 1), most, () => tooManyInOne(values));
     return Effect.flatMap(bulky ? load : cachedPage(q, u, load), (rows) => {
       seen += rows.length;
       return seen * perRow > total ? Effect.fail(tooManyRead()) : Effect.succeed(rows);

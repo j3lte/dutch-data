@@ -237,21 +237,49 @@ describe("more rows than estimated", () => {
       const link = `${u.origin}${u.pathname}?$skip=${next}`;
       return new Response(`{"value":${page},"odata.nextLink":"${link}"}`, { headers: { "content-type": "application/json" } });
     });
-    const e = await inputError("politie_ranking", { level: "buurt", period: "2025" });
+    // six months of every buurt name 87 000 rows: one request may bring all one answer reads
+    const input = { level: "buurt", period: "2025-01..2025-06" };
+    const e = await inputError("politie_ranking", input);
     expect(e.message).toBe("this selection reads more than 120000 rows from the source, the most one answer reads");
     expect(e.hint).toContain("fewer");
     // 13 pages pass 120 000 rows
     expect(dataCalls().length).toBe(13);
     useRoute(ok);
-    await call("politie_ranking", { level: "buurt", period: "2025" });
+    await call("politie_ranking", input);
+    expect(dataCalls().length).toBeGreaterThan(0);
+  });
+});
+
+describe("what one request may bring", () => {
+  /** `n` rows on every request, whatever it asked. */
+  function serveRows(n: number): void {
+    const ok = fakePolitie();
+    const body = { value: Array.from({ length: n }, (_, i) => ({ ID: i, WijkenEnBuurten: "BU03440001", Perioden: "2025JJ00" })) };
+    useRoute((u) => (u.pathname.endsWith("/TypedDataSet") ? json(body) : ok(u)));
+  }
+
+  test.each([
+    // one region of one year names one row: 10 000 rows are what any request may bring
+    ["a small selection", { geos: geos(1) }, 10_000],
+    // every buurt of one year names 14 500 rows
+    ["a large one: four times its estimate", { prefix: "BU" }, 58_000],
+  ] as const)("%s, both sides", async (_name, where, most) => {
+    const spec: QuerySpec = { ds: "misdrijven", periode: "2025", ...where };
+    serveRows(most + 1);
+    const e = await h.session.run(drive(Effect.flip(query(spec))));
+    expect(e).toMatchObject({ message: `one request of this selection brought more than ${most} rows, several times what it names` });
+    // nothing of it was stored: the same question asks again
+    serveRows(most);
+    await h.session.run(drive(query(spec)));
     expect(dataCalls().length).toBeGreaterThan(0);
   });
 });
 
 describe("a read split on its regions", () => {
-  const spec: QuerySpec = { ds: "misdrijven", geos: geos(400), periode: "2025" };
+  // two years of months: each part may bring more than its share of the limit of the call
+  const spec: QuerySpec = { ds: "misdrijven", geos: geos(2_000), periode: "2024-01..2025-12" };
   /** The rows of each region that together make exactly MAX_ROWS. */
-  const EACH = MAX_ROWS / 400;
+  const EACH = MAX_ROWS / 2_000;
 
   /** As many rows per asked region, so that every part is far below the limit of the call. */
   function serveParts(perRegion: number): void {

@@ -3,7 +3,7 @@
  * months are summed client-side into the requested period groups; optional per-1000 rates from CBS population.
  */
 import { Effect } from "effect";
-import { fromPure, inputError } from "../../core/errors.ts";
+import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
 import { assertCells, fitting, inTurn, MAX_CELLS, type Factor } from "../../core/value-limit.ts";
 import { CAP, DATA_STALE_S, DATA_TTL, UNSTAMPED_DATA_TTL, derivedRows, rowsUrl, SOURCE, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { catKey, dim, geoKey, NO_STAMP, tableStamp, topics, type DimItem, type Prop } from "./meta.ts";
@@ -243,6 +243,24 @@ export function checkFeedBudget(est: number, ask = ""): void {
 /** The refusal when more rows arrive than the estimate, which no number can be named for. */
 function tooManyRead() {
   return inputError(`this selection reads more than ${MAX_ROWS} rows from the source, the most one answer reads`, "Ask for fewer months, regions or categories.");
+}
+
+/** How many times its own estimate a request may bring: the indeling behind the estimate can lag behind the data. */
+const SHARE_MARGIN = 4;
+/** What any request may bring: one answer of the ODataApi. */
+const SMALL_PART = CAP;
+
+/**
+ * The limit on the rows of one request, from the estimate of what it names: both follow from the URL, so callers that
+ * share a request agree on it. A small question stays small whatever arrives.
+ */
+function partLimit(estimate: number): { maxRows: number; refusal: () => ToolInputError } {
+  const maxRows = Math.min(MAX_ROWS, Math.max(SMALL_PART, SHARE_MARGIN * estimate));
+  if (maxRows === MAX_ROWS) return { maxRows, refusal: tooManyRead };
+  return {
+    maxRows,
+    refusal: () => inputError(`one request of this selection brought more than ${maxRows} rows, several times what it names`, "Ask for fewer months, regions or categories."),
+  };
 }
 
 /** A whole or incomplete year, as periodGroups labels it. */
@@ -725,7 +743,6 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const wireOf = (part: QuerySpec): string => new URL(urlOf(part)).href;
   const split = splitRegions(q, wireOf);
   yield* fromPure(() => checkPartUrls(split.map((part) => wireOf(part).length)));
-  const limit = { maxRows: MAX_ROWS, refusal: tooManyRead };
   const read = Effect.suspend(() => {
     // the limit is one of the whole call: the parts of a split read add up
     let seen = 0;
@@ -733,7 +750,7 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
       split,
       (part) => {
         const apiUrl = urlOf(part);
-        const route = { feed: useFeed(part, keys.length, cats), ...limit, ...(stamped ? { staleSeconds: DATA_STALE_S } : {}) };
+        const route = { feed: useFeed(part, keys.length, cats), ...partLimit(estimateRows(part, keys.length, cats)), ...(stamped ? { staleSeconds: DATA_STALE_S } : {}) };
         const rows = derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), stamped ? DATA_TTL : UNSTAMPED_DATA_TTL, derive, route);
         return Effect.tap(rows, (st) => {
           seen += storedRows(st);
