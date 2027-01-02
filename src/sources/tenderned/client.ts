@@ -12,6 +12,7 @@
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { ToolInputError, UpstreamError, inputError, type SourceUnavailable } from "../../core/errors.ts";
+import { holding, holds, type Need } from "../../core/http/count.ts";
 import { requestParsed } from "../../core/http/request-parsed.ts";
 import type { Upstream, RequestSpec } from "../../core/http/upstream.ts";
 import { dayAt } from "../../lib/dates.ts";
@@ -34,11 +35,22 @@ export interface GetOptions {
   staleSeconds?: number;
   /** Store `shape(body)` instead of the body, under keys that start with `prefix`. */
   stored?: { prefix: string; shape: (body: unknown) => unknown };
+  /** The fields that an answer of this route must hold (a list with its total). */
+  need?: Need<string, string>;
   /** The input error for a 404 (an unknown id). Default: an UpstreamError. */
   notFound?: () => ToolInputError;
   /** The input error for a 400 or 422, given the upstream message (empty body → undefined). */
   badRequest?: (message: string | undefined) => ToolInputError;
 }
+
+/** One page of a list route. */
+export interface Page<T> {
+  content: T[];
+  totalElements: number;
+}
+
+/** TenderNed sends both for an empty list too (`"content":[]`, `"totalElements":0`). */
+export const PAGE_NEEDS = { rows: "content", count: "totalElements" } as const;
 
 /** `{ "message": "…" }` of an error body, or undefined (empty or not JSON). */
 export function upstreamMessage(body: string): string | undefined {
@@ -76,9 +88,10 @@ export const tnGet = Effect.fn("tenderned.get")(function* <T>(path: string, entr
   const qs = queryString(entries);
   const url = `${BASE}${path}${qs ? `?${qs}` : ""}`;
   const spec: RequestSpec = { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/json" }, allowStatus: [400, 404, 422] };
-  const { stored, staleSeconds } = o;
-  const request = requestParsed<unknown>(spec, (status, body) => refusal(url, o, status, body));
+  const { stored, staleSeconds, need } = o;
+  const asked = requestParsed<Record<string, unknown>>(spec, (status, body) => refusal(url, o, status, body));
+  const request = need ? Effect.flatMap(asked, (j) => holding(j, need, url, SOURCE)) : asked;
   const fetch = (stored ? request.pipe(Effect.map(stored.shape)) : request) as Effect.Effect<T, Effect.Error<typeof request>, Effect.Services<typeof request>>;
-  const route = { source: SOURCE, key: stored ? `${stored.prefix}:${url}` : url, ttlSeconds: o.ttlSeconds, ...(staleSeconds === undefined ? {} : { staleSeconds }) };
+  const route = { source: SOURCE, key: stored ? `${stored.prefix}:${url}` : url, ttlSeconds: o.ttlSeconds, ...(staleSeconds === undefined ? {} : { staleSeconds }), ...(need ? { valid: (v: T) => holds(v as Record<string, unknown>, need) } : {}) };
   return yield* cache.cached(route, fetch);
 });

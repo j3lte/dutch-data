@@ -9,10 +9,12 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { holding, lacking } from "../../core/http/count.ts";
 import { requestParsed } from "../../core/http/request-parsed.ts";
 import type { Upstream, RequestSpec } from "../../core/http/upstream.ts";
 import { cacheKey } from "../../lib/cache-key.ts";
 import type { Body } from "./filters.ts";
+import type { Answer } from "./shape.ts";
 
 export const SOURCE = "algoritmes";
 export const ORIGIN = "https://algoritmes.overheid.nl";
@@ -24,13 +26,19 @@ const THROTTLE = { key: SOURCE, perSecond: 5 } as const;
 
 export type AlgError = UpstreamError | SourceUnavailable | ToolInputError;
 
+const ask = Effect.fn("algoritmes.ask")(function* (spec: RequestSpec): Effect.fn.Return<Answer, AlgError, Upstream> {
+  const answer = yield* holding(yield* requestParsed<Partial<Answer>>(spec), { rows: "results", count: "total_count" }, API, SOURCE);
+  const { filter_data } = answer;
+  return filter_data ? { ...answer, filter_data } : yield* lacking("no facets", API, SOURCE);
+});
+
 /** Run a search body once (POST) and shape the answer before it is cached under `kind` + the body. */
-export const query = Effect.fn("algoritmes.query")(function* <A, T>(kind: string, body: Body, shape: (answer: A) => T, ttlSeconds = HOUR_S): Effect.fn.Return<T, AlgError, Upstream | Cache> {
+export const query = Effect.fn("algoritmes.query")(function* <T>(kind: string, body: Body, shape: (answer: Answer) => T, ttlSeconds = HOUR_S): Effect.fn.Return<T, AlgError, Upstream | Cache> {
   const cache = yield* Cache;
   const json = JSON.stringify(body);
   const spec: RequestSpec = { source: SOURCE, url: API, method: "POST", body: json, throttle: THROTTLE, headers: { accept: "application/json", "content-type": "application/json" } };
   const key = cacheKey(kind, json);
-  return yield* cache.cached({ source: SOURCE, key, ttlSeconds }, Effect.map(requestParsed<A>(spec), shape));
+  return yield* cache.cached({ source: SOURCE, key, ttlSeconds }, Effect.map(ask(spec), shape));
 });
 
 /** One record by LARS code (GET), shaped and cached a day; an unknown code is an input error and not cached. */

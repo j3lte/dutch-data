@@ -139,9 +139,8 @@ describe("shapePage", () => {
     expect(page).toMatchObject({ totaal: 25, schatting: false, gedeeltelijk: null });
   });
 
-  test("an empty or odd answer does not throw", () => {
-    expect(shapePage({})).toEqual({ totaal: 0, schatting: false, meer: false, rows: [], gedeeltelijk: null });
-    expect(shapePage(null).rows).toEqual([]);
+  test("an empty answer", () => {
+    expect(shapePage({ results: [], totalCount: 0 })).toEqual({ totaal: 0, schatting: false, meer: false, rows: [], gedeeltelijk: null });
   });
 });
 

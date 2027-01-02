@@ -22,6 +22,7 @@
 import { Effect } from "effect";
 import { Cache, type CacheRoute } from "../../core/cache/cache.ts";
 import type { SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { holding, lacking } from "../../core/http/count.ts";
 import { requestParsed } from "../../core/http/request-parsed.ts";
 import type { RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import { htmlToText } from "../../lib/html-text.ts";
@@ -78,10 +79,11 @@ interface RawHit {
   document: { id: string; titel?: string; publisher?: string; aanbieder?: string; openbaarmakingsdatum?: string; mutatiedatumtijd?: string; pid?: string };
 }
 
+/** An answer to a search; the site sends all three when nothing matches too (`"resultaten":[]`, `"totaal":0`). */
 export interface RawAnswer {
   totaal: number;
-  resultaten?: RawHit[];
-  filters?: Partial<Record<string, Count[]>>;
+  resultaten: RawHit[];
+  filters: Partial<Record<string, Count[]>>;
 }
 
 const VERSION = /_\d+$/;
@@ -111,7 +113,7 @@ function row(h: RawHit): Row {
 }
 
 function facetsOf(a: RawAnswer): Facets {
-  const of = (field: Field) => (a.filters?.[FIELDS[field]] ?? []).map(({ naam, aantal }) => ({ naam, aantal }));
+  const of = (field: Field) => (a.filters[FIELDS[field]] ?? []).map(({ naam, aantal }) => ({ naam, aantal }));
   return { organisatie: of("organisatie"), categorie: of("categorie"), soort: of("soort"), thema: of("thema") };
 }
 
@@ -121,7 +123,7 @@ function doubtful({ document: d }: RawHit): boolean {
 }
 
 export function pageOf(a: RawAnswer): Page {
-  const hits = a.resultaten ?? [];
+  const hits = a.resultaten;
   return { totaal: a.totaal, rows: hits.map(row), facets: facetsOf(a), twijfel: hits.filter(doubtful).map((h) => bareId(h.document.id)) };
 }
 
@@ -129,11 +131,17 @@ export function spec(url: string): RequestSpec {
   return { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/json" } };
 }
 
+const ask = Effect.fn("woo.ask")(function* (url: string): Effect.fn.Return<RawAnswer, WooError, Upstream> {
+  const answer = yield* holding(yield* requestParsed<Partial<RawAnswer>>(spec(url)), { rows: "resultaten", count: "totaal" }, url, SOURCE);
+  const { filters } = answer;
+  return filters ? { ...answer, filters } : yield* lacking("no facets", url, SOURCE);
+});
+
 /** One /zoek request, shaped before it is cached. */
 export const search = Effect.fn("woo.zoek")(function* (params: URLSearchParams, route: Omit<CacheRoute<Page>, "source">): Effect.fn.Return<Page, WooError, Upstream | Cache> {
   const cache = yield* Cache;
   const url = `${API}/zoek?${params}`;
-  return yield* cache.cached({ source: SOURCE, ...route }, Effect.map(requestParsed<RawAnswer>(spec(url)), pageOf));
+  return yield* cache.cached({ source: SOURCE, ...route }, Effect.map(ask(url), pageOf));
 });
 
 /** The values every filter knows, with their document counts: one unfiltered request a day. */

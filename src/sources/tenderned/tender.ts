@@ -58,8 +58,9 @@ interface Docs {
 
 function documents(p: Part<Docs>): Obj {
   if (!p.ok) return { documenten: null, documentenTotaal: null, documentenZip: null };
-  const all = p.value.documenten ?? [];
-  return { documenten: all.slice(0, MAX_DOCUMENTS).map(documentRow), documentenTotaal: all.length, documentenZip: absolute(p.value.links?.downloadZip?.href) };
+  const all = p.value.documenten;
+  // whether TenderNed leaves the list out of a notice without documents was never seen: null says "not known"
+  return { documenten: all?.slice(0, MAX_DOCUMENTS).map(documentRow) ?? null, documentenTotaal: all?.length ?? null, documentenZip: absolute(p.value.links?.downloadZip?.href) };
 }
 
 function textPart(full: string, i: TenderInput): Obj {

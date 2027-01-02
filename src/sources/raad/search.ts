@@ -119,16 +119,19 @@ function partial(hits: readonly Hit[]): Page["gedeeltelijk"] {
   return h ? { paginas: h.pageCount as number, van: h.sourcePageCount as number } : null;
 }
 
+/** The API sends both for an empty search too (`"results":[]`, `"totalCount":0`). */
+const PAGE_NEEDS = { rows: "results", count: "totalCount" } as const;
+
 /**
  * The raw answer reduced to what the tool shows (this is what is cached). `reachableCount` is left out on purpose: the
  * API documents it as the end of paging, but it is only how far this request read (18 at limit 3, 130 at limit 100,
  * 908 at offset 900, for one query; checked 2026-12-21). `hasMore` false is the real end.
  */
 export function shapePage(raw: unknown): Page {
-  const r = (raw ?? {}) as { results?: Hit[]; totalCount?: number; totalIsApproximate?: boolean; hasMore?: boolean };
-  const hits = r.results ?? [];
+  const r = raw as { results: Hit[]; totalCount: number; totalIsApproximate?: boolean; hasMore?: boolean };
+  const hits = r.results;
   return {
-    totaal: r.totalCount ?? hits.length,
+    totaal: r.totalCount,
     schatting: r.totalIsApproximate === true,
     meer: r.hasMore === true,
     rows: hits.map(toRow),
@@ -194,6 +197,6 @@ export const searchRun = Effect.fn("raad.search")(function* (i: SearchInput): Se
   yield* fromPure(() => validate(i));
   const org = i.organisatie ? yield* resolveOrganisation(i.organisatie) : undefined;
   const url = searchUrl(i, org?.org.key);
-  const page = yield* raadGet(url, { key: `s:${url}`, ttlSeconds: TTL.search, staleSeconds: STALE.search, allowStatus: allowed(i, org) }, shapePage);
+  const page = yield* raadGet(url, { key: `s:${url}`, ttlSeconds: TTL.search, staleSeconds: STALE.search, allowStatus: allowed(i, org), need: PAGE_NEEDS }, shapePage);
   return output(i, page, org);
 });

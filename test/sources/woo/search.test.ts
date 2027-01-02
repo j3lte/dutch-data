@@ -149,7 +149,7 @@ describe("woo_search", () => {
   });
 
   test("a plus and a percent sign in a filter value are encoded twice", async () => {
-    const facets = { totaal: 3, filters: { organisatie: [{ naam: "Fonds 100% voor Podiumkunsten+", aantal: 3 }] } };
+    const facets = { totaal: 3, resultaten: [], filters: { organisatie: [{ naam: "Fonds 100% voor Podiumkunsten+", aantal: 3 }] } };
     await call("woo_search", { organisatie: "Fonds 100% voor Podiumkunsten+" }, { search: (p) => ([...p.keys()].join() === "aantalResultaten" ? json(facets) : undefined) });
     expect(searches()[0]!.getAll("organisatie")).toEqual(["Fonds 100%25 voor Podiumkunsten%2B"]);
   });
@@ -187,7 +187,7 @@ describe("woo_search", () => {
     ["provincie Limburg", "waterschap Limburg"],
   ])("Provinciaal blad of %s sits under %s: said in both directions", async (province, under) => {
     const filters = { organisatie: [{ naam: "provincie Utrecht", aantal: 1 }, { naam: "provincie Groningen", aantal: 1 }, { naam: "provincie Limburg", aantal: 1 }, { naam: "gemeente Utrecht", aantal: 9 }, { naam: "gemeente Groningen", aantal: 9 }, { naam: "waterschap Limburg", aantal: 9 }] };
-    const search = (p: URLSearchParams) => ([...p.keys()].join() === "aantalResultaten" ? json({ totaal: 30, filters }) : undefined);
+    const search = (p: URLSearchParams) => ([...p.keys()].join() === "aantalResultaten" ? json({ totaal: 30, resultaten: [], filters }) : undefined);
     const there = notes(await call("woo_search", { organisatie: province }, { search }));
     expect(there).toContain("Provinciaal blad");
     expect(there).toContain(under);

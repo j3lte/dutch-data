@@ -48,7 +48,7 @@ describe("reduce", () => {
     const since = reduceDcat(fixture("dcat.json"));
     expect(since.utrecht).toBe("1996-11-26");
     expect(Object.keys(since)).toHaveLength(18);
-    expect(reduceDcat({})).toEqual({});
+    expect(reduceDcat({ "@graph": [] })).toEqual({});
   });
 });
 

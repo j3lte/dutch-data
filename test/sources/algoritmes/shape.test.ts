@@ -53,7 +53,7 @@ describe("text helpers", () => {
 describe("countsOf", () => {
   const body = { page: 1, limit: 1 };
   test("counts of 0 are dropped, labels trimmed, keys kept as they are, has_children kept", () => {
-    const c = countsOf({ total_count: 3, filter_data: { organisation: [{ key: "a ", label: " A ", count: 3, has_children: true }, { key: "b", label: "B", count: 0 }, { label: "no key", count: 1 }] } }, body);
+    const c = countsOf({ results: [], total_count: 3, filter_data: { organisation: [{ key: "a ", label: " A ", count: 3, has_children: true }, { key: "b", label: "B", count: 0 }, { label: "no key", count: 1 }] } }, body);
     expect(c).toEqual({ totaal: 3, fuzzy: false, facets: { organisation: [{ waarde: "a ", label: "A", aantal: 3, hasChildren: true }] } });
   });
   test("the real facets: the organisation type whose key and label differ keeps both", () => {

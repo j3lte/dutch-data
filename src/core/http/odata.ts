@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import type { SourceUnavailable } from "../errors.ts";
 import { UpstreamError } from "../errors.ts";
 import { odataMessage, type ODataPage } from "../../lib/odata.ts";
-import { NO_ROWS, rowsIn } from "./count.ts";
+import { lacking, NO_ROWS, rowsIn } from "./count.ts";
 import { INVALID_JSON, Upstream, type RequestSpec } from "./upstream.ts";
 
 const NOT_SUPPORTED = /not (allowed|supported|valid)/i;
@@ -41,7 +41,7 @@ export interface ODataSpec<E = never> extends Pick<RequestSpec, "timeoutMs" | "m
 type Errors = UpstreamError | SourceUnavailable;
 
 /** How the message of an answer without any data starts. */
-const NO_DATA = "no data in the answer from";
+const NO_DATA = "no data";
 /** How the message of an error in a body with status 200 starts. */
 const ERROR_IN_ANSWER = "error in the answer from";
 
@@ -144,8 +144,7 @@ function isEmpty(body: unknown): boolean {
  */
 export function getJson<T, E = never>(url: string, o: ODataSpec<E>): Effect.Effect<T, Errors | E, Upstream> {
   return Effect.flatMap(askAnswer<T, E>(url, o), (body) => {
-    if (!isEmpty(body)) return Effect.succeed(body);
-    return Effect.fail(new UpstreamError({ source: o.source, status: 200, message: `${NO_DATA} ${new URL(url).host}`, url, reason: "refused" }));
+    return isEmpty(body) ? Effect.fail(lacking(NO_DATA, url, o.source)) : Effect.succeed(body);
   });
 }
 

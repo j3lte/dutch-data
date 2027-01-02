@@ -9,8 +9,9 @@
 import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
+import { countIn } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { BASE, cachedFor, CLOSED_COUNT_TTL, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, type RechtspraakError } from "./client.ts";
+import { BASE, cachedFor, CLOSED_COUNT_TTL, CONCURRENCY, getXml, PAGE_MAX, SCAN_MAX, SEARCH_TTL, SOURCE, type RechtspraakError } from "./client.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { isoDate } from "./dates.ts";
 import { attr, elements, firstElement, firstText } from "../../lib/xml-scan.ts";
@@ -136,7 +137,9 @@ function parts(z: Zoek): Zoek[] {
 /** One request (cached `ttl`). */
 function request(z: Zoek, max: number, from: number, ttl: number): Effect.Effect<Page, RechtspraakError, Upstream | Cache> {
   const url = searchUrl(z, max, from);
-  return cachedFor(`search:${url.slice(BASE.length)}`, ttl, Effect.map(getXml(url), parseFeed));
+  // the total stands in the subtitle, also when it is 0
+  const fetch = Effect.flatMap(Effect.map(getXml(url), parseFeed), (page) => Effect.as(countIn(page.totaal, url, SOURCE), page));
+  return cachedFor(`search:${url.slice(BASE.length)}`, ttl, fetch);
 }
 
 /** A search fails on upstream trouble, or on an offset too deep for a split one. */

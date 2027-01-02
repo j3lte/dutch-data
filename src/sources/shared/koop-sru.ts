@@ -10,6 +10,7 @@
  */
 import { Effect } from "effect";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { countIn, lacking } from "../../core/http/count.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { closedElements, decode, type ElementPattern } from "../../lib/xml.ts";
 
@@ -66,9 +67,9 @@ export function sruDiagnostic(xml: string): string | null {
   return m ? decode(m[1] ?? "") : null;
 }
 
-/** `numberOfRecords` of a searchRetrieveResponse (0 when absent). */
+/** `numberOfRecords` of a searchRetrieveResponse (NaN when absent: `fetchKoopSru` refuses such an answer). */
 export function numberOfRecords(xml: string): number {
-  return Number(NUMBER_OF_RECORDS.exec(xml)?.[1] ?? 0);
+  return Number(NUMBER_OF_RECORDS.exec(xml)?.[1] ?? Number.NaN);
 }
 
 /** The record fragments of a response, in order (the text before the first record is dropped). */
@@ -173,5 +174,22 @@ export const fetchKoopSru = Effect.fn("shared.koopSruFetch")(function* (
   const xml = yield* up.text(spec);
   const diag = sruDiagnostic(xml);
   if (diag) return yield* inputError(`${caller.label ?? "full-text search"} rejected the query: ${diag}`, hint);
+  yield* countIn(numberOfRecords(xml), url, caller.source);
   return xml;
+});
+
+/**
+ * The terms of the one facet that was asked with a request. The server sends a facet without terms as such
+ * (`<facet:terms/>`, asked on 2027-01-02); only an answer without records may lack the facet.
+ */
+export const fetchKoopTerms = Effect.fn("shared.koopSruTerms")(function* (
+  caller: KoopSruCaller,
+  url: string,
+  hint: string,
+): Effect.fn.Return<{ totaal: number; terms: FacetTerm[] }, KoopSruError, Upstream> {
+  const xml = yield* fetchKoopSru(caller, url, hint);
+  const totaal = numberOfRecords(xml);
+  const facet = parseFacets(xml)[0];
+  if (!facet && totaal > 0) return yield* lacking("no facet", url, caller.source);
+  return { totaal, terms: facet?.terms ?? [] };
 });

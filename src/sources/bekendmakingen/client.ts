@@ -14,7 +14,7 @@ import { round } from "../../lib/numbers.ts";
 import { inNetherlands, parsePoint, wgs84ToRd } from "../../lib/rd.ts";
 import { placeAlias } from "../../lib/text.ts";
 import { xmlToText } from "../../lib/xml-text.ts";
-import { cqlQuote as q, fetchKoopSru, KOOP_SRU_THROTTLE, koopSruUrl, numberOfRecords, parseFacets } from "../shared/koop-sru.ts";
+import { cqlQuote as q, fetchKoopSru, fetchKoopTerms, KOOP_SRU_THROTTLE, koopSruUrl, numberOfRecords } from "../shared/koop-sru.ts";
 import { locate, type Loc, placeUsed } from "../shared/pdok.ts";
 import { bladClause, buildCql, GROUP_INDEX, isPersonRecord, isPersonRubriek, streetOf, type Filters, type Geo } from "./cql.ts";
 import { PDOK_CALLER, SOURCE, SRU_CALLER, SRU_HINT } from "./notes.ts";
@@ -74,9 +74,9 @@ export const groupCounts = Effect.fn("bekendmakingen.groupCounts")(function* (f:
   const index = GROUP_INDEX.get(groep) ?? groep;
   const url = koopSruUrl({ cql: buildCql(f, { privacy: true, sort: "none" }), max: 0, start: 1, facets: [{ index, limit: top }] });
   const cache = yield* Cache;
-  const fetch = Effect.map(fetchKoopSru(SRU_CALLER, url, SRU_HINT), (xml): Counts => ({
-    totaal: numberOfRecords(xml),
-    groepen: (parseFacets(xml)[0]?.terms ?? []).map((t) => ({ waarde: t.term, aantal: t.count })),
+  const fetch = Effect.map(fetchKoopTerms(SRU_CALLER, url, SRU_HINT), ({ totaal, terms }): Counts => ({
+    totaal,
+    groepen: terms.map((t) => ({ waarde: t.term, aantal: t.count })),
   }));
   return yield* cache.cached({ source: SOURCE, key: `g:${url}`, ttlSeconds: TTL.count, staleSeconds: PERSON_STALE_S }, fetch);
 });
@@ -85,7 +85,7 @@ export const groupCounts = Effect.fn("bekendmakingen.groupCounts")(function* (f:
 const termList = Effect.fn("bekendmakingen.termList")(function* (key: string, cql: string, index: string, limit: number, keepEmpty: boolean): BmFn<string[]> {
   const url = koopSruUrl({ cql, max: 0, start: 1, facets: [{ index, limit }] });
   const cache = yield* Cache;
-  const fetch = Effect.map(fetchKoopSru(SRU_CALLER, url, SRU_HINT), (xml) => (parseFacets(xml)[0]?.terms ?? []).map((t) => t.term));
+  const fetch = Effect.map(fetchKoopTerms(SRU_CALLER, url, SRU_HINT), ({ terms }) => terms.map((t) => t.term));
   return yield* cache.cached({ source: SOURCE, key: `t:${key}`, ttlSeconds: TTL.terms, valid: (v) => keepEmpty || v.length > 0 }, fetch);
 });
 

@@ -99,7 +99,7 @@ function pagingNotes(i: SearchInput, page: Page): string[] {
 /** The counts of a filter set: every answer carries those of all fields, so one cached request serves every groepeerOp. */
 const countsFor = Effect.fn("algoritmes.counts")(function* (plan: Plan): Run<Counts> {
   const body: Body = { page: 1, limit: plan.body.searchtext === undefined ? 1 : PROBE_ROWS, ...plan.body };
-  return yield* query("counts", body, (a: Answer) => countsOf(a, body));
+  return yield* query("counts", body, (a) => countsOf(a, body));
 });
 
 /**
@@ -108,7 +108,7 @@ const countsFor = Effect.fn("algoritmes.counts")(function* (plan: Plan): Run<Cou
  */
 const pageFor = Effect.fn("algoritmes.page")(function* (i: SearchInput, plan: Plan): Run<Page> {
   const body: Body = { page: i.pagina, limit: i.limit, ...plan.body };
-  const own = query("rows", body, (a: Answer) => pageOf(a, body));
+  const own = query("rows", body, (a) => pageOf(a, body));
   if (body.searchtext === undefined || (i.pagina === 1 && i.limit >= PROBE_ROWS)) return yield* own;
   const [page, { totaal, fuzzy }] = yield* Effect.all([own, countsFor(plan)], { concurrency: 2 });
   // past the end upstream can return a fallback's records: they belong to no page of this search

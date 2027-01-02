@@ -9,6 +9,7 @@
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { lacking } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { isDay } from "../../lib/dates.ts";
 import { elements, firstText, text } from "../../lib/xml-scan.ts";
@@ -74,8 +75,13 @@ function parseRecord(xml: string): BwbVersion | undefined {
   return v;
 }
 
+/** How many records an answer counts: the service sends a 0 as well. NaN when it says nothing (see `refusal`). */
+function numberOfRecords(xml: string): number {
+  return Number(firstText(xml, "numberOfRecords") || Number.NaN);
+}
+
 export function parseRecords(xml: string): { total: number; next?: number; versions: BwbVersion[] } {
-  const total = Number(firstText(xml, "numberOfRecords") ?? 0) || 0;
+  const total = numberOfRecords(xml);
   const nextRaw = firstText(xml, "nextRecordPosition");
   const versions: BwbVersion[] = [];
   for (const r of elements(xml, "record")) {
@@ -87,8 +93,19 @@ export function parseRecords(xml: string): { total: number; next?: number; versi
   return out;
 }
 
+/** Why a body is no answer: a diagnostic, something else than SRU (an HTML error page), or a result without its count. */
+export function refusal(url: string, body: string): UpstreamError | undefined {
+  const diag = sruDiagnostic(body);
+  if (diag || !body.includes("<searchRetrieveResponse")) {
+    const message = diag ? `SRU weigert de zoekopdracht: ${diag}` : "Geen SRU-antwoord van de zoekservice";
+    return new UpstreamError({ source: SOURCE, status: 200, message, url, reason: "status" });
+  }
+  return Number.isFinite(numberOfRecords(body)) ? undefined : lacking("no count", url, SOURCE);
+}
+
+/** A body that may be stored. */
 export function isSruBody(xml: string): boolean {
-  return xml.includes("<searchRetrieveResponse") && sruDiagnostic(xml) === undefined;
+  return refusal(SRU, xml) === undefined;
 }
 
 /** The message of an SRU `<diagnostics>` body ("Unsupported index (cql.serverChoice)"), if the body is one. */
@@ -159,14 +176,6 @@ function queryUrl(q: LiveQuery, window: number): string {
 
 function sruRequest(url: string) {
   return { source: SOURCE, url, throttle: THROTTLE, headers: { accept: "application/xml" } };
-}
-
-/** A diagnostic or non-SRU body (an HTML error page) is no answer. */
-function refusal(url: string, body: string): UpstreamError | undefined {
-  const diag = sruDiagnostic(body);
-  if (!diag && isSruBody(body)) return undefined;
-  const message = diag ? `SRU weigert de zoekopdracht: ${diag}` : "Geen SRU-antwoord van de zoekservice";
-  return new UpstreamError({ source: SOURCE, status: 200, message, url, reason: "status" });
 }
 
 export const liveFind = Effect.fn("wetten.liveFind")(function* (q: LiveQuery): Effect.fn.Return<LiveFound, UpstreamError | SourceUnavailable | ToolInputError, Upstream | Cache> {

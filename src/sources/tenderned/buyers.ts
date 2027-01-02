@@ -9,7 +9,7 @@ import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts"
 import type { Upstream } from "../../core/http/upstream.ts";
 import { fold } from "../../lib/closest.ts";
 import { pickByPrefix as pickPrefixed, words } from "../../lib/prefix-pick.ts";
-import { DAY_S, tnGet, type TnError } from "./client.ts";
+import { DAY_S, PAGE_NEEDS, type Page, tnGet, type TnError } from "./client.ts";
 import { MAX_BUYERS } from "./filters.ts";
 
 type Obj = Record<string, unknown>;
@@ -36,9 +36,8 @@ function buyerOf(r: Obj): Buyer {
 
 /** One `/aanbestedendediensten` page for a name (cached a day): the first `size` hits and the total. */
 export const searchBuyers = Effect.fn("tenderned.searchBuyers")(function* (name: string, size: number): Effect.fn.Return<{ totaal: number; buyers: Buyer[] }, TnError, Upstream | Cache> {
-  const page = yield* tnGet<{ content?: Obj[]; totalElements?: number }>("/aanbestedendediensten", [["search", name], ["size", String(size)]], { ttlSeconds: DAY_S });
-  const buyers = (page.content ?? []).map(buyerOf);
-  return { totaal: page.totalElements ?? buyers.length, buyers };
+  const page = yield* tnGet<Page<Obj>>("/aanbestedendediensten", [["search", name], ["size", String(size)]], { ttlSeconds: DAY_S, need: PAGE_NEEDS });
+  return { totaal: page.totalElements, buyers: page.content.map(buyerOf) };
 });
 
 function candidateList(hits: readonly Buyer[]): string {

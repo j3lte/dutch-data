@@ -13,18 +13,44 @@ import { Effect } from "effect";
 import { UpstreamError } from "../errors.ts";
 
 /** How the message of an answer without its rows starts. */
-export const NO_ROWS = "no rows in the answer from";
+export const NO_ROWS = "no rows";
 
-function refusal(what: string, url: string, source: string): Effect.Effect<never, UpstreamError> {
-  return Effect.fail(new UpstreamError({ source, status: 200, message: `${what} ${new URL(url).host}`, url, reason: "refused" }));
+/** The refusal of an answer that lacks `what` ("no count"). */
+export function lacking(what: string, url: string, source: string): UpstreamError {
+  return new UpstreamError({ source, status: 200, message: `${what} in the answer from ${new URL(url).host}`, url, reason: "refused" });
 }
 
 /** `found` as the count the server sent, or a refusal where it is no number (NaN: nothing that reads as one). */
 export function countIn(found: unknown, url: string, source: string): Effect.Effect<number, UpstreamError> {
-  return typeof found === "number" && Number.isFinite(found) ? Effect.succeed(found) : refusal("no count in the answer from", url, source);
+  return typeof found === "number" && Number.isFinite(found) ? Effect.succeed(found) : Effect.fail(lacking("no count", url, source));
 }
 
 /** `found` as the rows the server sent, or a refusal where it is no list. */
 export function rowsIn<T>(found: T[] | null | undefined, url: string, source: string): Effect.Effect<T[], UpstreamError> {
-  return Array.isArray(found) ? Effect.succeed(found) : refusal(NO_ROWS, url, source);
+  return Array.isArray(found) ? Effect.succeed(found) : Effect.fail(lacking(NO_ROWS, url, source));
 }
+
+/** The fields of an answer that hold its rows and its count. */
+export interface Need<R extends PropertyKey, C extends PropertyKey> {
+  rows?: R;
+  count?: C;
+}
+
+type Held<A, R extends keyof A, C extends keyof A> = A & { [K in R]-?: NonNullable<A[K]> } & { [K in C]-?: number };
+
+/** Whether `answer` holds what is needed: the `valid` of a cache that stores an answer before `holding` sees it. */
+export function holds<A extends object>(answer: A | null | undefined, { rows, count }: Need<keyof A, keyof A>): boolean {
+  return (count === undefined || Number.isFinite(answer?.[count])) && (rows === undefined || Array.isArray(answer?.[rows]));
+}
+
+/** `answer` when it holds what is needed, or a refusal (also for `null`). */
+export const holding = Effect.fn("core.holding")(function* <A extends object, R extends keyof A = never, C extends keyof A = never>(
+  answer: A | null | undefined,
+  { rows, count }: Need<R, C>,
+  url: string,
+  source: string,
+): Effect.fn.Return<Held<A, R, C>, UpstreamError> {
+  if (count !== undefined) yield* countIn(answer?.[count], url, source);
+  if (rows !== undefined) yield* rowsIn(answer?.[rows] as unknown[] | undefined, url, source);
+  return answer as Held<A, R, C>;
+});

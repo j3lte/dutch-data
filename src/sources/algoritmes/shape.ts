@@ -109,10 +109,11 @@ interface FacetRow {
   has_children?: boolean | null;
 }
 
+/** Every answer holds all three, also when nothing matches: `results` [], `total_count` 0, and each facet of the register. */
 export interface Answer {
-  results?: Obj[];
-  total_count?: number;
-  filter_data?: Record<string, FacetRow[] | undefined>;
+  results: Obj[];
+  total_count: number;
+  filter_data: Record<string, FacetRow[] | undefined>;
 }
 
 /** What every answer says about itself, next to its rows or counts. */
@@ -145,8 +146,7 @@ export interface Counts extends Meta {
 export const PROBE_ROWS = 10;
 
 function metaOf(a: Answer, body: Body): Meta {
-  const records = a.results ?? [];
-  return { totaal: a.total_count ?? records.length, fuzzy: isFuzzy(body.searchtext, records.slice(0, PROBE_ROWS)) };
+  return { totaal: a.total_count, fuzzy: isFuzzy(body.searchtext, a.results.slice(0, PROBE_ROWS)) };
 }
 
 function groupsOf(rows: readonly FacetRow[]): Group[] {
@@ -158,11 +158,11 @@ function groupsOf(rows: readonly FacetRow[]): Group[] {
 
 /** Every facet of an answer, count 0 left out (a facet lists values the filters exclude). */
 export function countsOf(a: Answer, body: Body): Counts {
-  return { ...metaOf(a, body), facets: Object.fromEntries(Object.entries(a.filter_data ?? {}).map(([k, v]) => [k, groupsOf(v ?? [])])) };
+  return { ...metaOf(a, body), facets: Object.fromEntries(Object.entries(a.filter_data).map(([k, v]) => [k, groupsOf(v ?? [])])) };
 }
 
 export function pageOf(a: Answer, body: Body): Page {
-  return { ...metaOf(a, body), rows: (a.results ?? []).map(summaryRow) };
+  return { ...metaOf(a, body), rows: a.results.map(summaryRow) };
 }
 
 /** The organisation facet as rows for name resolution. */

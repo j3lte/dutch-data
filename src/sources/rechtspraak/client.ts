@@ -9,6 +9,7 @@
  */
 import { Effect, type Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
+import { countIn, rowsIn } from "../../core/http/count.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
 
@@ -98,10 +99,20 @@ export const getXml = Effect.fn("rechtspraak.getXml")(
   Effect.scoped,
 );
 
-/** GET a JSON route of Open Rechtspraak (`path` relative to /api/v1). Uncached: callers cache parsed results. */
-export const getOrsJson = Effect.fn("rechtspraak.getOrsJson")(function* <T>(path: string): Effect.fn.Return<T, RechtspraakError, Upstream> {
+/** One page of a list of Open Rechtspraak, and how many items there are in all. */
+export interface OrsList<T> {
+  count: number;
+  data: T[];
+}
+
+/** GET a list route of Open Rechtspraak (`path` relative to /api/v1). Uncached: callers cache parsed results. */
+export const getOrsList = Effect.fn("rechtspraak.getOrsList")(function* <T>(path: string): Effect.fn.Return<OrsList<T>, RechtspraakError, Upstream> {
   const upstream = yield* Upstream;
-  return yield* upstream.json<T>({ source: SOURCE, url: `${ORS_BASE}/${path}`, throttle: THROTTLE, timeoutMs: TIMEOUT_MS });
+  const url = `${ORS_BASE}/${path}`;
+  const answer = yield* upstream.json<{ count?: number; data?: T[] | null } | null>({ source: SOURCE, url, throttle: THROTTLE, timeoutMs: TIMEOUT_MS });
+  const count = yield* countIn(answer?.count, url, SOURCE);
+  // a search without judges sends []; a judge without rulings was never seen, and a count of 0 needs no list
+  return { count, data: count === 0 ? [] : yield* rowsIn(answer?.data, url, SOURCE) };
 });
 
 export function isNotFound(err: unknown): boolean {
