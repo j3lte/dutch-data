@@ -1,0 +1,619 @@
+/**
+ * The files behind the links of a table (`files.ts` with the store of `downloads.ts`): where they are, who closes
+ * them, and the limits. Every file is in a folder of the test, and every open and close is counted.
+ */
+import { describe, expect, test } from "bun:test";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import * as fsp from "node:fs/promises";
+import { join } from "node:path";
+import { Cause, Effect, Exit, Fiber, Layer, Logger, References, type Context, type Scope } from "effect";
+import { HttpServerRequest, HttpServerResponse } from "effect/http";
+import { TestClock } from "effect/testing";
+import { DOWNLOAD, downloadServer, type DownloadServer } from "../../src/app/http/downloads.ts";
+import { FILES, heldFiles, type FileLimits, type HeldFiles } from "../../src/app/http/files.ts";
+import { withDeadline } from "../../src/core/deadline.ts";
+import { ExportsTable, type Downloadable, type FileWriter } from "../../src/core/downloads.ts";
+import { ToolInputError } from "../../src/core/errors.ts";
+import type { Upstream } from "../../src/core/http/upstream.ts";
+import { ROOMY, testFolder, type Hooks, type TestFolder } from "../support/held-files.ts";
+
+const BASE = "https://mcp.example.org";
+const FILE = { source: "fake", filename: "table.csv", licence: "Bron: Fake, CC BY 4.0" };
+const KB = 1024;
+const MB = 1024 * 1024;
+const BUSY = "The server is busy making other files.";
+const DISK = "This server cannot keep a file now.";
+
+interface World {
+  folder: TestFolder;
+  files: HeldFiles;
+  server: DownloadServer;
+  lines: string[];
+}
+
+interface Options {
+  limits?: Partial<FileLimits>;
+  hooks?: Hooks;
+}
+
+/** The store on a folder of the test, on the TestClock; the scope ends with the run, and then every file is closed. */
+async function run<A>(body: (world: World) => Effect.Effect<A, unknown, Scope.Scope>, o: Options = {}): Promise<A> {
+  const folder = testFolder(o.hooks);
+  const lines: string[] = [];
+  const log = Logger.make(({ logLevel, message, fiber }) => {
+    lines.push(`${logLevel} ${String(message)} ${JSON.stringify(fiber.getRef(References.CurrentLogAnnotations))}`);
+  });
+  const program = Effect.gen(function* () {
+    const files = yield* heldFiles({ dir: folder.dir, limits: o.limits ?? {}, fs: folder.fs });
+    const upstream = { open: () => Effect.die(new Error("a file asks no source")) } as unknown as Context.Service.Shape<typeof Upstream>;
+    return yield* body({ folder, files, server: downloadServer(BASE, upstream, files), lines });
+  });
+  try {
+    const result = await Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(Layer.mergeAll(TestClock.layer(), Logger.layer([log])))));
+    // the end of the scope closed what was left
+    expect(folder.log.closes).toBe(folder.log.opens);
+    expect(folder.allClosed()).toBe(true);
+    return result;
+  } finally {
+    folder.remove();
+  }
+}
+
+/** A promise that the test resolves. */
+function gate(): { open(): void; opened: Promise<void> } {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => (open = resolve));
+  return { open, opened };
+}
+
+/** Real event-loop turns until `done`: a close or a timer is on its way. */
+function settled(done: () => boolean): Effect.Effect<void> {
+  return Effect.promise(async () => {
+    for (let i = 0; i < 2_000 && !done(); i++) await new Promise((r) => setTimeout(r, 0));
+    if (!done()) throw new Error("settled: never happened");
+  });
+}
+
+const turns = (n: number) =>
+  Effect.promise(async () => {
+    for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+  });
+
+function writing(...parts: string[]): FileWriter<never, never> {
+  return (add) => Effect.forEach(parts, add, { discard: true }) as Effect.Effect<void>;
+}
+
+function offer<E = never>(server: DownloadServer, write: FileWriter<E, never>) {
+  return server.downloads.offerFile(FILE, write).pipe(Effect.provideService(ExportsTable, true));
+}
+
+const linkTo = <E = never>(server: DownloadServer, write: FileWriter<E, never>) => Effect.map(offer(server, write), (o) => o.url.slice(BASE.length));
+
+/** A file of `bytes` bytes. */
+const sized = (server: DownloadServer, bytes: number) => linkTo(server, writing("x".repeat(bytes)));
+
+/** A link of #166, to a source that is never asked here. */
+function documentLink(server: DownloadServer) {
+  const d: Downloadable = { request: { source: "fake", url: "https://api.example.org/doc", throttle: { key: "fake", perSecond: 1 } }, filename: "doc.json", licence: "Bron: Fake, CC0" };
+  return Effect.map(server.downloads.offer(d), (o) => (o._tag === "link" ? o.url.slice(BASE.length) : ""));
+}
+
+function serve(server: DownloadServer, path: string, method = "GET", client = "client") {
+  const req = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method }));
+  return Effect.map(server.serve(req, path, client), (r) => HttpServerResponse.toWeb(r));
+}
+
+const read = (res: Response) => Effect.promise(() => res.text().then((body) => body, () => "<cut>"));
+
+/** One download in a scope of its own: closing it lets go of the file. */
+const download = (server: DownloadServer, path: string, client = "client") =>
+  Effect.scoped(Effect.flatMap(serve(server, path, "GET", client), (res) => Effect.map(read(res), (body) => ({ status: res.status, body }))));
+
+const status = (server: DownloadServer, path: string) => Effect.scoped(Effect.map(serve(server, path, "HEAD"), (r) => r.status));
+
+/** What the tool call would answer. */
+function refusal<A>(effect: Effect.Effect<A, unknown>) {
+  return Effect.map(Effect.exit(effect), (exit) => {
+    if (!Exit.isFailure(exit)) throw new Error("expected a failure");
+    const error = Cause.squash(exit.cause);
+    if (!(error instanceof ToolInputError)) throw new Error(Cause.pretty(exit.cause));
+    return [error.message, error.hint];
+  });
+}
+
+const warnings = (lines: string[]) => lines.filter((l) => l.startsWith("Warn"));
+
+describe("the limits", () => {
+  test("are those of the plan", () => {
+    expect(FILES).toEqual({ maxBytes: 12 * MB, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, keepFree: 256 * MB, totalInMemory: 32 * MB });
+  });
+});
+
+describe("a file without a name", () => {
+  test("the folder is empty after the making, and the link still gives the bytes", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const text = `a;b\r\n${"é;1,5\r\n".repeat(30_000)}`;
+        const made = yield* offer(server, writing(text.slice(0, 7), text.slice(7, 100_000), text.slice(100_000)));
+        expect(made.bytes).toBe(Buffer.byteLength(text));
+        expect(made.downloads).toBe(5);
+        expect(folder.left()).toEqual([]);
+        expect(folder.log.modes).toEqual([[0o600, 0o700]]);
+        const res = yield* serve(server, made.url.slice(BASE.length));
+        expect(res.headers.get("content-length")).toBe(String(made.bytes));
+        expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+        expect(res.headers.get("content-disposition")).toBe('attachment; filename="table.csv"');
+        expect(res.headers.get("x-attribution")).toBe(FILE.licence);
+        expect(yield* read(res)).toBe(text);
+      }),
+    ));
+
+  test("HEAD reads nothing", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const path = yield* linkTo(server, writing("abc"));
+        folder.hooks.read = () => Promise.reject(new Error("HEAD read the file"));
+        const res = yield* Effect.scoped(serve(server, path, "HEAD"));
+        expect([res.status, res.headers.get("content-length"), res.body]).toEqual([200, "3", null]);
+      }),
+    ));
+
+  test("fewer bytes than the file has is a failure, never a shorter file", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const path = yield* sized(server, 100 * KB);
+        folder.hooks.read = (real, buffer, offset, length, position) => (position ? Promise.resolve({ bytesRead: 0, buffer }) : real(buffer, offset, length, position));
+        expect((yield* download(server, path)).body).toBe("<cut>");
+      }),
+    ));
+
+  test("a read that gives less than asked goes on from there", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const text = "0123456789".repeat(20_000);
+        const path = yield* linkTo(server, writing(text));
+        folder.hooks.read = (real, buffer, offset, length, position) => real(buffer, offset, Math.min(length, 7_000), position);
+        expect((yield* download(server, path)).body).toBe(text);
+      }),
+    ));
+
+  test.each([
+    ["a file", (path: string, victim: string) => writeFileSync(path, readFileSync(victim))],
+    ["a symlink", (path: string, victim: string) => symlinkSync(victim, path)],
+  ])("%s at its path is refused and not touched", (_name, put) =>
+    run(({ folder, server, lines }) =>
+      Effect.gen(function* () {
+        const victim = join(folder.dir, "victim");
+        writeFileSync(victim, "keep me");
+        let put_at = "";
+        folder.hooks.beforeOpen = (path) => put((put_at = path), victim);
+        expect((yield* refusal(offer(server, writing("overwritten"))))[0]).toBe(DISK);
+        expect(readFileSync(put_at, "utf8")).toBe("keep me");
+        expect(readFileSync(victim, "utf8")).toBe("keep me");
+        expect(folder.log.opens).toBe(0);
+        expect(warnings(lines)).toEqual(['Warn cannot keep a file {"error":"EEXIST"}']);
+      }),
+    ));
+});
+
+describe("closed exactly once", () => {
+  const closed = (folder: TestFolder) => settled(() => folder.log.closes === folder.log.opens);
+
+  test("after the fifth download, and not before", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const path = yield* linkTo(server, writing("abc"));
+        for (let i = 0; i < 4; i++) expect((yield* download(server, path)).body).toBe("abc");
+        yield* turns(5);
+        expect(folder.log.closes).toBe(0);
+        expect((yield* download(server, path)).body).toBe("abc");
+        yield* closed(folder);
+        expect(folder.allClosed()).toBe(true);
+        expect((yield* download(server, path)).status).toBe(404);
+      }),
+    ));
+
+  test("when the link expires, without a request", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        yield* linkTo(server, writing("abc"));
+        yield* TestClock.adjust(DOWNLOAD.ttlMs - 1);
+        yield* turns(5);
+        expect(folder.log.closes).toBe(0);
+        yield* TestClock.adjust(1);
+        yield* closed(folder);
+        expect(folder.allClosed()).toBe(true);
+      }),
+    ));
+
+  test("after a maker that fails or dies", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const failing = yield* Effect.exit(offer(server, (add) => Effect.andThen(add("x".repeat(200 * KB)), Effect.fail("the source failed" as const))));
+        expect(Exit.isFailure(failing) && Cause.squash(failing.cause)).toBe("the source failed");
+        const dying = yield* Effect.exit(offer(server, (add) => Effect.andThen(add("x"), Effect.die(new Error("bug")))));
+        expect(Exit.isFailure(dying) && Cause.hasDies(dying.cause)).toBe(true);
+        expect(folder.log.opens).toBe(2);
+        expect(folder.allClosed()).toBe(true);
+        expect(folder.left()).toEqual([]);
+      }),
+    ));
+
+  test("after an interrupt while the maker waits for its source", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const asked = gate();
+        const fiber = yield* Effect.forkChild(offer(server, () => Effect.andThen(Effect.sync(asked.open), Effect.never)));
+        yield* Effect.promise(() => asked.opened);
+        yield* Fiber.interrupt(fiber);
+        expect(folder.log.opens).toBe(1);
+        expect(folder.allClosed()).toBe(true);
+      }),
+    ));
+
+  test("after an interrupt during a write", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const started = gate();
+        const release = gate();
+        folder.hooks.write = async (real, ...args) => {
+          started.open();
+          await release.opened;
+          return real(...args);
+        };
+        const fiber = yield* Effect.forkChild(offer(server, writing("x".repeat(100 * KB), "y")));
+        yield* Effect.promise(() => started.opened);
+        const interrupted = yield* Effect.forkChild(Fiber.interrupt(fiber));
+        yield* turns(5);
+        // the write is one step: the file is not closed under it
+        expect(folder.log.closes).toBe(0);
+        release.open();
+        yield* Fiber.join(interrupted);
+        expect(folder.allClosed()).toBe(true);
+        expect(folder.log.opens).toBe(1);
+      }),
+    ));
+
+  test("an interrupt between the last write and the entry leaves an entry that the timer closes", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const holder: { fiber?: Fiber.Fiber<unknown, unknown> } = {};
+        folder.hooks.write = async (real, ...args) => {
+          const written = await real(...args);
+          holder.fiber?.interruptUnsafe();
+          return written;
+        };
+        holder.fiber = yield* Effect.forkChild(offer(server, writing("abc")));
+        const exit = yield* Fiber.await(holder.fiber);
+        expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+        expect(folder.log.closes).toBe(0);
+        yield* TestClock.adjust(DOWNLOAD.ttlMs);
+        yield* closed(folder);
+        expect(folder.allClosed()).toBe(true);
+      }),
+    ));
+
+  test("after an interrupt at every turn of the making", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        for (let after = 0; after < 40; after++) {
+          const fiber = yield* Effect.forkChild(offer(server, writing("x".repeat(100 * KB), "y".repeat(100 * KB))));
+          yield* turns(after);
+          yield* Fiber.interrupt(fiber);
+        }
+        yield* TestClock.adjust(DOWNLOAD.ttlMs);
+        yield* closed(folder);
+        expect(folder.allClosed()).toBe(true);
+        expect(folder.left()).toEqual([]);
+      }),
+    ));
+
+  test("after the deadline of the tool", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const asked = gate();
+        const call = offer(server, () => Effect.andThen(Effect.sync(asked.open), Effect.never)).pipe(withDeadline("fake_table", 60));
+        const fiber = yield* Effect.forkChild(Effect.exit(call));
+        yield* Effect.promise(() => asked.opened);
+        yield* TestClock.adjust("60 seconds");
+        expect(Exit.isFailure(yield* Fiber.join(fiber))).toBe(true);
+        yield* closed(folder);
+        expect(folder.allClosed()).toBe(true);
+      }),
+    ));
+
+  test("at the end of the app's scope, also while one is written", async () => {
+    const asked = gate();
+    const folders: TestFolder[] = [];
+    await run(({ folder, server }) =>
+      Effect.gen(function* () {
+        folders.push(folder);
+        yield* linkTo(server, writing("abc"));
+        yield* linkTo(server, writing("def"));
+        yield* Effect.forkDetach(Effect.exit(offer(server, () => Effect.andThen(Effect.sync(asked.open), Effect.never))));
+        yield* Effect.promise(() => asked.opened);
+        expect(folder.log.opens - folder.log.closes).toBe(3);
+      }),
+    );
+    expect(folders[0]?.allClosed()).toBe(true);
+  });
+
+  test("a pull after the time limit gives an error, never bytes of another file", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        // more than one part: the platform may have read the first before the limit
+        const paths = [yield* sized(server, 200 * KB), yield* sized(server, 200 * KB)];
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const res = yield* serve(server, paths[0] ?? "");
+            yield* TestClock.adjust(DOWNLOAD.transferMs);
+            // the file is still held by its link; another file is made meanwhile
+            yield* linkTo(server, writing("other".repeat(100)));
+            expect(yield* read(res)).toBe("<cut>");
+            // and one whose link is gone is closed: a late pull has no file to read
+            const last = yield* serve(server, paths[1] ?? "");
+            yield* TestClock.adjust(DOWNLOAD.ttlMs);
+            expect(yield* read(last)).toBe("<cut>");
+          }),
+        );
+        yield* closed(folder);
+      }),
+    ));
+});
+
+describe("room", () => {
+  test("maxBytes: a file of exactly that size is made, one byte more is refused", () =>
+    run(
+      ({ folder, server }) =>
+        Effect.gen(function* () {
+          expect((yield* offer(server, writing("x".repeat(MB)))).bytes).toBe(MB);
+          expect(yield* refusal(offer(server, writing("x".repeat(MB), "y")))).toEqual(["the file is larger than 1 MB", "Ask for less."]);
+          // bytes, not characters
+          expect((yield* refusal(offer(server, writing("é".repeat(MB / 2 + 1)))))[0]).toBe("the file is larger than 1 MB");
+          // a maker that swallows the refusal gets no link either
+          const swallowing: FileWriter<never, never> = (add) => Effect.ignore(add("x".repeat(MB + 1)));
+          expect((yield* refusal(offer(server, swallowing)))[0]).toBe("the file is larger than 1 MB");
+          yield* settled(() => folder.log.closes === 3);
+        }),
+      { limits: { maxBytes: MB } },
+    ));
+
+  const held = (server: DownloadServer, paths: string[]) => Effect.forEach(paths, (path) => status(server, path));
+
+  test.each([
+    ["totalBytes", { maxBytes: 100, totalBytes: 300 }],
+    ["maxFiles", { maxBytes: 100, maxFiles: 3 }],
+  ])("%s pushes out the oldest file and never a link of #166", (_name, limits) =>
+    run(
+      ({ folder, server }) =>
+        Effect.gen(function* () {
+          const document = yield* documentLink(server);
+          const paths = [yield* sized(server, 100), yield* sized(server, 100), yield* sized(server, 100)];
+          expect(yield* held(server, paths)).toEqual([200, 200, 200]);
+          const fourth = yield* sized(server, 100);
+          expect(yield* held(server, [...paths, fourth, document])).toEqual([404, 200, 200, 200, 200]);
+          yield* settled(() => folder.log.closes === 1);
+        }),
+      { limits },
+    ));
+
+  test("a thousand links of #166 push out a file, which is then closed", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const path = yield* linkTo(server, writing("abc"));
+        for (let i = 0; i < DOWNLOAD.maxCodes; i++) yield* documentLink(server);
+        expect(yield* status(server, path)).toBe(404);
+        yield* settled(() => folder.log.closes === 1);
+      }),
+    ));
+
+  test("an expired file goes when it is asked for", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const path = yield* linkTo(server, writing("abc"));
+        yield* TestClock.setTime(DOWNLOAD.ttlMs);
+        expect(yield* status(server, path)).toBe(404);
+        yield* settled(() => folder.log.closes === 1);
+        expect(folder.allClosed()).toBe(true);
+      }),
+    ));
+
+  test("a file that is being sent is not closed and still counts", () =>
+    run(
+      ({ folder, server }) =>
+        Effect.gen(function* () {
+          const first = yield* linkTo(server, writing("a".repeat(100)));
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const sending = yield* serve(server, first);
+              // its link is pushed out, and then the next one too: the sent file still takes its 100 bytes
+              const second = yield* sized(server, 100);
+              const third = yield* sized(server, 100);
+              expect(yield* held(server, [first, second, third])).toEqual([404, 404, 200]);
+              yield* settled(() => folder.log.closes === 1);
+              expect(folder.log.perHandle[0]).toBe(0);
+              expect(yield* read(sending)).toBe("a".repeat(100));
+            }),
+          );
+          yield* settled(() => folder.log.perHandle[0] === 1);
+        }),
+      { limits: { maxBytes: 100, totalBytes: 250 } },
+    ));
+
+  test("nothing left to drop is the busy error, not a loop", () =>
+    run(
+      ({ server }) =>
+        Effect.gen(function* () {
+          const path = yield* sized(server, 100);
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* serve(server, path);
+              expect(yield* refusal(offer(server, writing("x")))).toEqual([BUSY, "Try again in a minute, or ask for less."]);
+            }),
+          );
+          expect((yield* offer(server, writing("x"))).bytes).toBe(1);
+        }),
+      { limits: { maxBytes: 100, totalBytes: 150 } },
+    ));
+});
+
+describe("the disk", () => {
+  function failure(code: string): Promise<never> {
+    return Promise.reject(Object.assign(new Error(`${code}: /secret/path`), { code }));
+  }
+
+  /** Fails once, then as the real one: what was made is removed. */
+  function once<A extends unknown[], R>(code: string, then: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+    let failed = false;
+    return (...args) => {
+      if (failed) return then(...args);
+      failed = true;
+      return failure(code);
+    };
+  }
+
+  const broken: [string, string, (folder: TestFolder) => void][] = [
+    ["mkdtemp", "EROFS", (f) => (f.hooks.mkdtemp = () => failure("EROFS"))],
+    ["open", "EACCES", (f) => {
+      f.hooks.beforeOpen = () => {
+        throw Object.assign(new Error("EACCES: /secret/path"), { code: "EACCES" });
+      };
+    }],
+    ["unlink", "EPERM", (f) => (f.hooks.unlink = once("EPERM", (p: string) => fsp.unlink(p)))],
+    ["rmdir", "EBUSY", (f) => (f.hooks.rmdir = once("EBUSY", (p: string) => fsp.rmdir(p)))],
+    ["statfs", "EIO", (f) => (f.hooks.statfs = () => failure("EIO"))],
+    ["a write half-way", "ENOSPC", (f) => {
+      let writes = 0;
+      f.hooks.write = (real, ...args) => (writes++ === 0 ? real(...args) : failure("ENOSPC"));
+    }],
+    ["a write that takes nothing", "ENOSPC", (f) => (f.hooks.write = (_real, buffer) => Promise.resolve({ bytesWritten: 0, buffer }))],
+  ];
+
+  test.each(broken)("%s fails: one clear error, one warning without a path, nothing left", (_name, code, breakIt) =>
+    run(({ folder, server, lines }) =>
+      Effect.gen(function* () {
+        const before = yield* linkTo(server, writing("abc"));
+        const document = yield* documentLink(server);
+        breakIt(folder);
+        const answer = yield* refusal(offer(server, writing("x".repeat(100 * KB), "y".repeat(100 * KB))));
+        expect(answer).toEqual([DISK, "Ask for less, so that the answer fits without a file, or try again later."]);
+        expect(warnings(lines)).toEqual([`Warn cannot keep a file {"error":"${code}"}`]);
+        expect(folder.left()).toEqual([]);
+        expect(folder.log.opens - folder.log.closes).toBe(1);
+        // the file made before and the links go on
+        expect((yield* download(server, before)).body).toBe("abc");
+        expect(yield* status(server, document)).toBe(200);
+      }),
+    ));
+
+  test("a write that takes fewer bytes than asked is repeated until all are written", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        folder.hooks.write = (real, buffer, offset, length, position) => real(buffer, offset, Math.min(length, 1_000), position);
+        const text = "0123456789".repeat(15_000);
+        const path = yield* linkTo(server, writing(text, "end"));
+        expect((yield* download(server, path)).body).toBe(`${text}end`);
+      }),
+    ));
+
+  /** A disk with `free` bytes left, of `type`. */
+  const disk = (free: number, type = ROOMY.type) => () => Promise.resolve({ type, bsize: 1, blocks: 1_000_000_000, bavail: free });
+
+  test("less than keepFree left after a file of maxBytes is a full disk, asked before every file", () =>
+    run(
+      ({ folder, server, lines }) =>
+        Effect.gen(function* () {
+          folder.hooks.statfs = disk(1_100);
+          expect((yield* offer(server, writing("a"))).bytes).toBe(1);
+          folder.hooks.statfs = disk(1_099);
+          expect((yield* refusal(offer(server, writing("a"))))[0]).toBe(DISK);
+          expect(warnings(lines)).toEqual(['Warn cannot keep a file {"error":"ENOSPC"}']);
+          expect(folder.log.opens).toBe(1);
+        }),
+      { limits: { maxBytes: 100, keepFree: 1_000 } },
+    ));
+
+  test("a file system that reports no blocks is unknown and passes", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        folder.hooks.statfs = () => Promise.resolve({ type: 0, bsize: 0, blocks: 0, bavail: 0 });
+        expect((yield* offer(server, writing("a"))).bytes).toBe(1);
+      }),
+    ));
+
+  test.each([
+    ["tmpfs", 0x01021994],
+    ["ramfs", 0x858458f6],
+    ["ramfs as a signed number", 0x858458f6 | 0],
+  ])("%s holds less: totalInMemory in place of totalBytes", (_name, type) =>
+    run(
+      ({ folder, server }) =>
+        Effect.gen(function* () {
+          folder.hooks.statfs = disk(1_000_000, type);
+          const first = yield* sized(server, 100);
+          const second = yield* sized(server, 100);
+          expect([yield* status(server, first), yield* status(server, second)]).toEqual([200, 200]);
+          const third = yield* sized(server, 100);
+          expect([yield* status(server, first), yield* status(server, third)]).toEqual([404, 200]);
+          // transfers that hold all of it leave nothing to drop
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* serve(server, second);
+              yield* serve(server, third);
+              expect((yield* refusal(offer(server, writing("x"))))[0]).toBe(BUSY);
+            }),
+          );
+        }),
+      { limits: { maxBytes: 100, keepFree: 0, totalInMemory: 250 } },
+    ));
+});
+
+describe("one at a time", () => {
+  test("three wait and the fourth is refused; an interrupted waiter or maker gives back its place", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const gates = Array.from({ length: 8 }, () => ({ asked: gate(), release: gate() }));
+        const call = (i: number) =>
+          Effect.forkChild(
+            offer(server, (add) =>
+              Effect.gen(function* () {
+                gates[i]?.asked.open();
+                yield* Effect.promise(() => gates[i]?.release.opened ?? Promise.resolve());
+                yield* add(String(i));
+              }),
+            ),
+            { startImmediately: true },
+          );
+        const making = yield* call(0);
+        const waiting = [yield* call(1), yield* call(2), yield* call(3)];
+        yield* Effect.promise(() => gates[0]?.asked.opened ?? Promise.resolve());
+        yield* turns(5);
+        expect(folder.log.opens).toBe(1);
+        expect(yield* refusal(offer(server, writing("x")))).toEqual([BUSY, "Try again in a minute, or ask for less."]);
+        // a waiter leaves: its place is free for another
+        yield* Fiber.interrupt(waiting[0] as Fiber.Fiber<unknown, unknown>);
+        const late = yield* call(4);
+        expect((yield* refusal(offer(server, writing("x"))))[0]).toBe(BUSY);
+        // the maker leaves: the next one has its turn
+        yield* Fiber.interrupt(making);
+        yield* Effect.promise(() => gates[2]?.asked.opened ?? Promise.resolve());
+        for (const gate of gates) gate.release.open();
+        for (const fiber of [waiting[1], waiting[2], late]) yield* Fiber.join(fiber as Fiber.Fiber<unknown, unknown>);
+        expect(folder.log.opens).toBe(4);
+        for (let i = 0; i < 4; i++) yield* offer(server, writing("x"));
+      }),
+    ));
+});
+
+describe("no server for files", () => {
+  test("offerFile dies in a tool without exportsTable, and nothing is made", () =>
+    run(({ folder, server }) =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(server.downloads.offerFile(FILE, writing("abc")));
+        expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain("offerFile in a tool without exportsTable");
+        expect(folder.log.opens).toBe(0);
+        expect(folder.left()).toEqual([]);
+        expect(server.downloads.mode).toBe("link");
+      }),
+    ));
+});

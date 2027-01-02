@@ -26,6 +26,7 @@ import { VERSION } from "../../version.ts";
 import { instructions, PROTOCOLS, toolRegistrations } from "../mcp/toolkit.ts";
 import { sources } from "../registry.ts";
 import { downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "./downloads.ts";
+import { heldFiles, type HeldFilesOptions } from "./files.ts";
 import {
   AUTH_FAILURES_PER_MIN,
   authorized,
@@ -279,11 +280,16 @@ function routes(config: Config, list: readonly Source[], downloads: DownloadServ
   return Layer.mergeAll(health, middleware).pipe(Layer.provide(mcp));
 }
 
-export function httpApp(config: Config, list: readonly Source[] = sources): Layer.Layer<never, never, HttpRouter.HttpRouter | ToolServices> {
+/** With PUBLIC_URL: the download links, and the files behind them, which live as long as the app. */
+const linksOf = Effect.fn("app.links")(function* (publicUrl: string, files: HeldFilesOptions) {
+  return downloadServer(publicBase(publicUrl), yield* Upstream, yield* heldFiles(files));
+});
+
+/** `files`: where and how the tables are kept, for tests. */
+export function httpApp(config: Config, list: readonly Source[] = sources, files: HeldFilesOptions = {}): Layer.Layer<never, never, HttpRouter.HttpRouter | ToolServices> {
   const { publicUrl } = config;
-  return Layer.unwrap(
-    Effect.map(Upstream, (upstream) => routes(config, list, publicUrl === undefined ? undefined : downloadServer(publicBase(publicUrl), upstream))),
-  );
+  if (publicUrl === undefined) return routes(config, list, undefined);
+  return Layer.unwrap(Effect.map(linksOf(publicUrl, files), (downloads) => routes(config, list, downloads)));
 }
 
 /** `AUTH_TOKEN` and `PUBLIC_URL` checks for `serve`. Never puts the token or a secret path in a message. */
