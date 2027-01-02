@@ -11,6 +11,7 @@ import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { getPage, parse, type ODataSpec } from "../../core/http/odata.ts";
+import { rowsIn } from "../../core/http/count.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { atMost } from "../../core/value-limit.ts";
@@ -161,7 +162,9 @@ export function derdenCached<T>(u: string, ttl: number): Effect.Effect<T[], Poli
   return Effect.map(page, (p) => p.value);
 }
 
-export interface PapiOptions {
+export interface PapiOptions<T = unknown> {
+  /** The list a 200 must hold: nothing found is a 204, so an answer without it is a refusal. */
+  rows?: keyof T;
   /** Cache for this many seconds; 0 or unset = uncached. */
   ttl?: number;
   /** 400/404 → null (a case id of the other kind). */
@@ -170,7 +173,7 @@ export interface PapiOptions {
   staleSeconds?: number;
 }
 
-const papiGet = Effect.fn("politie.papiGet")(function* <T>(u: string, path: string, missingOk: boolean): Effect.fn.Return<T | null, PolitieError, Upstream> {
+const papiGet = Effect.fn("politie.papiGet")(function* <T>(u: string, path: string, { missingOk, rows }: PapiOptions<T>): Effect.fn.Return<T | null, PolitieError, Upstream> {
   const up = yield* Upstream;
   const { status, body } = yield* up.reply({ source: SOURCE, url: u, headers: HEADERS, timeoutMs: 30_000, allowStatus: [400, 404] });
   if (status === 400 || status === 404) {
@@ -179,16 +182,18 @@ const papiGet = Effect.fn("politie.papiGet")(function* <T>(u: string, path: stri
   }
   // a 204 has no body
   if (!body.trim()) return null;
-  return yield* parse<T>(body, u, SOURCE, status);
+  const answer = yield* parse<T | null>(body, u, SOURCE, status);
+  if (rows !== undefined) yield* rowsIn(answer?.[rows] as unknown[] | undefined, u, SOURCE);
+  return answer;
 });
 
 /**
  * GET api.politie.nl. 204 No Content (nothing found, e.g. no urgent message) → null. `missingOk`: 400/404 → null too
  * (a case id of the other kind). Other 400s are the API's paging rules: maxnumberofitems ≤ 25, offset a multiple of it.
  */
-export const papi = Effect.fn("politie.papi")(function* <T>(path: string, p: Params = {}, o: PapiOptions = {}): Effect.fn.Return<T | null, PolitieError, Upstream | Cache> {
+export const papi = Effect.fn("politie.papi")(function* <T>(path: string, p: Params = {}, o: PapiOptions<T> = {}): Effect.fn.Return<T | null, PolitieError, Upstream | Cache> {
   const u = url(`${PAPI}/${path}`, p, false);
-  const get = papiGet<T>(u, path, !!o.missingOk);
+  const get = papiGet<T>(u, path, o);
   if (!o.ttl) return yield* get;
   const cache = yield* Cache;
   const route = { source: SOURCE, key: `papi:${u}`, ttlSeconds: o.ttl, ...(o.staleSeconds === undefined ? {} : { staleSeconds: o.staleSeconds }) };

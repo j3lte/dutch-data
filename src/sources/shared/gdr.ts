@@ -6,7 +6,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
-import { countIn } from "../../core/http/count.ts";
+import { countIn, rowsIn } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { num } from "../../lib/numbers.ts";
 
@@ -76,8 +76,8 @@ export function gdrForm(q: GdrQuery): string {
   return new URLSearchParams(p).toString();
 }
 
-function features(raw: RawAnswer): GdrFeature[] {
-  return (raw.features ?? []).map((f) => ({ attributes: f.attributes ?? {}, lat: num(f.geometry?.y), lon: num(f.geometry?.x) }));
+function projected(features: NonNullable<RawAnswer["features"]>): GdrFeature[] {
+  return features.map((f) => ({ attributes: f.attributes ?? {}, lat: num(f.geometry?.y), lon: num(f.geometry?.x) }));
 }
 
 /** What a caller reads in the answer to `form`, stored as `kind`. */
@@ -134,7 +134,7 @@ const ask = Effect.fn("shared.gdr.ask")(function* <T>(
 export function gdrQuery(c: GdrCaller, q: GdrQuery, cache: Kept): Effect.Effect<GdrResult, Failure, Upstream | Cache> {
   // `gdr2:` because the stored value is the projected GdrResult; `gdr:` rows (up to 30 days old) hold the raw ArcGIS
   // body and must never be read as one
-  const read = (raw: RawAnswer) => Effect.succeed({ features: features(raw), more: raw.exceededTransferLimit === true });
+  const read = (raw: RawAnswer, url: string) => Effect.map(rowsIn(raw.features, url, c.source), (rows) => ({ features: projected(rows), more: raw.exceededTransferLimit === true }));
   return ask(c, q, { kind: "gdr2", form: gdrForm(q), read }, cache);
 }
 

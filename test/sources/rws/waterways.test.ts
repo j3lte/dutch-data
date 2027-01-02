@@ -32,7 +32,7 @@ const LISTS: Record<string, unknown[]> = {
 };
 
 const route: Route = (u) => {
-  if (u.hostname === "api.pdok.nl") return json({ response: { docs: [{ type: "woonplaats", weergavenaam: "Rotterdam", centroide_ll: "POINT(4.48 51.92)" }] } });
+  if (u.hostname === "api.pdok.nl") return json({ response: { numFound: 1, docs: [{ type: "woonplaats", weergavenaam: "Rotterdam", centroide_ll: "POINT(4.48 51.92)" }] } });
   if (!u.href.startsWith(FIS)) return undefined;
   if (u.pathname.endsWith("/geogeneration")) return json({ GeoGeneration: 1 });
   const type = u.pathname.split("/").pop() ?? "";

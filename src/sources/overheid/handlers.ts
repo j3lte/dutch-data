@@ -10,7 +10,7 @@ import type { RequestSpec, Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { accessOf, notCsv, wmsLinks, type CkanPackage } from "./access.ts";
 import { BRON_BY_ID, BRONNEN } from "./bronnen.ts";
-import { ckan, MAX_ROWS, search, SITE, toHit, type Filters, type Hit, type PackageSearch } from "./catalog.ts";
+import { ckan, MAX_ROWS, packageSearch, search, SITE, toHit, type Filters, type Hit, type PackageSearch } from "./catalog.ts";
 import { accessNote, indexFor, listsPdok, searchWithPdok, type Listed } from "./pdok-answer.ts";
 import type { PdokIndex } from "./pdok-index.ts";
 import { pdokByTitle } from "./pdok-match.ts";
@@ -211,12 +211,12 @@ function sourcesView(i: { query?: string }, config: Config): unknown {
 const OVERVIEW_FIELDS = ["organization", "res_format", "license_id", "access_rights", "high_value", "basis_register", "dataset_status", "frequency"];
 
 export function catalogOverview(): Out {
-  return Effect.map(ckan<PackageSearch>("package_search", { rows: 0, "facet.field": JSON.stringify(OVERVIEW_FIELDS), "facet.limit": -1 }, DAY), overviewView);
+  return Effect.map(packageSearch({ rows: 0, "facet.field": JSON.stringify(OVERVIEW_FIELDS), "facet.limit": -1 }, DAY), overviewView);
 }
 
 function overviewView(r: PackageSearch): unknown {
   function f(k: string, lab: (x: string) => string = (x) => x): Record<string, number> {
-    const items = [...(r.search_facets?.[k]?.items ?? [])].sort((a, b) => b.count - a.count);
+    const items = [...(r.search_facets[k]?.items ?? [])].sort((a, b) => b.count - a.count);
     const out = new Map<string, number>();
     for (const it of items) {
       const name = lab(it.name);

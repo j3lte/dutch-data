@@ -6,6 +6,7 @@
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
+import { countIn } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { likeEscape, sqlString } from "../../lib/sql.ts";
@@ -65,14 +66,19 @@ function trusted(url: string): boolean {
   return new URL(url).hostname === RDW_HOST;
 }
 
+/** `count(*)` of the one row that holds it: a count of nothing is "0". */
+function countOf(url: string, rows: readonly Row[]): Effect.Effect<number, UpstreamError> {
+  return countIn(Number(rows[0]?.aantal ?? Number.NaN), url, SOURCE);
+}
+
 /** An aggregate without group: its one row. A sum over nothing comes back without the column. */
-function aggregateResult(url: string, rows: readonly Row[], s: Spec, name: string): Result {
-  const { aantal, ...row } = rows[0] ?? {};
-  return { request: url, ...(s.count ? { totaal: Number(aantal ?? 0) } : {}), rijen: [{ [name]: row[name] ?? null }] };
+function aggregateResult(url: string, rows: readonly Row[], s: Spec, name: string): Effect.Effect<Result, UpstreamError> {
+  const rijen = [{ [name]: rows[0]?.[name] ?? null }];
+  return s.count ? Effect.map(countOf(url, rows), (totaal) => ({ request: url, totaal, rijen })) : Effect.succeed({ request: url, rijen });
 }
 
 /** Rows with aggregate columns as numbers; a count without group is one number. */
-function socrataResult(url: string, rows: Row[], s: Spec): Result {
+function socrataResult(url: string, rows: Row[], s: Spec): Effect.Effect<Result, UpstreamError> {
   const name = aggName(s.agg ?? { fn: "count" });
   // only aggregate columns become numbers (text columns like "208" stay text)
   for (const r of rows) {
@@ -80,14 +86,10 @@ function socrataResult(url: string, rows: Row[], s: Spec): Result {
     if (v !== undefined && isNum(String(v))) r[name] = Number(v);
   }
   if (aggregateOnly(s)) return aggregateResult(url, rows, s, name);
-  if (s.count && !s.group) {
-    const first = rows[0];
-    const v = first ? Object.values(first)[0] : 0;
-    return { request: url, totaal: Number(v ?? 0), rijen: [] };
-  }
+  if (s.count && !s.group) return Effect.map(countOf(url, rows), (totaal) => ({ request: url, totaal, rijen: [] }));
   // Socrata cuts the groups itself: a full page is all we can tell
   const full = Boolean(s.group) && rows.length >= s.limit;
-  return { request: url, rijen: rows, ...notesOf(full ? ["limit bereikt: mogelijk meer groepen (offset)"] : []) };
+  return Effect.succeed({ request: url, rijen: rows, ...notesOf(full ? ["limit bereikt: mogelijk meer groepen (offset)"] : []) });
 }
 
 export const socrata = Effect.fn("overheid.socrata")(function* (endpoint: string, s: Spec): Effect.fn.Return<Result, ToolFailure, Upstream> {
@@ -95,7 +97,7 @@ export const socrata = Effect.fn("overheid.socrata")(function* (endpoint: string
   const rows = yield* getJson<unknown>(url, { trusted: trusted(url), timeoutMs: SOCRATA_TIMEOUT_MS, retries: 1 });
   if (!Array.isArray(rows))
     return yield* new UpstreamError({ source: SOURCE, status: 200, message: "Socrata answered with something other than a row list", url, reason: "refused" });
-  return socrataResult(url, rows as Row[], s);
+  return yield* socrataResult(url, rows as Row[], s);
 });
 
 interface SocrataView {

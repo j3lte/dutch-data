@@ -46,7 +46,7 @@ function dimValue(row: Row, d: Dim): unknown {
 function group(row: Row, dims: readonly Dim[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const d of dims) out[d.key] = dimValue(row, d);
-  out.aantal = toNum(row.aantal) ?? 0;
+  out.aantal = toNum(row.aantal);
   return out;
 }
 
@@ -98,6 +98,6 @@ export function fleetResult(q: FleetQuery, rows: readonly Row[], top: number): F
 export const fleetCount = Effect.fn("rdw.fleet")(function* (input: FleetInput): Effect.fn.Return<FleetResult, ToolInputError | UpstreamError | SourceUnavailable, Upstream | AppConfig> {
   const q = yield* fromPure(() => buildFleetQuery(input));
   const url = soqlUrl(q.dataset, q.params);
-  const rows = yield* soql(q.dataset, q.params, { timeoutMs: TIMEOUT_MS, retries: RETRIES, cache: { key: cacheKey("fleet", url), ttlSeconds: DAY_SECONDS } });
+  const rows = yield* soql(q.dataset, q.params, { counted: "aantal", timeoutMs: TIMEOUT_MS, retries: RETRIES, cache: { key: cacheKey("fleet", url), ttlSeconds: DAY_SECONDS } });
   return fleetResult(q, rows, input.top);
 });

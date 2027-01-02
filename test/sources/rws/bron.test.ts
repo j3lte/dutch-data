@@ -85,7 +85,7 @@ describe("WFS calls", () => {
     expect(u.searchParams.get("outputFormat")).toBe("application/json");
   });
   test("officialGemeente: PDOK's gemeentenaam for a common name", async () => {
-    const name = await runDriven(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { docs: [{ gemeentenaam: "'s-Gravenhage" }, { gemeentenaam: "De Bilt" }] } }) : undefined) });
+    const name = await runDriven(officialGemeente("Den Haag"), { route: (u) => (u.hostname === "api.pdok.nl" ? json({ response: { numFound: 1, docs: [{ gemeentenaam: "'s-Gravenhage" }, { gemeentenaam: "De Bilt" }] } }) : undefined) });
     expect(name).toBe("'s-Gravenhage");
     expect(new URL(world().calls[0]?.url ?? "").searchParams.get("fq")).toBe("type:gemeente");
   });

@@ -6,6 +6,7 @@
 import { Effect, Option } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { holding, holds } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { Memo } from "../../core/memo.ts";
 import { bboxOf, parseWkt, wktPoint, type Geometry } from "../../lib/geo.ts";
@@ -106,13 +107,18 @@ export interface DocsPage<D> {
   numFound: number;
 }
 
+/** What the Locatieserver sends; a search without hits has 0 and an empty list. */
+type Answer<D> = { response?: { docs?: D[]; numFound?: number } } | null;
+const DOCS = { rows: "docs" } as const;
+const COUNTED_DOCS = { ...DOCS, count: "numFound" } as const;
+
 /** One cached Locatieserver request. */
 function getPage<D>(c: PdokCaller, url: string): Pdok<DocsPage<D>> {
   return Effect.flatMap(Upstream, (up) =>
-    Effect.map(up.json<{ response?: { docs?: D[]; numFound?: number } }>({ source: c.source, url, breakerKey: c.breakerKey, cache: { key: `pdok:${url}`, ttlSeconds: LOC_TTL } }), (j) => {
-      const docs = j.response?.docs ?? [];
-      return { url, docs, numFound: j.response?.numFound ?? docs.length };
-    }),
+    up.json<Answer<D>>({ source: c.source, url, breakerKey: c.breakerKey, cache: { key: `pdok:${url}`, ttlSeconds: LOC_TTL, valid: (j) => holds(j?.response, COUNTED_DOCS) } }).pipe(
+      Effect.flatMap((j) => holding(j?.response, COUNTED_DOCS, url, c.source)),
+      Effect.map(({ docs, numFound }) => ({ url, docs, numFound })),
+    ),
   );
 }
 
@@ -881,8 +887,8 @@ const TYPE_WORD = /^(provincie|gemeente|wijk)\s+/i;
 const askArea = Effect.fn("shared.pdok.askArea")(function* (c: PdokCaller, q: string, fq: string | undefined, rows: number): PdokFn<AreaDoc[]> {
   const u = `${LOC}${qs({ q, fq, fl: AREA_FL, rows })}`;
   const up = yield* Upstream;
-  const j = yield* up.json<{ response?: { docs?: AreaDoc[] } }>({ source: c.source, url: u, breakerKey: c.breakerKey, cache: { key: `pdok-area:${u}`, ttlSeconds: LOC_TTL } });
-  return j.response?.docs ?? [];
+  const j = yield* up.json<Answer<AreaDoc>>({ source: c.source, url: u, breakerKey: c.breakerKey, cache: { key: `pdok-area:${u}`, ttlSeconds: LOC_TTL, valid: (v) => holds(v?.response, DOCS) } });
+  return (yield* holding(j?.response, DOCS, u, c.source)).docs;
 });
 
 /** The display name without its type word and its ", gemeente, provincie" tail, folded: "Gemeente Súdwest-Fryslân" → "sudwest-fryslan". */

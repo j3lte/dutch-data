@@ -290,7 +290,7 @@ function hitsXml(n: number): Response {
 /** BRON fake: hits by a function of the request, PDOK gemeentenaam Den Haag → 's-Gravenhage. */
 function bron(hits: (p: URLSearchParams) => number, features: unknown[] = []): Route {
   return (u) => {
-    if (u.hostname === "api.pdok.nl") return json({ response: { docs: [{ gemeentenaam: u.searchParams.get("q") === "Den Haag" ? "'s-Gravenhage" : u.searchParams.get("q") }] } });
+    if (u.hostname === "api.pdok.nl") return json({ response: { numFound: 1, docs: [{ gemeentenaam: u.searchParams.get("q") === "Den Haag" ? "'s-Gravenhage" : u.searchParams.get("q") }] } });
     if (!u.pathname.endsWith("/verkeersongevallen_nederland/ows")) return undefined;
     if (u.searchParams.get("resultType") === "hits") return hitsXml(hits(u.searchParams));
     return json({ type: "FeatureCollection", features });
@@ -399,9 +399,15 @@ describe("rws_accidents", () => {
 });
 
 describe("catalog", () => {
-  test("a catalog answer without locations is an upstream error, not cached, not memoised", async () => {
+  const lists = CATALOG as Record<string, unknown>;
+  test.each<[string, Record<string, unknown>]>([
+    ["any list", { Succesvol: false }],
+    ["locations", { ...lists, LocatieLijst: [] }],
+    ["what is measured", { ...lists, AquoMetadataLijst: undefined }],
+    ["what is measured where", { ...lists, AquoMetadataLocatieLijst: undefined }],
+  ])("a catalog answer without %s is an upstream error, not cached, not memoised", async (_name, damaged) => {
     let n = 0;
-    const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(++n === 1 ? { Succesvol: false } : CATALOG) : undefined);
+    const route: Route = (u) => (u.pathname.endsWith("/OphalenCatalogus") ? json(++n === 1 ? damaged : CATALOG) : undefined);
     const [first, second] = await runDriven(Effect.all([Effect.flip(callE("rws_locations", { query: "vlissingen" })), callE("rws_locations", { query: "vlissingen" })]), { route });
     expect(first).toBeInstanceOf(UpstreamError);
     expect((second as { locaties: unknown[] }).locaties.length).toBeGreaterThan(0);

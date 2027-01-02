@@ -72,7 +72,7 @@ describe("response splitting", () => {
   const xml = "<sru:numberOfRecords>42</sru:numberOfRecords><sru:record>a</sru:record><sru:record>b</sru:record>";
   test("numberOfRecords and splitRecords", () => {
     expect(numberOfRecords(xml)).toBe(42);
-    expect(numberOfRecords("<x/>")).toBe(0);
+    expect(numberOfRecords("<x/>")).toBeNaN();
     expect(splitRecords(xml)).toEqual(["a</sru:record>", "b</sru:record>"]);
     expect(splitRecords("<x/>")).toEqual([]);
   });

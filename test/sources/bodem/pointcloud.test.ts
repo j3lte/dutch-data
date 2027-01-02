@@ -55,7 +55,7 @@ describe("bodem_pointcloud", () => {
   });
 
   test("an address, and a postcode with the note that it covers more", async () => {
-    const found = { response: { docs: [{ type: "adres", weergavenaam: "Domplein 29, 3512JE Utrecht", centroide_ll: "POINT(5.12141 52.09073)", id: "adr-1", score: 12 }] } };
+    const found = { response: { numFound: 1, docs: [{ type: "adres", weergavenaam: "Domplein 29, 3512JE Utrecht", centroide_ll: "POINT(5.12141 52.09073)", id: "adr-1", score: 12 }] } };
     const files = server({ "AHN4_KM/01_LAZ/AHN4_C_136000_455000.COPC.LAZ": 1_000_000 });
     const route: Route = (u, c) => (u.pathname.includes("locatieserver") ? json(found) : files(u, c));
     const r = await runTest(ask("Domplein 29, Utrecht"), { route, clock: "test" });

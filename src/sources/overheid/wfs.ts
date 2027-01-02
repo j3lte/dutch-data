@@ -5,6 +5,7 @@
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, type ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { holding } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { closest } from "../../lib/closest.ts";
@@ -15,7 +16,7 @@ import { getFeatureParams, type FeatureCollection } from "../../lib/wfs.ts";
 import { escapeXml } from "../../lib/xml.ts";
 import type { WfsNames } from "./access.ts";
 import { featureRow, finish, MAX_SCAN, type Fetched } from "./features.ts";
-import { cachedFor, DAY, getJson, getText, type OverheidHttpError } from "./http.ts";
+import { cachedFor, DAY, getJson, getText, type OverheidHttpError, SOURCE } from "./http.ts";
 import { groupBy, needsScan, notesOf, type Cond, type Result, type Row, type Spec } from "./spec.ts";
 
 // a FeatureType's open tag, or a Name with its text: neither may run on into the next tag, so no class matches a `<`.
@@ -136,9 +137,11 @@ const capabilities = Effect.fn("overheid.wfsCapabilities")(function* (base: stri
   return { types: [...new Set(types)], format };
 });
 
-/** A GetFeature answer in GeoJSON. */
-function getFeatures<T>(url: string): Effect.Effect<T, OverheidHttpError, Upstream> {
-  return getJson<T>(url, { timeoutMs: TIMEOUT_MS });
+type Page = FeatureCollection<Row> & { features: Row[] };
+
+/** A GetFeature answer in GeoJSON; one without features has an empty list. */
+function getFeatures(url: string): Effect.Effect<Page, OverheidHttpError, Upstream> {
+  return Effect.flatMap(getJson<FeatureCollection<Row>>(url, { timeoutMs: TIMEOUT_MS }), (j) => holding(j, { rows: "features" }, url, SOURCE));
 }
 
 function byLocalName(types: readonly string[]): Map<string, string[]> {
@@ -287,7 +290,7 @@ const wfsCount = Effect.fn("overheid.wfsCount")(function* (q: WfsQuery): Effect.
     const { host } = new URL(u);
     const report = serviceException(t);
     const message = report === undefined ? `no WFS feature collection from ${host}` : `${host}: ${report}`;
-    return yield* new UpstreamError({ source: "overheid", status: 200, reason: "refused", message, url: u });
+    return yield* new UpstreamError({ source: SOURCE, status: 200, reason: "refused", message, url: u });
   }
   return { request: u, ...(n !== undefined ? { totaal: Number(n) } : {}), rijen: [], laag: q.type, ...notesOf(q.notes) };
 });
@@ -316,8 +319,6 @@ function pageUrl(q: WfsQuery, s: Spec, page: number, start: number | undefined, 
 /** Pages fetched at once after the first. */
 const PAGE_CONCURRENCY = 3;
 
-type Page = FeatureCollection<Row>;
-
 /** A feature without a usable id. */
 function noId(f: Row): boolean {
   return f.id === undefined || f.id === null || f.id === "";
@@ -334,7 +335,7 @@ function repeats(seen: Set<unknown>, got: readonly Row[]): boolean {
 /** Feed one page into the state; true when the scan ends there: the page was short, or held nothing new. */
 function take(st: Paged, j: Page, page: number): boolean {
   st.matched ??= total(j);
-  const got = j.features ?? [];
+  const got = j.features;
   if (repeats(st.seen, got)) {
     st.repeated = true;
     return true;
@@ -371,12 +372,12 @@ function rejectedProperties(err: unknown): boolean {
 const firstPage = Effect.fn("overheid.firstPage")(function* (q: WfsQuery, s: Spec, page: number, from: number): Effect.fn.Return<{ j: Page; url: string; lean: boolean }, ToolFailure, Upstream> {
   const ask = (lean: boolean, start: number | undefined) => {
     const url = pageUrl(q, s, page, start, lean);
-    return Effect.map(getFeatures<Page>(url), (j) => ({ j, url, lean }));
+    return Effect.map(getFeatures(url), (j) => ({ j, url, lean }));
   };
   const fetch = (lean: boolean) => ask(lean, from).pipe(Effect.catchIf((e) => from === 0 && e instanceof UpstreamError && e.status === 400, () => ask(lean, undefined)));
   if (neededProperties(s) === undefined) return yield* fetch(false);
   const head = yield* fetch(true).pipe(Effect.catchIf(rejectedProperties, () => fetch(false)));
-  const got = head.j.features ?? [];
+  const got = head.j.features;
   // more pages to come and no ids: only whole features tell a repeated page from the next one
   const more = got.length >= page || (total(head.j) ?? 0) > from + got.length;
   return head.lean && more && got.some(noId) ? yield* fetch(false) : head;
@@ -391,7 +392,7 @@ const MAX_PAGES = 100;
  * answer is cut, with a note).
  */
 function pageSize(j: Page, page: number, from: number, want: number): number {
-  const got = j.features?.length ?? 0;
+  const got = j.features.length;
   const known = total(j);
   // a server that ignores count gives more than asked: step by what it gives, or pages overlap
   if (got > page) return got;
@@ -428,7 +429,7 @@ const fetchFeatures = Effect.fn("overheid.fetchFeatures")(function* (q: WfsQuery
   const st = { first: head.url, feats: [] as Row[], matched: undefined, complete: false, repeated: false, seen: new Set(), lean: head.lean } as Paged & { lean: boolean };
   const page = pageSize(head.j, asked, from, want);
   if (!take(st, head.j, page) && st.feats.length < want) {
-    const get = (start: number) => getFeatures<Page>(pageUrl(q, s, page, start, head.lean));
+    const get = (start: number) => getFeatures(pageUrl(q, s, page, start, head.lean));
     yield* fetchRest(st, { j: head.j, get }, page, from, want);
   }
   // a capped page size need not divide `want`, and a server may ignore count: both run past it
@@ -447,8 +448,8 @@ const fullFields = Effect.fn("overheid.wfsFullFields")(function* (q: WfsQuery, s
   const names = st.lean ? (neededProperties(s)?.split(",") ?? []) : [];
   const missing = names.some((n) => n !== "id" && !st.feats.some((f) => Object.hasOwn((f.properties as Row | undefined) ?? {}, n)));
   if (!missing || !st.feats.length) return undefined;
-  const j = yield* getFeatures<Page>(pageUrl(q, s, 1, undefined, false));
-  const f = j.features?.[0];
+  const j = yield* getFeatures(pageUrl(q, s, 1, undefined, false));
+  const f = j.features[0];
   return f ? Object.keys(featureRow(f)) : undefined;
 });
 
@@ -480,7 +481,7 @@ export const wfsSchema = Effect.fn("overheid.wfsSchema")(function* (endpoint: st
   const base = endpoint.split("?")[0] as string;
   const { type, format } = yield* wfsType(base, laag);
   const u = `${base}?${new URLSearchParams({ ...getFeatureParams(type), outputFormat: format, count: "1" })}`;
-  const j = yield* getFeatures<FeatureCollection<{ properties?: Row }>>(u);
-  const props = j.features?.[0]?.properties ?? {};
+  const j = yield* getFeatures(u);
+  const props = j.features[0]?.properties ?? {};
   return { featuretype: type, velden: Object.entries(props).map(([k, v]) => ({ veld: k, voorbeeld: v ?? null })) };
 });

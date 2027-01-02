@@ -8,10 +8,11 @@
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { inputError, type ToolInputError } from "../../core/errors.ts";
+import { holding, lacking } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
 import { classify, organisationName, type CkanPackage, type Toegang } from "./access.ts";
-import { cachedFor, getJson, HOUR, WEEK } from "./http.ts";
+import { cachedFor, getJson, HOUR, SOURCE, WEEK } from "./http.ts";
 import { norm } from "../../lib/text.ts";
 import { fmt, label, terms, YEAR } from "./text.ts";
 
@@ -41,7 +42,7 @@ export interface FacetItem {
 export interface PackageSearch {
   count: number;
   results: CkanPackage[];
-  search_facets?: Record<string, { items?: FacetItem[] }>;
+  search_facets: Record<string, { items?: FacetItem[] }>;
 }
 
 export function ckanUrl(action: string, params: CkanParams): string {
@@ -82,6 +83,19 @@ const ckanFetch = Effect.fn("overheid.ckanFetch")(function* <T>(action: string, 
 export function ckan<T>(action: string, params: CkanParams, ttl = HOUR): Effect.Effect<T, ToolFailure, Upstream | Cache> {
   const url = ckanUrl(action, params);
   return cachedFor(`ckan-${action}`, url, ttl, ckanFetch<T>(action, url));
+}
+
+/** A search without hits has a count of 0, an empty list and, when facets were asked, a `search_facets` without any. */
+const searchPage = Effect.fn("overheid.searchPage")(function* (url: string): Effect.fn.Return<PackageSearch, ToolFailure, Upstream> {
+  const r = yield* holding(yield* ckanFetch<Partial<PackageSearch>>("package_search", url), { rows: "results", count: "count" }, url, SOURCE);
+  const { search_facets } = r;
+  return search_facets ? { ...r, search_facets } : yield* lacking("no facets", url, SOURCE);
+});
+
+/** package_search with facets, cached by URL. */
+export function packageSearch(params: CkanParams, ttl = HOUR): Effect.Effect<PackageSearch, ToolFailure, Upstream | Cache> {
+  const url = ckanUrl("package_search", params);
+  return cachedFor("ckan-package_search", url, ttl, searchPage(url));
 }
 
 // ---------- filters ----------
@@ -281,7 +295,7 @@ const GENERIC = new Set(
 /** Words naming bronhouders (places, agencies) in the catalog — from the authority facet; 1 call, cached 7 days. */
 function wordsOf(r: PackageSearch): string[] {
   const out = new Set<string>();
-  for (const i of r.search_facets?.authority?.items ?? []) {
+  for (const i of r.search_facets.authority?.items ?? []) {
     for (const w of norm(label(i.name) ?? "").split(WORD_SPLIT)) if (w.length >= 3 && !GENERIC.has(w)) out.add(w);
   }
   return [...out];
@@ -290,12 +304,12 @@ function wordsOf(r: PackageSearch): string[] {
 export function authorityWords(): Effect.Effect<Set<string>, ToolFailure, Upstream | Cache> {
   const url = ckanUrl("package_search", { rows: 0, "facet.field": JSON.stringify(["authority"]), "facet.limit": -1 });
   // cache the derived word list, not the whole facet response (every bronhouder URI)
-  const words = cachedFor("authority-words", url, WEEK, Effect.map(ckanFetch<PackageSearch>("package_search", url), wordsOf));
+  const words = cachedFor("authority-words", url, WEEK, Effect.map(searchPage(url), wordsOf));
   return Effect.map(words, (ws) => new Set(ws));
 }
 
 function facet(r: PackageSearch, k: string, lab: (s: string) => string = (s) => s): [string, number][] {
-  const items = r.search_facets?.[k]?.items ?? [];
+  const items = r.search_facets[k]?.items ?? [];
   const out: [string, number][] = items.map((i) => [lab(i.name), i.count]);
   out.sort((a, b) => b[1] - a[1]);
   return out;
@@ -319,22 +333,22 @@ const placeAttempt = Effect.fn("overheid.placeAttempt")(function* (base: CkanPar
   if (!places.length || !rest.length) return undefined;
   note.text = `geen treffers voor '${rest.join(" ")}' bij bronhouder '${places.join(" ")}' — getoonde datasets komen van andere bronhouders`;
   const fq2 = [fq, authorityFq(places)].filter(Boolean).join(" AND ");
-  return yield* ckan<PackageSearch>("package_search", { ...base, fq: fq2, q: rest.join(" ") });
+  return yield* packageSearch({ ...base, fq: fq2, q: rest.join(" ") });
 });
 
 function attempts(ws: readonly string[], base: CkanParams, fq: string | undefined, note: { text?: string }): Attempt[] {
   const noYears = ws.filter((t) => !YEAR.test(t));
   const none: Search = Effect.succeed(undefined);
   return [
-    { wijze: ws.length ? "alle woorden" : "filter", run: ckan<PackageSearch>("package_search", { ...base, q: ws.join(" ") || undefined }) },
+    { wijze: ws.length ? "alle woorden" : "filter", run: packageSearch({ ...base, q: ws.join(" ") || undefined }) },
     {
       wijze: "alle woorden",
-      run: noYears.length && noYears.length < ws.length ? ckan<PackageSearch>("package_search", { ...base, q: noYears.join(" ") }) : none,
+      run: noYears.length && noYears.length < ws.length ? packageSearch({ ...base, q: noYears.join(" ") }) : none,
     },
     { wijze: "woorden + bronhouder", run: placeAttempt(base, fq, noYears, note) },
     {
       wijze: "een van de woorden",
-      run: noYears.length > 1 ? ckan<PackageSearch>("package_search", { ...base, q: `text:(${noYears.join(" OR ")})` }) : none,
+      run: noYears.length > 1 ? packageSearch({ ...base, q: `text:(${noYears.join(" OR ")})` }) : none,
     },
   ];
 }
@@ -356,7 +370,7 @@ export const search = Effect.fn("overheid.search")(function* (q: string, f: Filt
     "facet.limit": 10,
   };
   const note: { text?: string } = {};
-  let r: PackageSearch = { count: -1, results: [] };
+  let r: PackageSearch = { count: -1, results: [], search_facets: {} };
   let zoekwijze: Zoekwijze = "filter";
   for (const { wijze, run } of attempts(ws, base, fq, note)) {
     const x = yield* run; // sequential on purpose: each attempt only runs when the previous one missed
@@ -376,6 +390,6 @@ export const search = Effect.fn("overheid.search")(function* (q: string, f: Filt
     ...(placeNote ? { let: placeNote } : {}),
     organisaties: facet(r, "organization"),
     formaten: facet(r, "res_format", fmt),
-    records: (Array.isArray(r.results) ? r.results : []).slice(0, rows),
+    records: r.results.slice(0, rows),
   };
 });

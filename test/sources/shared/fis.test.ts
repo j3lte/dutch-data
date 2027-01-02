@@ -119,6 +119,11 @@ describe("fisList: shape drift and generations", () => {
     expect(e.message).toContain("FIS");
   });
 
+  test("a page without its TotalCount is refused, not taken for the whole list", async () => {
+    const e = await runDriven(Effect.flip(fisList(C, "bridge")), { route: only({ Result: [bridge(1)] }) });
+    expect(e).toMatchObject({ source: "rws", status: 200, reason: "refused" });
+  });
+
   test("fewer records than TotalCount (a short later page) is an UpstreamError, not a cut list", async () => {
     const route: Route = (u) => {
       if (u.pathname.endsWith("/geogeneration")) return json({ GeoGeneration: 7 });

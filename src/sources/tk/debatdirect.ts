@@ -12,6 +12,7 @@
  */
 import { Effect } from "effect";
 import { inputError, UpstreamError } from "../../core/errors.ts";
+import { holding, holds } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { addDays, today } from "../../lib/dates.ts";
 import { SOURCE_ID, type Tk, type TkError } from "./odata.ts";
@@ -82,10 +83,11 @@ export function ddTtl(date: string): number {
 
 /** Errors name Debat Direct: "tk upstream error" alone reads as the gegevensmagazijn, which is still fine. */
 const get = Effect.fn("tk.get")(
-  function* <T>(path: string, ttl: number): Effect.fn.Return<T, TkError, Upstream> {
+  function* <T extends object, R extends keyof T = never>(path: string, ttl: number, need: { rows?: R } = {}): Effect.fn.Return<T & { [K in R]-?: NonNullable<T[K]> }, TkError, Upstream> {
     const up = yield* Upstream;
-    const cache = { key: `dd:${path}`, ttlSeconds: ttl, ...(ttl <= QUARTER_HOUR ? { staleSeconds: DD_LIVE_STALE_S } : {}) };
-    return yield* up.json<T>({ source: SOURCE_ID, url: `${DD_API}${path}`, throttle: THROTTLE, timeoutMs: 20_000, breakerKey: DD_BREAKER, cache });
+    const url = `${DD_API}${path}`;
+    const cache = { key: `dd:${path}`, ttlSeconds: ttl, ...(ttl <= QUARTER_HOUR ? { staleSeconds: DD_LIVE_STALE_S } : {}), valid: (v: T) => holds(v, need) };
+    return yield* holding(yield* up.json<T>({ source: SOURCE_ID, url, throttle: THROTTLE, timeoutMs: 20_000, breakerKey: DD_BREAKER, cache }), need, url, SOURCE_ID);
   },
   Effect.mapError(named),
 );
@@ -98,7 +100,7 @@ function named<E>(err: E): E | UpstreamError {
 
 /** The day's debates (all rooms), as on the Debat Direct agenda. */
 export function ddAgenda(date: string): Tk<DdDebate[]> {
-  return Effect.map(get<{ debates?: DdDebate[] }>(`/agenda/${date}`, ddTtl(date)), (r) => r.debates ?? []);
+  return Effect.map(get<{ debates?: DdDebate[] }, "debates">(`/agenda/${date}`, ddTtl(date), { rows: "debates" }), (r) => r.debates);
 }
 
 /** One debate with its events, dossiers and video URLs. An unknown id is bad input. */

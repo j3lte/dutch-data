@@ -95,8 +95,8 @@ interface Pdok {
 function pdok(o: Pdok = {}): Route {
   return (u) => {
     if (u.hostname !== "api.pdok.nl") return undefined;
-    if (u.searchParams.get("fl")?.includes("geometrie_ll")) return json({ response: { docs: [{ ...(o.area ?? { type: "gemeente", weergavenaam: "Gemeente Testdam" }), geometrie_ll: o.wkt ?? WKT }] } });
-    return json({ response: { docs: [{ type: "adres", weergavenaam: "Zoutmanstraat 14, 3012EV Rotterdam", centroide_ll: "POINT(4.475165 51.921478)" }] } });
+    if (u.searchParams.get("fl")?.includes("geometrie_ll")) return json({ response: { numFound: 1, docs: [{ ...(o.area ?? { type: "gemeente", weergavenaam: "Gemeente Testdam" }), geometrie_ll: o.wkt ?? WKT }] } });
+    return json({ response: { numFound: 1, docs: [{ type: "adres", weergavenaam: "Zoutmanstraat 14, 3012EV Rotterdam", centroide_ll: "POINT(4.475165 51.921478)" }] } });
   };
 }
 

@@ -163,7 +163,7 @@ describe("nearbyInvestigations", () => {
 
   test("a street or town is no place", async () => {
     const e = await runTest(flip(nearbyInvestigations(input({ locatie: "Damstraat, Amsterdam" }))), {
-      route: () => new Response(JSON.stringify({ response: { docs: [{ type: "weg", weergavenaam: "Damstraat, Amsterdam", centroide_ll: "POINT(4.89 52.37)" }] } })),
+      route: () => new Response(JSON.stringify({ response: { numFound: 1, docs: [{ type: "weg", weergavenaam: "Damstraat, Amsterdam", centroide_ll: "POINT(4.89 52.37)" }] } })),
     });
     expect((e as { message: string }).message).toStartWith('locatie "Damstraat, Amsterdam" is not an address');
   });
@@ -203,7 +203,7 @@ describe("nearbyInvestigations soort=put", () => {
   });
 
   test("a postcode says which of its addresses was taken, for every soort", async () => {
-    const found = { response: { docs: [{ type: "adres", weergavenaam: "Domplein 21, 3512JE Utrecht", centroide_ll: `POINT(${PUNT.lon} ${PUNT.lat})`, id: "adr-1", score: 12 }] } };
+    const found = { response: { numFound: 1, docs: [{ type: "adres", weergavenaam: "Domplein 21, 3512JE Utrecht", centroide_ll: `POINT(${PUNT.lon} ${PUNT.lat})`, id: "adr-1", score: 12 }] } };
     const located = (rest: Route): Route => (u, init) => (u.pathname.includes("locatieserver") ? json(found) : rest(u, init));
     const note = "A postcode covers several addresses; this is about one of them: Domplein 21, 3512JE Utrecht.";
     const well = await runTest(wells(put({ locatie: "3512JE" })), { route: located(areaRoute(c)) });

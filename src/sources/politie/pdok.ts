@@ -5,6 +5,7 @@
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, UpstreamError } from "../../core/errors.ts";
+import { rowsIn } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { DAY_S, PDOK_BREAKER, SOURCE, url, type Params, type Pol, type PolFn, type PolitieError } from "./client.ts";
 import { simplifyGeometry, type Geometry } from "../../lib/geo.ts";
@@ -45,8 +46,9 @@ function wfs(path: string, typeName: string, propertyNames: string, decimals: nu
     p.filter = `<Filter><PropertyIsEqualTo><PropertyName>${escapeXml(filter[0])}</PropertyName><Literal>${escapeXml(filter[1])}</Literal></PropertyIsEqualTo></Filter>`;
   const u = url(`${WFS}/${path}/wfs/v1_0`, p, false);
   const fetch = Effect.flatMap(Upstream, (up) =>
-    Effect.map(up.json<FeatureCollection<WfsFeature>>({ source: SOURCE, url: u, timeoutMs: 60_000, breakerKey: PDOK_BREAKER, report: serviceException }), (j) =>
-      (j.features ?? []).map((f) => ({ props: f.properties, geometry: f.geometry ? simplifyGeometry(f.geometry, decimals) : null })),
+    up.json<FeatureCollection<WfsFeature> | null>({ source: SOURCE, url: u, timeoutMs: 60_000, breakerKey: PDOK_BREAKER, report: serviceException }).pipe(
+      Effect.flatMap((j) => rowsIn(j?.features, u, SOURCE)),
+      Effect.map((features) => features.map((f) => ({ props: f.properties, geometry: f.geometry ? simplifyGeometry(f.geometry, decimals) : null }))),
     ),
   );
   return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `wfs:${decimals}:${u}`, ttlSeconds: WFS_TTL }, fetch));
