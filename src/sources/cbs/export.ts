@@ -16,7 +16,7 @@ import { lit, qs, type RawRow } from "../../lib/odata.ts";
 import { csvColumns, csvFooter, csvHeader, csvRows } from "./csv.ts";
 import { CBS, cbsJson, SOURCE_ID, V3_CBS, V4, type CbsError } from "./http.ts";
 import { gewijzigdOf, type MetaError } from "./meta.ts";
-import { assertReadable, dropEmptyRows, plan, splitDims, toResult, tooManyRead, valuesRead, wideRows, type DimSplit, type Planned } from "./query.ts";
+import { askFewer, assertReadable, dropEmptyRows, plan, splitDims, toResult, tooManyRead, valuesRead, wideRows, type DimSplit, type Planned } from "./query.ts";
 import type { Meta, Query, Result, Row } from "./types.ts";
 import { addNote } from "./util.ts";
 
@@ -44,8 +44,8 @@ export function zipHint(meta: Meta): string {
     : "";
 }
 
-function tooLarge(q: Query): ToolInputError {
-  return inputError(`this file would hold more than ${FILE_VALUES} values, the most a file holds`, `Narrow it: fewer regions, periods, codes or measures.${zipHint(q.meta)}`);
+function tooLarge(q: Query, p: Planned): ToolInputError {
+  return inputError(`this file would hold more than ${FILE_VALUES} values, the most a file holds`, `${askFewer(q, p, FILE_VALUES)}${zipHint(q.meta)}`);
 }
 
 /** A refusal of what CBS answers while a file is written: asking again can give another answer. */
@@ -85,6 +85,7 @@ const modifiedNow = Effect.fn("cbs.modifiedNow")(function* (q: Query): Effect.fn
  */
 interface Progress {
   q: Query;
+  p: Planned;
   split: DimSplit;
   written: Set<string>;
   read: number;
@@ -104,7 +105,7 @@ function finished(s: Progress, done: readonly [string, Row][]): Row[] {
   const kept = dropEmptyRows(s.q, s.split.varying, rows);
   s.tally.empty += kept.dropped;
   s.tally.rows += kept.rows.length;
-  if (s.tally.rows * s.q.measures.length > FILE_VALUES) throw tooLarge(s.q);
+  if (s.tally.rows * s.q.measures.length > FILE_VALUES) throw tooLarge(s.q, s.p);
   return kept.rows;
 }
 
@@ -162,7 +163,7 @@ const writeRequests = Effect.fn("cbs.writeRequests")(function* <E, R>(
   each: (rows: Row[]) => Effect.Effect<void, E, R>,
 ): Effect.fn.Return<Changed, E | CbsError | ToolInputError, R | Upstream> {
   const split = yield* fromPure(() => splitDims(q, p.cls));
-  const s: Progress = { q, split, written: new Set(), read: 0, requests: 0, tally };
+  const s: Progress = { q, p, split, written: new Set(), read: 0, requests: 0, tally };
   const before = yield* modifiedNow(q);
   for (const url of p.urls) yield* writeRequest(s, url, each);
   if (s.requests > 1 && (yield* modifiedNow(q)) !== before) {
@@ -191,7 +192,7 @@ const SHOWN = 5;
 /** The plan of a file. It is answered in no rows or cells, so only what it reads can be too much. */
 const planFile = Effect.fn("cbs.planFile")(function* (q: Query): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
   const p = yield* plan(q);
-  yield* fromPure(() => assertReadable(q, p)).pipe(
+  yield* fromPure(() => assertReadable(q, p, { suggest: FILE_VALUES })).pipe(
     Effect.catchTag("ToolInputError", (e) => Effect.fail(new ToolInputError({ message: e.message, hint: `${e.hint} A file holds at most ${FILE_VALUES} values.${zipHint(q.meta)}` }))),
   );
   return p;

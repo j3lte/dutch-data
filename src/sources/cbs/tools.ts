@@ -10,7 +10,7 @@ import { defineTool, type ToolDef } from "../../core/tool.ts";
 import { migration, migrationByCountry, origin, population, pyramid } from "./demography.ts";
 import { AGGREGATE_TO, aggregateQuery, aggregateTarget, aggregator, classificationRequests, type AggregateTo, type AggSpec } from "./aggregate.ts";
 import { checkSortBy, compareFilter, compareMeasure, runCompare } from "./compare.ts";
-import { exportTable } from "./export.ts";
+import { FILE_VALUES, exportTable } from "./export.ts";
 import { codes, methodology, rawQuery, searchTables, tableInfo } from "./explore.ts";
 import { getMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { V3_DERDEN } from "./http.ts";
@@ -249,7 +249,7 @@ function checkRateOptions(input: QueryInput): void {
   if (input.minInhabitants !== undefined) throw inputError("minInhabitants filters rates", "Add perInhabitant: true.");
 }
 
-const ASK_FILE = "If the user wants the whole table as a file, ask it again with asFile: true.";
+const ASK_FILE = `If the user wants every row as a file, ask it again with asFile: true (a file holds at most ${FILE_VALUES} values).`;
 
 /** A table that CBS publishes itself: only such a one leaves the server as a file. */
 function ownTable(meta: Meta): boolean {

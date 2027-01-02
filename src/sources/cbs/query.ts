@@ -117,6 +117,8 @@ export interface Shape {
   together?: string;
   /** A sentence that the refusals on rows and on cells add to their hint. */
   sentence?: string | undefined;
+  /** The most values a suggestion of a refusal may read, where that is less than what is refused. */
+  suggest?: number;
 }
 
 /** A factor of the size of a question: the measures, or the selected codes of one dimension. */
@@ -183,7 +185,7 @@ function askLess(q: Query, p: Planned, shape: Shape, maxRows = MAX_ROWS_CEILING)
   function passes(counts: readonly number[]): boolean {
     const [x, y] = resized(q, p, factors, counts);
     const rows = rowsOf(x, y);
-    return readable(x, y, together) && rows <= MAX_ROWS_CEILING && rows * countedColumns(x, y, shape) <= MAX_CELLS;
+    return readable(x, y, together, shape.suggest) && rows <= MAX_ROWS_CEILING && rows * countedColumns(x, y, shape) <= MAX_CELLS;
   }
   function raise(counts: readonly number[]): string {
     const rows = rowsOf(...resized(q, p, factors, counts));
@@ -196,8 +198,9 @@ function askLess(q: Query, p: Planned, shape: Shape, maxRows = MAX_ROWS_CEILING)
  * Whether a resized plan reads few enough values. Folding per request, the largest request is estimated as the values
  * over the most codes a request can be split on.
  */
-function readable(q: Query, p: Plan, together: string | undefined): boolean {
+function readable(q: Query, p: Plan, together: string | undefined, most = Number.POSITIVE_INFINITY): boolean {
   const values = valuesRead(q, p);
+  if (values > most) return false;
   if (!together) return values <= MAX_VALUES;
   let codes = 1;
   for (const d of q.meta.dims) if (d.id !== together && splittable(q.sel[d.id], d)) codes = Math.max(codes, p.counts[d.id] ?? 1);
@@ -221,6 +224,11 @@ export function assertReadable(q: Query, p: Planned, shape: Shape = {}, maxRows?
   assertValues(values, of.join(" x "), hint, part === values ? MAX_VALUES : max);
   // what is left is one request of several that is too large
   throw inputError(`one request of this question reads about ${part} values; one answer reads at most ${MAX_VALUES}`, hint);
+}
+
+/** What to ask instead, so that at most `most` values are read. */
+export function askFewer(q: Query, p: Planned, most: number): string {
+  return askLess(q, p, { suggest: most });
 }
 
 /** The hint of the maxRows refusal: above the highest maxRows, raising it is no way out. */

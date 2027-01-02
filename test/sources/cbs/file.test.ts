@@ -20,7 +20,7 @@ import { latch, until } from "../../support/latch.ts";
 import { pagedCbs } from "../../support/paged-cbs.ts";
 
 const QUERY = source.tools.find((t) => t.name === "cbs_query") as ToolDef;
-const ASK = "If the user wants the whole table as a file, ask it again with asFile: true.";
+const ASK = "If the user wants every row as a file, ask it again with asFile: true (a file holds at most 100000 values).";
 const LONG = 30_000;
 
 function codes(n: number, code: (i: number) => string): FakeCode[] {
@@ -175,6 +175,32 @@ describe("refusals before any data request", () => {
     // 132 000 by the code lists, 2 000 in the table
     const t = table("GAPS", 12_000, 11, { value: (o) => (Number(o.RegioS?.slice(2)) <= 2_000 && o.Perioden === "2015JJ00" ? 1 : null) });
     expect(answer(await query({ ...ALL, table: "GAPS" }, [t])).rijenTotaal).toBe(2_000);
+  }, LONG);
+});
+
+// ---------- the advice of a refusal ----------
+
+/** 400 gemeenten and 31 years: a few measures more or less decide what is read at all and what fits a file. */
+function core(measures: number): FakeTable {
+  return table("CORE", 400, 31, { measures: Array.from({ length: measures }, (_, i) => ({ id: `M${i}`, title: `Maat ${i}` })), value: () => 1 });
+}
+
+const PERIODS = /at most (\d+) of the 31 Perioden/;
+
+describe("the advice of a refusal fits a file", () => {
+  test.each([
+    ["on the estimate", 20, "this question reads about 248000 values"],
+    ["on the values that are there", 10, "this file would hold more than 100000 values"],
+  ])("%s", async (_name, measures, refusal) => {
+    const input = { table: "CORE", filters: { RegioS: "*" }, period: "*", asFile: true };
+    const first = await query(input, [core(measures)]);
+    expect(first.outcome.isError).toBe(true);
+    expect(first.files).toEqual([]);
+    expect(first.outcome.text).toContain(refusal);
+    const named = Number(PERIODS.exec(first.outcome.text)?.[1]);
+    expect(named).toBe(Math.floor(100_000 / (400 * measures)));
+    const second = await query({ ...input, period: `laatste:${named}` }, [core(measures)]);
+    expect(answer(second).rijenTotaal).toBe(400 * named);
   }, LONG);
 });
 
