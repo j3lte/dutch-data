@@ -21,12 +21,13 @@ judged against the bar below. Issues track changes to the tools, skills and serv
     metadata and the extracted text, the documents remain the public body's. Every result names the operator, and
     `raad_document` links to the official version when the source gives its address.
 - **Read-only and public.** Tools only read. No tool writes, submits or changes data upstream, and none exposes
-  arbitrary SQL.
+  arbitrary SQL. A hosted server may keep a result as a CSV file in its temporary folder for 15 minutes, for the user who asked.
 - **No keys by default.** The built-in sources work without a key, except `dso` (Omgevingswet) and `kadaster` (BAG
   history), which need free API keys. An API that needs a key gets its own source and skill, with its own key setting, never a key parameter on a
   generic tool.
 - **Answers that cite.** Every result carries the id the answer can be checked against (table id, ECLI, document id,
-  URL), and outputs stay small enough for a context window.
+  URL), and outputs stay small enough for a context window; a larger table goes to the user as a file, never through the
+  model.
 - **One bundle, three ways to run it:** Claude Code plugin, npm package (stdio MCP and CLI), self-hosted HTTP server.
 
 ## The bar

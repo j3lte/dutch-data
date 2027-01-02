@@ -64,11 +64,13 @@ src/app/registry.ts    source registry (DATA_SOURCES) + built-in meta tool `dutc
 src/app/mcp/           toolkit.ts: ToolDefs as an effect/ai Toolkit for McpServer; stdio.ts: the stdio server
 src/app/http/          server.ts: HTTP MCP server (McpServer.layerHttp, /healthz, router middleware);
                        guards.ts: pure bearer, Origin, proxy, rate-limit and batch checks; downloads.ts: temporary
-                       download links (/download/<code>, only with PUBLIC_URL)
+                       download links (/download/<code>, only with PUBLIC_URL); files.ts: the tables behind such
+                       links, in files without a name
 src/core/config.ts     env parsing, `AppConfig` service (single source of truth for env vars; `CACHE_MAX_MB` overrides every
                        source's `cacheMaxMb`, applied in `registerLimits`, src/app/registry.ts)
 src/core/keys.ts       API keys: `KeyInfo`, key state, `withKey`, and every message about a key
-src/core/downloads.ts  `Downloads` service: a source offers a document too large for an answer as a link
+src/core/downloads.ts  `Downloads` service: a source offers a document too large for an answer as a link, or a table
+                       that it writes itself (only a tool with `exportsTable`)
 src/core/log.ts        Effect logger: stderr only, today's line format
 src/core/errors.ts     tagged errors (UpstreamError, ToolInputError, SourceUnavailable, ToolTimeout, ConfigError),
                        client messages, which failures count for the cutoff and the stale fallback
@@ -182,7 +184,8 @@ commit specs or plans, and never put them in `docs/`, which holds user-facing do
   time and refuse to start (see `src/db/node.ts`).
 - **All tools are read-only** and never expose arbitrary SQL. POST is allowed for query APIs that take their parameters
   in the body (Rijkswaterstaat's DD-API, `overheid_get` with `body`): a query, never an upload or a change. `CacheStore.query` is internal/CLI only
-  (`dutch-data cache query`).
+  (`dutch-data cache query`). `asFile` on `cbs_query` keeps its file in the hosted server's temporary folder, without a
+  name (`src/app/http/files.ts`); on stdio and in the CLI no tool writes a file.
 - **Errors** are tagged (`src/core/errors.ts`) and part of every function's type. Handlers fail with
   `ToolInputError` (bad input, with a hint the LLM can act on), `UpstreamError` (from `Upstream`) or
   `SourceUnavailable` (open cutoff); the runner adds `ToolTimeout`. The runner turns them into `isError: true`
@@ -367,7 +370,8 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
 ## Data etiquette
 
 - Identify as `dutch-data/<version> (+https://github.com/j3lte/dutch-data)`. Respect documented rate limits
-  (Rechtspraak: ≤ 10 req/s) via the source throttle. No bulk downloads through tools.
+  (Rechtspraak: ≤ 10 req/s) via the source throttle. No bulk downloads through tools. An export
+  (`asFile`) is one selection of at most 100 000 values, within the source's throttle.
 - Answers must cite the source (table id, ECLI, document id, URL). Tools return those ids; keep them in outputs.
 - **Exception: the wetten metadata index.** The BWB SRU has no free-text search, so the `wetten` source builds a local
   index (`<CACHE_DIR>/wetten-index.db`): one bounded full metadata listing (about 23 sequential SRU pages of 1 000
