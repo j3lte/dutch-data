@@ -169,7 +169,7 @@ Two tools offer them:
 
 - `dso_text`, for a long document of the Omgevingswet. With stdio or the CLI it gives no link: read the document in
   parts.
-- `cbs_query` with `asFile`, for a CBS table that the user wants as a file, of at most 100 000 values. The server
+- `cbs_query` with `asFile`, for rows of a CBS table that the user wants as a file, of at most 100 000 values. The server
   writes the table to a CSV file and sends that file to whoever opens the link: see
   [CSV files of tables](#csv-files-of-tables). With stdio or the CLI there is no link: send the output of the CLI to
   a file.
@@ -203,7 +203,8 @@ there are no links: a tool then says that the whole document is not available he
 
 ### CSV files of tables
 
-`cbs_query` with `asFile` keeps its file on disk until the fifth download, for at most 15 minutes.
+`cbs_query` with `asFile` keeps its file on disk until the fifth download, for at most 15 minutes. A download that
+starts just before the 15 minutes are over can keep the file up to 5 minutes longer.
 
 - **Where:** in the system's temporary folder, `/tmp` in the Docker image. Set `TMPDIR` to use another folder. Nothing
   is written in `CACHE_DIR`.
@@ -221,7 +222,8 @@ there are no links: a tool then says that the whole document is not available he
 - **One address counts as one client:** clients are told apart as for the rate limit. Everybody behind a proxy without
   [`TRUST_PROXY`](#reverse-proxy-and-tls), or behind one hosted assistant, shares the 2 places and one share.
 - **Every export asks CBS again** for the rows of the table, also an export that is refused half-way because the file
-  becomes too large.
+  becomes too large. Before the rows it asks CBS for the change date of the table, and after more than one request for
+  rows it asks the date once more. When the date differs, there is no file.
 - **It must be a local disk.** When the temporary folder cannot hold a file without a name (some network folders), is
   full or is read-only, `asFile` answers with an error and everything else goes on. A container with a read-only file
   system needs a writable `/tmp`.

@@ -153,7 +153,7 @@ dutch-data cbs query <table> [flags]
 | `minInhabitants` | `--min-inhabitants` | integer, at least 0 |  | perInhabitant: drop smaller regions (ranking a level: default 5000 gemeente, 500 wijk/buurt). |
 | `countOnly` | `--count-only` | boolean | `false` | Only estimate size and requests. |
 | `maxRows` | `--max-rows` | integer, 1–100000 | `2500` | Max estimated rows, else refused. |
-| `asFile` | `--as-file` | boolean |  | Only when the user asks for a file: the whole table as CSV, behind a temporary link for the user. |
+| `asFile` | `--as-file` | boolean |  | Only when the user asks for a file: every row that filters, level and period select, as CSV behind a temporary link for the user. |
 | `v3` | `--v3` | boolean | `false` | Force OData v3 (when `let` says so). |
 
 ### `cbs_raw`
