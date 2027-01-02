@@ -32,6 +32,6 @@ export const rawDdapi = Effect.fn("rws.rawDdapi")(function* (i: {
   const spec = { ...ddapiSpec(SERVICES[i.dienst], parsed, 60_000), maxBytes: RAW_MAX_BYTES, allowStatus: [400] };
   const up = yield* Upstream;
   // not cached, so the real status is at hand: a 200 from any DD-API service passes as it is
-  const [status, text] = yield* Effect.scoped(Effect.flatMap(up.request(spec), (res) => Effect.map(up.read(res, spec), (t) => [res.status, t] as const)));
-  return yield* fromPure(() => ddapiAnswer(status, text, spec.url));
+  const { status, body } = yield* up.reply(spec);
+  return yield* fromPure(() => ddapiAnswer(status, body, spec.url));
 });

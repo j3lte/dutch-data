@@ -7,7 +7,7 @@
  * (the ODataFeed variant pages by 10 000 via `odata.nextLink`), `$skip` only works on the Feed, `$orderby` and filters
  * on topics are silently ignored, and every error is an HTTP 500 with a plain-text body.
  */
-import { Effect, type Scope } from "effect";
+import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
 import { getPage, parse, type ODataSpec } from "../../core/http/odata.ts";
@@ -170,22 +170,17 @@ export interface PapiOptions {
   staleSeconds?: number;
 }
 
-const papiGet = Effect.fn("politie.papiGet")(
-  function* <T>(u: string, path: string, missingOk: boolean): Effect.fn.Return<T | null, PolitieError, Upstream | Scope.Scope> {
-    const up = yield* Upstream;
-    const spec: RequestSpec = { source: SOURCE, url: u, headers: HEADERS, timeoutMs: 30_000, allowStatus: [400, 404] };
-    const res = yield* up.request(spec);
-    if (res.status === 204) return null;
-    const body = yield* up.read(res, spec);
-    if (res.status === 400 || res.status === 404) {
-      if (missingOk) return null;
-      return yield* new UpstreamError({ source: SOURCE, status: res.status, message: `api.politie.nl refused ${path}: ${odataMessage(body)}`, url: u, reason: "status" });
-    }
-    if (!body.trim()) return null;
-    return yield* parse<T>(body, u, SOURCE, res.status);
-  },
-  Effect.scoped,
-);
+const papiGet = Effect.fn("politie.papiGet")(function* <T>(u: string, path: string, missingOk: boolean): Effect.fn.Return<T | null, PolitieError, Upstream> {
+  const up = yield* Upstream;
+  const { status, body } = yield* up.reply({ source: SOURCE, url: u, headers: HEADERS, timeoutMs: 30_000, allowStatus: [400, 404] });
+  if (status === 400 || status === 404) {
+    if (missingOk) return null;
+    return yield* new UpstreamError({ source: SOURCE, status, message: `api.politie.nl refused ${path}: ${odataMessage(body)}`, url: u, reason: "status" });
+  }
+  // a 204 has no body
+  if (!body.trim()) return null;
+  return yield* parse<T>(body, u, SOURCE, status);
+});
 
 /**
  * GET api.politie.nl. 204 No Content (nothing found, e.g. no urgent message) → null. `missingOk`: 400/404 → null too

@@ -9,7 +9,6 @@
  * failure: counted, not retried. 429 and every other 5xx stay with `Upstream` (retry, Retry-After, stale fallback).
  */
 import { Effect } from "effect";
-import type { Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, ToolInputError, UpstreamError, type SourceUnavailable } from "../../core/errors.ts";
 import { parse } from "../../core/http/odata.ts";
@@ -124,17 +123,13 @@ interface Fetched<T> {
   shape: (raw: unknown) => T;
 }
 
-const fetchOnce = Effect.fn("raad.fetchOnce")(
-  function* <T>(f: Fetched<T>): Effect.fn.Return<T, RaadError, Upstream | Scope.Scope> {
-    const up = yield* Upstream;
-    const spec: RequestSpec = { source: SOURCE, url: f.url, throttle: RAAD_THROTTLE, headers: { accept: "application/json" }, allowStatus: f.allowStatus ?? ALLOWED, ...(f.timeoutMs === undefined ? {} : { timeoutMs: f.timeoutMs }) };
-    const res = yield* up.request(spec);
-    const body = yield* up.read(res, spec);
-    if (res.status >= 400) return yield* Effect.fail(yield* failure(spec, res.status, body, f.id));
-    return f.shape(yield* parse<unknown>(body, f.url, SOURCE, res.status));
-  },
-  Effect.scoped,
-);
+const fetchOnce = Effect.fn("raad.fetchOnce")(function* <T>(f: Fetched<T>): Effect.fn.Return<T, RaadError, Upstream> {
+  const up = yield* Upstream;
+  const spec: RequestSpec = { source: SOURCE, url: f.url, throttle: RAAD_THROTTLE, headers: { accept: "application/json" }, allowStatus: f.allowStatus ?? ALLOWED, ...(f.timeoutMs === undefined ? {} : { timeoutMs: f.timeoutMs }) };
+  const { status, body } = yield* up.reply(spec);
+  if (status >= 400) return yield* Effect.fail(yield* failure(spec, status, body, f.id));
+  return f.shape(yield* parse<unknown>(body, f.url, SOURCE, status));
+});
 
 export interface Route {
   key: string;
