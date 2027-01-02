@@ -74,7 +74,8 @@ export function arcgisWhere(s: Spec, fields: readonly ArcgisField[] = []): strin
 }
 
 /** ArcGIS answers errors with HTTP 200 and an `error` object. Code 400 = bad query (field names, SQL). */
-function check<T extends ArcgisError>(j: T, url: string): Effect.Effect<T, ToolInputError | UpstreamError> {
+function check<T extends ArcgisError>(j: T | null, url: string): Effect.Effect<T, ToolInputError | UpstreamError> {
+  if (!j) return Effect.fail(lacking("no object", url, SOURCE));
   if (!j.error) return Effect.succeed(j);
   const msg = `ArcGIS: ${j.error.message ?? "error"} ${(j.error.details ?? []).join(" ")}`.trim();
   if (j.error.code === 400) return Effect.fail(inputError(msg, "Check field names and values with overheid_query schema: true."));
@@ -88,7 +89,7 @@ type LayerDoc = ArcgisError & {
   geometryType?: string;
   maxRecordCount?: number;
   advancedQueryCapabilities?: { supportsPagination?: boolean };
-  fields?: ArcgisField[];
+  fields?: ArcgisField[] | null;
 };
 
 /** The layers and tables of a service. An answer without either list says nothing to choose from, and is not stored. */
@@ -111,6 +112,14 @@ const layerUrl = Effect.fn("overheid.layerUrl")(function* (url: string, laag: st
   return `${url}/${l.id}`;
 });
 
+/**
+ * What a layer says of itself. It always sends its `fields`: null for a group layer, null or empty for a raster layer
+ * (2027-01-02). An answer without them is damaged, and is not stored.
+ */
+function described(j: LayerDoc, url: string): Effect.Effect<LayerInfo, UpstreamError> {
+  return j.fields === null || Array.isArray(j.fields) ? Effect.succeed(layerInfo(j)) : Effect.fail(lacking("no fields", url, SOURCE));
+}
+
 function layerInfo(j: LayerDoc): LayerInfo {
   return {
     name: j.name ?? null,
@@ -127,7 +136,7 @@ const arcgisLayer = Effect.fn("overheid.arcgisLayer")(function* (endpoint: strin
   const infoUrl = `${url}?f=json`;
   const fetch = getJson<LayerDoc>(infoUrl).pipe(
     Effect.flatMap((j) => check(j, infoUrl)),
-    Effect.map(layerInfo),
+    Effect.flatMap((j) => described(j, infoUrl)),
   );
   const info = yield* cachedFor("arcgis-layer", infoUrl, DAY, fetch);
   return { url, info };

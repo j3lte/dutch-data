@@ -1,7 +1,8 @@
 /** One record of open.overheid.nl: the id forms people paste, and the record shaped to what woo_document shows. */
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
-import { inputError } from "../../core/errors.ts";
+import { inputError, type UpstreamError } from "../../core/errors.ts";
+import { lacking, rowsIn } from "../../core/http/count.ts";
 import { requestParsed } from "../../core/http/request-parsed.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { API, ORIGIN, SOURCE, STALE_S, TTL, bareId, spec, type WooError } from "./client.ts";
@@ -122,11 +123,25 @@ export function shapeRecord(id: string, raw: RawRecord): Record_ {
   };
 }
 
+/**
+ * A record lists its versions, and a version its files: an empty list when there are none (seen with four
+ * aanbieders, 2027-01-02). One without them is damaged, not a document without files.
+ */
+const whole = Effect.fn("woo.whole")(function* (raw: RawRecord | null, url: string): Effect.fn.Return<RawRecord, UpstreamError> {
+  if (!raw?.document) return yield* lacking("no document", url, SOURCE);
+  const versions = yield* rowsIn(raw.versies, url, SOURCE);
+  if (versions.length) yield* rowsIn(latest(versions).bestanden, url, SOURCE);
+  return raw;
+});
+
 /** An unknown (or withdrawn) id is input to fix; the refusal happens inside the fetch, so it is never cached. */
 export const fetchRecord = Effect.fn("woo.record")(function* (id: string): Effect.fn.Return<Record_, WooError, Upstream | Cache> {
   const cache = yield* Cache;
   const request = { ...spec(`${API}/zoek/${id}`), allowStatus: [404] };
   const missing = () => inputError(`no document ${id} on open.overheid.nl (unknown or withdrawn)`, "Find ids with woo_search.");
-  const fetch = Effect.map(requestParsed<RawRecord>(request, (status) => (status === 404 ? missing() : undefined)), (raw) => shapeRecord(id, raw));
+  const fetch = requestParsed<RawRecord>(request, (status) => (status === 404 ? missing() : undefined)).pipe(
+    Effect.flatMap((raw) => whole(raw, request.url)),
+    Effect.map((raw) => shapeRecord(id, raw)),
+  );
   return yield* cache.cached({ source: SOURCE, key: `d:${id}`, ttlSeconds: TTL.document, staleSeconds: STALE_S }, fetch);
 });

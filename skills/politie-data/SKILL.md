@@ -127,7 +127,8 @@ Connect the server:
 - `location` / `near`: an address (`"Oudegracht 99, Utrecht"`), postcode with or without huisnummer (`"3511AB"`,
   `"3511AB 99"`), plaats, gemeente, GM/WK/BU code or `"lat,lon"`, geocoded with PDOK. `benadering: true` means only a
   fuzzy match was found: check the name before relying on it. In `politie_neighbourhood_profile` an area without
-  figures has `misdrijven12m: null` (not 0), and `let` says when months are missing.
+  figures has `misdrijven12m: null` (not 0), and `let` says when months are missing. `wijkagenten: null` there means
+  that they could not be fetched; an empty list means that the address is in no wijkagent's area.
 
 ## Output
 

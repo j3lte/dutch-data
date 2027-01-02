@@ -6,6 +6,7 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type UpstreamError } from "../../core/errors.ts";
+import { lacking, rowsIn } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import type { Geometry } from "../../lib/geo.ts";
 import { qs } from "../../lib/odata.ts";
@@ -131,16 +132,17 @@ function bagJson<A>(url: string): Effect.Effect<A, UpstreamError | SourceUnavail
 function fetchPand(href: string, geometry: boolean): Effect.Effect<PandFetch, SourceUnavailable, Upstream> {
   if (!href.startsWith(`${BAG}/`)) return Effect.succeed(failedPand(href, "not a BAG URL"));
   const url = `${href}?f=json`;
-  return bagJson<Feature<PandProps>>(url).pipe(
+  return bagJson<Feature<PandProps> | null>(url).pipe(
+    Effect.flatMap((f) => (f?.properties ? Effect.succeed(f) : Effect.fail(lacking("no properties", url, SOURCE)))),
     Effect.map((f) => ({ pand: toPand(f, geometry), url, placeholder: f.properties.bouwjaar === UNKNOWN_BOUWJAAR })),
-    Effect.catchTag("UpstreamError", (e) => Effect.succeed(failedPand(href, e.status ? `HTTP ${e.status}` : e.message))),
+    Effect.catchTag("UpstreamError", (e) => Effect.succeed(failedPand(href, e.status && e.reason !== "refused" ? `HTTP ${e.status}` : e.message))),
   );
 }
 
 const fetchBag = Effect.fn("pdok.fetchBag")(function* (collection: string, id: string, geometry: boolean): PdokFn<BagPart> {
   const url = `${BAG}/collections/${collection}/items${qs({ identificatie: id, f: "json" })}`;
   const found = yield* bagJson<{ features?: Feature<ObjectProps>[] }>(url);
-  const feature = found.features?.[0];
+  const [feature] = yield* rowsIn(found?.features, url, SOURCE);
   if (!feature) return { object: null, panden: [], notities: [`BAG has no ${collection} ${id}`], bron: [url] };
   const hrefs = feature.properties["pand.href"] ?? [];
   const shown = hrefs.slice(0, MAX_PANDEN);

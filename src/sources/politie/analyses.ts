@@ -794,8 +794,8 @@ export const profile = Effect.fn("politie.profile")(function* (location: string)
     query({ ds: "misdrijven", geos: [{ code: bu, naam: "", kind: "BU" }, { code: wk, naam: "", kind: "WK" }], periode: "laatste:12", one: true, rates: true }),
     query({ ds: "misdrijven", geos: [{ code: bu, naam: "", kind: "BU" }], soort: "alle", periode: lastYear, one: true }),
     query({ ds: "overlast", geos: [{ code: bu, naam: "", kind: "BU" }], soort: "alle", periode: lastYear, one: true }),
-    // the wijkagent is a bonus: any failure leaves the list empty
-    Effect.orElseSucceed(agentsNear(loc), () => []),
+    // the wijkagent is a bonus: a failure costs only that part, and is no "none"
+    Effect.orElseSucceed(agentsNear(loc), () => null),
   ], { concurrency: 4 });
   const ms = sortedPeriods(wbNow.cells);
   const span = `${ms[0] ?? ""}..${ms[ms.length - 1] ?? ""}`;
@@ -818,10 +818,11 @@ export const profile = Effect.fn("politie.profile")(function* (location: string)
   const out: Record<string, unknown> = { locatie: loc.naam, ...(loc.benadering ? { benadering: true } : {}), periode12m: span, vergelijking: areas };
   const lets = months.flatMap((m) => (m.note ? [m.note] : []));
   if (buInw != null && buInw < 500) lets.push("Weinig inwoners in deze buurt: per-1000 cijfers zijn instabiel (winkel-/uitgaansgebied?).");
+  if (!ag) lets.push("De wijkagenten konden niet worden opgehaald; probeer politie_community_officer.");
   if (lets.length) out.let = lets.join(" ");
   out.misdrijvenBuurt = top5(soorten.cells, "geregistreerde_misdrijven");
   out.overlastBuurt = top5(overlast.cells, "geregistreerde_overlast");
-  out.wijkagenten = ag.filter((w) => responsible(w, loc)).map((w) => ({ naam: w.naam ?? null, werkgebied: w.werkgebied ?? null, url: w.url ?? null }));
+  out.wijkagenten = ag && ag.filter((w) => responsible(w, loc)).map((w) => ({ naam: w.naam ?? null, werkgebied: w.werkgebied ?? null, url: w.url ?? null }));
   out.bronnen = [portal(wbNow.table), portal(gmNow.table), portal(soorten.table), portal(overlast.table), ...(wbNow.bevolking ?? []), ...(gmNow.bevolking ?? []), "https://api.politie.nl/v4/wijkagenten"];
   return out;
 });

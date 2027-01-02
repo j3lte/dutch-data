@@ -12,7 +12,7 @@
  */
 import { Effect } from "effect";
 import { inputError, UpstreamError } from "../../core/errors.ts";
-import { holding, holds } from "../../core/http/count.ts";
+import { lacking, NO_ROWS } from "../../core/http/count.ts";
 import { Upstream } from "../../core/http/upstream.ts";
 import { addDays, today } from "../../lib/dates.ts";
 import { SOURCE_ID, type Tk, type TkError } from "./odata.ts";
@@ -81,13 +81,31 @@ export function ddTtl(date: string): number {
   return date < addDays(today(), -2) ? WEEK : QUARTER_HOUR;
 }
 
-/** Errors name Debat Direct: "tk upstream error" alone reads as the gegevensmagazijn, which is still fine. */
+/** The lists an answer must hold; `filled`: the server never sends one of them empty. */
+interface Lists<R> {
+  lists: readonly R[];
+  filled?: boolean;
+}
+
+function whole<T extends object>(answer: T | null, { lists, filled = false }: Lists<keyof T>): boolean {
+  return lists.every((name) => {
+    const rows = answer?.[name];
+    return Array.isArray(rows) && !(filled && rows.length === 0);
+  });
+}
+
+/**
+ * GET `path`; an answer without the lists it must hold is refused and not stored.
+ * Errors name Debat Direct: "tk upstream error" alone reads as the gegevensmagazijn, which is still fine.
+ */
 const get = Effect.fn("tk.get")(
-  function* <T extends object, R extends keyof T = never>(path: string, ttl: number, need: { rows?: R } = {}): Effect.fn.Return<T & { [K in R]-?: NonNullable<T[K]> }, TkError, Upstream> {
+  function* <T extends object, R extends keyof T = never>(path: string, ttl: number, need: Lists<R> = { lists: [] }): Effect.fn.Return<T & { [K in R]-?: NonNullable<T[K]> }, TkError, Upstream> {
     const up = yield* Upstream;
     const url = `${DD_API}${path}`;
-    const cache = { key: `dd:${path}`, ttlSeconds: ttl, ...(ttl <= QUARTER_HOUR ? { staleSeconds: DD_LIVE_STALE_S } : {}), valid: (v: T) => holds(v, need) };
-    return yield* holding(yield* up.json<T>({ source: SOURCE_ID, url, throttle: THROTTLE, timeoutMs: 20_000, breakerKey: DD_BREAKER, cache }), need, url, SOURCE_ID);
+    const cache = { key: `dd:${path}`, ttlSeconds: ttl, ...(ttl <= QUARTER_HOUR ? { staleSeconds: DD_LIVE_STALE_S } : {}), valid: (v: T) => whole(v, need) };
+    const answer = yield* up.json<T>({ source: SOURCE_ID, url, throttle: THROTTLE, timeoutMs: 20_000, breakerKey: DD_BREAKER, cache });
+    if (!whole(answer, need)) return yield* lacking(NO_ROWS, url, SOURCE_ID);
+    return answer as T & { [K in R]-?: NonNullable<T[K]> };
   },
   Effect.mapError(named),
 );
@@ -100,7 +118,7 @@ function named<E>(err: E): E | UpstreamError {
 
 /** The day's debates (all rooms), as on the Debat Direct agenda. */
 export function ddAgenda(date: string): Tk<DdDebate[]> {
-  return Effect.map(get<{ debates?: DdDebate[] }, "debates">(`/agenda/${date}`, ddTtl(date), { rows: "debates" }), (r) => r.debates);
+  return Effect.map(get<{ debates?: DdDebate[] }, "debates">(`/agenda/${date}`, ddTtl(date), { lists: ["debates"] }), (r) => r.debates);
 }
 
 /** One debate with its events, dossiers and video URLs. An unknown id is bad input. */
@@ -113,16 +131,19 @@ export function ddDebate(id: string, date?: string): Tk<DdDebate> {
   );
 }
 
-/** Politicians of a day by Debat Direct id, with their fractie (shorthand) or, for bewindspersonen, their title. */
+/**
+ * Politicians of a day by Debat Direct id, with their fractie (shorthand) or, for bewindspersonen, their title. Neither
+ * list is ever empty: a day without debates gives everybody too (2027-01-02).
+ */
 export function ddPeople(date: string): Tk<Map<string, DdPerson>> {
-  return Effect.map(get<DdActors>(`/actors/${date}`, ddTtl(date)), people);
+  return Effect.map(get<DdActors, "politicians" | "parties">(`/actors/${date}`, ddTtl(date), { lists: ["politicians", "parties"], filled: true }), people);
 }
 
-function people(a: DdActors): Map<string, DdPerson> {
+function people(a: Required<DdActors>): Map<string, DdPerson> {
   const party = new Map<string, string>();
-  for (const p of a.parties ?? []) if (p.shorthand) party.set(p.id, p.shorthand);
+  for (const p of a.parties) if (p.shorthand) party.set(p.id, p.shorthand);
   const out = new Map<string, DdPerson>();
-  for (const p of a.politicians ?? []) {
+  for (const p of a.politicians) {
     const functie = p.title && p.title !== "Tweede Kamerlid" ? p.title : null;
     out.set(p.id, { naam: p.name ?? "?", fractie: (p.partyId && party.get(p.partyId)) || null, functie });
   }
