@@ -214,7 +214,9 @@ export const cases: LiveCase[] = [
     name: "ranking reactietijd over months",
     async run() {
       // several months: the share of the summed meldingen, never a sum of percentages
-      for (const period of ["laatste:3", String(new Date().getUTCFullYear())]) {
+      // the year of the newest month: in January the current year has no months yet
+      const newest = (await obj("politie_ranking", { dataset: "reactietijd", topic: "relatief", period: "laatste", top: 1 })).periode as string[];
+      for (const period of ["laatste:3", String(newest[0]).slice(0, 4)]) {
         const o = await obj("politie_ranking", { dataset: "reactietijd", topic: "relatief", period, top: 500 });
         const r = rows(o.ranking);
         assert((o.aantalGebieden as number) > 200, `${period}: ${o.aantalGebieden} gemeenten`);

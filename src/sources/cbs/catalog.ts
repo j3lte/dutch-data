@@ -14,7 +14,7 @@ import { and, lit, qs, type ODataPage } from "../../lib/odata.ts";
 import { escapeRegExp, norm } from "../../lib/text.ts";
 import { cbsJson, SOURCE_ID, V3_CBS, V3_DERDEN, V4, type CbsError } from "./http.ts";
 import type { CatEntry } from "./types.ts";
-import { WORD_SPLIT } from "./tables.ts";
+import { GEBIEDEN, WORD_SPLIT } from "./tables.ts";
 
 const DAY_S = 86_400;
 const MEMO_MS = 10 * 60_000;
@@ -108,13 +108,15 @@ function joinCatalogs(v3: ODataPage<V3CatalogRow>, v4: ODataPage<V4DatasetRow>):
       e.stamp = String(x.Modified);
     }
     if (x && behind) e.v4Behind = String(x.Modified).slice(0, 10);
+    // also when v4 lags: a count that is too low only keeps last year's classification a little longer
+    if (x?.ObservationCount != null) e.observations = x.ObservationCount;
     out.push(e);
   }
   // v4-only datasets (rare): title unknown until metadata is read
   for (const [k, r] of in4) {
     if (seen.has(k)) continue;
     const e: CatEntry = { id: r.Identifier, title: r.Identifier, lang: "nl", catalog: "CBS", modified: String(r.Modified).slice(0, 10), stamp: String(r.Modified), status: r.Status, v4: true, host: V3_CBS };
-    if (r.ObservationCount != null) e.rows = r.ObservationCount;
+    if (r.ObservationCount != null) e.rows = e.observations = r.ObservationCount;
     out.push(e);
   }
   return out;
@@ -152,12 +154,12 @@ const memoized = Effect.fn("cbs.memoized")(function* (key: string, load: Effect.
 
 /** CBS catalog (nl + en, all statuses). Shared, do not mutate the entries. */
 export function catalog(): Effect.Effect<CatEntry[], CbsError, CatalogServices> {
-  return Effect.map(memoized("catalog2", fetchCatalog()), (i) => i.entries);
+  return Effect.map(memoized("catalog3", fetchCatalog()), (i) => i.entries);
 }
 
 /** The CBS catalog by lower-case table id. Shared, do not mutate. */
 export function catalogById(): Effect.Effect<Map<string, CatEntry>, CbsError, CatalogServices> {
-  return Effect.map(memoized("catalog2", fetchCatalog()), (i) => i.byId);
+  return Effect.map(memoized("catalog3", fetchCatalog()), (i) => i.byId);
 }
 
 /** dataderden.cbs.nl catalog. Shared, do not mutate the entries. */
@@ -168,7 +170,7 @@ export function catalogDerden(): Effect.Effect<CatEntry[], CbsError, CatalogServ
 /** Find a table by id (case-insensitive): CBS first, then dataderden. */
 export const findTable = Effect.fn("cbs.findTable")(function* (id: string): Effect.fn.Return<CatEntry, CbsError | ToolInputError, CatalogServices> {
   const k = id.trim().toLowerCase();
-  const hit = (yield* memoized("catalog2", fetchCatalog())).byId.get(k);
+  const hit = (yield* memoized("catalog3", fetchCatalog())).byId.get(k);
   if (hit) return hit;
   const d = (yield* memoized("catalog-derden2", fetchDerden())).byId.get(k);
   if (d) return d;
@@ -179,6 +181,33 @@ function yearOf(e: CatEntry): number {
   return Number(e.title.match(YEAR_IN_TITLE)?.[0] ?? 0);
 }
 
+/**
+ * CBS lists a new "Gebieden in Nederland" before it is filled (2027 in January: 4,433 observations against 19,494, no
+ * veiligheidsregio or GGD). Half leaves room for mergers of gemeenten and dropped region types (2019 has 0.84 of 2018,
+ * 2006 has 0.71 of 2005).
+ */
+const COMPLETE_SHARE = 0.5;
+
+/** The years whose table has no clearly lower count than the newest older complete one. No count: complete. */
+export function completeYears(tables: readonly { year: number; observations?: number | undefined }[]): Set<number> {
+  const out = new Set<number>();
+  let yardstick = 0;
+  for (const t of [...tables].sort((a, b) => a.year - b.year)) {
+    const n = t.observations;
+    if (n !== undefined && n < yardstick * COMPLETE_SHARE) continue;
+    out.add(t.year);
+    yardstick = n ?? yardstick;
+  }
+  return out;
+}
+
+/** The years with a complete "Gebieden in Nederland": what is chosen from when no year is asked by name. */
+export function completeGebiedenYears(entries: readonly CatEntry[]): Set<number> {
+  const tables: { year: number; observations: number | undefined }[] = [];
+  for (const e of entries) if (e.lang === "nl" && GEBIEDEN.test(e.title)) tables.push({ year: yearOf(e), observations: e.observations });
+  return completeYears(tables);
+}
+
 /** Latest Dutch table whose title matches `re` (e.g. Kerncijfers wijken en buurten <year>), or that year's. */
 export const latestTable = Effect.fn("cbs.latestTable")(function* (re: RegExp, year?: string): Effect.fn.Return<CatEntry, CbsError | ToolInputError, CatalogServices> {
   const xs: { e: CatEntry; y: number }[] = [];
@@ -186,7 +215,9 @@ export const latestTable = Effect.fn("cbs.latestTable")(function* (re: RegExp, y
   if (!xs.length) return yield* inputError(`no CBS table matches ${re}${year ? ` for ${year}` : ""}`);
   // tables titled with a future year (e.g. "Gebieden in Nederland 2027") are early, partial releases
   const now = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4)); // Amsterdam year, from the Effect clock
-  const current = year ? xs : xs.filter((x) => x.y <= now);
+  // "Gebieden in Nederland" stays partial into its own year; Kerncijfers are filled in steps by design
+  const complete = re === GEBIEDEN ? completeGebiedenYears(xs.map((x) => x.e)) : undefined;
+  const current = year ? xs : xs.filter((x) => x.y <= now && (complete?.has(x.y) ?? true));
   const pick = current.length ? current : xs;
   pick.sort((a, b) => b.y - a.y || b.e.modified.localeCompare(a.e.modified));
   return (pick[0] as { e: CatEntry }).e;
