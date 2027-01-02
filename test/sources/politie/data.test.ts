@@ -562,6 +562,15 @@ describe("analyses", () => {
     await inputError("politie_neighbourhood_profile", { location: "Utrecht" });
   });
 
+  test("politie_neighbourhood_profile without the wijkagenten: unknown and said so, not none", async () => {
+    const full = fakePolitie();
+    useRoute((u) => (u.pathname === "/v4/wijkagenten" ? json({ iterator: { total: 3 } }) : full(u)));
+    const o = await call<Row>("politie_neighbourhood_profile", { location: "Dam 1, Amsterdam" });
+    expect(o.wijkagenten).toBeNull();
+    expect(o.let).toContain("De wijkagenten konden niet worden opgehaald");
+    expect(o.vergelijking).toHaveLength(3);
+  });
+
   test("politie_neighbourhood_profile in January: last year's published months, labelled as incomplete", async () => {
     setSystemTime(new Date("2027-01-01T10:00:00Z"));
     const o = await call<Row>("politie_neighbourhood_profile", { location: "Dam 1, Amsterdam" });

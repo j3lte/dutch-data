@@ -11,13 +11,14 @@
 import { Clock, Effect, Schema } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
+import { rowsIn } from "../../core/http/count.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { str } from "../../core/schema.ts";
 import { defineTool } from "../../core/tool.ts";
 import { amsterdamFormatter } from "../../lib/dates.ts";
 import { round } from "../../lib/numbers.ts";
 import { locate, placeUsed } from "../shared/pdok.ts";
-import { get, SOURCE, type Concentration } from "./client.ts";
+import { apiUrl, get, SOURCE, type Concentration } from "./client.ts";
 import { LKI_NOTE, lkiKlasse } from "./lki.ts";
 import { ATTRIBUTION, PDOK_CALLER, TIME_START_NOTE } from "./notes.ts";
 import { HOUR_MS } from "./time.ts";
@@ -34,8 +35,11 @@ type ForecastErrors = ToolInputError | UpstreamError | SourceUnavailable;
 const fetchOne = Effect.fn("lucht.forecastFormula")(function* (formula: string, lat: number, lon: number): Effect.fn.Return<Stored[], UpstreamError | SourceUnavailable, Upstream | Cache> {
   const cache = yield* Cache;
   const route = { source: SOURCE, key: `forecast:${lat}:${lon}:${formula}`, ttlSeconds: TTL_S, staleSeconds: STALE_S, valid: (v: Stored[]) => v.length > 0 };
-  const fetch = get<{ data?: Concentration[] }>("/concentrations", { formula, latitude: lat, longitude: lon }).pipe(
-    Effect.map((r) => (r.data ?? []).flatMap((c): Stored[] => (Number.isFinite(c.value) ? [[Date.parse(c.timestamp_measured), c.value]] : []))),
+  const query = { formula, latitude: lat, longitude: lon };
+  // outside the model the API answers an empty `data`
+  const fetch = get<{ data?: Concentration[] }>("/concentrations", query).pipe(
+    Effect.flatMap((r) => rowsIn(r.data, apiUrl("/concentrations", query), SOURCE)),
+    Effect.map((data) => data.flatMap((c): Stored[] => (Number.isFinite(c.value) ? [[Date.parse(c.timestamp_measured), c.value]] : []))),
     Effect.map((rows) => rows.filter(([t]) => Number.isFinite(t))),
   );
   return yield* cache.cached(route, fetch);

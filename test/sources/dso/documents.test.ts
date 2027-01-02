@@ -174,6 +174,11 @@ describe("dso_documents", () => {
     expect(e).toMatchObject({ _tag: "UpstreamError", status: 503 });
   });
 
+  test("a list without its number of pages is an outage: it may be one page of many", async () => {
+    const e = await fails("dso_documents", { locatie: OUTSIDE }, { p: () => ({ _embedded: { regelingen: regelingen(documents()) }, page: { totalElements: 300 } }), r: () => ({}) });
+    expect(e).toMatchObject({ _tag: "UpstreamError", status: 503, message: expect.stringContaining("number of pages") });
+  });
+
   test.each([
     ["an empty list", { _embedded: { regelingen: [] }, page: { number: 1, size: 200, totalElements: 0, totalPages: 0 } }],
     ["no list at all, as P leaves empty lists out", { page: { number: 1, size: 200, totalElements: 0, totalPages: 0 } }],

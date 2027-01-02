@@ -336,7 +336,7 @@ export function responsible(a: Agent, loc: { lat: number; lon: number }): boolea
 /** Wijkagenten near a point (smallest radius: the API widens it itself, up to 25 km, when nothing is found). */
 export function agentsNear(loc: Loc): Pol<Agent[]> {
   return Effect.map(
-    papi<{ wijkagenten?: Agent[] }>("v4/wijkagenten", { lat: loc.lat, lon: loc.lon, radius: "0.5", maxnumberofitems: PAGE }, { ttl: SLOW_TTL }),
+    papi<{ wijkagenten?: Agent[] }>("v4/wijkagenten", { lat: loc.lat, lon: loc.lon, radius: "0.5", maxnumberofitems: PAGE }, { ttl: SLOW_TTL, rows: "wijkagenten" }),
     (j) => j?.wijkagenten ?? [],
   );
 }

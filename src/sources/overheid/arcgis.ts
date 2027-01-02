@@ -88,7 +88,7 @@ type LayerDoc = ArcgisError & {
   geometryType?: string;
   maxRecordCount?: number;
   advancedQueryCapabilities?: { supportsPagination?: boolean };
-  fields?: ArcgisField[];
+  fields?: ArcgisField[] | null;
 };
 
 /** The layers and tables of a service. An answer without either list says nothing to choose from, and is not stored. */
@@ -111,6 +111,14 @@ const layerUrl = Effect.fn("overheid.layerUrl")(function* (url: string, laag: st
   return `${url}/${l.id}`;
 });
 
+/**
+ * What a layer says of itself. It always sends its `fields`: null for a group layer, null or empty for a raster layer
+ * (2027-01-02). An answer without them is damaged, and is not stored.
+ */
+function described(j: LayerDoc, url: string): Effect.Effect<LayerInfo, UpstreamError> {
+  return j.fields === undefined ? Effect.fail(lacking("no fields", url, SOURCE)) : Effect.succeed(layerInfo(j));
+}
+
 function layerInfo(j: LayerDoc): LayerInfo {
   return {
     name: j.name ?? null,
@@ -127,7 +135,7 @@ const arcgisLayer = Effect.fn("overheid.arcgisLayer")(function* (endpoint: strin
   const infoUrl = `${url}?f=json`;
   const fetch = getJson<LayerDoc>(infoUrl).pipe(
     Effect.flatMap((j) => check(j, infoUrl)),
-    Effect.map(layerInfo),
+    Effect.flatMap((j) => described(j, infoUrl)),
   );
   const info = yield* cachedFor("arcgis-layer", infoUrl, DAY, fetch);
   return { url, info };

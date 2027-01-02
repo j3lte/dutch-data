@@ -14,13 +14,14 @@ import { UpstreamError } from "../../src/core/errors.ts";
 import { searchRun as algoritmes } from "../../src/sources/algoritmes/search.ts";
 import { datasets, search as duoSearch } from "../../src/sources/duo/client.ts";
 import { pages as luchtPages } from "../../src/sources/lucht/client.ts";
-import { arcgis } from "../../src/sources/overheid/arcgis.ts";
+import { forecastRun } from "../../src/sources/lucht/forecast.ts";
+import { arcgis, arcgisSchema } from "../../src/sources/overheid/arcgis.ts";
 import { packageSearch } from "../../src/sources/overheid/catalog.ts";
 import { ogc } from "../../src/sources/overheid/ogc.ts";
 import { socrata } from "../../src/sources/overheid/socrata.ts";
 import { wfs } from "../../src/sources/overheid/wfs.ts";
 import { pdokFeatures } from "../../src/sources/pdok/features.ts";
-import { bureaus, cases, nieuws } from "../../src/sources/politie/live.ts";
+import { bureaus, cases, nieuws, wijkagent } from "../../src/sources/politie/live.ts";
 import { boundaries } from "../../src/sources/politie/pdok.ts";
 import { searchRun as raad } from "../../src/sources/raad/search.ts";
 import { fleetCount } from "../../src/sources/rdw/fleet.ts";
@@ -31,9 +32,10 @@ import { gdrQuery } from "../../src/sources/shared/gdr.ts";
 import { fetchKoopSru, fetchKoopTerms, KOOP_SRU, numberOfRecords } from "../../src/sources/shared/koop-sru.ts";
 import { locateArea, reverseAt, searchFree } from "../../src/sources/shared/pdok.ts";
 import { listPage } from "../../src/sources/tenderned/search.ts";
-import { ddAgenda } from "../../src/sources/tk/debatdirect.ts";
+import { ddAgenda, ddPeople } from "../../src/sources/tk/debatdirect.ts";
 import { liveFind } from "../../src/sources/wetten/sru.ts";
 import { search as wooSearch, searchRoute } from "../../src/sources/woo/client.ts";
+import { fetchRecord } from "../../src/sources/woo/detail.ts";
 import { json, type Route, runDriven, type TestServices, text, world } from "../support/effect.ts";
 
 const IP = "https://93.184.216.34";
@@ -71,9 +73,13 @@ const READERS: readonly Reader[] = [
   { name: "duo: the datasets", source: "duo", read: datasets(), none: '{"success":true,"result":{"count":0,"results":[]}}', gives: [], needs: ["result", "result.results"], unseen: true },
   { name: "duo: the rows of a table", source: "duo", read: duoSearch("t", { limit: 5 }), none: '{"success":true,"result":{"fields":[{"id":"_id"},{"id":"PLAATS"}],"records":[],"total":0}}', gives: { total: 0, fields: ["PLAATS"], records: [] }, needs: ["result", "result.fields", "result.records", "result.total"] },
   { name: "lucht: a paged list", source: "lucht", read: luchtPages("/measurements", {}, { cache: { key: "m", ttlSeconds: 60 } }), none: '{"pagination": {"last_page": 0, "first_page": 1, "prev_page": 1, "current_page": 1, "page_list": [], "next_page": 0}, "data": []}', gives: [], needs: ["data", "pagination", "pagination.last_page"] },
+  // asked for a point in the Atlantic Ocean
+  { name: "lucht: the forecast", source: "lucht", read: Effect.catchTag(forecastRun("52.37,4.89"), "ToolInputError", Effect.succeed), none: '{"data": []}', gives: { _tag: "ToolInputError" }, needs: ["data"], before: (u) => (u.hostname === "api.pdok.nl" ? text(LOCATIESERVER) : undefined) },
   { name: "overheid: rows of ArcGIS", source: "overheid", read: arcgis(`${IP}/arcgis/rest/services/L/FeatureServer/0`, QUERY), none: '{"displayFieldName":"naam","fields":[{"name":"naam","type":"esriFieldTypeString"}],"features":[]}', gives: { rijen: [] }, needs: ["features"], before: (u) => (u.pathname.endsWith("/query") ? undefined : json({ name: "l", fields: [] })) },
   // a service and a collection to choose from, which hold no rows
   { name: "overheid: the layers of ArcGIS", source: "overheid", read: arcgis(`${IP}/arcgis/rest/services/L/FeatureServer`, QUERY), none: '{"layers":[{"id":0,"name":"l"}]}', gives: { rijen: [] }, needs: ["layers"], before: (u) => (u.pathname.endsWith("/query") ? json({ features: [] }) : u.pathname.endsWith("/0") ? json({ name: "l", fields: [] }) : undefined) },
+  // a group layer
+  { name: "overheid: the fields of an ArcGIS layer", source: "overheid", read: arcgisSchema(`${IP}/arcgis/rest/services/L/FeatureServer/0`), none: '{"id":0,"name":"l","type":"Group Layer","fields":null}', gives: { velden: [] }, needs: ["fields"] },
   { name: "overheid: the collections of an OGC API", source: "overheid", read: ogc(`${IP}/ogc/v1`, QUERY), none: '{"collections":[{"id":"c","title":"C"}]}', gives: { rijen: [] }, needs: ["collections"], before: (u) => (u.pathname.endsWith("/conformance") ? json({ conformsTo: [] }) : u.pathname.endsWith("/items") ? text(FEATURES) : undefined) },
   { name: "overheid: rows of an OGC API", source: "overheid", read: ogc(`${IP}/ogc/v1/collections/c`, QUERY), none: FEATURES, gives: { rijen: [] }, needs: ["features"], before: (u) => (u.pathname.endsWith("/conformance") ? json({ conformsTo: [] }) : undefined) },
   { name: "overheid: rows of a WFS", source: "overheid", read: wfs(`${IP}/wfs`, QUERY), none: '{"type":"FeatureCollection","name":"gemeente_gegeneraliseerd","features":[]}', gives: { rijen: [] }, needs: ["features"], before: (u) => (u.searchParams.get("request") === "GetCapabilities" ? text("<FeatureType><Name>t</Name></FeatureType>", 200, "application/xml") : undefined) },
@@ -99,16 +105,20 @@ const READERS: readonly Reader[] = [
   { name: "rws: a gemeente", source: "rws", read: gemeenteOf("Qqxx"), none: LOCATIESERVER, gives: { naam: "Qqxx", code: null }, needs: ["response", "response.docs"] },
   { name: "tenderned: a search", source: "tenderned", read: listPage([], 0, 1, false), none: '{"content":[],"first":true,"last":true,"totalElements":0,"totalPages":0,"size":1,"numberOfElements":0,"number":0}', gives: { content: [], totalElements: 0 }, needs: ["content", "totalElements"] },
   { name: "tk: the debates of a day", source: "tk", read: ddAgenda("2026-12-27"), none: '{"date":"2026-12-27","currentDate":"2027-01-02","debates":[],"liveNotifications":[],"categories":[],"documents":[]}', gives: [], needs: ["debates"] },
+  // never empty: a Sunday and a day in 2012 give everybody too
+  { name: "tk: the people of a day", source: "tk", read: Effect.map(ddPeople("2026-12-27"), (people) => [...people.values()]), none: '{"date":"2026-12-27","politicians":[{"id":"a","name":"A","partyId":"p","title":"Tweede Kamerlid"}],"parties":[{"id":"p","shorthand":"P"}]}', gives: [{ naam: "A", fractie: "P", functie: null }], needs: ["politicians", "parties"] },
   { name: "wetten: a search", source: "wetten", read: liveFind({ query: "qqxx", peildatum: "2027-01-02", max: 5 }), none: '<?xml version="1.0"?><searchRetrieveResponse xmlns="http://docs.oasis-open.org/ns/search-ws/sruResponse"><version>2.0</version><numberOfRecords>0</numberOfRecords><records/></searchRetrieveResponse>', gives: { versions: [], totaal: 0 }, needs: [/<numberOfRecords>0<\/numberOfRecords>/] },
   { name: "woo: a search", source: "woo", read: wooSearch(new URLSearchParams(), searchRoute("t", new URLSearchParams())), none: '{"filters":{"beschikbaarSinds":[],"documentsoort":[],"informatiecategorie":[],"organisatie":[],"thema":[]},"resultaten":[],"totaal":0}', gives: { totaal: 0 }, needs: ["resultaten", "totaal", "filters"] },
+  { name: "woo: a document without files", source: "woo", read: fetchRecord("x"), none: '{"document":{"titelcollectie":{"officieleTitel":"T"}},"versies":[{"nummer":1,"openbaarmakingsdatum":"2025-04-04","bestanden":[]}]}', gives: { titel: "T", datum: "2025-04-04", bestanden: [] }, needs: ["document", "versies", "versies.0.bestanden"] },
 ];
 
-/** api.politie.nl has no empty list: it answers 204 without a body (asked for stations at sea). */
+/** api.politie.nl has no empty list: it answers 204 without a body (asked for stations and wijkagenten at sea). */
 const POLITIE: readonly { name: string; read: Reader["read"]; list: string; gives: unknown }[] = [
   { name: "politie: wanted", read: cases("gezocht", { top: 5 }), list: "documenten", gives: { totaal: 0, items: [] } },
   { name: "politie: missing", read: cases("vermist", { top: 5 }), list: "documenten", gives: { totaal: 0, items: [] } },
   { name: "politie: news", read: nieuws({ top: 5 }), list: "nieuwsberichten", gives: { items: [] } },
   { name: "politie: stations", read: bureaus("52.37,4.89", 2, 5), list: "politiebureaus", gives: { bureaus: [] } },
+  { name: "politie: wijkagenten", read: wijkagent("52.37,4.89", 5), list: "wijkagenten", gives: { wijkagenten: [] } },
 ];
 
 function withoutField(body: string, path: string): string {

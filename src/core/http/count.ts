@@ -8,7 +8,8 @@
  * server of Rijkswaterstaat), the accidents of Rijkswaterstaat (WFS), PDOK (Locatieserver, OGC API, WFS), the SRU
  * services of KOOP, TenderNed, OpenBesluitvorming, the Algoritmeregister, open.overheid.nl, Rechtspraak (the search, and
  * Open Rechtspraak), Luchtmeetnet, the tables of DUO, CKAN and Socrata. api.politie.nl answers 204 without a body
- * instead. The lists of vaarweginformatie.nl are never empty: its reader refuses a 0 too.
+ * instead. The Omgevingsdocumenten (Presenteren) leave out an empty list, but send their count of 0. The lists of
+ * vaarweginformatie.nl are never empty: its reader refuses a 0 too.
  */
 import { Effect } from "effect";
 import { UpstreamError } from "../errors.ts";

@@ -64,9 +64,13 @@ const presenterenPages = Effect.fn("dso.presenterenPages")(function* (path: stri
   const pages: PPage[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
     const reply = (yield* searchPresenteren([path], body, { ...query, ...(page > 1 ? { page: String(page) } : {}) })) as PPage;
-    if (!listOfPage(reply, list)) return yield* Effect.fail(outage(P_URL, `the API answered without its list of ${list}`));
+    const rows = listOfPage(reply, list);
+    if (!rows) return yield* Effect.fail(outage(P_URL, `the API answered without its list of ${list}`));
+    // rows without a number of pages may be one page of many
+    const last = reply.page?.totalPages ?? (rows.length ? undefined : 0);
+    if (last === undefined) return yield* Effect.fail(outage(P_URL, `the API answered without its number of pages of ${list}`));
     pages.push(reply);
-    if (page >= (reply.page?.totalPages ?? 1)) return { pages, compleet: true };
+    if (page >= last) return { pages, compleet: true };
   }
   return { pages, compleet: false };
 });
