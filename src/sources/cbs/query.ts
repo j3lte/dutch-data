@@ -191,8 +191,8 @@ function assertReadable(q: Query, p: Plan, shape: Shape = {}, maxRows?: number):
 }
 
 /** The hint of the maxRows refusal: above the highest maxRows, raising it is no way out. */
-function maxRowsHint(q: Query, p: Plan, shape: Shape, rows: number): string {
-  if (rows > MAX_ROWS_CEILING) return askLess(q, p, shape);
+function maxRowsHint(q: Query, p: Plan, shape: Shape, rows: number, maxRows: number): string {
+  if (rows > MAX_ROWS_CEILING) return askLess(q, p, shape, maxRows);
   return q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
 }
 
@@ -200,7 +200,7 @@ function maxRowsHint(q: Query, p: Plan, shape: Shape, rows: number): string {
 function assertWithin(q: Query, p: Plan, maxRows: number, shape: Shape): void {
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
-  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows));
+  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows));
   const columns = columnsOf(q, p, shape.together);
   if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows));
 }

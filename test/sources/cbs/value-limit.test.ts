@@ -266,6 +266,14 @@ describe.each([
     await passes("cbs_query", input({ ...asked, Perioden: 4 }, 100_000));
     await passes("cbs_query", input({ ...asked, RegioS: 7_272 }, 100_000));
   });
+  test("rows above the highest maxRows at a low maxRows: every number comes with the maxRows it needs", async () => {
+    const asked = { RegioS: 20_000, Perioden: 6, measures: 1 };
+    const e = await refused("cbs_query", { ...input(asked, 500), filters: { RegioS: "*", Perioden: "2015..2020" } });
+    expect(e.message).toContain("can return up to 120000 rows (more than maxRows 500)");
+    const suggestions = [...(e.hint ?? "").matchAll(/at most (\d+) of the \d+ (\w+) \(with maxRows (\d+)\)/g)];
+    expect(suggestions.map((m) => m[2])).toEqual(["Perioden", "RegioS"]);
+    for (const [, n, name, maxRows] of suggestions) await passes("cbs_query", input({ ...asked, [name as string]: Number(n) }, Number(maxRows)));
+  });
 });
 
 // ---------- shortcuts ----------
