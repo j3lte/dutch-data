@@ -98,22 +98,12 @@ function withoutError<T>(body: T, url: string, source: string): Effect.Effect<T,
   return Effect.fail(new UpstreamError({ source, status: 200, message, url, reason: "refused" }));
 }
 
-/** An error body for the message: unreadable bodies count as empty, but a spent deadline stays a deadline. */
-function errorBody(read: Effect.Effect<string, UpstreamError>): Effect.Effect<string, UpstreamError> {
-  return read.pipe(Effect.catchIf((e) => e.reason !== "deadline", () => Effect.succeed("")));
-}
-
 const askJson = Effect.fn("core.askJson")(function* <T, E = never>(url: string, o: ODataSpec<E>): Effect.fn.Return<T, Errors | E, Upstream> {
   const up = yield* Upstream;
   const spec: RequestSpec = { source: o.source, url, headers: o.headers ?? HEADERS, ...tuning(o) };
-  const got = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const res = yield* up.request({ ...spec, allowStatus: ERROR_BODY_STATUS });
-      if (res.status >= 200 && res.status < 300) return { _tag: "ok" as const, value: yield* parse<T>(yield* up.read(res, spec), url, o.source, res.status) };
-      return { _tag: "error" as const, status: res.status, body: yield* errorBody(up.read(res, spec)) };
-    }),
-  );
-  if (got._tag === "ok") return got.value;
+  // `reply` gives the body of an error, and asks again for a 2xx body that breaks off, as `Upstream.json` does
+  const got = yield* up.reply({ ...spec, allowStatus: ERROR_BODY_STATUS, laxErrors: true });
+  if (got.status >= 200 && got.status < 300) return yield* parse<T>(got.body, url, o.source, got.status);
   const message = odataMessage(got.body);
   if (got.status === 400) {
     const mapped = o.badRequest?.(got.body, message);
@@ -124,10 +114,11 @@ const askJson = Effect.fn("core.askJson")(function* <T, E = never>(url: string, 
     if (refused !== undefined) return yield* Effect.fail(refused);
     // other 500s: retried by Upstream's own policy (this time without reading the body ourselves); the first 500 was
     // inconclusive for the cutoff, this exchange is the one it counts. A follow-up the deadline cuts counts nothing,
-    // so the 500 is counted here: else an outage under tight deadlines would never open the cutoff.
+    // so the 500 is counted here: else an outage under tight deadlines would never open the cutoff. Tries that a
+    // broken body took before the 500 are not given again.
     if (!NOT_SUPPORTED.test(message)) {
       const error = new UpstreamError({ source: o.source, status: got.status, message, url, reason: "status" });
-      return yield* up.json<T>(spec).pipe(Effect.tapError((e) => (e instanceof UpstreamError && e.reason === "deadline" ? up.count(spec, error) : Effect.void)));
+      return yield* up.json<T>({ ...spec, retries: got.retriesLeft }).pipe(Effect.tapError((e) => (e instanceof UpstreamError && e.reason === "deadline" ? up.count(spec, error) : Effect.void)));
     }
   }
   const detail = `${message} (GET ${shortUrl(url)})`;

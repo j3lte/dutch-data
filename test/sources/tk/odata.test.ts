@@ -140,9 +140,9 @@ describe("requests and paging", () => {
     const specs: RequestSpec[] = [];
     const spy = Effect.updateService(Upstream, (up) => ({
       ...up,
-      request: (spec: RequestSpec) => {
+      reply: (spec: RequestSpec) => {
         specs.push(spec);
-        return up.request(spec);
+        return up.reply(spec);
       },
     }));
     await run(Effect.all([one("Zaak"), list("Zaak", {}, 25), applyPages("Zaak", { $apply: "groupby((Soort))" })]).pipe(spy));

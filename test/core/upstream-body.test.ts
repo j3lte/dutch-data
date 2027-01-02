@@ -6,6 +6,7 @@ import { withDeadline } from "../../src/core/deadline.ts";
 import { clientMessage, isCounted, isFallbackEligible, UpstreamError } from "../../src/core/errors.ts";
 import { HostResolver } from "../../src/core/http/public-url.ts";
 import { Upstream, type RequestSpec } from "../../src/core/http/upstream.ts";
+import { BUN_CLOSED, resetMidBody, stalledBody } from "../support/broken-bodies.ts";
 import { json, runTest, runTestExit, text, world } from "../support/effect.ts";
 
 const T = { clock: "test" } as const;
@@ -53,34 +54,6 @@ function getText(spec: Spec) {
 
 function status(spec: Spec) {
   return Upstream.use((u) => u.request({ url: URL_X, ...spec })).pipe(Effect.map((r) => r.status));
-}
-
-/** Sends a partial JSON body, then fails the stream the way a socket reset does. */
-function resetMidBody(): Response {
-  let pulls = 0;
-  return new Response(
-    new ReadableStream<Uint8Array>({
-      pull(c) {
-        if (pulls++ === 0) c.enqueue(encoder.encode('{"a":'));
-        else c.error(new TypeError("terminated"));
-      },
-    }),
-    { headers: { "content-type": "application/json" } },
-  );
-}
-
-/** Sends a partial body, then never another byte. Records whether it was cancelled. */
-function stalledBody(state: { cancelled: boolean }): Response {
-  return new Response(
-    new ReadableStream<Uint8Array>({
-      start(c) {
-        c.enqueue(encoder.encode('{"a":'));
-      },
-      cancel() {
-        state.cancelled = true;
-      },
-    }),
-  );
 }
 
 describe("Upstream redirects", () => {
@@ -312,6 +285,14 @@ describe("Upstream body reads", () => {
       }),
       { ...T, route: () => resetMidBody() },
     ));
+
+  test.each([
+    ["while the body is read", () => resetMidBody(BUN_CLOSED), "connection failed while reading the response body: The socket connection was closed unexpectedly."],
+    ["before the answer", () => Promise.reject(new TypeError(BUN_CLOSED)), "The socket connection was closed unexpectedly."],
+  ])("a closed connection %s is told without Bun's advice to the programmer", async (_name, route, message) => {
+    const exit = await runTestExit(getJson({ source: "t", retries: 0 }), { route });
+    expect(failure(exit)).toMatchObject({ reason: "network", message });
+  });
 
   test("a stalled body without retries left fails with reason timeout", () =>
     runTest(

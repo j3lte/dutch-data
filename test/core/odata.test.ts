@@ -11,7 +11,8 @@ import { Cache } from "../../src/core/cache/cache.ts";
 import { SourceUnavailable, UpstreamError } from "../../src/core/errors.ts";
 import { followNextLinks, getJson, getPage, isMalformed } from "../../src/core/http/odata.ts";
 import { Upstream } from "../../src/core/http/upstream.ts";
-import { json, runDriven, runDrivenExit, runTest, runTestExit, text, world } from "../support/effect.ts";
+import { resetMidBody, stalledBody } from "../support/broken-bodies.ts";
+import { json, type Route, runDriven, runDrivenExit, runTest, runTestExit, type TestServices, text, world } from "../support/effect.ts";
 
 const O = { source: "testsrc", retries: 1 };
 const API = "https://odata.example/T/TypedDataSet?$format=json";
@@ -278,6 +279,89 @@ describe("getJson: an allowed 500 under a tight deadline", () => {
   });
 });
 
+/** Answers in turn; the last one goes on. */
+function inTurn(...answers: (() => Response)[]): Route {
+  return () => (answers[Math.min(world().calls.length, answers.length) - 1] as () => Response)();
+}
+
+/** What `ask` ended with, the requests it took and the cutoff afterwards. */
+function outcome(ask: Effect.Effect<unknown, unknown, TestServices>, route: Route) {
+  const seen = Effect.gen(function* () {
+    const exit = yield* Effect.exit(ask);
+    const state = yield* Breaker.use((b) => b.state("testsrc"));
+    return { exit, asked: world().calls.length, counted: state._tag === "closed" ? state.failures.length : -1 };
+  });
+  return runDriven(seen, { route });
+}
+
+describe("getJson: a body that breaks off", () => {
+  const whole = () => json({ value: [1] });
+  const internal = () => text("Internal Server Error", 500);
+  const SPEC = { ...O, retries: 2, timeoutMs: 1_000 };
+
+  test.each([["a reset", () => resetMidBody()], ["a stall", () => stalledBody()]])("%s, then fine: asked again, nothing counted", async (_name, broken) => {
+    const r = await outcome(getJson(API, SPEC), inTurn(broken, whole));
+    expect(r).toEqual({ exit: Exit.succeed({ value: [1] }), asked: 2, counted: 0 });
+  });
+
+  test.each([["network", () => resetMidBody()], ["timeout", () => stalledBody()]])("%s until the retries are used up: as many requests as Upstream.json sends, counted once", async (reason, broken) => {
+    const plain = await outcome(Upstream.use((up) => up.json({ url: API, source: "testsrc", retries: 2, timeoutMs: 1_000 })), broken);
+    const r = await outcome(getJson(API, SPEC), broken);
+    expect(r).toMatchObject({ asked: 3, counted: 1 });
+    expect(failure(r.exit)).toMatchObject({ reason, status: 0 });
+    expect({ asked: plain.asked, counted: plain.counted, error: failure(plain.exit) }).toEqual({ asked: 3, counted: 1, error: failure(r.exit) });
+  });
+
+  test.each([
+    // the backoff (at least 375 ms) goes past the margin of 5 s
+    ["before the next try", () => resetMidBody(), 5.3],
+    ["while the body is read", () => stalledBody(), 5.5],
+  ])("the deadline %s ends it", async (_name, broken, seconds) => {
+    const r = await outcome(getJson(API, SPEC).pipe(withDeadline("t", seconds)), broken);
+    expect(r.asked).toBe(1);
+    expect(failure(r.exit)).toMatchObject({ reason: "deadline" });
+  });
+
+  test("a body over the limit is refused, and not asked again", async () => {
+    const r = await outcome(getJson(API, { ...SPEC, maxBytes: 10 }), () => json({ value: [1, 2, 3, 4, 5, 6] }));
+    expect(r).toMatchObject({ asked: 1, counted: 0 });
+    expect(failure(r.exit)).toMatchObject({ reason: "refused" });
+  });
+
+  test("a reset, then a 400: the server's message", async () => {
+    const r = await outcome(getJson(API, SPEC), inTurn(resetMidBody, () => json({ error: { message: "Bad filter" } }, 400)));
+    expect(r).toMatchObject({ asked: 2, counted: 0 });
+    expect(failure(r.exit)).toMatchObject({ status: 400, message: expect.stringContaining("Bad filter") });
+  });
+
+  test.each([
+    { resets: 0, asked: 4 },
+    { resets: 1, asked: 4 },
+    { resets: 2, asked: 4 },
+  ])("$resets resets, then a 500 each time: the tries are shared, and counted once", async ({ resets, asked }) => {
+    const r = await outcome(getJson(API, SPEC), inTurn(...Array.from({ length: resets }, () => () => resetMidBody()), internal));
+    expect(r).toMatchObject({ asked, counted: 1 });
+    expect(failure(r.exit)).toMatchObject({ status: 500 });
+  });
+
+  test.each([["a reset", (s: number) => resetMidBody("terminated", s)], ["a stall", (s: number) => stalledBody(undefined, s)]])("%s in the body of a 404 leaves the message empty: no second request", async (_name, broken) => {
+    const r = await outcome(getJson(API, SPEC), () => broken(404));
+    expect(r).toMatchObject({ asked: 1, counted: 0 });
+    expect(failure(r.exit)).toMatchObject({ status: 404, reason: "status" });
+  });
+
+  test("a body of a 400 over the limit leaves the message empty too", async () => {
+    const r = await outcome(getJson(API, { ...SPEC, maxBytes: 10 }), () => text("y".repeat(2_000), 400));
+    expect(r.asked).toBe(1);
+    expect(failure(r.exit)).toMatchObject({ status: 400, reason: "status", message: expect.not.stringContaining("yy") });
+  });
+
+  test("the deadline in the body of a 404 stays a deadline", async () => {
+    const r = await outcome(getJson(API, SPEC).pipe(withDeadline("t", 5.5)), () => stalledBody(undefined, 404));
+    expect(failure(r.exit)).toMatchObject({ reason: "deadline" });
+  });
+});
+
 describe("followNextLinks", () => {
   const PER = 2;
   /** Pages p0 -> p1 -> ... -> p<n-1> under /p<i>; v3 or v4 nextLink key; count on the first page. */
@@ -333,6 +417,14 @@ describe("followNextLinks", () => {
     const route = (u: URL) => (u.pathname === "/p1" ? json({ error: { message: "page 2 broke" } }, 400) : pages(3)(u));
     const exit = await runTestExit(followNextLinks<number>(FIRST, { source: "testsrc", max: 100 }), { route });
     expect((failure(exit) as UpstreamError).message).toContain("page 2 broke");
+  });
+
+  test("a page whose body breaks off is asked again: no row twice, no row missing", async () => {
+    let broken = 0;
+    const route = (u: URL) => (u.pathname === "/p1" && broken++ === 0 ? resetMidBody() : pages(3)(u));
+    const r = await runDriven(followNextLinks<number>(FIRST, { source: "testsrc", max: 100 }), { route });
+    expect(r).toEqual({ rows: [0, 1, 2, 3, 4, 5], count: 6 });
+    expect(world().calls.map((c) => new URL(c.url).pathname)).toEqual(["/p0", "/p1", "/p1", "/p2"]);
   });
 
   test("the caller's refuse applies to a later page", async () => {
