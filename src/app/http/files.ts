@@ -365,7 +365,7 @@ function leave(state: State, client: string): void {
 const takeFileTurn = Effect.fn("app.files.turn")(function* (state: State): Effect.fn.Return<void, ToolInputError, Scope.Scope> {
   const deadline = yield* currentDeadline();
   const left = deadline === undefined ? Infinity : deadline - MARGIN_MS - (yield* Clock.currentTimeMillis);
-  yield* state.turn.takeScoped(1).pipe(Effect.timeoutOrElse({ duration: Math.max(0, Math.min(WAIT_MS, left)), orElse: () => Effect.fail(busy()) }));
+  yield* state.turn.takeScoped(1).pipe(Effect.timeoutOrElse({ duration: Math.min(WAIT_MS, left), orElse: () => Effect.fail(busy()) }));
 });
 
 const make = Effect.fn("app.files.make")(function* <A, E, R>(state: State, write: FileWriter<E, R>, shelf: Shelf<A>): Effect.fn.Return<A, E | ToolInputError, R> {

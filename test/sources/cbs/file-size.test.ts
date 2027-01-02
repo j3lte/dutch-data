@@ -31,6 +31,8 @@ interface Shape {
   text?: number;
   /** Only the first `filled` kinds have values. */
   filled?: number;
+  /** Every second kind has no value, also of a text. */
+  gaps?: boolean;
 }
 
 function codes(n: number, code: (i: number) => string, title: (id: string) => string): FakeCode[] {
@@ -49,7 +51,10 @@ function table(s: Shape): FakeTable {
   const measures: FakeMeasure[] = Array.from({ length: s.measures }, (_, i) => ({ id: `M${i}`, title: `Maat ${i}`, ...(s.text ? { type: "String" as const } : {}) }));
   const long = "y".repeat(s.text ?? 0);
   const filled = s.filled ?? s.kinds;
-  const value = s.text ? () => long : (o: Record<string, string>) => (Number(o.Soort?.slice(1)) <= filled ? 1 : null);
+  const empty = (o: Record<string, string>) => s.gaps === true && Number(o.Soort?.slice(1)) % 2 === 0;
+  const value = s.text
+    ? (o: Record<string, string>) => (empty(o) ? null : long)
+    : (o: Record<string, string>) => (Number(o.Soort?.slice(1)) <= filled && !empty(o) ? 1 : null);
   return { id: "T", title: "T", backend: s.backend ?? "v3", dims, measures, value: value as NonNullable<FakeTable["value"]> };
 }
 
@@ -173,6 +178,14 @@ describe("more about the 12 MB", () => {
     const got = await ask(t);
     expect(got.text).toContain("the file is larger than 12 MB");
     await followAll(t, got.text);
+  }, LONG);
+
+  test("rows that are left out do not count in what was measured", async () => {
+    const shape = { kinds: 3_000, years: 15, measures: 1, text: 300 };
+    const small = { maxBytes: 1_000_000 };
+    const [whole, half] = [await ask(table(shape), EVERY, small), await ask(table({ ...shape, gaps: true }), EVERY, small)];
+    expect(whole.text).toContain("the file is larger than");
+    expect(half.text).toBe(whole.text);
   }, LONG);
 
   test("a refused file leaves no link and no open file", async () => {

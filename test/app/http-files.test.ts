@@ -690,12 +690,13 @@ describe("one at a time", () => {
 
 describe("a wait for the turn", () => {
   /** One call that makes until it is let go, and one that waits for its turn. */
-  const started = (server: DownloadServer) =>
+  const started = (server: DownloadServer, seconds?: number) =>
     Effect.gen(function* () {
       const release = gate();
       const write: FileWriter<never, never> = (add) => Effect.andThen(Effect.promise(() => release.opened), add("x").pipe(Effect.orDie));
       const maker = yield* Effect.forkChild(offer(server, write), { startImmediately: true });
-      const waiter = yield* Effect.forkChild(offer(server, writing("y")), { startImmediately: true });
+      const call = offer(server, writing("y"));
+      const waiter = yield* Effect.forkChild(seconds === undefined ? call : call.pipe(withDeadline("fake_table", seconds)), { startImmediately: true });
       yield* turns(5);
       return { release: release.open, maker, waiter };
     });
@@ -711,11 +712,13 @@ describe("a wait for the turn", () => {
       yield* Fiber.join(waiter);
     });
 
-  test("of 59 s ends in the file", () =>
+  test("of 59.9 s ends in the file", () =>
     run(({ files, server }) =>
       Effect.gen(function* () {
         const { release, maker, waiter } = yield* started(server);
-        yield* TestClock.adjust(59_000);
+        yield* TestClock.adjust(59_900);
+        yield* turns(5);
+        expect(waiter.pollUnsafe()).toBeUndefined();
         release();
         yield* Fiber.join(maker);
         expect((yield* Fiber.join(waiter)).bytes).toBe(1);
@@ -723,11 +726,17 @@ describe("a wait for the turn", () => {
       }),
     ));
 
-  test("of 61 s is refused as busy, and the place is given back", () =>
+  test.each([
+    ["at 60 s", undefined, 60_000],
+    ["5 s before the deadline of its call", 30, 25_000],
+  ])("is refused as busy %s, and the place is given back", (_name, seconds, ends) =>
     run(({ folder, files, server }) =>
       Effect.gen(function* () {
-        const { release, maker, waiter } = yield* started(server);
-        yield* TestClock.adjust(61_000);
+        const { release, maker, waiter } = yield* started(server, seconds);
+        yield* TestClock.adjust(ends - 100);
+        yield* turns(5);
+        expect(waiter.pollUnsafe()).toBeUndefined();
+        yield* TestClock.adjust(100);
         yield* settled(() => waiter.pollUnsafe() !== undefined);
         expect(yield* refusal(Fiber.join(waiter))).toEqual([BUSY, "Try again in a minute, or ask for less."]);
         expect(folder.log.opens).toBe(1);
