@@ -42,6 +42,7 @@ describe("the link", () => {
     const e = await refusal({ stations: ["De Bilt"], van: "1901", tot: "2026" });
     expect(lastLine(e)).toBe(`${DAILY}?stns=260&vars=TG:TN:TX:RH:SQ&start=19010101&end=20261219&fmt=csv`);
     expect(e.hint).toContain("1901-01-01 to 2026-12-19");
+    expect(e.hint).toContain("It is saved as result.txt: import it as comma-separated.");
     expect(e.hint).not.toContain("UT");
     expect(world().calls).toHaveLength(1);
     expect(world().calls[0]?.url).toContain("stns=ALL&");
@@ -76,14 +77,19 @@ describe("the link", () => {
 describe("bij", () => {
   test("daily: says that station codes give a link, without a request", async () => {
     const e = await refusal({ bij: "Utrecht", van: "2020", tot: "2021" });
-    expect(e.hint).toBe(`${DAYS_HINT} With station codes (knmi_stations) this error also gives a link to KNMI's own CSV of the period.`);
+    expect(e.hint).toBe(`${DAYS_HINT} If the user wants the data as a file: with station codes (knmi_stations) this error also gives a link to KNMI's own CSV of the period.`);
     expect(world().calls).toHaveLength(0);
   });
 
   test("a period too long for one file: says how many days fit", async () => {
     const e = await refusal({ bij: "Utrecht", van: "2000", tot: "2025" }, "knmi_hourly");
-    expect(e.hint).toEndWith("With station codes (knmi_stations) and at most 3540 days at a time this error also gives a link to KNMI's own CSV.");
+    expect(e.hint).toEndWith("If the user wants the data as a file: with station codes (knmi_stations) and at most 3540 days at a time this error also gives a link to KNMI's own CSV.");
     expect(world().calls).toHaveLength(0);
+  });
+
+  test("exactly the days of one file fit", async () => {
+    const e = await refusal({ bij: "Utrecht", van: "2000-01-01", tot: addDays("2000-01-01", 3_539) }, "knmi_hourly");
+    expect(e.hint).toEndWith("this error also gives a link to KNMI's own CSV of the period.");
   });
 });
 
@@ -95,7 +101,7 @@ describe("the limit of one file", () => {
     const fits = await refusal({ stations, van, tot: addDays(van, max - 1) }, tool);
     expect(lastLine(fits)).toContain("&fmt=csv");
     const over = await refusal({ stations, van, tot: addDays(van, max) }, tool);
-    expect(over.hint).toEndWith(`For KNMI's own CSV ask at most ${max} days at a time for these stations: this error then gives the link.`);
+    expect(over.hint).toEndWith(`If the user wants the data as a file: ask at most ${max} days at a time for these stations, and this error gives a link to KNMI's own CSV.`);
     expect(over.hint).not.toContain("https:");
     const named = Number(/at most (\d+) days at a time/.exec(over.hint ?? "")?.[1]);
     const again = await refusal({ stations, van, tot: addDays(van, named - 1) }, tool);
@@ -137,9 +143,36 @@ describe("what the station has", () => {
     expect(hourly.hint).not.toContain("has data from");
   });
 
-  test("a station closed before the period: no link", async () => {
+  test("a station closed before the period: no link, but why", async () => {
     const e = await refusal({ stations: ["210"], van: "2020", tot: "2021" });
-    plain(e);
+    expect(e.message).toBe(DAYS_MESSAGE);
+    expect(e.hint).toBe(`${DAYS_HINT} KNMI has no data for this period: 210 VALKENBURG VK has data from 1951 to 2016.`);
+  });
+
+  test("a station that starts after the period, although bij was promised a link", async () => {
+    const period = { van: "1960", tot: "1970" };
+    const promised = await refusal({ bij: "Utrecht", ...period });
+    expect(promised.hint).toEndWith("gives a link to KNMI's own CSV of the period.");
+    const e = await refusal({ stations: ["278"], ...period });
+    expect(e.hint).toBe(`${DAYS_HINT} KNMI has no data for this period: 278 Heino has data from 1990.`);
+  });
+
+  test("one of two stations closed before the period: the link, and that station's years", async () => {
+    const e = await refusal({ stations: ["260", "210"], van: "2020", tot: "2021" });
+    expect(e.hint).toContain(" 210 VALKENBURG VK has data from 1951 to 2016.");
+    expect(lastLine(e)).toContain("?stns=260:210&");
+  });
+
+  test("a station that closed in the last year of the period: no note", async () => {
+    const e = await refusal({ stations: ["210"], van: "2015", tot: "2016" });
+    expect(e.hint).not.toContain("has data from");
+    expect(lastLine(e)).toContain("?stns=210&");
+  });
+
+  test("a period over the days and the rows: the days refusal", async () => {
+    const e = await refusal({ ...LONG, stations: ["260", "380"] });
+    expect(e.message).toBe(DAYS_MESSAGE);
+    expect(e.hint).toStartWith(`${DAYS_HINT} `);
   });
 
   test("an active station without a group is named", async () => {
