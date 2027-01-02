@@ -3,11 +3,12 @@
  * asking and reading is src/sources/shared/wms.ts. The rule is the one of src/lib/wms.ts: no value is better than a
  * wrong one, and whatever makes a value uncertain is said in `let`.
  */
-import { Effect } from "effect";
+import { Clock, Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError, type SourceUnavailable, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { ToolFailure } from "../../core/tool.ts";
+import { dayAt } from "../../lib/dates.ts";
 import { boundJson, uniformRows, MAX_OUTPUT_BYTES, type Cut } from "../../lib/output.ts";
 import { closest } from "../../lib/closest.ts";
 import { findLayer, wmsBase, type WmsBand, type WmsLayer, type WmsReading, type WmsService } from "../../lib/wms.ts";
@@ -590,9 +591,8 @@ function about(v: WmsValue, record: CkanPackage | undefined, fit: Fit): Row {
   return { ...(text && own ? { omschrijving: text } : {}), ...(changed && fit !== "other" ? { gewijzigd: changed } : {}) };
 }
 
-function pointOutput(t: MapTarget, used: Dienst, service: WmsService, v: WmsValue, place: Place, point: string, choice: Choice): Row {
+function pointOutput(t: MapTarget, used: Dienst, v: WmsValue, fit: Fit, place: Place, point: string, choice: Choice): Row {
   const body = readingBody(v, place);
-  const fit = t.record ? recordFit(service, used, t.vervallen ?? [], v.layer, new Date().getFullYear()) : "same";
   const note = fitNote(fit, v.layer);
   const notes = [
     // without the record and the layer's own text there is nothing to take a unit from
@@ -643,7 +643,12 @@ const readMap = Effect.fn("overheid.readMap")(function* (t: MapTarget, i: QueryI
   yield* fromPure(() => assertJson(t, dienst, service));
   const choice = yield* fromPure(() => chooseLayer(service, dienst, i.layer));
   const value = yield* wmsValue(CALLER, dienst.endpoint, choice.layer, { ...place.precise, given: place.given });
-  return yield* fromPure(() => pointOutput(t, dienst, service, value, place, i.point ?? "", choice));
+  // a map of the year that has begun in Amsterdam is a version, of a later one a scenario (`isNewer`)
+  const year = Number(dayAt(yield* Clock.currentTimeMillis).slice(0, 4));
+  return yield* fromPure(() => {
+    const fit = t.record ? recordFit(service, dienst, t.vervallen ?? [], value.layer, year) : "same";
+    return pointOutput(t, dienst, value, fit, place, i.point ?? "", choice);
+  });
 });
 
 /** Refusals first, then the target, then the place, then the map service: nothing is geocoded for a refused call. */
