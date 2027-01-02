@@ -10,7 +10,7 @@ import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/
 import { getJson, type PageLike } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { inTurn } from "../../core/value-limit.ts";
+import { inTurn, MAX_VALUES } from "../../core/value-limit.ts";
 import { dayAt } from "../../lib/dates.ts";
 import { csvLine } from "../../lib/csv-write.ts";
 import { lit, qs, type RawRow } from "../../lib/odata.ts";
@@ -185,12 +185,25 @@ function finished(s: Progress, done: readonly [string, Row][]): Row[] {
 
 /**
  * The first page of one request: v4 ordered by Id, so that the values of one row come together; v3 as a feed. Where a
- * v3 address cuts what one answer may read, a file asks as many rows as it may read, and one more to see that there are
- * too many.
+ * v3 address has a `$top`, a page holds at most `MAX_VALUES` values and the rest is asked in next parts (`nextPart`).
  */
 function firstPage(q: Query, url: string): string {
   if (q.meta.backend === "v4") return `${url}&$orderby=Id`;
-  return url.replace("/ODataApi/", "/ODataFeed/").replace(/\$top=\d+/, `$top=${Math.floor(FILE_READ / q.measures.length) + 1}`);
+  return url.replace("/ODataApi/", "/ODataFeed/").replace(/\$top=\d+/, `$top=${Math.floor(MAX_VALUES / q.measures.length)}`);
+}
+
+const TOP = /\$top=(\d+)/;
+const SKIP = /\$skip=(\d+)/;
+
+/**
+ * The part after a page of `rows` rows that came without a next link: an address with a `$top` is done only when it
+ * brought fewer rows than that.
+ */
+function nextPart(address: string, rows: number): string | undefined {
+  const top = Number(TOP.exec(address)?.[1]);
+  if (rows !== top) return undefined;
+  const skip = Number(SKIP.exec(address)?.[1] ?? 0) + top;
+  return SKIP.test(address) ? address.replace(SKIP, `$skip=${skip}`) : `${address}&$skip=${skip}`;
 }
 
 /** One request, page by page. The combination a page ends with may go on in the next one: it waits for that. */
@@ -211,7 +224,7 @@ const writeRequest = Effect.fn("cbs.writeRequest")(function* <E, R>(
     s.requests++;
     const page: Page = yield* getJson<Page, UpstreamError>(address, options);
     const got = yield* fromPure(() => rowsOfPage(s.q, page));
-    url = page["@odata.nextLink"] ?? page["odata.nextLink"];
+    url = page["@odata.nextLink"] ?? page["odata.nextLink"] ?? nextPart(address, got.length);
     // a v3 row holds every measure
     s.read += got.length * (v3 ? s.q.measures.length : 1);
     if (s.read > FILE_READ) return yield* Effect.fail(tooMuchRead(s.q, s.p));

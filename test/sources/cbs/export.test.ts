@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import type { ToolServices } from "../../../src/core/tool.ts";
-import { inTurn, NO_WAIT } from "../../../src/core/value-limit.ts";
+import { inTurn, MAX_VALUES, NO_WAIT } from "../../../src/core/value-limit.ts";
 import { FILE_READ, FILE_VALUES, PAGE, writeTable, type Tally } from "../../../src/sources/cbs/export.ts";
 import { buildQuery, plan, planWithin, run, type Planned } from "../../../src/sources/cbs/query.ts";
 import type { Query, Row } from "../../../src/sources/cbs/types.ts";
@@ -310,14 +310,60 @@ describe("limits", () => {
     expect((e as ToolInputError).hint).toContain("Ask for less, for example at most");
   }, LONG);
 
-  test("a v3 table that its address cuts ends in an error", async () => {
-    // 41 measures: the address asks at most 24 391 rows, and the table has more than that
-    serve(table("T", "v3", 25_000, 1, 41, () => null));
+});
+
+// ---------- v3 tables whose address holds a $top ----------
+
+/** Serves `t` and notes how many values each page of rows held. */
+function countingPages(t: FakeTable): number[] {
+  serve(t);
+  const paged = route;
+  const values: number[] = [];
+  route = async (url, call) => {
+    const answer = (await paged(url, call)) as Response;
+    if (url.pathname.endsWith("/TypedDataSet")) values.push(((await answer.clone().json()) as { value: unknown[] }).value.length * t.measures.length);
+    return answer;
+  };
+  return values;
+}
+
+/** The `$top` and `$skip` of every address that rows were asked at. */
+function pagesAsked(): [string | null, string | null][] {
+  return dataCalls().map((c) => {
+    const p = new URL(c.url).searchParams;
+    return [p.get("$top"), p.get("$skip")];
+  });
+}
+
+describe("a v3 table of more than 20 measures", () => {
+  test("is read in parts of its $top, and no row is left out", async () => {
+    const values = countingPages(table("T", "v3", 1831, 10, 27, () => 1));
     const [q, p] = await query("T");
-    expect(p.urls[0]).toContain("$top=");
+    const got = await go(write(q, p));
+    expect(got.tally.rows).toBe(18_310);
+    expect(new Set(got.rows.map((r) => JSON.stringify(r))).size).toBe(18_310);
+    expect(pagesAsked()).toEqual([["7407", null], ["7407", "7407"], ["7407", "14814"]]);
+    expect(Math.max(...values)).toBe(7407 * 27);
+    expect(Math.max(...values)).toBeLessThanOrEqual(MAX_VALUES);
+    // the date of the table is asked before and after, since more than one request read it
+    expect(session.world.calls.filter((c) => new URL(c.url).searchParams.get("$select") === "Identifier,Modified").length).toBe(2);
+  }, LONG);
+
+  test("ends with an empty page where its rows are a multiple of the $top", async () => {
+    const values = countingPages(table("T", "v3", 7407, 2, 27, () => 1));
+    const [q, p] = await query("T");
+    const got = await go(write(q, p));
+    expect(got.tally.rows).toBe(14_814);
+    expect(new Set(got.rows.map((r) => JSON.stringify(r))).size).toBe(14_814);
+    expect(values).toEqual([7407 * 27, 7407 * 27, 0]);
+    expect(pagesAsked()).toEqual([["7407", null], ["7407", "7407"], ["7407", "14814"]]);
+  }, LONG);
+
+  test("is refused when it holds more values than a file holds", async () => {
+    serve(table("T", "v3", 1860, 10, 27, () => 1));
+    const [q, p] = await query("T");
     const e = await failure(write(q, p));
-    expect((e as ToolInputError).message).toContain(`reads more than ${FILE_READ} values`);
-    expect(dataCalls()[0]?.url).toContain("$top=24391");
+    expect((e as ToolInputError).message).toBe(`this file would hold more than ${FILE_VALUES} values, the most a file holds`);
   }, LONG);
 });
 

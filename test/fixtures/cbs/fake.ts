@@ -313,22 +313,23 @@ function v3Route(t: FakeTable, host: string, api: string, entity: string, url: U
       for (const m of t.measures) row[m.id] = value({ ...o, Measure: m.id });
       rows.push(pick(row, p.get("$select")));
     }
-    const top = p.get("$top");
-    if (top) rows.splice(Number(top));
+    // as CBS: $skip first, then at most $top rows, and a feed pages those with a next link
+    const skip = Number(p.get("$skip") ?? 0);
+    const top = p.has("$top") ? Number(p.get("$top")) : undefined;
+    const wanted = rows.slice(skip, top === undefined ? undefined : skip + top);
     const cap = t.capAt ?? 10_000;
-    if (api === "ODataApi" && rows.length > cap)
+    if (api === "ODataApi" && wanted.length > cap)
       return new Response(JSON.stringify({ "odata.error": { code: "", message: { lang: "en-US", value: `The response exceeds the limit; select less than ${cap === 10_000 ? "10000" : cap} records … less than 10000 records` } } }), { status: 500 });
     if (api === "ODataFeed") {
-      const skip = Number(p.get("$skip") ?? 0);
-      const page = rows.slice(skip, skip + cap);
-      const next = skip + cap < rows.length ? (() => {
+      const next = wanted.length > cap ? (() => {
         const u = new URL(url);
         u.searchParams.set("$skip", String(skip + cap));
+        if (top !== undefined) u.searchParams.set("$top", String(top - cap));
         return u.toString();
       })() : undefined;
-      return json({ value: page, ...(next ? { "odata.nextLink": next } : {}) });
+      return json({ value: wanted.slice(0, cap), ...(next ? { "odata.nextLink": next } : {}) });
     }
-    return json({ value: rows });
+    return json({ value: wanted });
   }
   return new Response(`no fake v3 entity ${entity} on ${host}`, { status: 404 });
 }
