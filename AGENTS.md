@@ -371,7 +371,7 @@ When upgrading Effect (`effect`, `@effect/platform-node`, `@effect/platform-bun`
 
 - Identify as `dutch-data/<version> (+https://github.com/j3lte/dutch-data)`. Respect documented rate limits
   (Rechtspraak: ≤ 10 req/s) via the source throttle. No bulk downloads through tools. An export
-  (`asFile`) is one selection of at most 100 000 values, within the source's throttle.
+  (`asFile`) is one selection of at most 500 000 values and 12 MB, within the source's throttle.
 - Answers must cite the source (table id, ECLI, document id, URL). Tools return those ids; keep them in outputs.
 - **Exception: the wetten metadata index.** The BWB SRU has no free-text search, so the `wetten` source builds a local
   index (`<CACHE_DIR>/wetten-index.db`): one bounded full metadata listing (about 23 sequential SRU pages of 1 000

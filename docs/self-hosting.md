@@ -169,7 +169,7 @@ Two tools offer them:
 
 - `dso_text`, for a long document of the Omgevingswet. With stdio or the CLI it gives no link: read the document in
   parts.
-- `cbs_query` with `asFile`, for rows of a CBS table that the user wants as a file, of at most 100 000 values. The server
+- `cbs_query` with `asFile`, for rows of a CBS table that the user wants as a file, of at most 500 000 values and 12 MB. The server
   writes the table to a CSV file and sends that file to whoever opens the link: see
   [CSV files of tables](#csv-files-of-tables). With stdio or the CLI there is no link: send the output of the CLI to
   a file.
@@ -212,8 +212,11 @@ starts just before the 15 minutes are over can keep the file up to 5 minutes lon
   other program can open it by a path; `df` does count its space. The system frees that space when the server closes
   the file, and also when the server crashes or is killed. A crash while a file is being made can leave a folder
   `dutch-data-…` that is empty or holds one empty file.
-- **How much:** at most 12 MB per file, 128 MB and 32 files in all. The server makes no file when less than 256 MB
-  would stay free on that disk.
+- **How much:** at most 500 000 values and 12 MB per file, 128 MB and 32 files in all. The server makes no file when
+  less than 256 MB would stay free on that disk. A row of one measure takes about 40 bytes, so a file of one or two
+  measures reaches 12 MB before it reaches 500 000 values. A call may read up to 1 000 000 values for its file, because
+  combinations without a value are read and left out.
+- **How long:** a large export takes about half a minute for 500 000 values, and one file is made at a time.
 - **Places:** one file is made at a time and three calls can wait for it. One client has at most 2 of these 4 places;
   its next call is told that the server is busy.
 - **Who loses a link when there is no room:** the client that holds the largest share of the files, counted by number or
