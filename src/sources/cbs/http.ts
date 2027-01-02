@@ -7,7 +7,7 @@
  */
 import { Effect } from "effect";
 import type { SourceUnavailable, UpstreamError } from "../../core/errors.ts";
-import { followNextLinks, getJson, type ODataSpec, type PageLike } from "../../core/http/odata.ts";
+import { followNextLinks, getJson, type ODataSpec } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { RawRow } from "../../lib/odata.ts";
 import { capAsUpstream } from "./v3.ts";
@@ -23,8 +23,8 @@ export const V4_PAGE = 100_000;
 
 /** Per attempt: big pulls (50+ MB) and $count on 100 M-row tables take seconds to tens of seconds. */
 export const CBS_TIMEOUT_MS = 120_000;
-/** One v4 page (100 000 observations) of a wide table can pass 64 MB. */
-export const CBS_MAX_BYTES = 256 * 1024 * 1024;
+/** One v4 page of 100 000 selected observations is 10 to 25 MB, so this leaves ample room. */
+export const CBS_MAX_BYTES = 64 * 1024 * 1024;
 
 /**
  * Request options of every CBS call. A row-cap 500 without a fallback fails as a refusal (no retries); v3Fetch and
@@ -39,35 +39,15 @@ export const CBS: ODataSpec<UpstreamError> = {
 
 export type CbsError = UpstreamError | SourceUnavailable;
 
-const ORDERBY = /[?&]\$orderby=/;
-
 /** GET JSON from a CBS host with the CBS options. */
 export function cbsJson<T>(url: string): Effect.Effect<T, CbsError, Upstream> {
   return getJson<T, UpstreamError>(url, CBS);
 }
 
-/** All rows of a v4 collection, following @odata.nextLink (pages depend on each other: sequential). */
-export function v4All<T = RawRow>(url: string): Effect.Effect<T[], CbsError, Upstream> {
-  return Effect.map(followNextLinks<T, UpstreamError>(url, { ...CBS, max: Number.POSITIVE_INFINITY }), (f) => f.rows);
-}
-
 /**
- * v4 result larger than one page: $count with the first page, then the other pages in parallel via $skip (4 at a
- * time). $skip pages are only disjoint under a stable order, so they are sorted on the observation key `Id`
- * (supported on Observations, verified 2026-12) unless the query already orders (ranking with $top).
+ * The rows of a v4 collection, following @odata.nextLink (pages depend on each other: sequential). With `max` no page
+ * is asked once that many rows are in.
  */
-export const v4Parallel = Effect.fn("cbs.v4Parallel")(function* (url: string): Effect.fn.Return<RawRow[], CbsError, Upstream> {
-  const ordered = ORDERBY.test(url) ? url : `${url}&$orderby=Id`;
-  const first = yield* cbsJson<PageLike<RawRow>>(`${ordered}&$count=true`);
-  const firstRows = first.value ?? [];
-  const total = first["@odata.count"] ?? 0;
-  const page = firstRows.length;
-  if (!first["@odata.nextLink"] || !page || total <= page) return firstRows;
-  const skips: number[] = [];
-  for (let k = page; k < total; k += page) skips.push(k);
-  const rest = yield* Effect.forEach(skips, (k) => cbsJson<PageLike<RawRow>>(`${ordered}&$skip=${k}&$top=${page}`), { concurrency: 4 });
-  const out: RawRow[] = [];
-  for (const r of firstRows) out.push(r);
-  for (const p of rest) for (const r of p.value ?? []) out.push(r);
-  return out;
-});
+export function v4All<T = RawRow>(url: string, max = Number.POSITIVE_INFINITY): Effect.Effect<T[], CbsError, Upstream> {
+  return Effect.map(followNextLinks<T, UpstreamError>(url, { ...CBS, max }), (f) => f.rows);
+}

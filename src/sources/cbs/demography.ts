@@ -9,7 +9,8 @@ import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, gewijzigdOf, type MetaError, type MetaServices } from "./meta.ts";
 import { applyCompare, checkSortBy, comparePeriods, runCompare, type ComparePeriods } from "./compare.ts";
-import { buildQuery, column, MAX_ROWS, planWithin, resultRows, rowsWithout, run } from "./query.ts";
+import { isTime } from "./select.ts";
+import { buildQuery, column, MAX_ROWS, planWithin, rowsWithout, run } from "./query.ts";
 import { geoSel, type GeoInput } from "./regions.ts";
 import type { Cell, CodeList, Measure, Query, Result, Row } from "./types.ts";
 import { num, pct, round } from "../../lib/numbers.ts";
@@ -298,9 +299,15 @@ const populationRows = Effect.fn("cbs.population")(function* (input: PopulationI
   const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari", { top: bands || cmp ? undefined : input.top, asc: !!input.ascending });
   if (bands) return yield* bandPopulation(q, { bands, open }, input, cmp);
   if (cmp) return yield* runCompare(q, cmp, input);
-  return yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => resultRows(q, pl)));
+  return yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
 });
 export const population = withNotes(populationRows);
+
+/** leeftijd and pct (compared: leeftijd and the four of a pair, for the value and the period's two columns). */
+const BAND_COLUMNS = 2;
+/** gemiddeldeLeeftijd and mediaanLeeftijd; compared, the pair's four take the place of value, median and period. */
+const AGE_COLUMNS = 2;
+const AGE_COMPARED_COLUMNS = 1;
 
 /** Single years summed into bands with `pct` of the total, ranked on count or share, or compared between two periods. */
 const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec: { bands: readonly Band[]; open: OpenClass | undefined }, input: PopulationInput, cmp: ComparePeriods | undefined): DemoFn<Result> {
@@ -309,10 +316,10 @@ const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec
   if (q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   const m = yield* fromPure(() => firstMeasure(q.measures));
   // the single years collapse into one row per band; `top` cuts after the download, so it does not lift the refusal
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd"], bands.length));
-  const r = yield* run(q, p);
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], bands.length), extra: () => BAND_COLUMNS, together: "Leeftijd", fixed: cmp ? periodDims(q) : [] });
   const used = new Set<string>();
-  const rows = bandShares(r.rijen, m.key, bands, open, used);
+  const r = yield* run(q, p, { together: "Leeftijd", rows: (x) => bandShares(x, m.key, bands, open, used) });
+  const rows = r.rijen;
   if (open && used.size) {
     addNote(r, `${namePeriods(used, r)}: no single years above ${open.lo - 1}, ${open.lo}+ counted as one class (a band that splits it, like ${open.lo + 5}+, has no count)`);
   }
@@ -326,9 +333,15 @@ const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec
   return r;
 });
 
-/** Period labels for a note; "" (the period is fixed, not in the rows) becomes the `vast` period. */
+/**
+ * Period labels for a note, sorted: they are collected per request, and requests end in any order. "" (the period is
+ * fixed, not in the rows) becomes the `vast` period.
+ */
 function namePeriods(periods: Iterable<string>, r: Pick<Result, "vast">): string {
-  return [...periods].map((p) => p || vastTitle(r, "Perioden") || "this period").join(", ");
+  return [...periods]
+    .map((p) => p || vastTitle(r, "Perioden") || "this period")
+    .sort()
+    .join(", ");
 }
 
 /** Age codes for a mean age: single years and open classes ("105 jaar of ouder", and "95 jaar of ouder" for 1988–2014). */
@@ -381,24 +394,42 @@ const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput
   const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari");
   if (q.measures.length !== 1) return yield* inputError("gemiddeldeLeeftijd weighs one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   // one row per region × period × sex; `top` cuts after the download, so it does not lift the refusal
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd"], 1));
-  const r = yield* run(q, p);
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], 1), extra: () => (cmp ? AGE_COMPARED_COLUMNS : AGE_COLUMNS), together: "Leeftijd", fixed: cmp ? periodDims(q) : [] });
   const m = yield* fromPure(() => firstMeasure(q.measures));
   // a measure with decimals (Gemiddelde bevolking) is rounded per cell: allow half a unit per summed cell
-  const stats = ageStats(r.rijen, m.key, codes, m.type === "Double" ? 0.5 * (codes.single.size + 1) : 0);
+  const tol = m.type === "Double" ? 0.5 * (codes.single.size + 1) : 0;
+  const openUsed = new Map<number, Set<string>>();
+  const r = yield* run(q, p, {
+    together: "Leeftijd",
+    rows: (x) => {
+      const stats = ageStats(x, m.key, codes, tol);
+      mergeOpen(openUsed, stats.openUsed);
+      return stats.rows;
+    },
+  });
   // empty rows dropped by run() are ages and abolished regions, not regions of this result
   delete r.legeRijenWeggelaten;
-  r.rijen = stats.rows;
   r.kolommen.gemiddeldeLeeftijd = { id: "berekend", titel: "Gemiddelde leeftijd op 1 januari (leeftijd a telt als a + 0,5; 105+ als 105,5)", eenheid: "jaar" };
   r.kolommen.mediaanLeeftijd = { id: "berekend", titel: "Mediane leeftijd op 1 januari (geïnterpoleerd binnen het leeftijdsjaar)", eenheid: "jaar" };
   addNote(r, "gemiddeldeLeeftijd/mediaanLeeftijd from single years (age a counts as a + 0.5, 105+ as 105.5); null when the ages don't add up to the total");
   // "" = the period is fixed (one period asked): named from `vast`
-  for (const [lo, periods] of stats.openUsed) addNote(r, `${namePeriods(periods, r)}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
+  for (const [lo, periods] of openUsed) addNote(r, `${namePeriods(periods, r)}: no single years above ${lo - 1}, ${lo}+ counted as ${openWeight(lo, codes)}`);
   // compareTo: the mean age per region in both periods, paired; the count and the median leave the rows
   if (cmp) return applyCompare(r, { ...cmp, decimals: 1, sortBy: "verschil" }, "gemiddeldeLeeftijd", r.kolommen.gemiddeldeLeeftijd, input, [m.key, "mediaanLeeftijd"]);
   rankAge(r, input);
   return r;
 });
+
+/** Adds the periods per open class of one request to those of the call. */
+function mergeOpen(into: Map<number, Set<string>>, more: ReadonlyMap<number, ReadonlySet<string>>): void {
+  // a handful of open classes, and periods of one request
+  for (const [lo, periods] of more) into.set(lo, new Set([...(into.get(lo) ?? []), ...periods]));
+}
+
+/** The time dimension of a comparison: two periods are the question, not something to ask less of. */
+function periodDims(q: Query): string[] {
+  return q.meta.dims.filter(isTime).map((d) => d.id);
+}
 
 /** With `top` or ascending: rows with a mean age, oldest first unless ascending, cut to `top`; says how many lacked one. */
 function rankAge(r: Result, o: Pick<PopulationInput, "top" | "ascending">): void {
@@ -647,7 +678,7 @@ const pyramidRows = Effect.fn("cbs.pyramid")(function* (input: PyramidInput): De
   const ids = [...bands.flatMap((b) => b.ids), ...(open ? [open.id] : [])];
   const q = yield* buildQuery(T_BEV, { ...regionPeriod(g, input.period), Geslacht: "3000,4000", Leeftijd: ids.join(",") }, "Bevolking op 1 januari");
   // one entry per region × period × band (men and women side by side)
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd", "Geslacht"], bands.length));
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd", "Geslacht"], bands.length), fixed: ["Leeftijd", "Geslacht"] });
   const r = yield* run(q, p);
   const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
   const used = new Set<string>();
@@ -761,7 +792,8 @@ const originRows = Effect.fn("cbs.origin")(function* (input: OriginInput): DemoF
   const [g, cl] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Herkomstland")], { concurrency: "unbounded" });
   const f = originFilters(input, g, cl);
   const q = yield* buildQuery(T_HERKOMST, f, undefined, { top: input.top, asc: !!input.ascending });
-  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
+  // pct
+  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS, { extra: () => 1 }));
   // no total row selected (top on one country): no shares, no pct key
   const dims = q.meta.dims.map((d) => d.id);
   const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
@@ -803,21 +835,33 @@ const migrationRows = Effect.fn("cbs.migration")(function* (input: MigrationInpu
   const f = regionPeriod(yield* geoSel(meta, input), input.period);
   addSex(f, input.sex);
   const q = yield* buildQuery(T_ONTW, f, input.measures ?? MIGRATIE_DEFAULT, { top: input.top, asc: !!input.ascending });
-  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
+  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS, { extra: (x) => saldos(x.measures).length }));
   addSaldos(r, q.measures);
   return r;
 });
 export const migration = withNotes(migrationRows);
 
+/** Each saldo: its column, the ids of the two measures it subtracts, its title. */
+const SALDOS = [
+  ["saldo_buitenlandse_migratie", "M000167", "M000168", "Immigratie − emigratie (incl. administratieve correcties)"],
+  ["saldo_binnenlandse_verhuizingen", "M003485_1", "M003485_2", "Uit andere gemeente − naar andere gemeente"],
+] as const;
+
+/** The saldos whose two parts are among the measures, with their columns. */
+function saldos(measures: readonly Measure[]): [string, string, string, string][] {
+  const keyOf = new Map(measures.map((m) => [m.id, m.key]));
+  const out: [string, string, string, string][] = [];
+  for (const [name, a, b, titel] of SALDOS) {
+    const plus = keyOf.get(a);
+    const minus = keyOf.get(b);
+    if (plus && minus) out.push([name, plus, minus, titel]);
+  }
+  return out;
+}
+
 /** Derived: net international migration (immigratie − emigratie) and net domestic moves, when both parts are there. */
 function addSaldos(r: Result, measures: readonly Measure[]): void {
-  const keyOf = new Map(measures.map((m) => [m.id, m.key]));
-  const pairs: [string, string | undefined, string | undefined, string][] = [
-    ["saldo_buitenlandse_migratie", keyOf.get("M000167"), keyOf.get("M000168"), "Immigratie − emigratie (incl. administratieve correcties)"],
-    ["saldo_binnenlandse_verhuizingen", keyOf.get("M003485_1"), keyOf.get("M003485_2"), "Uit andere gemeente − naar andere gemeente"],
-  ];
-  for (const [name, plus, minus, titel] of pairs) {
-    if (!plus || !minus) continue;
+  for (const [name, plus, minus, titel] of saldos(measures)) {
     for (const x of r.rijen) {
       const a = num(x[plus]);
       const b = num(x[minus]);

@@ -56,3 +56,11 @@ export function rankOn(rows: readonly Row[], key: string, o: { top?: number | un
   const sorted = (o.valued ? keyed.filter((x) => x.v !== null) : keyed).map((x) => x.r);
   return { rows: o.top ? sorted.slice(0, o.top) : sorted, missing };
 }
+
+/**
+ * The columns summing gemeenten into regions adds: aantalGemeenten, and the region's code and name when one gemeente
+ * was asked (they were not counted as a varying dimension then).
+ */
+export function memberColumns(counts: Readonly<Record<string, number>>, geo: string): number {
+  return (counts[geo] ?? 1) === 1 ? 3 : 1;
+}

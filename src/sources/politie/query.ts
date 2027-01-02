@@ -3,8 +3,9 @@
  * months are summed client-side into the requested period groups; optional per-1000 rates from CBS population.
  */
 import { Effect } from "effect";
-import { fromPure, inputError } from "../../core/errors.ts";
-import { CAP, DATA_STALE_S, DATA_TTL, UNSTAMPED_DATA_TTL, derivedRows, rowsUrl, type Pol, type PolFn, type RawRow } from "./client.ts";
+import { fromPure, inputError, type ToolInputError } from "../../core/errors.ts";
+import { assertCells, fitting, inTurn, MAX_CELLS, type Factor } from "../../core/value-limit.ts";
+import { CAP, DATA_STALE_S, DATA_TTL, UNSTAMPED_DATA_TTL, derivedRows, rowsUrl, SOURCE, type Pol, type PolFn, type RawRow } from "./client.ts";
 import { catKey, dim, geoKey, NO_STAMP, tableStamp, topics, type DimItem, type Prop } from "./meta.ts";
 import type { Population } from "../cbs/lib.ts";
 import { population } from "./population.ts";
@@ -54,7 +55,13 @@ export interface QuerySpec {
   rowPeriods?: number;
   /** The hint when maxRows refuses (default: narrow regions, categories, periods). */
   rowHint?: string;
+  /** What the caller of the tool cannot ask less of: a refusal names no number for it. */
+  fixed?: readonly Choice[];
+  /** The period labels of each of two compared periods: a number of months or years is then named for each. */
+  compared?: readonly ReadonlySet<string>[];
 }
+
+export type Choice = "periods" | "regions" | "categories";
 
 export interface QueryResult {
   table: string;
@@ -185,58 +192,206 @@ function selectTopics(all: Prop[], q: QuerySpec): Prop[] {
   return all.filter((p) => p === main || extra.has(p.Key));
 }
 
-/** Refuse before fetching when regions × categories × periods is above maxRows. */
-function checkRowCount(q: QuerySpec, periods: number, cats: readonly DimItem[] | null): void {
-  if (q.maxRows === undefined) return;
-  const est = (q.collapsePeriods ? 1 : (q.rowPeriods ?? periods)) * (q.geos?.length ?? 1) * (cats?.length ?? 1);
-  if (est > q.maxRows)
-    throw inputError(
-      `this selection gives up to ${est} rows (more than maxRows ${q.maxRows})`,
-      q.rowHint ??
-        "Narrow it: fewer regions, one category instead of 'alle', fewer periods (a year instead of laatste:N months), or raise maxRows if you really need every row.",
-    );
-}
-
 /**
  * Source rows above which a query is refused. The ODataApi answers up to CAP (10 000) rows; above that the ODataFeed
  * pages by 10 000 rows in about 0.8 s a page (measured 2026-12-19: 47022NED, buurten, one topic 0.75 s, every topic
- * 0.8 s, 1.0-1.4 MB a page), so 100 000 rows are about 10 pages, 10 s of download: far inside the 180 s deadline, with
- * room for slow days, retries and the fold. A nationwide buurt query over 11 months is 160 000 rows and stays refused.
+ * 0.8 s, 1.0-1.4 MB a page), so 100 000 rows are 10 pages, about 10 s of download: far inside the 180 s deadline, with
+ * room for slow days, retries and the fold. A nationwide buurt query over 7 months is 105 000 rows and is refused.
  */
 export const MAX_ROWS = 100_000;
-/** Buurten of a nationwide query (about 14 500 in the 2026 indeling). */
-const NATIONWIDE_BUURTEN = 14_500;
+/** The most a tool's `maxRows` can be raised to. */
+export const MAX_ROWS_CEILING = 100_000;
+/** A police row costs what two to three CBS values cost: how a read counts against the places for large reads. */
+const VALUES_PER_ROW = 2.5;
 
 /**
- * Estimated source rows of the one shape that is refused: level buurt, no listed regions and no gemeente, summing more
- * than one period key (months). 0 for every other shape: wijk, listed regions, a gemeente's buurten and a complete
- * year go to the feed as before.
+ * Areas of a whole level; any other level has at most OTHER_AREAS. Measured on 47022NED in January 2027: 3 444 wijken
+ * and 14 821 buurten, rounded up.
  */
-export function estimateRows(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): number {
-  if (q.geos?.length || q.prefix !== "BU" || periodKeys <= 1) return 0;
-  return NATIONWIDE_BUURTEN * periodKeys * (cats?.length ?? 1);
+const LEVEL_AREAS: Readonly<Record<string, number>> = { BU: 15_000, WK: 3_500, WP: 2_600 };
+/** Areas of one level inside one gemeente (`BU0363`), at most. */
+const GEMEENTE_AREAS: Readonly<Record<string, number>> = { BU: 550, WK: 130 };
+const OTHER_AREAS = 450;
+
+/** The listed regions, else every area the prefix can name. */
+function areaCount(q: Pick<QuerySpec, "geos" | "prefix">): number {
+  if (q.geos?.length) return q.geos.length;
+  const prefix = q.prefix ?? "";
+  const areas = prefix.length > 2 ? GEMEENTE_AREAS : LEVEL_AREAS;
+  return areas[prefix.slice(0, 2)] ?? OTHER_AREAS;
 }
 
-/** Wijken of a nationwide query (about 3 300). */
-const NATIONWIDE_WIJKEN = 3_300;
+/** Source rows a query reads at most: areas × period keys × categories. */
+export function estimateRows(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): number {
+  return areaCount(q) * periodKeys * (cats?.length ?? 1);
+}
 
 /**
  * Whether a query reads more than the ODataApi cap (10 000 rows), so it goes straight to the ODataFeed: one request,
- * not a refused one first. Regions × period keys × categories, the regions being the listed ones, or every buurt/wijk
- * of a nationwide prefix. A prefix with a gemeente (`BU0363`) or another level has no known size: the ODataApi first,
- * which falls back to the feed on its own.
+ * not a refused one first. A smaller estimate takes the ODataApi first, which falls back to the feed on its own.
  */
 export function useFeed(q: Pick<QuerySpec, "geos" | "prefix">, periodKeys: number, cats: readonly DimItem[] | null): boolean {
-  const regions = q.geos?.length || (q.prefix === "BU" ? NATIONWIDE_BUURTEN : q.prefix === "WK" ? NATIONWIDE_WIJKEN : 0);
-  return regions * periodKeys * (cats?.length ?? 1) > CAP;
+  return estimateRows(q, periodKeys, cats) > CAP;
 }
 
-/** Refuse a query too big for the deadline. */
-export function checkFeedBudget(est: number): void {
+/** Refuse a query too big for one answer; `ask` names what would pass. */
+export function checkFeedBudget(est: number, ask = ""): void {
   if (est <= MAX_ROWS) return;
   throw inputError(
     `this selection reads about ${est} rows from the source (more than ${MAX_ROWS})`,
-    "Add within a gemeente (regions inside one gemeente), or pick a complete year (one row per buurt in the yearly table), or fewer regions, categories or months.",
+    `${ask ? `${ask} ` : ""}Add within a gemeente (regions inside one gemeente), or pick a complete year (one row per buurt in the yearly table), or fewer regions, categories or months.`,
+  );
+}
+
+/** The refusal when more rows arrive than the estimate, which no number can be named for. */
+function tooManyRead() {
+  return inputError(`this selection reads more than ${MAX_ROWS} rows from the source, the most one answer reads`, "Ask for fewer months, regions or categories.");
+}
+
+/** How many times its own estimate a request may bring: the indeling behind the estimate can lag behind the data. */
+const SHARE_MARGIN = 4;
+/** What any request may bring: one answer of the ODataApi. */
+const SMALL_PART = CAP;
+
+/**
+ * The limit on the rows of one request, from the estimate of what it names: both follow from the URL, so callers that
+ * share a request agree on it. A small question stays small whatever arrives.
+ */
+function partLimit(estimate: number): { maxRows: number; refusal: () => ToolInputError } {
+  const maxRows = Math.min(MAX_ROWS, Math.max(SMALL_PART, SHARE_MARGIN * estimate));
+  if (maxRows === MAX_ROWS) return { maxRows, refusal: tooManyRead };
+  return {
+    maxRows,
+    refusal: () => inputError(`one request of this selection brought more than ${maxRows} rows, several times what it names`, "Ask for fewer months, regions or categories."),
+  };
+}
+
+/** A whole or incomplete year, as periodGroups labels it. */
+export const YEAR_LABEL = /^\d{4}( \(t\/m .+\))?$/;
+
+/** What a query multiplies. `periods` counts the periods of the answer, `keys` those read for them. */
+interface Size {
+  keys: number;
+  periods: number;
+  areas: number;
+  /** Regions as the rows of an answer count them: the listed ones, else 1. */
+  listed: number;
+  cats: number;
+}
+
+/** One thing the caller can ask less of, and the size with only `n` of it. */
+interface Option extends Factor {
+  kind: Choice;
+  apply: (s: Size, n: number) => Size;
+}
+
+/** `sum[n]` is the period keys of the `n` longest groups of a period. */
+function longestSums(groups: readonly (readonly string[])[]): number[] {
+  const sum = [0];
+  for (const n of groups.map((ks) => ks.length).sort((a, b) => b - a)) sum.push((sum.at(-1) ?? 0) + n);
+  return sum;
+}
+
+/**
+ * Years when every period is one, else months; a suggestion of `n` years holds for the `n` with the most months.
+ * Of two compared periods both must keep the same number, so the number named is what each of them can ask.
+ */
+function periodOption(groups: ReadonlyMap<string, readonly string[]>, size: Size, compared?: readonly ReadonlySet<string>[]): Option {
+  const sides = compared?.map((labels) => [...labels].map((l) => groups.get(l) ?? [])) ?? [[...groups.values()]];
+  const note = compared && (() => " in each of the two periods");
+  const inYears = [...groups.keys()].every((k) => YEAR_LABEL.test(k));
+  const sums = sides.map(longestSums);
+  const count = Math.max(...sums.map((sum) => (inYears ? sum.length - 1 : (sum.at(-1) ?? 0))));
+  const keysOf = (n: number): number => {
+    if (!inYears) return sides.length * n;
+    let keys = 0;
+    for (const sum of sums) keys += sum[Math.min(n, sum.length - 1)] ?? 0;
+    return keys;
+  };
+  return {
+    kind: "periods",
+    name: inYears ? "years" : "months",
+    count,
+    ...(note ? { note } : {}),
+    // compared periods can share months, so their sum can exceed what is read
+    apply: (s, n) => ({ ...s, keys: Math.min(s.keys, keysOf(n)), periods: Math.min(s.periods, sides.length * n) }),
+  };
+}
+
+function options(q: QuerySpec, groups: ReadonlyMap<string, readonly string[]>, size: Size): Option[] {
+  const all: Option[] = [
+    periodOption(groups, size, q.compared),
+    // only listed regions can be fewer: a level has the areas it has
+    { kind: "regions", name: "regions", count: q.geos?.length ?? 1, apply: (s, n) => ({ ...s, areas: n, listed: n }) },
+    { kind: "categories", name: "categories", count: size.cats, apply: (s, n) => ({ ...s, cats: n }) },
+  ];
+  return all.filter((o) => !q.fixed?.includes(o.kind));
+}
+
+function sourceRows(s: Size): number {
+  return s.areas * s.keys * s.cats;
+}
+
+/** Rows of the answer, as maxRows counts them. */
+function answerRows(q: QuerySpec, s: Size): number {
+  return (q.collapsePeriods ? 1 : (q.rowPeriods ?? s.periods)) * s.listed * s.cats;
+}
+
+/** Cells per row of a data table (regio, code, soort, soortCode, periode, topics, rate columns); 0 for an analysis. */
+function answerColumns(q: QuerySpec, tps: readonly Prop[]): number {
+  if (q.one) return 0;
+  if (!q.rates) return 5 + tps.length;
+  let counts = 0;
+  for (const p of tps) if (p.Unit !== "%") counts++;
+  return 5 + tps.length + 1 + counts;
+}
+
+/** The checks that refuse a size. */
+function fits(q: QuerySpec, s: Size, columns: number): boolean {
+  if (sourceRows(s) > MAX_ROWS) return false;
+  if (q.maxRows === undefined) return true;
+  const rows = answerRows(q, s);
+  return rows <= MAX_ROWS_CEILING && rows * columns <= MAX_CELLS;
+}
+
+/** What to ask instead, with numbers that pass (and the maxRows they need, when above the call's own). */
+function askLess(q: QuerySpec, groups: ReadonlyMap<string, readonly string[]>, size: Size, columns: number): string {
+  const choices = options(q, groups, size);
+  const sizeWith = (counts: readonly number[]): Size =>
+    // a handful of choices; an unchanged one keeps the size as it is
+    choices.reduce((s, o, i) => ((counts[i] ?? o.count) < o.count ? o.apply(s, counts[i] ?? o.count) : s), size);
+  const note = (counts: readonly number[]): string => {
+    const rows = answerRows(q, sizeWith(counts));
+    return q.maxRows !== undefined && rows > q.maxRows ? ` (with maxRows ${rows})` : "";
+  };
+  return fitting(choices, (counts) => fits(q, sizeWith(counts), columns), note);
+}
+
+/**
+ * Every check on the size of a question, before any data request: the source rows it reads, then the cells and the
+ * rows of its answer (so nobody is told to raise maxRows for what is refused anyway). Returns the source rows.
+ */
+export function checkSize(q: QuerySpec, groups: ReadonlyMap<string, readonly string[]>, cats: readonly DimItem[] | null, tps: readonly Prop[]): number {
+  const keys = new Set<string>();
+  for (const ks of groups.values()) for (const k of ks) keys.add(k);
+  const size: Size = { keys: keys.size, periods: groups.size, areas: areaCount(q), listed: q.geos?.length ?? 1, cats: cats?.length ?? 1 };
+  const columns = answerColumns(q, tps);
+  const source = sourceRows(size);
+  if (source > MAX_ROWS) checkFeedBudget(source, askLess(q, groups, size, columns));
+  if (q.maxRows !== undefined) checkAnswer(q, q.maxRows, answerRows(q, size), columns, () => askLess(q, groups, size, columns));
+  return source;
+}
+
+/** Refuses an answer of too many cells, or of more rows than maxRows. */
+function checkAnswer(q: QuerySpec, maxRows: number, rows: number, columns: number, ask: () => string): void {
+  if (rows * columns > MAX_CELLS) assertCells(rows, columns, ask());
+  if (rows <= maxRows) return;
+  throw inputError(
+    `this selection gives up to ${rows} rows (more than maxRows ${maxRows})`,
+    rows > MAX_ROWS_CEILING
+      ? ask()
+      : (q.rowHint ??
+          "Narrow it: fewer regions, one category instead of 'alle', fewer periods (a year instead of laatste:N months), or raise maxRows if you really need every row."),
   );
 }
 
@@ -437,6 +592,13 @@ export function sumRows(data: readonly RawRow[], x: SumContext): Sums {
 /** The stored form of Sums: one [id, cell, running sums, first row ID] per cell (JSON has no Map). */
 export interface StoredSums {
   entries: [string, Cell, Acc, number][];
+  /** The source rows summed into the entries. */
+  rows?: number;
+}
+
+/** The source rows behind a stored part; a value stored without the count has at least one row per entry. */
+export function storedRows(st: StoredSums): number {
+  return st.rows ?? st.entries.length;
 }
 
 export function packSums(s: Sums): StoredSums {
@@ -554,6 +716,12 @@ export function finishCells(s: Sums, f: Finish): { cells: Cell[]; onvolledig: st
   return { cells, onvolledig: p.notes, partial: p.topics };
 }
 
+/** One request lists cells in table order: restored across the parts of a split query by each cell's first row ID. */
+function mergeParts(parts: readonly StoredSums[]): StoredSums {
+  const merged = parts.flatMap((x) => x.entries);
+  return { entries: parts.length > 1 ? merged.sort((a, b) => a[3] - b[3]) : merged };
+}
+
 /** One server call: filter on geo + category + periods, select only the needed topics, sum months client-side. */
 export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<QueryResult> {
   const kind = yield* fromPure(() => queryKind(q));
@@ -563,9 +731,8 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const tps = yield* fromPure(() => selectTopics(allTopics.filter((p) => p.Datatype !== "String"), q));
   const catCount = ck ? Effect.map(dim(t, ck), (d) => d.length) : Effect.succeed(0);
   const [cats, nCats] = yield* Effect.all([resolveCategories(t, q.soort, DATASETS[q.ds].totaal), catCount], { concurrency: "unbounded" });
-  yield* fromPure(() => checkRowCount(q, groups.size, cats));
+  const source = yield* fromPure(() => checkSize(q, groups, cats, tps));
   const keys = [...new Set([...groups.values()].flat())];
-  yield* fromPure(() => checkFeedBudget(estimateRows(q, keys.length, cats)));
   const cc = catClause(ck, cats, nCats);
   const pf = periodFilter(keys);
   const sel = ["ID", gk, ck, "Perioden", ...tps.map((p) => p.Key)].filter(Boolean).join(",");
@@ -574,23 +741,30 @@ export const query = Effect.fn("politie.query")(function* (q: QuerySpec): PolFn<
   const stamp = yield* tableStamp(t);
   const stamped = stamp !== NO_STAMP;
   const urlOf = (part: QuerySpec): string => rowsUrl(t, "TypedDataSet", { $filter: and(geoClause(gk, part), cc, pf), $select: sel });
-  const derive = (data: RawRow[]): StoredSums => packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys }));
+  const derive = (data: RawRow[]): StoredSums => ({ ...packSums(sumRows(data, { gk, ck, p2g, catTitle: catTitles(cats), tkeys })), rows: data.length });
   // the fetch sends `'` as %27: the length that counts against the host limit is the normalised URL's
   const wireOf = (part: QuerySpec): string => new URL(urlOf(part)).href;
   const split = splitRegions(q, wireOf);
   yield* fromPure(() => checkPartUrls(split.map((part) => wireOf(part).length)));
-  const parts = yield* Effect.forEach(
-    split,
-    (part) => {
-      const apiUrl = urlOf(part);
-      return derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), stamped ? DATA_TTL : UNSTAMPED_DATA_TTL, derive, useFeed(part, keys.length, cats), stamped ? DATA_STALE_S : undefined);
-    },
-    { concurrency: 4 },
-  );
-  const merged = parts.flatMap((x) => x.entries);
-  // one request lists cells in table order: restore it across parts by each cell's first row ID
-  const stored: StoredSums = { entries: parts.length > 1 ? merged.sort((a, b) => a[3] - b[3]) : merged };
-  const sums = unpackSums(stored, tkeys);
+  const read = Effect.suspend(() => {
+    // the limit is one of the whole call: the parts of a split read add up
+    let seen = 0;
+    return Effect.forEach(
+      split,
+      (part) => {
+        const apiUrl = urlOf(part);
+        const route = { feed: useFeed(part, keys.length, cats), ...partLimit(estimateRows(part, keys.length, cats)), ...(stamped ? { staleSeconds: DATA_STALE_S } : {}) };
+        const rows = derivedRows<RawRow, StoredSums>(apiUrl, cellsKey(apiUrl, p2g, stamp), stamped ? DATA_TTL : UNSTAMPED_DATA_TTL, derive, route);
+        return Effect.tap(rows, (st) => {
+          seen += storedRows(st);
+          return seen > MAX_ROWS ? Effect.fail(tooManyRead()) : Effect.void;
+        });
+      },
+      { concurrency: 4 },
+    );
+  }).pipe(Effect.map((parts) => unpackSums(mergeParts(parts), tkeys)));
+  // a large read waits for its turn; titles and population are asked outside it
+  const sums = yield* inTurn(Math.ceil(source * VALUES_PER_ROW), read, SOURCE);
   const titles = yield* regionTitles(t, q, sums.cells.values());
   const { cells, onvolledig, partial } = finishCells(sums, { titles, groups, tkeys });
   const out: QueryResult = { table: t, cells, topics: tps };

@@ -208,7 +208,7 @@ export const yearToDate = Effect.fn("politie.yearToDate")(function* (o: SeriesIn
   const cur = `${dash(fromIdx(li - n + 1))}..${dash(last)}`;
   const prev = `${dash(fromIdx(li - n - 11))}..${dash(fromIdx(li - 12))}`;
   const rates = !!o.perInhabitant;
-  const r = yield* query({ ds, geos, soort: o.category, periode: `${prev},${cur}`, one: true, topic: o.topic, rates, maxRows: o.maxRows, collapsePeriods: true });
+  const r = yield* query({ ds, geos, soort: o.category, periode: `${prev},${cur}`, one: true, topic: o.topic, rates, maxRows: o.maxRows, collapsePeriods: true, fixed: ["periods"] });
   const main = yield* fromPure(() => pickTopic(r.topics, o.topic));
   if (main.Unit === "%") return yield* inputError("year_to_date sums months; pick a count topic, not a percentage", "Use topic 'totaal' (meldingen) or leave topic empty.");
   const curSet = new Set<string>();
@@ -229,7 +229,7 @@ export const breakdown = Effect.fn("politie.breakdown")(function* (o: { region?:
   if (!D.totaal) return yield* inputError(`dataset ${ds} has no categories`, "Use dataset misdrijven, overlast or opheldering.");
   const geos = yield* resolveGeos(o.region, ds, o.level);
   if (geos.length > 1) return yield* inputError("breakdown takes one region", "Call it once per region.");
-  const r = yield* query({ ds, geos, soort: "alle", periode: o.period, one: true, topic: o.topic });
+  const r = yield* query({ ds, geos, soort: "alle", periode: o.period, one: true, topic: o.topic, fixed: ["categories"] });
   const k = slug((yield* fromPure(() => pickTopic(r.topics, o.topic))).Title);
   const byPer = new Map<string, Cell[]>();
   for (const c of r.cells) pushTo(byPer, c.periode, c);
@@ -583,6 +583,9 @@ const areaValues = Effect.fn("politie.areaValues")(function* (o: AreaInput, keep
     topic: o.topic,
     titles: !wb,
     rates,
+    // the areas are those of the level, or of the area named in `within`
+    fixed: ["regions"],
+    ...(vs ? { compared: [sides.cur, sides.prev] } : {}),
   });
   const k = slug((yield* fromPure(() => pickTopic(r.topics, o.topic))).Title);
   const min = o.minBase;

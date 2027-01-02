@@ -168,6 +168,9 @@ Results above maxRows (default 2 500) are refused before fetching: estimate firs
 user needs every row (large results are long; prefer `top`, a level or a group). The estimate counts historical codes
 too (a group or prefix selection includes merged gemeenten), so it can exceed the rows you get.
 
+One answer also reads at most 200,000 values (rows x measures), whatever maxRows says: split a bigger pull by
+province or period, or name only the measures you need. A refusal names numbers that fit.
+
 | Call | What |
 |---|---|
 | `cbs_query` table `"86358NED"`, filters `{"WijkenEnBuurten": "buurten"}`, measures `"Aantal inwoners,Mannen,Vrouwen"`, countOnly true | 0 requests: size and number of requests |

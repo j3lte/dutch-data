@@ -13,6 +13,7 @@ import { type SourceUnavailable, type ToolInputError, UpstreamError } from "../.
 import { getJson, parse, type ODataSpec } from "../../core/http/odata.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
+import { atMost } from "../../core/value-limit.ts";
 import { odataMessage, qs, type RawRow } from "../../lib/odata.ts";
 import { capAsUpstream, V3_CAP, v3Fetch } from "../cbs/lib.ts";
 
@@ -130,12 +131,24 @@ export const rows = Effect.fn("politie.rows")(function* <T = RawRow>(table: stri
   return yield* cache.cached({ source: SOURCE, key: `rows:${o.feed ? "feed:" : ""}${o.max ?? ""}:${o.stamp ?? ""}:${apiUrl}`, ttlSeconds: o.ttl }, fetchAll);
 });
 
+export interface DerivedRoute {
+  /** Go straight to the ODataFeed. */
+  feed?: boolean;
+  staleSeconds?: number;
+  /** Most rows read; paging stops past it and `refusal` is the answer. */
+  maxRows: number;
+  refusal: () => ToolInputError;
+}
+
 /**
  * The rows of a query folded into a smaller value, and only that value cached under `key` (the raw rows are about
- * 113 bytes each, a nationwide buurt × months query 18 MB): a hit skips the download, the parse and the fold.
+ * 113 bytes each, a nationwide buurt × months query 18 MB): a hit skips the download, the parse and the fold. More
+ * rows than `maxRows` fail inside the stored fetch, so that a part is never stored as the whole.
  */
-export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, derive: (rows: T[]) => A, feed = false, staleSeconds?: number): Effect.Effect<A, PolitieError, Upstream | Cache> {
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }) }, Effect.map(fetchRows<T>(apiUrl, { feed }), derive)));
+export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, derive: (rows: T[]) => A, route: DerivedRoute): Effect.Effect<A, PolitieError | ToolInputError, Upstream | Cache> {
+  const { feed = false, staleSeconds, maxRows, refusal } = route;
+  const load = Effect.map(atMost(fetchRows<T>(apiUrl, { feed, max: maxRows + 1 }), maxRows, refusal), derive);
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }) }, load));
 }
 
 /** One OData document (TableInfos, catalog), cached. */

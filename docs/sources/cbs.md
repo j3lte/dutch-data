@@ -157,7 +157,7 @@ dutch-data cbs query <table> [flags]
 
 ### `cbs_raw`
 
-Raw OData GET on CBS for what cbs_query can't express (\$count, `<Dim>Groups`). v4: filtering on Value gives 400. v3: codes are space-padded; ranges and \$orderby silently wrong.
+Raw OData GET on CBS for what cbs_query can't express (\$count, `<Dim>Groups`). v4: filtering on Value gives 400. v3: codes are space-padded; ranges and \$orderby silently wrong. A \$top above limit+1 is cut; over 16 MB is refused.
 
 A raw passthrough. Hidden with `RAW_TOOLS=false`.
 

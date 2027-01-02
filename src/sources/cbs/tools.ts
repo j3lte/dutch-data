@@ -17,7 +17,7 @@ import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
 import { addNote } from "./util.ts";
 import { isGeo, isTime } from "./select.ts";
-import { dropPrevious, withTrend } from "./trend.ts";
+import { dropPrevious, trendColumns, withTrend } from "./trend.ts";
 import type { Meta, Loaded } from "./types.ts";
 
 // ---------- shared field descriptions ----------
@@ -40,7 +40,7 @@ const V3 = boolDefault("Force OData v3 (when `let` says so).", false);
 const YEAR = /^\d{4}$/;
 
 /**
- * Every tool that can run an observation query (src/sources/cbs/http.ts: 120 s per attempt, 256 MiB) gets the long
+ * Every tool that can run an observation query (src/sources/cbs/http.ts: 120 s per attempt, 64 MiB) gets the long
  * deadline; the metadata-only tools keep the default.
  */
 const OBSERVATIONS = 180;
@@ -261,7 +261,7 @@ const queryResult = Effect.fn("cbs.queryResult")(function* (input: QueryInput, f
   if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
   if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
   if (agg) return yield* aggregateQuery(q, agg, input);
-  return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows))));
+  return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows, { extra: trendColumns }))));
 });
 
 const queryTool = defineTool({
@@ -293,7 +293,7 @@ const rawTool = defineTool({
   title: "Raw CBS OData request",
   description:
     "Raw OData GET on CBS for what cbs_query can't express ($count, `<Dim>Groups`). v4: filtering on Value gives 400. v3: codes are " +
-    "space-padded; ranges and $orderby silently wrong.",
+    "space-padded; ranges and $orderby silently wrong. A $top above limit+1 is cut; over 16 MB is refused.",
   parameters: Schema.Struct({
     path: str("Path under datasets.cbs.nl/odata/v1 (`CBS/03759ned/Observations`), or a full opendata/dataderden.cbs.nl URL.", { min: 1, trim: true }),
     params: Schema.optionalKey(

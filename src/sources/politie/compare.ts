@@ -5,7 +5,7 @@
 import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import type { PolFn } from "./client.ts";
-import { tableAndGroups } from "./query.ts";
+import { tableAndGroups, YEAR_LABEL } from "./query.ts";
 import { tableFor, type DatasetName } from "./regions.ts";
 import { fromIdx, label, mm, monthIdx, MONTHS, periods, resolvePeriodGroups } from "./selection.ts";
 
@@ -18,9 +18,6 @@ export interface Sides {
 }
 
 type Groups = ReadonlyMap<string, readonly string[]>;
-
-/** A whole or incomplete year as periodGroups labels it. */
-const YEAR_LABEL = /^\d{4}( \(t\/m .+\))?$/;
 
 /** The month keys a side counts, a year key as its 12 months. */
 function monthsOf(g: Groups): string[] {

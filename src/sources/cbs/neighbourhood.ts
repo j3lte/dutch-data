@@ -5,7 +5,8 @@
  * carries the table year it comes from.
  */
 import { Effect } from "effect";
-import { fromPure, inputError, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { fromPure, inputError, isTooLarge, ToolInputError, UpstreamError } from "../../core/errors.ts";
+import { MAX_VALUES } from "../../core/value-limit.ts";
 import { latestTable } from "./catalog.ts";
 import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, type MetaError, type MetaServices } from "./meta.ts";
@@ -76,14 +77,15 @@ export const neighbourhood = Effect.fn("cbs.neighbourhood")(function* (input: Ne
   const sel = yield* areaSel(meta, g, input);
   const opts = yield* fromPure(() => rankOptions(input));
   const profile = !input.measures && !input.rankBy;
-  if (input.measures && !input.rankBy && !input.year) return yield* askedMeasures({ t, sel, ms: input.measures, opts }, meta, input.maxRows ?? MAX_ROWS);
-  const kq: KwbQuery = { t, sel, ms: measureSpec(meta, input), opts };
+  const maxRows = input.maxRows ?? MAX_ROWS;
+  if (input.measures && !input.rankBy && !input.year) return yield* askedMeasures({ t, sel, ms: input.measures, opts, maxRows }, meta);
+  const kq: KwbQuery = { t, sel, ms: measureSpec(meta, input), opts, maxRows };
   const q = yield* buildQuery(t.id, { [g.id]: sel }, kq.ms, opts);
-  const first = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
+  const first = yield* run(q, yield* planWithin(q, maxRows));
   // rankings: if the newest table has no values yet, use the most recent table that has
   const { r, jaar, note } = !profile && isEmpty(first) && !input.year ? yield* olderWithValues(kq, first) : { r: first, jaar: yearOfTable(t), note: undefined };
   const out = withYear(r, jaar, note);
-  if (profile && r.rijen.length && !input.year) addFilled(out, yield* fillFromOlder(r, g.id, jaar, missingProfile));
+  if (profile && r.rijen.length && !input.year) addFilled(out, yield* fillFromOlder(out, g.id, jaar, missingProfile));
   return out;
 });
 
@@ -104,14 +106,14 @@ function knownMeasures(meta: Meta, parts: readonly string[]): Measure[] {
 }
 
 /** Explicit `measures`: what the newest table lacks or has no values for comes from the older tables. */
-const askedMeasures = Effect.fn("cbs.askedMeasures")(function* (kq: KwbQuery, meta: Meta, maxRows: number): KwbFn<NeighbourhoodResult> {
+const askedMeasures = Effect.fn("cbs.askedMeasures")(function* (kq: KwbQuery, meta: Meta): KwbFn<NeighbourhoodResult> {
   const parts = splitList(kq.ms);
   const here = knownMeasures(meta, parts);
   // nothing of it in the newest table: an older one gives the rows (or the newest one's error stands)
   if (!here.length) return yield* fromOlderOnly(kq, meta, parts);
   const g = yield* fromPure(() => geoDim(meta));
   const q = yield* buildQuery(kq.t.id, { [g.id]: kq.sel }, here.map((m) => m.id).join(","), kq.opts);
-  const r = yield* run(q, yield* planWithin(q, maxRows));
+  const r = yield* run(q, yield* planWithin(q, kq.maxRows));
   const jaar = yearOfTable(kq.t);
   const out = withYear(r, jaar, undefined);
   const found = new Set<string>(parts.filter((p) => knownMeasures(meta, [p]).length));
@@ -122,7 +124,7 @@ const askedMeasures = Effect.fn("cbs.askedMeasures")(function* (kq: KwbQuery, me
   // every asked name answered with values: the older tables' metadata would cost requests for nothing
   const have = presentTitles(r);
   const complete = parts.every((p) => found.has(p)) && here.every((m) => have.has(norm(m.title)));
-  if (r.rijen.length && !complete) addFilled(out, yield* fillFromOlder(r, g.id, jaar, wanted, () => parts.every((p) => found.has(p))));
+  if (r.rijen.length && !complete) addFilled(out, yield* fillFromOlder(out, g.id, jaar, wanted, () => parts.every((p) => found.has(p))));
   for (const p of parts) if (!found.has(p)) yield* fromPure(() => resolveMeasures(meta, p));
   return out;
 });
@@ -203,6 +205,7 @@ interface KwbQuery {
   sel: string;
   ms: string;
   opts: RankOptions;
+  maxRows: number;
 }
 
 /** The newest of up to two older tables with values for the query; `r` (the newest table's empty result) when none. */
@@ -217,12 +220,22 @@ const olderWithValues = Effect.fn("cbs.olderWithValues")(function* (kq: KwbQuery
   return { r, jaar, note: undefined };
 });
 
-/** The query on an older table; undefined when fetching it fails (building it may still fail the call, as in 0.2). */
+/**
+ * A failure that leaves an older table out: the source did not answer it. A refusal of the size of the question, and
+ * our own busy answer, say nothing about the table and reach the caller.
+ */
+function notAnswered(e: MetaError): boolean {
+  if (e instanceof ToolInputError) return false;
+  return !(e instanceof UpstreamError && (e.reason === "overloaded" || isTooLarge(e)));
+}
+
+/** The query on an older table; undefined when the source does not answer it (building it may still fail the call). */
 const olderResult = Effect.fn("cbs.olderResult")(function* (pt: CatEntry, kq: KwbQuery): KwbFn<Result | undefined> {
   const pm = yield* getMeta(pt.id);
   const g = yield* fromPure(() => geoDim(pm));
   const q = yield* buildQuery(pt.id, { [g.id]: kq.sel }, kq.ms, { ...kq.opts, loaded: { meta: pm, cls: {} } });
-  return yield* Effect.orElseSucceed(run(q), () => undefined);
+  const planned = yield* planWithin(q, kq.maxRows);
+  return yield* run(q, planned).pipe(Effect.catchIf(notAnswered, () => Effect.succeed(undefined)));
 });
 
 /**
@@ -265,6 +278,8 @@ function missingProfile(pm: Meta, have: ReadonlySet<string>): Measure[] {
   );
 }
 
+const OLDER_NOT_READ = `older tables not read: the answer would pass ${MAX_VALUES} values`;
+
 /** One older table to fill `missing` from. */
 interface OlderFill {
   table: CatEntry;
@@ -286,6 +301,11 @@ const fillFrom = Effect.fn("cbs.fillFrom")(function* (r: Result, o: OlderFill): 
     if (prevCodes.has(c)) known.push(c); // indeling changes between years
   }
   if (!known.length) return undefined;
+  // these values join the ones already in the answer, under the same limit
+  if (r.rijen.length * Object.keys(r.kolommen).length + known.length * o.missing.length > MAX_VALUES) {
+    if (!r.let?.includes(OLDER_NOT_READ)) addNote(r, OLDER_NOT_READ);
+    return undefined;
+  }
   const r2 = yield* run(yield* buildQuery(o.table.id, { [gid]: known.join(",") }, o.missing.map((m) => m.id).join(","), { loaded: { meta: o.meta, cls: { [gid]: pcl } } }));
   const prevJaar = yearOfTable(o.table);
   mergeColumns(r, r2, { geoId: o.geoId, fixed: o.fixed, gid, first: known[0] }, prevJaar);

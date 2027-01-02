@@ -2,8 +2,10 @@
  * Discovery: catalog search, table info, code lists, methodology text, and raw OData passthrough (CBS hosts only).
  */
 import { Effect } from "effect";
-import { fromPure, inputError } from "../../core/errors.ts";
+import { fromPure, inputError, isTooLarge } from "../../core/errors.ts";
 import { getJson } from "../../core/http/odata.ts";
+import type { Memo } from "../../core/memo.ts";
+import { assertCells, inTurn, MAX_CELLS } from "../../core/value-limit.ts";
 import { norm } from "../../lib/text.ts";
 import { replaceClosed } from "../../lib/xml.ts";
 import { catalog, catalogById, catalogDerden, searchCatalog, searchDescriptions, type SearchOptions } from "./catalog.ts";
@@ -347,7 +349,6 @@ function methodologyOf(meta: Meta, html: string, section: string | undefined): M
 
 const RAW_HOSTS = new Set(["datasets.cbs.nl", "opendata.cbs.nl", "dataderden.cbs.nl"]);
 const PARAM_SPLIT = /&(?=\$?[\w.-]+=)/;
-const HAS_TOP = /(^|&)\$top=/i;
 const HAS_COUNT = /(^|&)\$count=/i;
 const HAS_FILTER = /(^|&)\$filter=/i;
 const SKIP = /(?:^|&)\$skip=(\d+)/i;
@@ -377,12 +378,22 @@ export function rawParams(p: Record<string, string | number> | string | undefine
   });
 }
 
+/** A row of a raw answer counts as this many values: its columns are not known before the request. */
+const RAW_ROW_VALUES = 20;
+/** The largest body of a raw answer, well above what the default limit of rows needs. */
+const RAW_MAX_BYTES = 16 * 1024 * 1024;
+
 /** Raw OData GET on a CBS host (v4 path relative to datasets.cbs.nl/odata/v1, or a full CBS URL). */
-export const rawQuery = Effect.fn("cbs.rawQuery")(function* (path: string, params: Record<string, string | number> | string | undefined, limit = 500): Effect.fn.Return<RawPage | RawEntity, MetaError, Upstream | Cache> {
+export const rawQuery = Effect.fn("cbs.rawQuery")(function* (path: string, params: Record<string, string | number> | string | undefined, limit = 500): Effect.fn.Return<RawPage | RawEntity, MetaError, Upstream | Cache | Memo> {
   const req = yield* fromPure(() => rawRequest(rawUrl(path), rawParams(params), limit));
+  return yield* inTurn(RAW_ROW_VALUES * (req.limit + 1), rawAnswer(req), CBS.source);
+});
+
+/** The request's body as a cut page, or as it is when it is not a collection. */
+const rawAnswer = Effect.fn("cbs.rawAnswer")(function* (req: RawRequest): Effect.fn.Return<RawPage | RawEntity, MetaError, Upstream | Cache> {
   const j = yield* rawGet(req.url);
   const shown = decodedUrl(req.url);
-  if (isPage(j)) return rawPage(j, { ...req, url: shown });
+  if (isPage(j)) return yield* fromPure(() => rawPage(j, { ...req, url: shown }));
   return { url: shown, waarde: j };
 });
 
@@ -441,8 +452,9 @@ export function rawRequest(url: URL, pairs: readonly [string, string][], limit: 
   // a collection without $top would send a whole page (100 000 v4 observations): one row beyond the limit tells
   // whether there is more. The service root (CBS/<id>) ignores $top. v3 ODataApi refuses more than V3_CAP rows, so
   // our $top stops at the cap and at most V3_CAP − 1 rows are shown: a full page then still means "there are more"
-  const added = needsTop(url, query.join("&"));
-  const lim = v3 && added ? Math.min(limit, V3_CAP - 1) : limit;
+  const most = v3 ? Math.min(limit, V3_CAP - 1) : limit;
+  const added = needsTop(url, query, most + 1);
+  const lim = added ? most : limit;
   // the count rides along on the same request, never a second one. Only for a filtered v4 Observations query: without
   // a filter it is the table size (`rijen` in cbs_table_info) and costs seconds on big tables (measured 2026-12 on
   // 03759ned, 100.7 M rows: $top=3 0.23 s; + $count 3.1 s; filter on 108 210 matches 0.44 s, on 2.89 M matches 3.7 s).
@@ -461,10 +473,27 @@ function wantsCount(url: URL, query: string, v3: boolean): boolean {
   return decodeURIComponent(url.pathname.split("/").pop() ?? "") === "Observations";
 }
 
-/** A collection request without its own $top (single entities and documents take none). */
-function needsTop(url: URL, query: string): boolean {
+/**
+ * Whether a collection request gets our $top: it has none of its own, or one above `most`, which is then taken out of
+ * `query` (single entities and documents take none). The key may be written `%24top`, in the URL or in params.
+ */
+function needsTop(url: URL, query: string[], most: number): boolean {
   const last = url.pathname.split("/").pop() ?? "";
-  return !HAS_TOP.test(query) && !NOT_COLLECTION.test(decodeURIComponent(last));
+  if (NOT_COLLECTION.test(decodeURIComponent(last))) return false;
+  const parts = query.join("&").split("&");
+  const tops = parts.map(topOf);
+  if (tops.every((n) => n === undefined)) return true;
+  if (!tops.some((n) => n !== undefined && n > most)) return false;
+  query.length = 0;
+  query.push(...parts.filter((_, i) => tops[i] === undefined));
+  return true;
+}
+
+/** The number of a `$top=` part of a query string; undefined for any other part. */
+function topOf(part: string): number | undefined {
+  const eq = part.indexOf("=");
+  if (eq < 0 || decodedUrl(part.slice(0, eq)).toLowerCase() !== "$top") return undefined;
+  return Number(decodedUrl(part.slice(eq + 1).replaceAll("+", " ")));
 }
 
 /** How long a raw GET stays stored: the same hosts are cached by the source tools, so a repeat is no news; short because the caller's own URL has no stamp. */
@@ -477,10 +506,13 @@ const RAW_TTL_S = 3_600;
 function rawGet(url: string): Effect.Effect<unknown, MetaError, Upstream | Cache> {
   // the host is one of three fixed CBS hosts (checked in rawUrl): no publicOnly guard needed
   const { badRequest: _badRequest, ...spec } = CBS;
-  const fetch = getJson<unknown, CapError>(url, { ...spec, refuse: capRefusal });
+  const fetch = getJson<unknown, CapError>(url, { ...spec, maxBytes: RAW_MAX_BYTES, refuse: capRefusal });
   return Effect.flatMap(Cache, (cache) => cache.cached({ source: CBS.source, key: `raw:${url}`, ttlSeconds: RAW_TTL_S }, fetch)).pipe(
     Effect.catchTag("CapError", () =>
       Effect.fail(inputError(`more than ${V3_CAP} rows: the v3 ODataApi refuses this request`, "Add $top or a narrower $filter, or use the same URL with /ODataFeed/ instead of /ODataApi/ (pages of 10 000).")),
+    ),
+    Effect.catchIf(isTooLarge, () =>
+      Effect.fail(inputError("this answer is over 16 MB", "Use limit 500 (the default, which fits for every table), or add $select with the columns you need.")),
     ),
   );
 }
@@ -520,15 +552,20 @@ function isPage(j: unknown): j is ODataCollection {
   return !!j && typeof j === "object" && Array.isArray((j as { value?: unknown }).value);
 }
 
+/** The body is bounded in bytes only: short values can still make too many cells. The first row gives the columns. */
+function assertRawCells(rows: readonly unknown[]): void {
+  const first = rows[0];
+  const columns = first && typeof first === "object" ? Object.keys(first).length : 1;
+  assertCells(rows.length, columns, `Use limit ${Math.floor(MAX_CELLS / columns)}, or add $select with the columns you need.`);
+}
+
 /** A collection page cut to `limit` rows, with the count, the next link and a note on what was cut. */
 export function rawPage(page: ODataCollection, o: { url: string; limit: number } & Pick<RawRequest, "added" | "counted" | "v3" | "filtered" | "skip">): RawPage {
   const { limit, added } = o;
   const cut = page.value.length > limit;
-  const out: RawPage = {
-    url: o.url,
-    aantal: cut ? limit : page.value.length,
-    rijen: cut ? page.value.slice(0, limit) : page.value,
-  };
+  const rijen = cut ? page.value.slice(0, limit) : page.value;
+  assertRawCells(rijen);
+  const out: RawPage = { url: o.url, aantal: rijen.length, rijen };
   if (cut) out.afgekapt = true;
   // our own count only matters for a cut result: an uncut one keeps its shape (the caller's own $count always shows)
   const totaal = cut || !o.counted ? page["@odata.count"] : undefined;
@@ -543,7 +580,7 @@ export function rawPage(page: ODataCollection, o: { url: string; limit: number }
 function rawNote(o: { limit: number; added: boolean; totaal: number | undefined; v3: boolean; filtered: boolean; next: number; shown: number }): string {
   const { limit, totaal, next } = o;
   if (!o.added) return `showing ${limit} of ${o.shown} rows${totaal === undefined ? "" : ` (${totaal} in all)`}; add $top/$filter/$select, or use cbs_query`;
-  // v4 $skip pages are only disjoint under a stable order (CBS itself sorts on Id, see v4Parallel in http.ts)
+  // v4 $skip pages are only disjoint under a stable order (CBS itself sorts on Id, as with its nextLink pages)
   if (totaal !== undefined) return `first ${limit} of ${totaal} rows: page with $skip=${next} in params and a fixed $orderby (Id on Observations), or narrow with $filter/$select (or use cbs_query)`;
   if (o.v3) return `first ${limit} rows, the host gives no count: narrow with $filter/$select, or page with $skip=${next} on the /ODataFeed/ URL (or use cbs_query)`;
   if (o.filtered) return `first ${limit} rows, no count: narrow with $filter/$select, or page with $skip=${next} and a fixed $orderby`;
