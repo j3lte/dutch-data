@@ -218,7 +218,7 @@ export interface CompareOptions extends RankOptions {
  */
 export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: ComparePeriods, o: CompareOptions): Effect.fn.Return<Result, MetaError, MetaServices> {
   const m = yield* fromPure(() => compareMeasure(q.measures, o.sortBy));
-  const fetched = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, (p) => p.rows));
+  const fetched = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, { rows: (p) => p.rows, fixed: q.meta.dims.filter(isTime).map((d) => d.id) }));
   const agg = o.aggregate ? yield* o.aggregate(fetched) : undefined;
   const r = agg?.result ?? fetched;
   // the number of member gemeenten may differ between the years: not part of a series

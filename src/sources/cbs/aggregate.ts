@@ -644,7 +644,7 @@ export interface AggregateQuery {
  * (`top`: one measure, one period) or given trend columns.
  */
 export const aggregateQuery = Effect.fn("cbs.aggregateQuery")(function* (q: Query, spec: AggSpec, o: AggregateQuery): Effect.fn.Return<Result, MetaError, MetaServices> {
-  const p = yield* planWithin(q, o.maxRows, (x) => x.rows);
+  const p = yield* planWithin(q, o.maxRows, { rows: (x) => x.rows });
   const periods = spec.time ? (p.counts[spec.time] ?? 1) : 1;
   if (o.top !== undefined) yield* fromPure(() => checkTop(spec, periods));
   const { result, members } = yield* aggregateResult(yield* run(q, p), spec);

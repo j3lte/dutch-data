@@ -271,7 +271,7 @@ export interface RateQuery {
  */
 export const rateQuery = Effect.fn("cbs.rateQuery")(function* (q: Query, t: RateTarget & { m: Measure }, o: RateQuery): Effect.fn.Return<Result, MetaError, MetaServices> {
   const ranked = o.top !== undefined || o.sortBy === "per1000";
-  const p = yield* planWithin(q, o.maxRows, (x) => x.rows);
+  const p = yield* planWithin(q, o.maxRows, { rows: (x) => x.rows });
   const periods = t.time ? (p.counts[t.time] ?? 1) : 1;
   // the same region would appear once per period in one ranking
   if (ranked && periods > 1) return yield* inputError(`top and sortBy per1000 rank one period; this selection has ${periods}`, "Pick one period, or compareTo for the change between two.");

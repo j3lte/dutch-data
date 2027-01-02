@@ -152,7 +152,7 @@ describe.each([
   test("one measure more is refused before any data request, and before maxRows", async () => {
     const e = await refused("cbs_query", { table: id, filters: query.filters, measures: all(11) });
     expect(e.message).toBe("this question reads about 220000 values (20000 RegioS x 11 measures); one answer reads at most 200000");
-    expect(e.hint).toStartWith("Ask for less: name the measures you need");
+    expect(e.hint).toBe("Ask for less, for example at most 10 of the 11 measures (with maxRows 20000), or at most 18181 of the 20000 RegioS (with maxRows 18181).");
   });
   test("countOnly still answers above the limit", async () => {
     const r = await call<{ schatting: number }>("cbs_query", { ...query, measures: all(11), countOnly: true });
@@ -200,7 +200,7 @@ describe("cells", () => {
     serve([four4(45)]);
     const e = await refused("cbs_query", input);
     expect(e.message).toBe("this answer would hold about 405000 cells (45000 rows of 9 columns); one answer holds at most 400000");
-    expect(e.hint).toStartWith("Give the dimensions you do not need one code");
+    expect(e.hint).toBe("Ask for less, for example at most 44 of the 45 D, or at most 9 of the 10 A, or at most 9 of the 10 B.");
   });
 });
 
@@ -220,6 +220,49 @@ describe("questions that stay below the limit", () => {
     const r = await call<{ rijen: unknown[] }>("cbs_query", { table: "SPLIT", filters: { RegioS: regions, Perioden: "*" }, maxRows: 20_000 });
     expect(r.rijen.length).toBe(12_000);
     expect(dataCalls().length).toBeGreaterThan(1);
+  });
+});
+
+// ---------- every refusal names numbers that pass ----------
+
+/** The options of a hint: "at most n of the m name". */
+function options(hint: string | undefined): { n: number; of: number; name: string }[] {
+  return [...(hint ?? "").matchAll(/at most (\d+) of the (\d+) (\w+)/g)].map((m) => ({ n: Number(m[1]), of: Number(m[2]), name: m[3] as string }));
+}
+
+describe.each([
+  ["v4", "BIG", BIG],
+  ["v3", "BIG3", BIG3],
+])("the numbers a refusal names pass on %s", (_api, id, t) => {
+  const regions = (n: number) => gemeenten(n).map((c) => c.id).join(",");
+  const ms = (n: number) => measures(n).map((m) => m.id).join(",");
+  const years = (n: number) => YEARS.slice(0, n).map((c) => c.id.slice(0, 4)).join(",");
+  /** The call with one suggestion followed. */
+  function input(counts: { RegioS: number; Perioden: number; measures: number }, maxRows: number): Record<string, unknown> {
+    const RegioS = counts.RegioS === 20_000 ? "*" : regions(counts.RegioS);
+    return { table: id, filters: { RegioS, Perioden: years(counts.Perioden) }, measures: ms(counts.measures), maxRows };
+  }
+
+  beforeEach(() => serve([t]));
+
+  test("values: every suggestion is accepted", async () => {
+    const asked = { RegioS: 20_000, Perioden: 3, measures: 5 };
+    const e = await refused("cbs_query", input(asked, 100_000));
+    const got = options(e.hint);
+    expect(got.map((o) => o.name)).toEqual(["Perioden", "measures", "RegioS"].filter((name) => got.some((o) => o.name === name)));
+    expect(got.length).toBeGreaterThan(0);
+    for (const o of got) await passes("cbs_query", input({ ...asked, [o.name]: o.n }, 100_000));
+  });
+  test("more rows than maxRows can be: numbers instead of raising it", async () => {
+    const asked = { RegioS: 20_000, Perioden: 11, measures: 1 };
+    const e = await refused("cbs_query", { ...input(asked, 100_000), filters: { RegioS: "*", Perioden: "2015..2025" } });
+    expect(e.message).toContain("reads about 220000 values");
+    expect(options(e.hint)).toEqual([
+      { n: 4, of: 11, name: "Perioden" },
+      { n: 7272, of: 20_000, name: "RegioS" },
+    ]);
+    await passes("cbs_query", input({ ...asked, Perioden: 4 }, 100_000));
+    await passes("cbs_query", input({ ...asked, RegioS: 7_272 }, 100_000));
   });
 });
 
@@ -269,6 +312,7 @@ describe("demographic shortcuts", () => {
 
 /** The refusal of a read that got more rows than the code lists promised. */
 const MORE = "this question reads more than 200000 values, the most one answer reads";
+const FEWER = "Ask for fewer periods or measures.";
 
 function isData(u: URL): boolean {
   return /\/(Observations|TypedDataSet)$/.test(u.pathname);
@@ -290,6 +334,7 @@ describe("more rows than estimated", () => {
   async function failure(input: Record<string, unknown>): Promise<string> {
     const e = await call("cbs_query", input).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ToolInputError);
+    expect((e as ToolInputError).hint).toBe(FEWER);
     return (e as ToolInputError).message;
   }
 

@@ -4,7 +4,7 @@ import { Deferred, Effect, Exit, Fiber } from "effect";
 import { TestClock } from "effect/testing";
 import { withDeadline } from "../../src/core/deadline.ts";
 import { inputError, ToolInputError, UpstreamError } from "../../src/core/errors.ts";
-import { assertCells, assertValues, atMost, inTurn, MAX_CELLS, MAX_VALUES, NO_WAIT, PLACES } from "../../src/core/value-limit.ts";
+import { assertCells, assertValues, atMost, fitting, inTurn, MAX_CELLS, MAX_VALUES, NO_WAIT, PLACES } from "../../src/core/value-limit.ts";
 import { until } from "../support/latch.ts";
 import { runTest, runTestExit } from "../support/effect.ts";
 
@@ -132,5 +132,31 @@ describe("inTurn", () => {
     expect(e.reason).toBe("overloaded");
     // the deadline less the margin kept for the answer
     expect(e.message).toBe("busy with other large questions (waited 15 s); try again in a minute, or ask for less");
+  });
+});
+
+describe("fitting", () => {
+  const product = (c: readonly number[]) => c.reduce((a, b) => a * b, 1);
+  const factor = (name: string, count: number) => ({ name, count });
+
+  test("names for each factor the most that passes with the others unchanged", () => {
+    const factors = [factor("Perioden", 30), factor("measures", 121), factor("RegioS", 100)];
+    expect(fitting(factors, (c) => product(c) <= 200_000)).toBe("Ask for less, for example at most 16 of the 30 Perioden, or at most 66 of the 121 measures, or at most 55 of the 100 RegioS.");
+  });
+  test("names at most three, and no factor of one", () => {
+    const factors = [factor("a", 10), factor("b", 1), factor("c", 10), factor("d", 10), factor("e", 10)];
+    expect(fitting(factors, (c) => product(c) <= 5_000)).toBe("Ask for less, for example at most 5 of the 10 a, or at most 5 of the 10 c, or at most 5 of the 10 d.");
+  });
+  test("when no single factor is enough, sets the first ones to 1", () => {
+    const factors = [factor("Perioden", 30), factor("measures", 121), factor("RegioS", 60_000)];
+    const many = [factor("Perioden", 500), factor("measures", 1_000), ...factors.slice(2)];
+    expect(fitting(many, (c) => product(c) <= 200_000)).toBe("Ask for less, for example 1 of the 500 Perioden with at most 3 of the 1000 measures.");
+  });
+  test("several ones, and a note on the counts it names", () => {
+    const factors = [factor("Perioden", 500), factor("measures", 1_000), factor("RegioS", 600_000)];
+    expect(fitting(factors, (c) => product(c) <= 200_000, (c) => ` (${product(c)} rows)`)).toBe("Ask for less, for example 1 of the 500 Perioden and 1 of the 1000 measures with at most 200000 of the 600000 RegioS (200000 rows).");
+  });
+  test("nothing to lower", () => {
+    expect(fitting([factor("measures", 1)], () => false)).toBe("Ask for less.");
   });
 });

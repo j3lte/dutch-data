@@ -60,3 +60,56 @@ export const inTurn = Effect.fn("core.inTurn")(function* <A, E, R>(values: numbe
   if (values <= NO_WAIT) return yield* read;
   return yield* Effect.scoped(Effect.andThen(takeTurn(source), read));
 });
+
+/** One thing a question multiplies: "measures", a dimension, months. */
+export interface Factor {
+  name: string;
+  count: number;
+}
+
+/**
+ * What to ask instead of a refused question: for each factor the most that passes with the others unchanged, or, when
+ * no single factor is enough, one combination with the first factors at 1. `passes` gets one count per factor, must
+ * hold for any lower count when it holds for a count, and runs the checks that refuse. `note` adds to an option.
+ */
+export function fitting(factors: readonly Factor[], passes: (counts: readonly number[]) => boolean, note: (counts: readonly number[]) => string = () => ""): string {
+  const counts = factors.map((f) => f.count);
+  const singles: string[] = [];
+  // a handful of factors
+  for (let i = 0; i < factors.length && singles.length < 3; i++) {
+    const { name, count } = factors[i] as Factor;
+    const n = most(count - 1, (m) => passes(counts.with(i, m)));
+    if (n) singles.push(`at most ${n} of the ${count} ${name}${note(counts.with(i, n))}`);
+  }
+  if (singles.length) return `Ask for less, for example ${singles.join(", or ")}.`;
+  return combination(factors, counts, passes, note);
+}
+
+/** Sets the factors to 1 one after another until the question passes, and then raises the last one as far as it goes. */
+function combination(factors: readonly Factor[], counts: number[], passes: (counts: readonly number[]) => boolean, note: (counts: readonly number[]) => string): string {
+  const ones: string[] = [];
+  for (let i = 0; i < factors.length; i++) {
+    const { name, count } = factors[i] as Factor;
+    if (count <= 1) continue;
+    counts[i] = 1;
+    if (passes(counts)) {
+      const n = most(count, (m) => passes(counts.with(i, m)));
+      const first = ones.length ? `${ones.join(" and ")} with ` : "";
+      return `Ask for less, for example ${first}at most ${n} of the ${count} ${name}${note(counts.with(i, n))}.`;
+    }
+    ones.push(`1 of the ${count} ${name}`);
+  }
+  return "Ask for less.";
+}
+
+/** The largest n from 1 to `max` for which `ok` holds, 0 when none does; `ok` holds up to some n and not above it. */
+function most(max: number, ok: (n: number) => boolean): number {
+  let lo = 0;
+  let hi = max;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ok(mid)) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}

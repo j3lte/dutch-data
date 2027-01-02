@@ -9,7 +9,7 @@ import { Cache } from "../../core/cache/cache.ts";
 import { fromPure, inputError, UpstreamError, type ToolInputError } from "../../core/errors.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
-import { assertCells, assertValues, atMost, inTurn, MAX_VALUES } from "../../core/value-limit.ts";
+import { assertCells, assertValues, atMost, type Factor, fitting, inTurn, MAX_CELLS, MAX_VALUES } from "../../core/value-limit.ts";
 import { and, lit, qs, type RawRow } from "../../lib/odata.ts";
 import { V3_CAP, v3Fetch } from "./v3.ts";
 import { CBS, SOURCE_ID, V4_PAGE, v4All, type CbsError } from "./http.ts";
@@ -57,6 +57,9 @@ export interface Plan {
 /** Default rows a tool returns before it refuses (cbs_query and the shortcuts share it). */
 export const MAX_ROWS = 2_500;
 
+/** The highest maxRows a tool accepts. */
+export const MAX_ROWS_CEILING = 100_000;
+
 const MAX_ROWS_HINT = "Narrow it (fewer regions/periods/codes, one level, fewer measures), rank with `top`, or raise maxRows if you really need every row.";
 
 /**
@@ -86,37 +89,102 @@ export function valuesRead(q: Query, p: Plan): number {
   return rows * q.measures.length;
 }
 
-const READ_HINT = "Ask for less: name the measures you need, one level, province or gemeente instead of every region, or fewer periods (one or two years when every age is read).";
-const CELLS_HINT = "Give the dimensions you do not need one code (usually the total), or ask for fewer regions or periods.";
+/** Every row holds each measure, and a code and a name per dimension that varies. */
+function columnsOf(q: Query, p: Plan): number {
+  return q.measures.length + 2 * Object.values(p.counts).filter((n) => n !== 1).length;
+}
+
+/** How a tool shapes an answer, for its size checks. */
+export interface Shape {
+  /** Rows of the answer; default resultRows. */
+  rows?: (p: Plan) => number;
+  /** Dimensions the caller of the tool cannot choose: never named as something to ask less of. */
+  fixed?: readonly string[];
+}
+
+/** A factor of the size of a question: the measures, or the selected codes of one dimension. */
+interface QueryFactor extends Factor {
+  dim?: string;
+}
+
+/** Periods first, then the measures, then the other dimensions from large to small. */
+function factorsOf(q: Query, p: Plan, fixed: readonly string[]): QueryFactor[] {
+  const periods: QueryFactor[] = [];
+  const others: QueryFactor[] = [];
+  for (const d of q.meta.dims) {
+    const count = p.counts[d.id] ?? 1;
+    if (count <= 1 || fixed.includes(d.id)) continue;
+    (isTime(d) ? periods : others).push({ name: d.id, count, dim: d.id });
+  }
+  others.sort((a, b) => b.count - a.count);
+  return [...periods, { name: "measures", count: q.measures.length }, ...others];
+}
+
+/** The query and plan with one count per factor. */
+function resized(q: Query, p: Plan, factors: readonly QueryFactor[], counts: readonly number[]): [Query, Plan] {
+  const sizes = { ...p.counts };
+  let measures = q.measures;
+  for (let i = 0; i < factors.length; i++) {
+    const dim = (factors[i] as QueryFactor).dim;
+    if (dim) sizes[dim] = counts[i] as number;
+    else measures = q.measures.slice(0, counts[i]);
+  }
+  let rows = 1;
+  for (const k in sizes) rows *= sizes[k] as number;
+  return [{ ...q, measures }, { ...p, counts: sizes, rows }];
+}
+
+/** What to ask instead of a refused question: numbers that pass the limits on values, rows and cells. */
+function askLess(q: Query, p: Plan, shape: Shape, maxRows = MAX_ROWS_CEILING): string {
+  const factors = factorsOf(q, p, shape.fixed ?? []);
+  const rowsOf = (x: Query, y: Plan) => (shape.rows ? shape.rows(y) : resultRows(x, y));
+  function passes(counts: readonly number[]): boolean {
+    const [x, y] = resized(q, p, factors, counts);
+    const rows = rowsOf(x, y);
+    return valuesRead(x, y) <= MAX_VALUES && rows <= MAX_ROWS_CEILING && rows * columnsOf(x, y) <= MAX_CELLS;
+  }
+  function raise(counts: readonly number[]): string {
+    const rows = rowsOf(...resized(q, p, factors, counts));
+    return rows > maxRows ? ` (with maxRows ${rows})` : "";
+  }
+  return fitting(factors, passes, raise);
+}
 
 /** Refuses a plan that reads more values than one answer may (see MAX_VALUES). */
-function assertReadable(q: Query, p: Plan): void {
+function assertReadable(q: Query, p: Plan, shape: Shape = {}, maxRows?: number): void {
+  const values = valuesRead(q, p);
+  if (values <= MAX_VALUES) return;
   const of: string[] = [];
   for (const d of q.meta.dims) {
     const n = p.counts[d.id] ?? 1;
     if (n > 1) of.push(`${n} ${d.id}`);
   }
   of.push(`${q.measures.length} ${q.measures.length === 1 ? "measure" : "measures"}`);
-  assertValues(valuesRead(q, p), of.join(" x "), READ_HINT);
+  assertValues(values, of.join(" x "), askLess(q, p, shape, maxRows));
 }
 
-/** Every row holds each measure, and a code and a name per dimension that varies. */
-function columnsOf(q: Query, p: Plan): number {
-  return q.measures.length + 2 * Object.values(p.counts).filter((n) => n !== 1).length;
+/** The hint of the maxRows refusal: above the highest maxRows, raising it is no way out. */
+function maxRowsHint(q: Query, p: Plan, shape: Shape, rows: number): string {
+  if (rows > MAX_ROWS_CEILING) return askLess(q, p, shape);
+  return q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
+}
+
+/** The checks of planWithin, the values first: raising maxRows would not help there. */
+function assertWithin(q: Query, p: Plan, maxRows: number, shape: Shape): void {
+  assertReadable(q, p, shape, maxRows);
+  const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
+  if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows));
+  const columns = columnsOf(q, p);
+  if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows));
 }
 
 /**
- * Plan a query and refuse it before fetching when it reads too many values, can return more than `maxRows` rows (see
- * resultRows) or holds too many cells. The values come first: raising maxRows would not help there.
+ * Plan a query and refuse it before fetching when it reads too many values, can return more than `maxRows` rows or
+ * holds too many cells.
  */
-export const planWithin = Effect.fn("cbs.planWithin")(function* (q: Query, maxRows: number, rows: (p: Plan) => number = (p) => resultRows(q, p)): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
+export const planWithin = Effect.fn("cbs.planWithin")(function* (q: Query, maxRows: number, shape: Shape = {}): Effect.fn.Return<Planned, MetaError, Upstream | Cache> {
   const p = yield* plan(q);
-  const hint = q.top && q.meta.backend === "v3" ? `${q.meta.id} is a v3 table: \`top\` ranks after fetching every row. ${MAX_ROWS_HINT}` : MAX_ROWS_HINT;
-  yield* fromPure(() => {
-    assertReadable(q, p);
-    assertMaxRows(rows(p), maxRows, hint);
-    assertCells(rows(p), columnsOf(q, p), CELLS_HINT);
-  });
+  yield* fromPure(() => assertWithin(q, p, maxRows, shape));
   return p;
 });
 
@@ -611,7 +679,7 @@ function pageEstimate(q: Query, p: Plan): number {
 }
 
 function tooManyRead(): ToolInputError {
-  return inputError(`this question reads more than ${MAX_VALUES} values, the most one answer reads`, READ_HINT);
+  return inputError(`this question reads more than ${MAX_VALUES} values, the most one answer reads`, "Ask for fewer periods or measures.");
 }
 
 /**

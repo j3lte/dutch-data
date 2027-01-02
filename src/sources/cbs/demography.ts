@@ -9,7 +9,7 @@ import { fromPure, inputError, UpstreamError } from "../../core/errors.ts";
 import { SOURCE_ID } from "./http.ts";
 import { getCodes, getMeta, gewijzigdOf, type MetaError, type MetaServices } from "./meta.ts";
 import { applyCompare, checkSortBy, comparePeriods, runCompare, type ComparePeriods } from "./compare.ts";
-import { buildQuery, column, MAX_ROWS, planWithin, resultRows, rowsWithout, run } from "./query.ts";
+import { buildQuery, column, MAX_ROWS, planWithin, rowsWithout, run } from "./query.ts";
 import { geoSel, type GeoInput } from "./regions.ts";
 import type { Cell, CodeList, Measure, Query, Result, Row } from "./types.ts";
 import { num, pct, round } from "../../lib/numbers.ts";
@@ -298,7 +298,7 @@ const populationRows = Effect.fn("cbs.population")(function* (input: PopulationI
   const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari", { top: bands || cmp ? undefined : input.top, asc: !!input.ascending });
   if (bands) return yield* bandPopulation(q, { bands, open }, input, cmp);
   if (cmp) return yield* runCompare(q, cmp, input);
-  return yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => resultRows(q, pl)));
+  return yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
 });
 export const population = withNotes(populationRows);
 
@@ -309,7 +309,7 @@ const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec
   if (q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   const m = yield* fromPure(() => firstMeasure(q.measures));
   // the single years collapse into one row per band; `top` cuts after the download, so it does not lift the refusal
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd"], bands.length));
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], bands.length), fixed: ["Leeftijd"] });
   const r = yield* run(q, p);
   const used = new Set<string>();
   const rows = bandShares(r.rijen, m.key, bands, open, used);
@@ -381,7 +381,7 @@ const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput
   const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari");
   if (q.measures.length !== 1) return yield* inputError("gemiddeldeLeeftijd weighs one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   // one row per region × period × sex; `top` cuts after the download, so it does not lift the refusal
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd"], 1));
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], 1), fixed: ["Leeftijd"] });
   const r = yield* run(q, p);
   const m = yield* fromPure(() => firstMeasure(q.measures));
   // a measure with decimals (Gemiddelde bevolking) is rounded per cell: allow half a unit per summed cell
@@ -647,7 +647,7 @@ const pyramidRows = Effect.fn("cbs.pyramid")(function* (input: PyramidInput): De
   const ids = [...bands.flatMap((b) => b.ids), ...(open ? [open.id] : [])];
   const q = yield* buildQuery(T_BEV, { ...regionPeriod(g, input.period), Geslacht: "3000,4000", Leeftijd: ids.join(",") }, "Bevolking op 1 januari");
   // one entry per region × period × band (men and women side by side)
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, (pl) => rowsWithout(pl, ["Leeftijd", "Geslacht"], bands.length));
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd", "Geslacht"], bands.length), fixed: ["Leeftijd", "Geslacht"] });
   const r = yield* run(q, p);
   const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
   const used = new Set<string>();
