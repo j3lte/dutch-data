@@ -12,13 +12,14 @@ import { httpApp } from "../../src/app/http/server.ts";
 import { AppConfig } from "../../src/core/config.ts";
 import { runTool } from "../../src/core/runner.ts";
 import { loadPlatform } from "../../src/runtime/index.ts";
-import { ToolTimeout } from "../../src/core/errors.ts";
+import { ToolTimeout, UpstreamError } from "../../src/core/errors.ts";
 import { Upstream, type Opened } from "../../src/core/http/upstream.ts";
 import { Downloads, wholeDocument, type Downloadable, type DownloadRequest } from "../../src/core/downloads.ts";
 import { withKey, type KeyInfo } from "../../src/core/keys.ts";
 import { boolDefault, intDefault, optStr, str } from "../../src/core/schema.ts";
 import { defineTool, type Source } from "../../src/core/tool.ts";
 import { drive, runTest, text, world, type Route, type TestOptions, type TestServices } from "../support/effect.ts";
+import { passedOn } from "../support/passed-on.ts";
 import { testFolder, type TestFolder } from "../support/held-files.ts";
 import { app, INIT, messages, post, session, TOKEN, type Send } from "../support/http-app.ts";
 
@@ -188,6 +189,11 @@ function run<A, E>(effect: Effect.Effect<A, E, TestServices>, o: TestOptions = {
 }
 
 const bodyText = (res: Response) => Effect.promise(() => res.text());
+
+const turns = (n: number) =>
+  Effect.promise(async () => {
+    for (let i = 0; i < n; i++) await new Promise((r) => setTimeout(r, 0));
+  });
 
 /** Status, every header and the body: what two answers must share to be indistinguishable. */
 const shape = (res: Response) => Effect.map(bodyText(res), (body) => ({ status: res.status, headers: [...res.headers].sort(), body }));
@@ -475,7 +481,7 @@ describe("limits", () => {
         expect(server.downloadLines().every((l) => l.endsWith('result="time limit"'))).toBe(true);
         expect(bodies.every((b) => b.cancelled)).toBe(true);
         // the body fails on its next pull, so what arrived never looks complete
-        const read = yield* Effect.promise(() => (open[0] as Response).text().then(() => "complete", (e: unknown) => String(e)));
+        const read = yield* passedOn(Effect.promise(() => (open[0] as Response).text().then(() => "complete", (e: unknown) => String(e))));
         expect(read).toBe("undefined");
         // the second code has used 3: the four refusals cost it nothing
         for (let i = 0; i < 2; i++) expect((yield* server.get(paths[1] ?? "")).status).toBe(200);
@@ -693,7 +699,7 @@ describe("what never leaves the server", () => {
           const link = yield* drive(app.link({ path }));
           codes.push(link.slice("/download/".length));
           const res = yield* drive(app.get(link));
-          const body = yield* Effect.promise(() => res.text().catch((e: unknown) => String(e)));
+          const body = yield* passedOn(Effect.promise(() => res.text().catch((e: unknown) => String(e))));
           seen.push(JSON.stringify([...res.headers]), res.status === 200 ? "" : body);
         }
         const stripped = yield* app.get(`/dutch-data/download/${codes[0]}`);
@@ -796,8 +802,11 @@ describe("the route on a stub upstream", () => {
   };
   const link = (server: DownloadServer, offered = d) =>
     Effect.map(server.downloads.offer(offered), (o) => (o._tag === "link" ? o.url.slice(BASE.length) : ""));
+  // the body runs with the test's clock, as it does in the app
   const serve = (server: DownloadServer, path: string, client = "client") =>
-    Effect.map(server.serve(HttpServerRequest.fromWeb(new Request(`http://localhost${path}`)), path, client), (r) => HttpServerResponse.toWeb(r));
+    Effect.flatMap(Effect.context<never>(), (context) =>
+      Effect.map(server.serve(HttpServerRequest.fromWeb(new Request(`http://localhost${path}`)), path, client), (r) => HttpServerResponse.toWeb(r, { context })),
+    );
 
   /** Run with the log lines caught; the TestClock drives expiry. */
   function stubRun(effect: (lines: string[]) => Effect.Effect<void, unknown, Scope.Scope>): Promise<void> {
@@ -815,6 +824,28 @@ describe("the route on a stub upstream", () => {
     expect(lines.join("\n")).not.toContain("api.example.org");
   };
 
+  test("a source that breaks off is passed on 50 ms later; the place and the log line do not wait for that", () =>
+    stubRun((lines) =>
+      Effect.gen(function* () {
+        const broken = new UpstreamError({ source: "fake", status: 0, message: "broke off", reason: "network" });
+        const server = stub(Effect.sync(() => opened(Stream.fail(broken))));
+        const path = yield* link(server);
+        let ended = false;
+        const res = yield* serve(server, path);
+        const body = yield* Effect.forkChild(
+          Effect.promise(() => res.text().then(() => "complete", (e: unknown) => String(e))).pipe(Effect.tap(() => Effect.sync(() => void (ended = true)))),
+        );
+        // logged by the transfer's own scope, which also gives the place back
+        yield* settled(() => results(lines).length === 1);
+        expect(results(lines)).toEqual(["network"]);
+        yield* TestClock.adjust(49);
+        yield* turns(20);
+        expect(ended).toBe(false);
+        yield* TestClock.adjust(1);
+        expect(yield* Fiber.join(body)).toBe("undefined");
+      }),
+    ));
+
   test("a body that dies is an error without its text, logged as one", () =>
     stubRun((lines) =>
       Effect.gen(function* () {
@@ -822,7 +853,7 @@ describe("the route on a stub upstream", () => {
         const path = yield* link(server);
         // a scope per request: closing it is what logs the line
         const read = yield* Effect.scoped(
-          Effect.flatMap(serve(server, path), (res) => Effect.promise(() => res.text().then(() => "complete", (e: unknown) => String(e)))),
+          Effect.flatMap(serve(server, path), (res) => passedOn(Effect.promise(() => res.text().then(() => "complete", (e: unknown) => String(e))))),
         );
         expect(read).toBe("undefined");
         expect(results(lines)).toEqual(["error"]);
@@ -1047,7 +1078,7 @@ describe("a link to a table the tool wrote", () => {
           yield* TestClock.adjust(DOWNLOAD.transferMs);
           yield* settled(() => downloadLines().length === 5 && folder.log.closes === 1);
           expect(downloadLines()[4]).toEndWith('result="time limit"');
-          expect(yield* cut(res)).toBe("undefined");
+          expect(yield* passedOn(cut(res))).toBe("undefined");
         }),
         { clock: "test" },
       ),

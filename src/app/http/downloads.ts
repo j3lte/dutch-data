@@ -52,6 +52,13 @@ export const DOWNLOAD = {
   transferMs: 300_000,
 } as const;
 
+/**
+ * What a failed body waits before the platform is told. Bun (seen with 1.4.4) can miss a body stream that fails within
+ * about 1 ms of the last part it was given: it then neither ends the answer nor closes the connection, not even at its
+ * `idleTimeout`, so the client of a cut download waits for ever. From 2 ms on it was never missed.
+ */
+const CUT_DELAY_MS = 50;
+
 const PREFIX = "/download/";
 
 export function isDownloadPath(path: string): boolean {
@@ -348,9 +355,11 @@ const refused = Effect.fn("app.downloads.refused")(function* (t: Transfer, scope
 /**
  * The body as the platform gets it. Every failure, a defect too, becomes a failure with `undefined`: the connection is
  * cut (a broken document never looks complete), the platform has no URL to log, and Bun prints nothing (for an Error
- * it writes its source and stack to stderr). An interrupt is not a failure and passes.
+ * it writes its source and stack to stderr). The transfer's `scope` is closed at once, and the failure is passed on
+ * `CUT_DELAY_MS` later. An interrupt is not a failure and passes.
  */
-function relay(t: Transfer, body: Stream.Stream<Uint8Array, unknown>): Stream.Stream<Uint8Array, undefined> {
+function relay(t: Transfer, scope: Scope.Closeable, body: Stream.Stream<Uint8Array, unknown>): Stream.Stream<Uint8Array, undefined> {
+  const cut = Effect.uninterruptible(Scope.close(scope, Exit.void)).pipe(Effect.andThen(Effect.sleep(CUT_DELAY_MS)), Effect.andThen(Effect.fail(undefined)));
   return body.pipe(
     Stream.tap((chunk) => Effect.sync(() => void (t.bytes += chunk.byteLength))),
     Stream.catchCause((cause) => {
@@ -358,7 +367,7 @@ function relay(t: Transfer, body: Stream.Stream<Uint8Array, unknown>): Stream.St
       const failure = Cause.squash(cause);
       if (failure instanceof UpstreamError) ended(t, failure.reason, failure.status || undefined);
       else ended(t, "error");
-      return Stream.fail(undefined);
+      return Stream.fromEffect(cut);
     }),
     Stream.onExit((exit) => Effect.sync(() => void (Exit.isSuccess(exit) && ended(t, "complete")))),
   );
@@ -403,7 +412,7 @@ const sendFile = Effect.fn("app.downloads.sendFile")(function* (files: HeldFiles
   yield* Effect.forkScoped(expire(req, t, scope));
   const body = files.read(item.file).pipe(Stream.tap(() => (t.end ? Effect.fail(t.end.result) : Effect.void)));
   const { headers, contentType } = documentHeaders(item);
-  return HttpServerResponse.stream(relay(t, body), { status: 200, headers, contentType, contentLength: item.file.bytes });
+  return HttpServerResponse.stream(relay(t, scope, body), { status: 200, headers, contentType, contentLength: item.file.bytes });
 });
 
 /** Ask the source and stream its answer; `scope` owns the fetch and the slot. */
@@ -425,7 +434,7 @@ const transfer = Effect.fn("app.downloads.transfer")(function* (store: Store, re
   }
   yield* Effect.forkScoped(expire(req, t, scope));
   const { headers, contentType } = documentHeaders(d);
-  return HttpServerResponse.stream(relay(t, body), { status: 200, headers, contentType, ...(length === undefined ? {} : { contentLength: length }) });
+  return HttpServerResponse.stream(relay(t, scope, body), { status: 200, headers, contentType, ...(length === undefined ? {} : { contentLength: length }) });
 });
 
 const respond = Effect.fn("app.downloads.respond")(function* (store: Store, req: Request, path: string, client: string) {

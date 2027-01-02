@@ -16,6 +16,7 @@ import { withDeadline } from "../../src/core/deadline.ts";
 import { ExportsTable, type Downloadable, type FileWriter } from "../../src/core/downloads.ts";
 import { ToolInputError } from "../../src/core/errors.ts";
 import type { Upstream } from "../../src/core/http/upstream.ts";
+import { passedOn } from "../support/passed-on.ts";
 import { ROOMY, testFolder, type Hooks, type TestFolder } from "../support/held-files.ts";
 
 const BASE = "https://mcp.example.org";
@@ -111,7 +112,8 @@ function documentLink(server: DownloadServer) {
 
 function serve(server: DownloadServer, path: string, method = "GET", client = "client") {
   const req = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, { method }));
-  return Effect.map(server.serve(req, path, client), (r) => HttpServerResponse.toWeb(r));
+  // the body runs with the test's clock, as it does in the app
+  return Effect.flatMap(Effect.context<never>(), (context) => Effect.map(server.serve(req, path, client), (r) => HttpServerResponse.toWeb(r, { context })));
 }
 
 const read = (res: Response) => Effect.promise(() => res.text().then((body) => body, () => "<cut>"));
@@ -177,7 +179,7 @@ describe("a file without a name", () => {
       Effect.gen(function* () {
         const path = yield* sized(server, 100 * KB);
         folder.hooks.read = (real, buffer, offset, length, position) => (position ? Promise.resolve({ bytesRead: 0, buffer }) : real(buffer, offset, length, position));
-        expect((yield* download(server, path)).body).toBe("<cut>");
+        expect((yield* passedOn(download(server, path))).body).toBe("<cut>");
       }),
     ));
 
@@ -363,11 +365,11 @@ describe("closed exactly once", () => {
             yield* TestClock.adjust(DOWNLOAD.transferMs);
             // the file is still held by its link; another file is made meanwhile
             yield* linkTo(server, writing("other".repeat(100)));
-            expect(yield* read(res)).toBe("<cut>");
+            expect(yield* passedOn(read(res))).toBe("<cut>");
             // and one whose link is gone is closed: a late pull has no file to read
             const last = yield* serve(server, paths[1] ?? "");
             yield* TestClock.adjust(DOWNLOAD.ttlMs);
-            expect(yield* read(last)).toBe("<cut>");
+            expect(yield* passedOn(read(last))).toBe("<cut>");
           }),
         );
         yield* closed(folder);
@@ -834,6 +836,31 @@ describe("two clients", () => {
         expect((yield* refusal(offer(server, write).pipe(as("c"))))[0]).toBe(BUSY);
         release();
         for (const fiber of fibers) yield* Fiber.join(fiber);
+      }),
+    ));
+});
+
+describe("a file that is cut", () => {
+  test("is cut 50 ms after it failed, and does not hold its file, its place or its log line for that", () =>
+    run(({ folder, server, lines }) =>
+      Effect.gen(function* () {
+        const path = yield* linkTo(server, writing("abc"));
+        for (let i = 1; i < DOWNLOAD.perCode; i++) expect((yield* download(server, path)).body).toBe("abc");
+        folder.hooks.read = (_real, buffer) => Promise.resolve({ bytesRead: 0, buffer });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            let ended = false;
+            const res = yield* serve(server, path);
+            const body = yield* Effect.forkChild(Effect.tap(read(res), () => Effect.sync(() => void (ended = true))));
+            // the last use: the failed transfer held the file alone
+            yield* settled(() => folder.log.closes === 1 && lines.some((line) => line.includes('"result":"error"')));
+            yield* TestClock.adjust(49);
+            yield* turns(20);
+            expect(ended).toBe(false);
+            yield* TestClock.adjust(1);
+            expect(yield* Fiber.join(body)).toBe("<cut>");
+          }),
+        );
       }),
     ));
 });
