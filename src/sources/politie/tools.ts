@@ -7,6 +7,7 @@ import { breakdown, dataTable, geojson, profile, ranking, trend, yearToDate } fr
 import { address, area, crimeTypes, findRegion, info, methodology, raw, tables } from "./discovery.ts";
 import { SEASON_YEARS, seasonality } from "./seasonality.ts";
 import { bureaus, cases, MISSING_TYPES, nieuws, urgent, WANTED_TYPES, wijkagent, zaak } from "./live.ts";
+import { MAX_ROWS_CEILING } from "./query.ts";
 import { DATASET_NAMES, LEVELS } from "./regions.ts";
 
 // ---------- shared input fields ----------
@@ -33,7 +34,7 @@ function perInhabitant(description: string) {
 
 const PER_INHABITANT = perInhabitant("Add per-1000-inwoners rates.");
 
-const MAX_ROWS = intDefault("Refuse above N estimated rows.", 2_500, { min: 1, max: 100_000 });
+const MAX_ROWS = intDefault("Refuse above N estimated rows.", 2_500, { min: 1, max: MAX_ROWS_CEILING });
 
 const DATASET = oneOfDefault("Register; opheldering: RE + NL only.", DATASET_NAMES, "misdrijven");
 

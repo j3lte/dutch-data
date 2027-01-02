@@ -878,10 +878,9 @@ describe("request URL length", () => {
 });
 
 describe("row budget", () => {
-  const q = { ds: "misdrijven" as const, prefix: "BU" };
   test.each([
-    ["exactly MAX_ROWS passes (a refused-shape estimate)", 100_000, true],
-    ["one over is refused", 100_001, false],
+    ["exactly MAX_ROWS passes", 120_000, true],
+    ["one over is refused", 120_001, false],
     ["exactly the ODataApi cap (10 000) passes", 10_000, true],
     ["10 001 passes too (the feed carries it)", 10_001, true],
   ])("%s", (_n, est, ok) => {
@@ -889,12 +888,13 @@ describe("row budget", () => {
     if (ok) expect(f).not.toThrow();
     else expect(f).toThrow();
   });
-  test("estimateRows: only nationwide buurt over several period keys is estimated (~14 500 × periods × categories)", () => {
+  test("estimateRows: every shape is areas × periods × categories", () => {
+    const q = { ds: "misdrijven" as const, prefix: "BU" };
     expect(estimateRows(q, 11, null)).toBe(14_500 * 11);
-    expect(estimateRows(q, 1, null)).toBe(0);
-    expect(estimateRows({ ...q, geos: [{ code: "BU1", naam: "", kind: "BU" }] }, 11, null)).toBe(0);
-    expect(estimateRows({ ...q, prefix: "BU0363" }, 11, null)).toBe(0);
-    expect(estimateRows({ ...q, prefix: "WK" }, 11, null)).toBe(0);
+    expect(estimateRows(q, 1, null)).toBe(14_500);
+    expect(estimateRows({ ...q, geos: [{ code: "BU1", naam: "", kind: "BU" }] }, 11, null)).toBe(11);
+    expect(estimateRows({ ...q, prefix: "BU0363" }, 11, null)).toBe(550 * 11);
+    expect(estimateRows({ ...q, prefix: "WK" }, 11, null)).toBe(3_300 * 11);
     expect(MAX_ROWS).toBeGreaterThan(CAP);
   });
 });
