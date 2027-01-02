@@ -208,6 +208,22 @@ describe("routing", () => {
 
 describe("routing to the BRO (bodem)", () => {
   const top = (q: string) => route(q)[0]?.bron.id;
+  // friction between people is no reading of a cone penetration test
+  test.each([
+    "local friction between residents and the municipality",
+    "local friction between neighbours",
+    "local friction in the council",
+    "motions on local friction in the neighbourhood",
+    "ruling on local friction",
+  ])("%s is not for bodem", (q) => {
+    expect(top(q)).not.toBe("bodem");
+  });
+  test.each([
+    ["moties over lokale wrijving in de wijk", "tweede-kamer"],
+    ["vonnis over lokale wrijving tussen buren", "rechtspraak"],
+  ])("%s goes to %s", (q, id) => {
+    expect(top(q)).toBe(id);
+  });
   test.each([
     "welke grondsoort zit onder dit adres",
     "hoe hoog komt het grondwater",
@@ -331,6 +347,7 @@ describe("routing to the BRO (bodem)", () => {
     "cone resistance below 10 m near Goes",
     "friction ratio at 10 m depth near Gouda",
     "local friction below 10 m near Goes",
+    "sleeve friction at 5 m depth near Goes",
     "geleidbaarheid van de ondergrond op 15 meter diepte",
     "electrical conductivity of the soil near Middelburg",
     "CPTs with electrical conductivity near Goes",

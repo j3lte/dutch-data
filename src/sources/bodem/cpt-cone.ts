@@ -133,6 +133,8 @@ interface Found {
   high?: { value: number; mm: number };
   /** Readings of 0 or lower. */
   atOrBelow0: Span;
+  /** How many of those have a friction ratio in the same row. */
+  besideRatio: number;
   /** Missing in the range, between the first and the last value of the whole CPT. */
   gap: Span;
   /** Missing since the latest value: a gap only when another value follows. */
@@ -140,15 +142,18 @@ interface Found {
 }
 
 function noneFound(quantity: Quantity): Found {
-  return { quantity, whole: noSpan(), used: noSpan(), zonderWaarde: 0, sum: 0, atOrBelow0: noSpan(), gap: noSpan(), open: noSpan() };
+  return { quantity, whole: noSpan(), used: noSpan(), zonderWaarde: 0, sum: 0, atOrBelow0: noSpan(), besideRatio: 0, gap: noSpan(), open: noSpan() };
 }
 
-function addValue(f: Found, value: number, mm: number): void {
+function addValue(f: Found, value: number, { mm, rf }: Point): void {
   add(f.used, mm);
   f.sum += value;
   if (!f.low || value < f.low.value) f.low = { value, mm };
   if (!f.high || value > f.high.value) f.high = { value, mm };
-  if (value <= 0) add(f.atOrBelow0, mm);
+  if (value <= 0) {
+    add(f.atOrBelow0, mm);
+    if (rf !== null) f.besideRatio++;
+  }
 }
 
 function take(f: Found, p: Point, inRange: boolean): void {
@@ -162,7 +167,7 @@ function take(f: Found, p: Point, inRange: boolean): void {
   add(f.whole, p.mm);
   join(f.gap, f.open);
   f.open = noSpan();
-  if (inRange) addValue(f, value, p.mm);
+  if (inRange) addValue(f, value, p);
 }
 
 function inside(mm: number, asked: ConeAsked): boolean {
@@ -293,12 +298,25 @@ function notMeasuredNotes(measured: readonly Quantity[]): string[] {
   return names.length ? [`This CPT did not measure ${listed(names)}.`] : [];
 }
 
+/** A quantity that the object lists as measured, but without a value in any row. */
+function noReadingNotes(found: readonly Found[]): string[] {
+  const names = found.filter((f) => f.whole.n === 0).map((f) => f.quantity.grootheid);
+  return names.length ? [`BRO lists ${listed(names)} for this CPT, but it holds no reading of ${names.length === 1 ? "it" : "them"}.`] : [];
+}
+
+/** Not every reading has a friction ratio in its row, so "a" ratio is spoken of when there are several readings. */
+function besideRatioClause({ atOrBelow0, besideRatio }: Found): string {
+  if (besideRatio === 0) return "";
+  return atOrBelow0.n === 1 ? "; the friction ratio beside it says little" : "; a friction ratio beside them says little";
+}
+
 /** The friction ratio is not a reading of its own, so a 0 of it says nothing more. */
 function zeroNotes(found: readonly Found[], hasRatio: boolean): string[] {
-  return found.flatMap(({ quantity, atOrBelow0: s }) => {
+  return found.flatMap((f) => {
+    const { quantity, atOrBelow0: s } = f;
     if (quantity === RATIO || s.n === 0) return [];
     const one = s.n === 1;
-    const beside = hasRatio ? `; the friction ratio beside ${one ? "it" : "them"} says little` : "";
+    const beside = hasRatio ? besideRatioClause(f) : "";
     return [`${quantity.grootheid}: ${one ? "1 reading is" : `${s.n} readings are`} 0 or lower, ${between(s.first, s.last)}. ${one ? "It counts" : "They count"} as delivered${beside}.`];
   });
 }
@@ -324,10 +342,11 @@ function extremesOf(measured: readonly Quantity[]): string {
   return names.length ? ` Min and Max of ${listed(names)} keep a thin layer visible.` : "";
 }
 
-function thinnedNotes(t: Thinned, measured: readonly Quantity[], more: string): string[] {
+/** Only a quantity with a reading in the range asked has a Min and Max to speak of. */
+function thinnedNotes(t: Thinned, found: readonly Found[], more: string): string[] {
   if (t.readings <= t.filled) return [];
   const steps = `${t.filled} step${t.filled === 1 ? "" : "s"}${t.filled < t.stappen.length ? " with values" : ""}`;
-  return [`sondeerwaarden: ${t.readings} readings are thinned to ${steps}.${extremesOf(measured)}${more}`];
+  return [`sondeerwaarden: ${t.readings} readings are thinned to ${steps}.${extremesOf(found.filter((f) => f.used.n > 0).map((f) => f.quantity))}${more}`];
 }
 
 const NOTE_RATIO = "wrijvingsgetal is the friction ratio as BRO delivers it, not recalculated; wrijvingsgetalGem is the mean of those ratios.";
@@ -344,11 +363,16 @@ function extentOf(found: readonly Found[]): [number, number] | undefined {
   return [Math.min(...spans.map((s) => s.first)), Math.max(...spans.map((s) => s.last))];
 }
 
-/** Says what the CPT does have. A quantity without any reading is not named, because the CPT holds it nowhere. */
-function outsideNote(found: readonly Found[], [first, last]: [number, number]): string {
+/**
+ * Says what the CPT does have. A quantity without any reading is not named, because the CPT holds it nowhere. A range
+ * that overlaps what was measured lies between two readings, and "from ... to" would then seem to contradict the note.
+ */
+function outsideNote(found: readonly Found[], [first, last]: [number, number], { from = -Infinity, to = Infinity }: ConeAsked): string {
   const names = found.filter((f) => f.whole.n > 0).map((f) => f.quantity.english);
+  const none = `There is no ${listed(names, "or")} in the range asked.`;
+  if (from <= last && to >= first) return `${none} The readings of this CPT lie between ${m(first)} and ${m(last)} m, with none in this range.`;
   const where = first === last ? `at ${m(first)} m` : `from ${m(first)} to ${m(last)} m`;
-  return `There is no ${listed(names, "or")} in the range asked. This CPT has ${names.length === 1 ? "it" : "them"} ${where}.`;
+  return `${none} This CPT has ${names.length === 1 ? "it" : "them"} ${where}.`;
 }
 
 /** `flags` says per column what the object measured; `height` is that of the reference point, for m NAP. */
@@ -365,10 +389,10 @@ export function coneValues(placed: Placed, flags: readonly boolean[], asked: Con
   const [gemetenVanM, gemetenTotM] = [m(extent[0]), m(extent[1])];
   return {
     sondeerwaarden: { langs: placed.langs, gemetenVanM, gemetenTotM, stapM: t.stapM, grootheden: found.map(toSummary), stappen: t.stappen },
-    rangeNotes: inRange ? [] : [outsideNote(found, extent)],
-    notes: [...notMeasuredNotes(measured), ...zeroNotes(found, measured.includes(RATIO)), ...gapNotes(found), ...stepNotes(asked.step, t.stapM), ...thinnedNotes(t, measured, more)],
+    rangeNotes: inRange ? [] : [outsideNote(found, extent, asked)],
+    notes: [...notMeasuredNotes(measured), ...noReadingNotes(found), ...zeroNotes(found, measured.includes(RATIO)), ...gapNotes(found), ...stepNotes(asked.step, t.stapM), ...thinnedNotes(t, found, more)],
     first: [NOTE_NUMBERS],
-    standing: measured.includes(RATIO) ? [NOTE_RATIO] : [],
+    standing: found.some((f) => f.quantity === RATIO && f.whole.n > 0) ? [NOTE_RATIO] : [],
     saidFiner: more !== "",
   };
 }

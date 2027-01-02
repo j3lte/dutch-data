@@ -416,7 +416,7 @@ const FLOW = [...HYDRAULIC.filter((w) => !AQUIFERS.includes(w)), ...PERMEABLE, .
 /** Holes in the ground that are named as such: bodem_nearby finds them. */
 const HOLES = ["boringen", "grondboring", "grondboringen", "sondering", "sonderingen", "drillings", "cpt", "cpts", "cone penetration"];
 /** What a CPT measures, without the word CPT: bodem_nearby finds one, bodem_cpt has the values. */
-const CONE = ["conusweerstand", "conusweerstanden", "wrijvingsgetal", "wrijvingsgetallen", "sondeergrafiek", "sondeergrafieken", "plaatselijke wrijving", "lokale wrijving", "cone resistance", "friction ratio", "local friction", "sleeve friction"];
+const CONE = ["conusweerstand", "conusweerstanden", "wrijvingsgetal", "wrijvingsgetallen", "sondeergrafiek", "sondeergrafieken", "plaatselijke wrijving", "cone resistance", "friction ratio", "local friction", "sleeve friction"];
 /** Words that say that the question is about the ground. */
 const IN_THE_GROUND = [
   ...HYDRAULIC, ...LAYERS, "ondergrond", "bodem", "grond", "grondwater", "pakket", "pakketten", "deklaag", "zand", "klei", "veen", "zandgrond", "kleigrond", "veengrond", "diepte",
@@ -653,6 +653,8 @@ export const BRONNEN: readonly Bron[] = [
       // paint goes on in "grondlagen" too
       { trefwoorden: ["grondlaag", "grondlagen"], bij: ["verf", "verven", "muurverf", "grondverf", "acrylverf", "olieverf", "lak", "lakken", "lakwerk", "latex", "canvas", "schilder", "schilderwerk", "schilderen", "schilderij", "schilderijen", "primer", "kozijn", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
+      // friction between people is no reading of a cone
+      { trefwoorden: ["local friction"], bij: ["residents", "neighbours", "neighbors", "council", "municipality", "motion", "motions", "ruling", "rulings"] },
       // salt groundwater as a subject of papers, money, plans or pollution is for those sources; beside papers and money "grondwater" alone still counts
       { trefwoorden: SALT_GROUNDWATER, bij: [...TALKED_ABOUT, ...PLAN, ...POLLUTION, "kwaliteit", "quality"] },
       // the name of the measurement is hardly ever said of anything else: a water board or a source beside it changes nothing

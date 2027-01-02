@@ -376,7 +376,9 @@ const askedOf = Effect.fn("bodem.cptAsked")(function* (input: CptInput): BodemFn
 
 /** An FRD id is a BRO id as well, and models take it here (evals, route-280), so the hint names the tool that reads it. */
 function idHint(id: string): string {
-  if (id.startsWith("FRD")) return `An FRD id is a formation resistance dossier, not a CPT: bodem_resistivity reads it with frd=${id}.`;
+  // Only a whole id is promised to be readable there.
+  if (/^FRD\d{12}$/.test(id)) return `An FRD id is a formation resistance dossier, not a CPT: bodem_resistivity reads it with frd=${id}.`;
+  if (id.startsWith("FRD")) return "An FRD id is a formation resistance dossier, not a CPT, and has 12 digits: see bodem_resistivity.";
   return "A CPT id is CPT and 12 digits. Find one with bodem_nearby soort=sondering.";
 }
 

@@ -121,7 +121,7 @@ describe("a real CPT", () => {
     expect(s?.stappen[0]).toMatchObject({ vanM: 0, totM: 0.02, conusGem: 0.112, wrijvingGem: null, wrijvingsgetalGem: null });
     expect(s?.stappen[8]).toMatchObject({ vanM: 0.16, totM: 0.18, conusGem: 0.494, wrijvingGem: 0, wrijvingsgetalGem: 0, wrijvingsgetalMin: 0, wrijvingsgetalMax: 0 });
     expect(s?.stappen[14]).toMatchObject({ vanM: 0.28, totM: 0.3, conusGem: 0.474, conusMin: 0.465, conusMax: 0.483, wrijvingGem: -0.002 });
-    expect(r.opmerkingen).toContain("plaatselijke wrijving: 11 readings are 0 or lower, between 0.1 and 0.3 m. They count as delivered; the friction ratio beside them says little.");
+    expect(r.opmerkingen).toContain("plaatselijke wrijving: 11 readings are 0 or lower, between 0.1 and 0.3 m. They count as delivered; a friction ratio beside them says little.");
     expect(r.opmerkingen).toContain("The rows end at 0.3 m, above the end depth of 29.34 m.");
     expect(r.opmerkingen).toContain("sondeerwaarden: 16 readings are thinned to 15 steps. Min and Max of the cone resistance and the friction ratio keep a thin layer visible.");
     expect(r.opmerkingen).toContain(RATIO);
@@ -176,6 +176,12 @@ describe("input", () => {
   test("another wrong id is sent to bodem_nearby", async () => {
     const e = await runTest(flip(cptValues({ cpt: "BHR000000378640" })));
     expect((e as { hint?: string }).hint).toBe("A CPT id is CPT and 12 digits. Find one with bodem_nearby soort=sondering.");
+  });
+
+  test.each(["FRD12", "FRD0000000000023", "FRDX00000000002"])("%s is no whole FRD id: no call is promised with it", async (cpt) => {
+    const e = await runTest(flip(cptValues({ cpt })));
+    expect((e as { hint?: string }).hint).toBe("An FRD id is a formation resistance dossier, not a CPT, and has 12 digits: see bodem_resistivity.");
+    expect(world().calls).toHaveLength(0);
   });
 
   test("an unknown id is an input error", async () => {
@@ -422,7 +428,7 @@ describe("sondeerwaarden", () => {
       { vanM: 1, totM: 2, vanMNAP: 1, totMNAP: 0, conusGem: 1.5, conusMin: 0, conusMax: 3, wrijvingGem: -0.005, wrijvingsgetalGem: 1.6, wrijvingsgetalMin: 1.3, wrijvingsgetalMax: 2 },
     ]);
     expect(r.opmerkingen).toContain("conusweerstand: 1 reading is 0 or lower, at 1.02 m. It counts as delivered; the friction ratio beside it says little.");
-    expect(r.opmerkingen).toContain("plaatselijke wrijving: 2 readings are 0 or lower, between 1 and 1.04 m. They count as delivered; the friction ratio beside them says little.");
+    expect(r.opmerkingen).toContain("plaatselijke wrijving: 2 readings are 0 or lower, between 1 and 1.04 m. They count as delivered; a friction ratio beside them says little.");
   });
 
   test("the first position with the lowest and highest, as delivered", async () => {
@@ -578,6 +584,38 @@ describe("sondeerwaarden", () => {
   });
 });
 
+describe("sondeerwaarden: a quantity without a reading", () => {
+  const EMPTY = "BRO lists wrijvingsgetal for this CPT, but it holds no reading of it.";
+
+  test("has its row and one note, and is in no other sentence", async () => {
+    const r = await plain({ rows: cone([1, 0, 0], [1.02, 1, 0.1]) }, { stapM: 1 });
+    expect(r.sondeerwaarden?.grootheden[2]).toMatchObject({ grootheid: "wrijvingsgetal", metingen: 0 });
+    expect(r.opmerkingen).toContain(EMPTY);
+    expect(r.opmerkingen).toContain("conusweerstand: 1 reading is 0 or lower, at 1 m. It counts as delivered.");
+    expect(r.opmerkingen).toContain("sondeerwaarden: 2 readings are thinned to 1 step. Min and Max of the cone resistance keep a thin layer visible. A smaller stapM shows more detail, if needed with a smaller range.");
+    expect(r.opmerkingen).not.toContain(RATIO);
+    expect(notes(r)).not.toContain("did not measure conus");
+  });
+
+  test("two of them are named together", async () => {
+    const r = await plain({ rows: cone([1, 1]) });
+    expect(r.opmerkingen).toContain("BRO lists plaatselijke wrijving and wrijvingsgetal for this CPT, but it holds no reading of them.");
+    expect(r.sondeerwaarden?.grootheden.map((g) => g.metingen)).toEqual([1, 0, 0]);
+  });
+
+  test("readings outside the range asked are readings of the CPT", async () => {
+    const r = await plain({ rows: cone([1, 1, 0.1], [1.02, 1, 0.1], [1.04, 1, 0.1, 1]) }, { totM: 1.02, stapM: 1 });
+    expect(notes(r)).not.toContain("holds no reading");
+    expect(r.opmerkingen).toContain(RATIO);
+    expect(thinnedOf(r)).toEqual(["sondeerwaarden: 2 readings are thinned to 1 step. Min and Max of the cone resistance keep a thin layer visible. A smaller stapM shows more detail, if needed with a smaller range."]);
+  });
+
+  test("thinned friction alone has no sentence on Min and Max", async () => {
+    const r = await plain({ rows: cone([1, null, 0.1], [1.02, null, 0.1]) }, { stapM: 1 });
+    expect(thinnedOf(r)).toEqual(["sondeerwaarden: 2 readings are thinned to 1 step. A smaller stapM shows more detail, if needed with a smaller range."]);
+  });
+});
+
 const GAP = (name: string, count: string, where: string) => `${name}: ${count} missing ${where}, not counting the start and end of the test. A mean there is of the readings that remain; null means there are none. Missing is not 0.`;
 /** The friction ratio is missing at 1.02, 1.04 and 1.08 m; the other two are everywhere. */
 const HOLES = cone([1, 1, 0.1, 1], [1.02, 1, 0.1, null], [1.04, 1, 0.1, null], [1.06, 1, 0.1, 1], [1.08, 1, 0.1, null], [1.1, 1, 0.1, 1]);
@@ -620,7 +658,7 @@ describe("sondeerwaarden: the steps", () => {
 
   test("a row without any of the three values is not a reading", async () => {
     const r = await plain({ rows: cone([1, 1], [1.02], [1.04, 1]) }, { stapM: 1 });
-    expect(thinnedOf(r)).toEqual(["sondeerwaarden: 2 readings are thinned to 1 step. Min and Max of the cone resistance and the friction ratio keep a thin layer visible. A smaller stapM shows more detail, if needed with a smaller range."]);
+    expect(thinnedOf(r)).toEqual(["sondeerwaarden: 2 readings are thinned to 1 step. Min and Max of the cone resistance keep a thin layer visible. A smaller stapM shows more detail, if needed with a smaller range."]);
   });
 
   test("a step without values is not counted as one the readings are thinned to", async () => {
@@ -647,12 +685,45 @@ describe("sondeerwaarden: notes on the values", () => {
     expect(r.opmerkingen).toContain("plaatselijke wrijving: 1 reading is 0 or lower, at 1 m. It counts as delivered.");
   });
 
+  test("without a friction ratio beside a reading of 0 or lower, the ratio is not mentioned", async () => {
+    const r = await plain({ rows: cone([1, 1, 0], [1.02, 1, -0.01], [1.04, 1, 0.1, 10]) });
+    expect(r.opmerkingen).toContain("plaatselijke wrijving: 2 readings are 0 or lower, between 1 and 1.02 m. They count as delivered.");
+  });
+
+  test("a friction ratio beside only some of the readings of 0 or lower", async () => {
+    const r = await plain({ rows: cone([1, 0, 0], [1.02, 0, -0.01, 1]) });
+    expect(r.opmerkingen).toContain("conusweerstand: 2 readings are 0 or lower, between 1 and 1.02 m. They count as delivered; a friction ratio beside them says little.");
+    expect(r.opmerkingen).toContain("plaatselijke wrijving: 2 readings are 0 or lower, between 1 and 1.02 m. They count as delivered; a friction ratio beside them says little.");
+  });
+
+  test("only a ratio beside a reading of the range asked counts", async () => {
+    const r = await plain({ rows: cone([1, 1, 0], [1.02, 1, 0, 1]) }, { totM: 1 });
+    expect(r.opmerkingen).toContain("plaatselijke wrijving: 1 reading is 0 or lower, at 1 m. It counts as delivered.");
+  });
+
   test("the note on what the numbers cannot tell stands once, after the range notes and before the positions", async () => {
     const r = await run({ rows: even(1, 2), measured: WITH_EC, finalDepth: "9" }, { vanM: 5, totM: 6 });
     const starts = ["There is no cone resistance", "There is no conductivity reading", "These are measurements.", "The rows end"];
     expect(r.opmerkingen.slice(0, 4).map((n, i) => n.startsWith(starts[i] as string))).toEqual([true, true, true, true]);
     expect(r.opmerkingen[2]).toBe(NUMBERS);
     expect(r.opmerkingen.filter((n) => n === NUMBERS)).toHaveLength(1);
+  });
+
+  test.each<[string, Partial<CptInput>]>([
+    ["between two readings", { vanM: 1.5, totM: 2.5 }],
+    ["up to the first reading and a gap", { vanM: 0, totM: 0.999 }],
+  ])("a range without a reading: %s", async (name, asked) => {
+    const r = await plain({ rows: cone([1, 1, 0.1, 1], [3, 1, 0.1, 1]), finalDepth: "3" }, asked);
+    const where = name === "between two readings" ? "The readings of this CPT lie between 1 and 3 m, with none in this range." : "This CPT has them from 1 to 3 m.";
+    expect(r.opmerkingen[0]).toBe(`There is no cone resistance, friction or friction ratio in the range asked. ${where}`);
+  });
+
+  test.each<[string, Partial<CptInput>]>([
+    ["ending at the first reading's gap", { vanM: 0, totM: 1.5 }],
+    ["starting in the gap before the last", { vanM: 1.5 }],
+  ])("a range that only partly holds readings has no note on the range: %s", async (_name, asked) => {
+    const r = await plain({ rows: cone([1, 1, 0.1, 1], [3, 1, 0.1, 1]), finalDepth: "3" }, asked);
+    expect(notes(r)).not.toContain("in the range asked");
   });
 
   test.each<[string, string[], Row, string]>([
