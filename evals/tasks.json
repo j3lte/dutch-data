@@ -2548,5 +2548,72 @@
         "CPT000000044567"
       ]
     ]
+  },
+  {
+    "id": "task-bod-04",
+    "vraag": "Wat is de hoogste conusweerstand (in MPa) die in sondering CPT000000004594 is gemeten, op hoeveel meter diepte was dat, en op welke webpagina kan ik de sondering zelf bekijken?",
+    "skills": [
+      "bodem"
+    ],
+    "expect": {
+      "ids": [
+        "/dinoloket\\.nl\\/ondergrondgegevens\\?bro-id=CPT000000004594/i"
+      ],
+      "values": [
+        {
+          "value": 25.249,
+          "tolerance": 0.06
+        },
+        {
+          "value": 27.18,
+          "tolerance": 0.05
+        }
+      ],
+      "tools": [
+        "bodem_cpt"
+      ]
+    },
+    "check": [
+      [
+        "bodem",
+        "cpt",
+        "CPT000000004594"
+      ]
+    ]
+  },
+  {
+    "id": "task-bod-05",
+    "vraag": "What is the mean friction ratio (in %) that cone penetration test CPT000000004594 measured between 16 and 18 metres, and what is the mean cone resistance in MPa there?",
+    "skills": [
+      "bodem"
+    ],
+    "expect": {
+      "values": [
+        {
+          "value": 3.371,
+          "tolerance": 0.08
+        },
+        {
+          "value": 1.152,
+          "tolerance": 0.06
+        }
+      ],
+      "tools": [
+        "bodem_cpt"
+      ]
+    },
+    "check": [
+      [
+        "bodem",
+        "cpt",
+        "CPT000000004594",
+        "--van-m",
+        "16",
+        "--tot-m",
+        "18",
+        "--stap-m",
+        "2"
+      ]
+    ]
   }
 ]

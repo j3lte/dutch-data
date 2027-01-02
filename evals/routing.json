@@ -2886,5 +2886,55 @@
       "dso_documents",
       "dso_rules"
     ]
+  },
+  {
+    "id": "route-297",
+    "vraag": "Wat is de conusweerstand tussen 18 en 22 meter diepte in sondering CPT000000004594?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_cpt"
+    ]
+  },
+  {
+    "id": "route-298",
+    "vraag": "Which friction ratio did cone penetration test CPT000000004594 measure between 16 and 18 metres?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_cpt"
+    ]
+  },
+  {
+    "id": "route-299",
+    "vraag": "Geef het wrijvingsgetal en de plaatselijke wrijving over de diepte van CPT000000258360.",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_cpt"
+    ]
+  },
+  {
+    "id": "route-300",
+    "vraag": "Op welke webpagina kan ik sondering CPT000000004594 zelf bekijken?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_cpt"
+    ]
+  },
+  {
+    "id": "route-301",
+    "vraag": "Is de grond bij sondering CPT000000004594 sterk genoeg voor een fundering op staal?",
+    "skills": [
+      "bodem"
+    ],
+    "eerste_tool": [
+      "bodem_cpt"
+    ]
   }
 ]

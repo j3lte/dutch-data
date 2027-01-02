@@ -43,7 +43,7 @@ The history of an address, building or street in the BAG (the Kadaster's BAG API
 skill (`kadaster_history`). The BAG as it is now goes to `pdok`, without a key.
 
 From the BRO and the AHN: soil type and groundwater depth at an address (soil map, groundwater model, ground height), the height of a
-building or tree, soil drillings, cone penetration tests and their electrical conductivity, groundwater levels, and fresh
+building or tree, soil drillings, cone penetration tests with cone resistance, friction and electrical conductivity, groundwater levels, and fresh
 or salt groundwater (verzilting, formatieweerstand). These and TNO's subsurface models GeoTOP and REGIS II (doorlatendheid,
 kD) go to the `bodem` skill (`bodem_place`, `bodem_nearby`, `bodem_drilling`, `bodem_cpt`, `bodem_resistivity`,
 `bodem_groundwater`, `bodem_geotop`, `bodem_regis`). So do the download links of the AHN point cloud (puntenwolk, LAZ):

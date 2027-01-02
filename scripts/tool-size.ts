@@ -82,7 +82,7 @@ export const BUDGETS: Readonly<Record<string, number>> = {
   // raised 2027-01-01: bodem_cpt, and the search for CPTs with electrical conductivity in bodem_nearby (#224)
   // raised 2027-01-01: bodem_regis, whose description has to keep hydraulic and electrical conductivity apart (#229)
   // raised 2027-01-01: bodem_resistivity, two modes, whose description keeps electrical and hydraulic apart (#225)
-  bodem: 9_900, // 9 079
+  bodem: 9_900, // 9 330 on 2027-01-02, with cone resistance, friction and the page of a CPT (#238, #239)
 };
 
 export interface ToolSize {

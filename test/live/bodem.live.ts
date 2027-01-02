@@ -137,13 +137,18 @@ export const cases: LiveCase[] = [
       const g = r.geleidbaarheid;
       assert(Math.abs(g.hoogste - 1.001) < 0.0005 && Math.abs(g.hoogsteOpM - 18.1) < 0.005, JSON.stringify(g));
       assert(r.stappen.length > 10 && r.stappen[0].gem < 0.1, JSON.stringify(r.stappen[0]));
+      assert(r.sondeerwaarden.grootheden.length === 3 && r.sondeerwaarden.stappen.length > 10, JSON.stringify(r.sondeerwaarden.grootheden));
     },
   },
   {
-    name: "electrical conductivity: a CPT that did not measure it",
+    name: "cone resistance and friction of a CPT without electrical conductivity",
     async run() {
-      const r = await call("bodem_cpt", { cpt: "CPT000000004594" });
+      const r = await call("bodem_cpt", { cpt: "CPT000000004594", vanM: 18, totM: 22, stapM: 2 });
       assert(r.geleidbaarheid === null && r.reden && r.stappen.length === 0, JSON.stringify(r).slice(0, 300));
+      const [above, below] = r.sondeerwaarden.stappen;
+      // the cone goes from a soft into a firm layer at 20 m: about 1.7 and 11.3 MPa on average, at most 17.667
+      assert(Math.abs(above.conusGem - 1.69) < 0.02 && Math.abs(below.conusGem - 11.26) < 0.05 && below.conusMax === 17.667, JSON.stringify(r.sondeerwaarden));
+      assert(r.pagina.endsWith("?bro-id=CPT000000004594"), r.pagina);
     },
   },
   {

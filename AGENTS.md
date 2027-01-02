@@ -19,7 +19,7 @@ verordeningen, drafts and old bestemmingsplannen at a place; two free keys, one 
 **Kadaster (BAG history)** (`kadaster`: what an address, building or street was before, from the BAG API; one free key,
 no owners, sale prices or WOZ values),
 **BRO (ondergrond)** (`bodem`: soil map, groundwater model, ground height and the height of a building or tree at a
-point, drillings, CPTs (with the electrical conductivity some of them measured), measured groundwater levels and the
+point, drillings, CPTs (cone resistance, friction, and the electrical conductivity some of them measured), measured groundwater levels and the
 electrical resistance of the ground along wells near it, over publiek.broservices.nl and PDOK; TNO's models GeoTOP and REGIS II
 on www.dinodata.nl are experimental and their files refer to other terms, which every answer names; no advice on
 foundations or pollution).

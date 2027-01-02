@@ -4,7 +4,7 @@
 
 # BRO (ondergrond) (`bodem`)
 
-BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen), electrical conductivity over depth of a CPT, drillings with layers, groundwater levels, electrical resistance of the ground along wells, TNO's 3D model GeoTOP, hydraulic conductivity per layer (REGIS II), and download links of the AHN point cloud.
+BRO subsurface: soil map, groundwater depth and the height of the ground, a building or a tree at a point, CPTs (sonderingen) with cone resistance, friction and, where measured, electrical conductivity over depth, drillings with layers, groundwater levels, electrical resistance of the ground along wells, TNO's 3D model GeoTOP, hydraulic conductivity per layer (REGIS II), and download links of the AHN point cloud.
 
 - Official site: <https://www.broloket.nl>
 - Licence: [CC0 1.0; soil map, groundwater depth model, AHN5 and AHN6 CC BY 4.0; GeoTOP and REGIS II have two statements: CC0 in the national register, and the files refer to dinoloket.nl, whose disclaimer allows only personal, non-commercial use, otherwise prior written permission of TNO](https://creativecommons.org/publicdomain/zero/1.0/deed.nl)
@@ -83,9 +83,9 @@ value. Source: https://publiek.broservices.nl/gm/frd/v1/objects/FRD000000000002.
   building? (`bodem_place`)
 - Which soil drillings were done near Domplein 29 in Utrecht, and what layers were found in drilling BHR000000378640?
   (`bodem_nearby`, `bodem_drilling`)
-- How high was the groundwater in series GLD000000013726 in 2022, at what depth does the electrical conductivity
-  rise in CPT000000044567, and is the groundwater deep under 53.294754,5.047524 fresh or salt? (`bodem_groundwater`,
-  `bodem_cpt`, `bodem_resistivity`)
+- How high was the groundwater in series GLD000000013726 in 2022, what cone resistance did CPT000000004594 measure
+  between 18 and 22 m and where can I view it, and is the groundwater deep under 53.294754,5.047524 fresh or salt?
+  (`bodem_groundwater`, `bodem_cpt`, `bodem_resistivity`)
 - Which layers of clay, peat and sand do TNO's models give under Dam 1 in Amsterdam, how well does water flow through
   them, and where can I download the AHN laser points of that spot? (`bodem_geotop`, `bodem_regis`, `bodem_pointcloud`)
 
@@ -162,17 +162,21 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 - The start and end that `bodem_nearby` gives for a well series are registered dates. They also count control
   measurements and rejected or undecided values, so the levels can cover a shorter period or be absent.
 - A year or month of groundwater levels with gaps is marked `onvolledig`: do not compare it with a complete one.
-- Of a cone penetration test (CPT), only the electrical conductivity is read, not the curves of cone resistance and
-  friction. Soil pits are not covered.
+- Of a cone penetration test (CPT), the cone resistance, local friction, friction ratio and electrical conductivity are
+  read, not the pore pressure and the other columns. Soil pits are not covered.
+- `bodem_cpt` gives numbers as they were measured: no soil type, no bearing capacity and no foundation advice. The friction ratio is the one in
+  the BRO, not recalculated.
+- `pagina` in `bodem_cpt` and `bodem_nearby` is the page of TNO (DINOloket) that shows a CPT on a map, with a tab for its graph. TNO does not
+  document this address, so it may change. The XML of the BRO is in `link`. For drillings and wells no such address was checked.
 - Few CPTs measured electrical conductivity: 365 in the whole country on 2027-01-01. An empty search is
   normal. The answer then names the nearest one in the country.
 - `bodem_cpt` gives the conductivity of the soil and the water in its pores together, not of the groundwater alone. Clay
   and peat also conduct better than sand, so the value alone does not tell fresh from salt water.
 - The conductivity of `bodem_cpt` is electrical (S/m). Hydraulic conductivity (doorlatendheid, m/day) is something else:
   that is in `bodem_regis`.
-- A CPT has 300 to 3,000 readings. `bodem_cpt` gives the mean, lowest and highest per depth step and says which step. Ask for
-  a smaller range of depth to see a thin layer.
-- The [BRO catalogue](https://docs.geostandaarden.nl/bro/def-im-CPT-20220901/) requires an accuracy of 0.1 S/m only. Readings of
+- A CPT has 300 to 3,000 readings. `bodem_cpt` gives the mean, lowest and highest per depth step (of the local friction only the mean) and says which step.
+  Ask for a smaller range of depth to see a thin layer.
+- The [BRO catalogue](https://docs.geostandaarden.nl/bro/def-im-CPT-20220901/) requires an accuracy of 0.1 S/m only for the conductivity. Its readings of
   exactly 0 are left out and counted per step: some are drop-outs, others very low values rounded to 0. Values of 2 S/m and more are marked as doubtful: sea water itself has about 4 to 5 S/m.
 - Many CPTs have no depth, only the length of the track of the cone. The depth is then a little less when the cone went down at an
   angle. The answer says so and gives the level in m NAP as an approximation.
@@ -215,7 +219,7 @@ is not the shallowest tube, so the level is a hydraulic head and not the water t
 | [`bodem_nearby`](#bodem_nearby) | Soil investigations and wells nearby (BRO) |
 | [`bodem_groundwater`](#bodem_groundwater) | Groundwater levels of one well (BRO) |
 | [`bodem_drilling`](#bodem_drilling) | Soil layers of one drilling (BRO) |
-| [`bodem_cpt`](#bodem_cpt) | Electrical conductivity over depth of one CPT (BRO) |
+| [`bodem_cpt`](#bodem_cpt) | Cone resistance, friction and conductivity of one CPT (BRO) |
 | [`bodem_resistivity`](#bodem_resistivity) | Electrical formation resistance of the ground at a monitoring well (BRO FRD) |
 | [`bodem_geotop`](#bodem_geotop) | Soil layers expected under a point (GeoTOP model) |
 | [`bodem_regis`](#bodem_regis) | How well water flows through the layers under a point (REGIS II model) |
@@ -237,7 +241,7 @@ dutch-data bodem place <locatie> [flags]
 
 ### `bodem_nearby`
 
-Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true, then bodem_cpt. put also lists formation resistance dossiers (FRD) in the circle. No cone resistance or friction curves. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
+Start here for the subsurface (ondergrond) near an address or point; it takes the address itself. Lists nearest first: sondering (CPT), boring (soil drilling) with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. Then bodem_cpt for the cone resistance and friction of a sondering, bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. CPTs with electrical conductivity: geleidbaarheid=true. put also lists formation resistance dossiers (FRD) in the circle; to look for formatieweerstand itself: bodem_resistivity. Not for drinking water, pollution or foundation advice; river water levels: rws\_\*.
 
 ```text
 dutch-data bodem nearby <locatie> <soort> [flags]
@@ -284,7 +288,7 @@ dutch-data bodem drilling <bhr> [flags]
 
 ### `bodem_cpt`
 
-Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. Along a well and over time: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis), no cone resistance or friction curves.
+One CPT (sondering) by its id (CPT…); which cone penetration tests are near an address: bodem_nearby soort=sondering. Measured per depth step: cone resistance (conusweerstand, MPa), local friction (plaatselijke wrijving, MPa) and friction ratio (wrijvingsgetal, %), and the electrical conductivity (elektrische geleidbaarheid, EC, S/m) where measured. Also the web page to view the CPT, with a tab for its graph (sondeergrafiek). EC is rare (bodem_nearby geleidbaarheid=true finds it) and of soil and pore water together, not of the groundwater alone; along a well and over time, formatieweerstand or an FRD id: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis). Numbers only. They do not say which soil this is, what it can bear (draagkracht) or which foundation fits: give no verdict on that, not even a probable one.
 
 ```text
 dutch-data bodem cpt <cpt> [flags]

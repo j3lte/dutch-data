@@ -2,7 +2,7 @@
 import { Schema } from "effect";
 import { intDefault, oneOf, oneOfDefault, optBool, optInt, optNum, optOneOf, optStr, str } from "../../core/schema.ts";
 import { defineTool, type ToolDef } from "../../core/tool.ts";
-import { cptConductivity } from "./cpt.ts";
+import { cptValues } from "./cpt.ts";
 import { DRILLING_REGISTERS, drillingLayers } from "./drilling.ts";
 import { geotopProfile } from "./geotop.ts";
 import { groundwaterSeries } from "./groundwater.ts";
@@ -30,12 +30,12 @@ const nearbyTool = defineTool({
   name: "bodem_nearby",
   title: "Soil investigations and wells nearby (BRO)",
   description:
-    "Start here for the subsurface (ondergrond) near a place. Lists nearest first: sondering (CPT), boring (soil drilling) " +
+    "Start here for the subsurface (ondergrond) near an address or point; it takes the address itself. Lists nearest first: sondering (CPT), boring (soil drilling) " +
     "with end depth and date, or put (groundwater well, peilbuis) with screen depth and series period, running series first and those without measurement dates last. Each row has lat and lon. " +
-    "Then bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. " +
-    "CPTs with electrical conductivity: geleidbaarheid=true, then bodem_cpt. " +
-    "put also lists formation resistance dossiers (FRD) in the circle. " +
-    "No cone resistance or friction curves. Not for drinking water, pollution or foundation advice; river water levels: rws_*.",
+    "Then bodem_cpt for the cone resistance and friction of a sondering, bodem_drilling for the soil layers of a boring, bodem_groundwater for the levels (grondwaterstand) of a put. " +
+    "CPTs with electrical conductivity: geleidbaarheid=true. " +
+    "put also lists formation resistance dossiers (FRD) in the circle; to look for formatieweerstand itself: bodem_resistivity. " +
+    "Not for drinking water, pollution or foundation advice; river water levels: rws_*.",
   parameters: Schema.Struct({
     locatie: str("Address with number, or 'lat,lon'.", { trim: true, min: 2 }),
     soort: oneOf("What to list.", ["sondering", "boring", "put"]),
@@ -85,11 +85,12 @@ const drillingTool = defineTool({
 
 const cptTool = defineTool({
   name: "bodem_cpt",
-  title: "Electrical conductivity over depth of one CPT (BRO)",
+  title: "Cone resistance, friction and conductivity of one CPT (BRO)",
   description:
-    "Electrical conductivity (elektrische geleidbaarheid, EC, in S/m) over depth, measured in one CPT (sondering): mean, lowest and highest per depth step. " +
-    "Of soil and pore water together, not of the groundwater alone. Rarely measured: find such CPTs with bodem_nearby soort=sondering geleidbaarheid=true. Along a well and over time: bodem_resistivity. " +
-    "Not hydraulic conductivity (doorlatendheid: bodem_regis), no cone resistance or friction curves.",
+    "One CPT (sondering) by its id (CPT…); which cone penetration tests are near an address: bodem_nearby soort=sondering. Measured per depth step: cone resistance (conusweerstand, MPa), local friction (plaatselijke wrijving, MPa) and friction ratio (wrijvingsgetal, %), " +
+    "and the electrical conductivity (elektrische geleidbaarheid, EC, S/m) where measured. Also the web page to view the CPT, with a tab for its graph (sondeergrafiek). " +
+    "EC is rare (bodem_nearby geleidbaarheid=true finds it) and of soil and pore water together, not of the groundwater alone; along a well and over time, formatieweerstand or an FRD id: bodem_resistivity. Not hydraulic conductivity (doorlatendheid: bodem_regis). " +
+    "Numbers only. They do not say which soil this is, what it can bear (draagkracht) or which foundation fits: give no verdict on that, not even a probable one.",
   parameters: Schema.Struct({
     cpt: str("CPT id, e.g. CPT000000044567.", { trim: true, min: 1 }),
     vanM: optNum("From, m below the reference point.", { min: 0, max: 200 }),
@@ -98,7 +99,7 @@ const cptTool = defineTool({
   }),
   positional: ["cpt"],
   readOnly: true,
-  handler: (input) => cptConductivity(input),
+  handler: (input) => cptValues(input),
 });
 
 const resistivityTool = defineTool({

@@ -1,5 +1,5 @@
 /**
- * The measured values of one CPT: the electrical conductivity per reading, where each reading lies, and the thinning
+ * The measured values of one CPT: cone resistance, friction, friction ratio and electrical conductivity per reading, where each reading lies, and the thinning
  * to steps. Pure: no requests. Only the `values` of the cone penetration test are read (a dissipation test has its
  * own), and a shape that is not the known one is refused, never guessed. Positions are whole mm, so that a step of
  * 0.1 m does not drift.
@@ -38,8 +38,11 @@ export const COLUMNS = [
 
 const LENGTH = 0;
 const DEPTH = 1;
+export const CONE_RESISTANCE = 3;
 export const CONDUCTIVITY = 10;
 const INCLINATION = 15;
+export const FRICTION = 18;
+export const FRICTION_RATIO = 24;
 const MISSING = -999999;
 /** The catalogue allows 0 to 200 m for the track length and the depth (6.3.13.1 and .2). */
 const DEEPEST_M = 200;
@@ -53,8 +56,15 @@ export function measuredColumns(xml: string): boolean[] | string {
   return same ? found.map((m) => m[2] === "ja") : `its parameters are not the ${COLUMNS.length} known ones in the known order`;
 }
 
+/** Cone resistance (qc) and local friction (fs) in MPa and friction ratio (rf) in %; null when BRO gives no value. */
+export interface ConeValues {
+  qc: number | null;
+  fs: number | null;
+  rf: number | null;
+}
+
 /** One row of the values. Track length and depth in m, conductivity in S/m, inclination in degrees. */
-export interface Reading {
+export interface Reading extends ConeValues {
   l: number;
   d: number | null;
   ec: number | null;
@@ -86,7 +96,7 @@ function readingOf(row: string): Reading | undefined {
   if (numbers.includes(undefined) || numbers[LENGTH] === MISSING) return undefined;
   const at = (i: number) => (numbers[i] === MISSING ? null : (numbers[i] as number));
   if (!isPosition(at(LENGTH)) || !isPosition(at(DEPTH))) return undefined;
-  return { l: numbers[LENGTH] as number, d: at(DEPTH), ec: at(CONDUCTIVITY), incl: at(INCLINATION) };
+  return { l: numbers[LENGTH] as number, d: at(DEPTH), ec: at(CONDUCTIVITY), incl: at(INCLINATION), qc: at(CONE_RESISTANCE), fs: at(FRICTION), rf: at(FRICTION_RATIO) };
 }
 
 /** The rows of the `values` in the cone penetration test; a text says why the shape is not known. */
@@ -105,7 +115,7 @@ export function readRows(test: string): Reading[] | string {
   return out;
 }
 
-export interface Point {
+export interface Point extends ConeValues {
   mm: number;
   /** S/m; null when BRO gives no value. */
   ec: number | null;
@@ -165,7 +175,7 @@ export function place(rows: readonly Reading[], depthMeasured: boolean): Placed 
   const points: Point[] = [];
   for (const r of rows) {
     const at = byDepth ? r.d : r.l;
-    if (at !== null) points.push({ mm: toMm(at), ec: r.ec });
+    if (at !== null) points.push({ mm: toMm(at), ec: r.ec, qc: r.qc, fs: r.fs, rf: r.rf });
   }
   points.sort((a, b) => a.mm - b.mm);
   return {
@@ -238,6 +248,12 @@ export function stepFor(a: number, b: number, origin: number): number {
   return STEPS_MM.find((s) => stepCount(a, b, origin, s) <= MOST_STEPS) ?? 5000;
 }
 
+/** The own step when it gives at most 300 steps, otherwise the smallest fixed one from it on that does. */
+export function cappedStep(a: number, b: number, origin: number, step: number): number {
+  if (stepCount(a, b, origin, step) <= MOST_OWN_STEPS) return step;
+  return STEPS_MM.find((s) => s >= step && stepCount(a, b, origin, s) <= MOST_OWN_STEPS) ?? 5000;
+}
+
 /** Undefined when an own step gives at most 300 steps, otherwise the smallest step in mm that does. */
 export function fittingStep(a: number, b: number, origin: number, step: number): number | undefined {
   if (stepCount(a, b, origin, step) <= MOST_OWN_STEPS) return undefined;
@@ -268,6 +284,25 @@ export interface Range {
   end?: number;
 }
 
+export interface Grid {
+  size: number;
+  /** The step of a position within the range. */
+  indexOf(mm: number): number;
+  edges(i: number): { fromMm: number; toMm: number };
+}
+
+export function grid(r: Range): Grid {
+  const [first, last] = stepIndexes(r.a, r.b, r.origin, r.step);
+  return {
+    size: last - first + 1,
+    indexOf: (mm) => Math.min(Math.floor((mm - r.origin) / r.step), last) - first,
+    edges: (i) => {
+      const fromMm = r.origin + (first + i) * r.step;
+      return { fromMm, toMm: Math.min(fromMm + r.step, r.end ?? Infinity) };
+    },
+  };
+}
+
 const decimals3 = (x: number) => Math.round(x * 1000) / 1000;
 
 interface Bin {
@@ -280,9 +315,9 @@ interface Bin {
 
 /** One row per step of the range, also where nothing was measured. The readings must lie within a..b. */
 export function thin(c: Pick<Conductivity, "used" | "zeros">, r: Range): Step[] {
-  const [first, last] = stepIndexes(r.a, r.b, r.origin, r.step);
-  const bins: Bin[] = Array.from({ length: last - first + 1 }, () => ({ sum: 0, min: Infinity, max: -Infinity, n: 0, zeros: 0 }));
-  const binOf = (p: Point) => bins[Math.min(Math.floor((p.mm - r.origin) / r.step), last) - first] as Bin;
+  const g = grid(r);
+  const bins: Bin[] = Array.from({ length: g.size }, () => ({ sum: 0, min: Infinity, max: -Infinity, n: 0, zeros: 0 }));
+  const binOf = (p: Point) => bins[g.indexOf(p.mm)] as Bin;
   for (const p of c.zeros) binOf(p).zeros++;
   for (const p of c.used) {
     const bin = binOf(p);
@@ -292,11 +327,9 @@ export function thin(c: Pick<Conductivity, "used" | "zeros">, r: Range): Step[] 
     bin.n++;
   }
   return bins.map((bin, i) => {
-    const fromMm = r.origin + (first + i) * r.step;
     const filled = bin.n > 0;
     return {
-      fromMm,
-      toMm: Math.min(fromMm + r.step, r.end ?? Infinity),
+      ...g.edges(i),
       gem: filled ? decimals3(bin.sum / bin.n) : null,
       min: filled ? decimals3(bin.min) : null,
       max: filled ? decimals3(bin.max) : null,

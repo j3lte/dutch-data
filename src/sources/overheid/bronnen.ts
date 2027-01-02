@@ -415,6 +415,8 @@ const HYDRAULIC_LOOSE = [
 const FLOW = [...HYDRAULIC.filter((w) => !AQUIFERS.includes(w)), ...PERMEABLE, ...HYDRAULIC_LOOSE];
 /** Holes in the ground that are named as such: bodem_nearby finds them. */
 const HOLES = ["boringen", "grondboring", "grondboringen", "sondering", "sonderingen", "drillings", "cpt", "cpts", "cone penetration"];
+/** What a CPT measures, without the word CPT: bodem_nearby finds one, bodem_cpt has the values. */
+const CONE = ["conusweerstand", "conusweerstanden", "wrijvingsgetal", "wrijvingsgetallen", "sondeergrafiek", "sondeergrafieken", "plaatselijke wrijving", "cone resistance", "friction ratio", "local friction", "sleeve friction"];
 /** Words that say that the question is about the ground. */
 const IN_THE_GROUND = [
   ...HYDRAULIC, ...LAYERS, "ondergrond", "bodem", "grond", "grondwater", "pakket", "pakketten", "deklaag", "zand", "klei", "veen", "zandgrond", "kleigrond", "veengrond", "diepte",
@@ -600,7 +602,7 @@ export const BRONNEN: readonly Bron[] = [
     id: "bodem",
     naam: "BRO (ondergrond)",
     beheerder: "TNO Geologische Dienst Nederland",
-    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT, sommige met de elektrische geleidbaarheid over de diepte) en grondwaterstanden uit meetputten (peilbuizen) bij een plek, de lagen van het 3D-model GeoTOP, per laag hoe goed die water doorlaat (doorlatendheid, kD, weerstand; model REGIS II), en formatieweerstandonderzoek (elektrische weerstand over de diepte langs een put, voor zoet of zout grondwater). Geen advies over fundering, bouwen of verontreiniging.",
+    wat: "Basisregistratie Ondergrond: grondsoort, grondwaterdiepte (model), maaiveldhoogte en de hoogte van een gebouw of boom op een punt, grondboringen met bodemlagen, sonderingen (CPT) met conusweerstand, wrijving en wrijvingsgetal over de diepte, soms ook de elektrische geleidbaarheid, en grondwaterstanden uit meetputten (peilbuizen) bij een plek, de lagen van het 3D-model GeoTOP, per laag hoe goed die water doorlaat (doorlatendheid, kD, weerstand; model REGIS II), en formatieweerstandonderzoek (elektrische weerstand over de diepte langs een put, voor zoet of zout grondwater). Geen advies over fundering, bouwen of verontreiniging.",
     trefwoorden: [
       "maaiveld", "maaiveldhoogte", "sondering", "sonderingen", "drillings", "borehole", "boreholes",
       "in de grond", "onder de grond", "voor ondergrond", ...WHICH_GROUND, "what is underground",
@@ -614,14 +616,14 @@ export const BRONNEN: readonly Bron[] = [
       "onder het maaiveld", "onder maaiveld", "hoogte van het maaiveld", "ground height", "ground elevation", "terrain elevation", "terrain height",
       "huis boven nap", "huis onder nap", "adres boven nap", ...NAP_HEIGHT, ...OBJECT_HEIGHT, ...POINTS,
       "onder zeeniveau", "onder de zeespiegel", "below sea level", "boven zeeniveau", "boven de zeespiegel", "above sea level", "sea level of an address",
-      "water table", "cone penetration", ...CONDUCTIVITY, ...FORMATION_RESISTANCE.filter((w) => w.includes(" ")), "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
+      "water table", "cone penetration", ...CONE.filter((w) => w.includes(" ")), ...CONDUCTIVITY, ...FORMATION_RESISTANCE.filter((w) => w.includes(" ")), "monitoring well", "monitoring wells", "soil type", "soil types", "soil map", "soil maps", "basisregistratie ondergrond",
       ...[...LAYERS, ...GROUND_MODEL, ...HYDRAULIC, ...HYDRAULIC_LOOSE, ...PERMEABLE].filter((w) => w.includes(" ")),
     ],
     // the bare words "bodem", "grond", "ground" and "peil" are the start of these and say too little
     heleWoorden: [
       "grondsoort", "grondsoorten", "bodemsoort", "bodemsoorten", "bodemtype", "bodemtypen", "bodemtypes", "bodemopbouw", "bodemkaart", ...FORMATION_RESISTANCE.filter((w) => !w.includes(" ")), ...SOILS, "soil",
       "grondwater", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "grondwatertrap", "grondwatertrappen", "ghg", "glg", "groundwater", "peilbuis", "peilbuizen",
-      "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", "geleidbaarheid", "bodemgeleidbaarheid", "maaiveldhoogtes", "ahn", "elevation",
+      "boringen", "grondboring", "grondboringen", "grondonderzoek", "cpt", "cpts", ...CONE.filter((w) => !w.includes(" ")), "geleidbaarheid", "bodemgeleidbaarheid", "maaiveldhoogtes", "ahn", "elevation",
       // as written only: loose, "gebouwhoogte" would match every "gebouw"
       ...OBJECT_HEIGHT_WORDS, ...POINT_WORDS, ...AHN_VERSIONS, "lidar",
       "geotop", ...[...LAYERS, ...GROUND_MODEL, ...HYDRAULIC, ...HYDRAULIC_LOOSE, ...PERMEABLE].filter((w) => !w.includes(" ")),
@@ -651,6 +653,8 @@ export const BRONNEN: readonly Bron[] = [
       // paint goes on in "grondlagen" too
       { trefwoorden: ["grondlaag", "grondlagen"], bij: ["verf", "verven", "muurverf", "grondverf", "acrylverf", "olieverf", "lak", "lakken", "lakwerk", "latex", "canvas", "schilder", "schilderwerk", "schilderen", "schilderij", "schilderijen", "primer", "kozijn", "kozijnen"] },
       { trefwoorden: ["cpt"], bij: ["inflation", "inflatie"] },
+      // friction between people is no reading of a cone
+      { trefwoorden: ["local friction"], bij: ["residents", "neighbours", "neighbors", "council", "motion", "motions", "ruling", "rulings"] },
       // salt groundwater as a subject of papers, money, plans or pollution is for those sources; beside papers and money "grondwater" alone still counts
       { trefwoorden: SALT_GROUNDWATER, bij: [...TALKED_ABOUT, ...PLAN, ...POLLUTION, "kwaliteit", "quality"] },
       // the name of the measurement is hardly ever said of anything else: a water board or a source beside it changes nothing
@@ -701,7 +705,7 @@ export const BRONNEN: readonly Bron[] = [
     ],
     api: { type: "REST (XML, CSV) + OGC API Features", basis: "https://publiek.broservices.nl · https://api.pdok.nl/tno/bro-grondwatermonitoring-in-samenhang-karakteristieken/ogc/v1 · https://www.dinodata.nl/opendap/GeoTOP/geotop.nc and https://www.dinodata.nl/opendap/REGIS/REGIS.nc (GeoTOP and REGIS II, OPeNDAP)", docs: "https://www.broloket.nl", sleutel: "geen" },
     geverifieerd: "live",
-    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen (ook alleen die met elektrische geleidbaarheid) of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_cpt: elektrische geleidbaarheid over de diepte van één sondering", "bodem_resistivity: formatieweerstand op diepte langs een peilput, door de jaren heen (zoet, brak of zout grondwater)", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_regis: doorlatendheid (kh, kv), kD en weerstand c per laag volgens het model REGIS II van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"],
+    skill: { naam: "bodem", tools: "bodem_*", voorbeelden: ["bodem_place: grondsoort, grondwaterdiepte, maaiveldhoogte en de hoogte van een gebouw of boom op een adres", "bodem_nearby: boringen, sonderingen (ook alleen die met elektrische geleidbaarheid) of peilbuizen bij een adres", "bodem_drilling: de bodemlagen van één boring", "bodem_cpt: conusweerstand, wrijving, wrijvingsgetal en (waar gemeten) elektrische geleidbaarheid over de diepte van één sondering, met de webpagina om die te bekijken", "bodem_resistivity: formatieweerstand op diepte langs een peilput, door de jaren heen (zoet, brak of zout grondwater)", "bodem_geotop: klei, veen en zand per laag volgens het model GeoTOP van TNO (let op de voorwaarden)", "bodem_regis: doorlatendheid (kh, kv), kD en weerstand c per laag volgens het model REGIS II van TNO (let op de voorwaarden)", "bodem_groundwater: grondwaterstanden van één peilbuis per jaar, maand of dag", "bodem_pointcloud: downloadlinks van de AHN-puntenwolk (LAZ) voor een adres of punt"],
       // the first that fits: formation resistance by name; drillings, CPTs, flow or GeoTOP beside salt or fresh; fresh or
       // salt; how high the groundwater is; then measurements, whatever layer they are in, then the models
       voorbeeldBij: [
@@ -712,7 +716,7 @@ export const BRONNEN: readonly Bron[] = [
         { tool: "bodem_resistivity", trefwoorden: SALT_GROUNDWATER },
         { tool: "bodem_resistivity", trefwoorden: WATER_IN_THE_GROUND, bij: SALT_OR_FRESH },
         { tool: "bodem_place", trefwoorden: ["onder de grond", "grondwaterstand", "grondwaterstanden", "grondwaterpeil", "grondwaterdiepte", "hoe diep is het grondwater", "hoe diep zit het grondwater", "groundwater level", "groundwater levels", "water table"] },
-        { tool: "bodem_nearby", trefwoorden: [...HOLES, "peilbuis", "peilbuizen", "monitoring well", "monitoring wells", ...CONDUCTIVITY] },
+        { tool: "bodem_nearby", trefwoorden: [...HOLES, ...CONE, "peilbuis", "peilbuizen", "monitoring well", "monitoring wells", ...CONDUCTIVITY] },
         // the hydraulic kind has to say so; "geleidbaarheid" alone is the electrical one
         { tool: "bodem_regis", trefwoorden: ["hydraulische geleidbaarheid"] },
         { tool: "bodem_nearby", trefwoorden: ["geleidbaarheid", "bodemgeleidbaarheid"] },

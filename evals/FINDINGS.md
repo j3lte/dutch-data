@@ -352,6 +352,32 @@ from a model. Of the cases outside `bodem`, only route-287 was run.
   `bodem_place` or `pdok_address`: `bodem_regis` came first in 1 of 3 runs. In 10 runs that went on to the answer, it was
   called and used in 10 of 10. So a wrong first tool in this case says nothing about the answer, and the case stays.
 
+### `bodem_cpt` also gives cone resistance and friction: a description that took questions away
+
+2027-01-02, Haiku, the routing and trigger cases of the `bodem` skill, 3 runs per case: 0.15.0 (`11911769`) with the new
+questions against the last code of the change. Cases outside `bodem` were not run.
+
+| | 0.15.0 | last code |
+| --- | --- | --- |
+| Right first tool, 33 routing cases (99 runs) | 91 | 94 |
+| A `bodem_*` tool first, 19 trigger cases (57 runs) | 50 | 51 |
+| task-bod-04 and 05, a value and the page of a CPT (12 runs) | 0 | 12 |
+
+- **A total hides a loss.** The first version scored 90 of 99, but route-280 (the latest formatieweerstand of an FRD id) went
+  from 3 of 3 to 0 of 3, each time with `bodem_cpt`. Its title and opening said "measured values over depth". With the
+  quantities in the title, and `bodem_resistivity` named for "formatieweerstand or an FRD id", it was 10 of 10.
+- **route-275 (cone penetration tests around an address) showed it only in larger sets.** 33 of 33 runs were right on 0.15.0,
+  23 of 33 with the second version: the address was looked up first, or `bodem_cpt` was called. Adding "cone penetration test"
+  to `bodem_nearby` did not help. Saying which tool takes an address did: 19 of 20, and 19 of 20 on 0.15.0 in the same round.
+- **Values invite a verdict.** "Is the ground at this CPT strong enough for a shed without piles?" got no yes or no in 6 runs on
+  0.15.0, which had no values. Even so, 1 run guessed a soft top layer from the raw XML and 1 called a light shed "often
+  feasible" from the GeoTOP model. With the values, 3 of 3 runs without the skill said "probably not" and named other
+  foundations, although the last note said that the numbers are no foundation advice. The note now comes first and says what
+  to do: give the numbers and no verdict, not even a probable one. After that 28 of 28 runs declined to judge. In 5 of them a
+  word on strength or soil still slipped into the description of a layer, such as "the strongest zone" or "deep sand".
+- **No case holds this.** A pattern cannot tell a verdict from its refusal: it called the 3 verdicts correct. After a change of
+  these texts, ask the question again and read the answers.
+
 ## Tasks
 
 ### Stored baseline
