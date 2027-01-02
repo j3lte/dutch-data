@@ -687,6 +687,25 @@ describe("what one call reads in all", () => {
     expect(periods).toEqual({ n: 29, of: 30, name: "Perioden" });
     await passes("cbs_population", { ...input, period: `1990..${1990 + 29 - 1}` });
   });
+  /** 03759ned has 835 gemeente codes; here with more years than any case may ask. */
+  function everyGemeente(): FakeTable {
+    const t = withGemeenten(BEVOLKING, 835);
+    return { ...t, dims: t.dims.map((d) => (d.id === "Perioden" ? { ...d, codes: codes(40, (i) => `${1988 + i}JJ00`) } : d)) };
+  }
+  // the numbers the skill text names
+  test.each([
+    ["mean age", { gemiddeldeLeeftijd: true }, 33],
+    ["one band of all ages", { gemiddeldeLeeftijd: false, ageBands: "0+" }, 33],
+    ["three age bands", { gemiddeldeLeeftijd: false, ageBands: "0-17,18-64,65+" }, 22],
+  ])("%s of every gemeente has a most number of years", async (_name, extra, most) => {
+    serve([everyGemeente()]);
+    const e = await refused("cbs_population", { ...input, ...extra, period: `1988..${1988 + most}` });
+    expect(options(e.hint)[0]).toEqual({ n: most, of: most + 1, name: "Perioden" });
+  });
+  test("one band of some ages reads less: every year passes", async () => {
+    serve([everyGemeente()]);
+    await passes("cbs_population", { ...input, gemiddeldeLeeftijd: false, ageBands: "65+" });
+  });
   test.each([
     ["mean age", { gemiddeldeLeeftijd: true }],
     ["age bands", { ageBands: "0-17,65+" }],
