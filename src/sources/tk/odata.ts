@@ -11,7 +11,7 @@
 import { Clock, Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
-import { followNextLinks, getJson, type ODataSpec } from "../../core/http/odata.ts";
+import { followNextLinks, getJson, getPage, type ODataSpec } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { MAX_DEPTH } from "../../lib/depth.ts";
 import { addDays, dayAt, nlDate } from "../../lib/dates.ts";
@@ -87,12 +87,6 @@ const HINT_400 =
   "dates as 2026-12-01T00:00:00+01:00.";
 
 export type Params = Record<string, string | number | undefined>;
-
-export interface Page<T> {
-  value?: T[];
-  "@odata.count"?: number;
-  "@odata.nextLink"?: string;
-}
 
 export interface ListResult<T> {
   rows: T[];
@@ -215,13 +209,17 @@ const TK_SPEC: ODataSpec<ToolInputError> = {
   badRequest: (_body, message) => inputError(`Tweede Kamer OData rejected the query: ${message}`, HINT_400),
 };
 
-/** One request (entity by key, $count, $apply). With ttl > 0 served from / stored in the tk cache. */
-export const one = Effect.fn("tk.one")(function* <T>(path: string, p: Params = {}, ttl = 0): TkFn<T> {
+/** What `fetch` gets from `url`, with ttl > 0 served from / stored in the tk cache. */
+function kept<T>(url: string, ttl: number, fetch: Effect.Effect<T, TkError, Upstream>): Tk<T> {
+  if (ttl <= 0) return fetch;
+  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE_ID, key: url, ttlSeconds: ttl }, fetch));
+}
+
+/** One request that is no list (entity by key, a path ending in `/$count`). With ttl > 0 served from / stored in the tk cache. */
+export function one<T>(path: string, p: Params = {}, ttl = 0): Tk<T> {
   const url = buildUrl(path, p);
-  if (ttl <= 0) return yield* getJson<T, ToolInputError>(url, TK_SPEC);
-  const cache = yield* Cache;
-  return yield* cache.cached({ source: SOURCE_ID, key: url, ttlSeconds: ttl }, getJson<T, ToolInputError>(url, TK_SPEC));
-});
+  return kept(url, ttl, getJson<T, ToolInputError>(url, TK_SPEC));
+}
 
 /**
  * $top for a list capped at `max`: one row more than `max`, so a cut shows as an extra row (with $top the server sends
@@ -326,7 +324,8 @@ function dayOf(v: string | null | undefined): string | undefined {
 
 /** Server-side count ($count=true&$top=0). ttl > 0 caches it. */
 export function count(set: string, filter?: string, ttl = 0): Tk<number> {
-  return Effect.map(one<Page<unknown>>(set, { $filter: filter, $count: "true", $top: 0 }, ttl), (page) => page["@odata.count"] ?? 0);
+  const url = buildUrl(set, { $filter: filter, $count: "true", $top: 0 });
+  return Effect.map(kept(url, ttl, getPage<unknown, ToolInputError>(url, TK_SPEC)), (page) => page["@odata.count"] ?? 0);
 }
 
 /** $apply results are paged at 250 rows like collections; more than this many pages is not a tool's job. */

@@ -10,7 +10,7 @@ import { Effect } from "effect";
 import { qs } from "../../lib/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import { findTable } from "./catalog.ts";
-import { cbsJson, V4, type CbsError } from "./http.ts";
+import { cbsRows, V4, type CbsError } from "./http.ts";
 import { cachedMeta, type MetaError, type MetaServices } from "./meta.ts";
 import { T_BEV } from "./tables.ts";
 
@@ -107,7 +107,7 @@ interface Herindelingen {
 const allHerindelingen = Effect.fn("cbs.allHerindelingen")(function* (): Effect.fn.Return<Herindelingen, MetaError, MetaServices> {
   const table = yield* findTable(T_BEV);
   const url = `${V4}/CBS/${T_BEV}/RegioSCodes${qs({ $filter: "startswith(Identifier,'GM')", $select: "Identifier,Description" })}`;
-  const load = Effect.map(cbsJson<{ value?: { Identifier?: string; Description?: string | null }[] }>(url), (r): Herindelingen => ({ stamp: table.stamp, byCode: byCodeOf(r.value ?? []) }));
+  const load = Effect.map(cbsRows<{ Identifier?: string; Description?: string | null }>(url), (rows): Herindelingen => ({ stamp: table.stamp, byCode: byCodeOf(rows) }));
   return yield* cachedMeta<Herindelingen, CbsError, Upstream>(`herindelingen4:${T_BEV}`, (v) => v.stamp === table.stamp, load);
 });
 

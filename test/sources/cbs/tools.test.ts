@@ -414,6 +414,10 @@ describe("cbs_raw", () => {
       expect(r.totaal).toBe(108_210);
       expect(r.let).toBe("first 3 of 108210 rows: page with $skip=3 in params and a fixed $orderby (Id on Observations), or narrow with $filter/$select (or use cbs_query)");
     });
+    test("an error beside the rows is an error, not a short list", async () => {
+      route = () => json({ value: rows(2), error: { message: "time limit" } });
+      await expect(call("cbs_raw", { path: OBS, limit: 3 })).rejects.toThrow("error in the answer from datasets.cbs.nl: time limit");
+    });
     test("an uncut result keeps today's shape: no totaal from our count, one request", async () => {
       route = () => json({ value: rows(2), "@odata.count": 2 });
       const r = await call<Raw>("cbs_raw", { path: OBS, params: { $filter: "x eq 1" }, limit: 3 });
@@ -1136,10 +1140,14 @@ describe("degraded metadata is never stored", () => {
     await codes();
     expect(abolishedCalls()).toBe(2);
   });
-  test("a body that is not JSON on an optional part is partial, not stored", async () => {
+  test.each([
+    ["that is not JSON", "<html>maintenance</html>"],
+    ["with an error", JSON.stringify({ error: { message: "time limit" } })],
+    ["without its rows", "{}"],
+  ])("a body %s on an optional part is partial, not stored", async (_name, body) => {
     const healthy = fakeRoute();
-    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response("<html>maintenance</html>", { status: 200, headers: { "content-type": "text/html" } }) : healthy(u, c));
-    await info();
+    route = (u, c) => (u.href.includes("/MeasureGroups") ? new Response(body, { status: 200 }) : healthy(u, c));
+    expect((await info()).measures.every((m) => m.groep === null)).toBe(true);
     route = healthy;
     await info();
     expect(groupCalls("MeasureGroups")).toBe(2);

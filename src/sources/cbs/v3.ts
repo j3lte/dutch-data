@@ -5,7 +5,7 @@
  */
 import { Data, Effect } from "effect";
 import { type SourceUnavailable, UpstreamError } from "../../core/errors.ts";
-import { followNextLinks, getJson, type ODataSpec, type PageLike } from "../../core/http/odata.ts";
+import { followNextLinks, getPage, type ODataSpec } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { RawRow } from "../../lib/odata.ts";
 import { capAsUpstream, isRowCap, V3_CAP } from "../../lib/odata-cap.ts";
@@ -36,10 +36,10 @@ export const v3Fetch = Effect.fn("cbs.v3Fetch")(function* <T = RawRow>(url: stri
   // the fallback below depends on the cap being recognised, whatever options the caller passes
   const o: ODataSpec<CapError> = { ...spec, refuse: capRefusal };
   const feedUrl = url.replace("/ODataApi/", "/ODataFeed/");
-  const viaFeed = getJson<PageLike<T>, CapError>(feedUrl, o);
-  const first = feed ? viaFeed : getJson<PageLike<T>, CapError>(url, o).pipe(Effect.catchTag("CapError", () => viaFeed));
+  const viaFeed = getPage<T, CapError>(feedUrl, o);
+  const first = feed ? viaFeed : getPage<T, CapError>(url, o).pipe(Effect.catchTag("CapError", () => viaFeed));
   const page = yield* first.pipe(Effect.catchTag("CapError", (e) => Effect.fail(capToUpstream(spec.source, e, feedUrl))));
-  const rest = yield* followNextLinks<T>(page["odata.nextLink"], { ...spec, max: max ?? Number.POSITIVE_INFINITY, seed: page.value ?? [] });
+  const rest = yield* followNextLinks<T>(page["odata.nextLink"], { ...spec, max: max ?? Number.POSITIVE_INFINITY, seed: page.value });
   return rest.rows;
 });
 

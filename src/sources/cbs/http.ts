@@ -7,7 +7,7 @@
  */
 import { Effect } from "effect";
 import type { SourceUnavailable, UpstreamError } from "../../core/errors.ts";
-import { followNextLinks, getJson, type ODataSpec } from "../../core/http/odata.ts";
+import { followNextLinks, getJson, getPage, type ODataSpec } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
 import type { RawRow } from "../../lib/odata.ts";
 import { capAsUpstream } from "./v3.ts";
@@ -42,6 +42,11 @@ export type CbsError = UpstreamError | SourceUnavailable;
 /** GET JSON from a CBS host with the CBS options. */
 export function cbsJson<T>(url: string): Effect.Effect<T, CbsError, Upstream> {
   return getJson<T, UpstreamError>(url, CBS);
+}
+
+/** The rows of a collection that fits in one page (catalogs, metadata). */
+export function cbsRows<T = RawRow>(url: string): Effect.Effect<T[], CbsError, Upstream> {
+  return Effect.map(getPage<T, UpstreamError>(url, CBS), (page) => page.value);
 }
 
 /**

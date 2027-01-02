@@ -89,6 +89,18 @@ describe("who counts as a predecessor", () => {
 });
 
 describe("herindelingen cache sharing", () => {
+  test.each([{}, { error: { message: "time limit" } }])("an answer without its rows (%j) is not kept as: nobody has a herindeling", async (body) => {
+    const good = regioCodes();
+    let broken = true;
+    const s = testSession({ route: (u, c) => (broken && u.pathname.endsWith("/03759ned/RegioSCodes") ? json(body) : good(u, c)) });
+    try {
+      expect(await s.run(Effect.flip(herindelingenOf("GM0363")))).toMatchObject({ _tag: "UpstreamError", reason: "refused" });
+      broken = false;
+      expect(await s.run(herindelingenOf("GM0363"))).toHaveLength(1);
+    } finally {
+      await s.dispose();
+    }
+  });
   test("herindelingenOf and herindelingenMany for other codes share one request", async () => {
     const s = testSession({ route: regioCodes() });
     try {

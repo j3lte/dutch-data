@@ -10,9 +10,9 @@
 import { Effect } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { inputError, type SourceUnavailable, type ToolInputError, type UpstreamError } from "../../core/errors.ts";
-import { getJson, type ODataSpec } from "../../core/http/odata.ts";
+import { getPage, type ODataSpec } from "../../core/http/odata.ts";
 import type { Upstream } from "../../core/http/upstream.ts";
-import { lit, or, qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
+import { lit, or, qs, type RawRow } from "../../lib/odata.ts";
 import { isRowCap } from "../../lib/odata-cap.ts";
 
 export const SOURCE = "rivm";
@@ -39,7 +39,7 @@ const SPEC: ODataSpec<ToolInputError> = { source: SOURCE, timeoutMs: 60_000, ret
 /** The rows of one URL, cached under it. */
 const cachedRows = Effect.fn("rivm.cachedRows")(function* (url: string, ttlSeconds: number): RivmFn<RawRow[]> {
   const cache = yield* Cache;
-  const fetch = Effect.map(getJson<ODataPage<RawRow>, ToolInputError>(url, SPEC), (p) => p.value);
+  const fetch = Effect.map(getPage<RawRow, ToolInputError>(url, SPEC), (page) => page.value);
   return yield* cache.cached({ source: SOURCE, key: url, ttlSeconds }, fetch);
 });
 

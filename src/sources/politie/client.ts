@@ -10,11 +10,11 @@
 import { Effect, type Scope } from "effect";
 import { Cache } from "../../core/cache/cache.ts";
 import { type SourceUnavailable, type ToolInputError, UpstreamError } from "../../core/errors.ts";
-import { getJson, parse, type ODataSpec } from "../../core/http/odata.ts";
+import { getPage, parse, type ODataSpec } from "../../core/http/odata.ts";
 import { Upstream, type RequestSpec } from "../../core/http/upstream.ts";
 import type { Memo } from "../../core/memo.ts";
 import { atMost } from "../../core/value-limit.ts";
-import { odataMessage, qs, type RawRow } from "../../lib/odata.ts";
+import { odataMessage, qs, type ODataPage, type RawRow } from "../../lib/odata.ts";
 import { capAsUpstream, V3_CAP, v3Fetch } from "../cbs/lib.ts";
 
 export const SOURCE = "politie";
@@ -96,9 +96,13 @@ export function url(base: string, p: Params = {}, odata = true): string {
 
 export type { RawRow } from "../../lib/odata.ts";
 
-/** GET JSON from dataderden (OData errors with the server's message; the row cap is a refusal). */
-export function derdenJson<T>(u: string): Effect.Effect<T, PolitieError, Upstream> {
-  return getJson<T, UpstreamError>(u, DERDEN);
+function derdenPage<T>(u: string): Effect.Effect<ODataPage<T>, PolitieError, Upstream> {
+  return getPage<T, UpstreamError>(u, DERDEN);
+}
+
+/** The rows of a list on dataderden that fits in one page (OData errors with the server's message; the row cap is a refusal). */
+export function derdenRows<T>(u: string): Effect.Effect<T[], PolitieError, Upstream> {
+  return Effect.map(derdenPage<T>(u), (page) => page.value);
 }
 
 export interface RowsOptions {
@@ -151,9 +155,10 @@ export function derivedRows<T, A>(apiUrl: string, key: string, ttl: number, deri
   return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key, ttlSeconds: ttl, ...(staleSeconds === undefined ? {} : { staleSeconds }) }, load));
 }
 
-/** One OData document (TableInfos, catalog), cached. */
-export function derdenCached<T>(u: string, ttl: number): Effect.Effect<T, PolitieError, Upstream | Cache> {
-  return Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `json:${u}`, ttlSeconds: ttl }, derdenJson<T>(u)));
+/** `derdenRows` (TableInfos, catalog), cached: the whole page, as the stored answers of older versions hold it. */
+export function derdenCached<T>(u: string, ttl: number): Effect.Effect<T[], PolitieError, Upstream | Cache> {
+  const page = Effect.flatMap(Cache, (cache) => cache.cached({ source: SOURCE, key: `json:${u}`, ttlSeconds: ttl }, derdenPage<T>(u)));
+  return Effect.map(page, (p) => p.value);
 }
 
 export interface PapiOptions {
