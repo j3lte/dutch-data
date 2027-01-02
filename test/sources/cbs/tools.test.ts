@@ -3,7 +3,7 @@
  * handler output shape, request counts, ToolInputError on bad input, upstream errors → isError. Each test runs in one
  * session (one cache, one fake fetch), so a second call sees what the first stored.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Effect, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { BUDGETS, wireToolsOf } from "../../../scripts/tool-size.ts";
@@ -18,6 +18,7 @@ import { formatResult } from "../../../src/format.ts";
 import { CBS_MAX_BYTES, CBS_TIMEOUT_MS } from "../../../src/sources/cbs/http.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
 import { getMeta } from "../../../src/sources/cbs/meta.ts";
+import * as queryModule from "../../../src/sources/cbs/query.ts";
 import { buildQuery, plan, run } from "../../../src/sources/cbs/query.ts";
 import type { Result } from "../../../src/sources/cbs/types.ts";
 import { GEBIEDEN_REQUESTS_PER_YEAR, GEBIEDEN_V3_REQUESTS } from "../../../src/sources/cbs/aggregate.ts";
@@ -720,6 +721,54 @@ describe("cbs_search_tables deep", () => {
   test("a plain title search has no note", async () => {
     route = fakeCbs(tables);
     expect(Array.isArray(await call("cbs_search_tables", { query: "zonnestroom" }))).toBe(true);
+  });
+});
+
+describe("cells counted before reading", () => {
+  /** The columns the size check counted for the call's own query, and the keys of the rows it answered. */
+  async function columns(name: string, input: Record<string, unknown>): Promise<{ counted: number; answered: number }> {
+    const original = queryModule.planWithin;
+    let counted: number | undefined;
+    const spy = spyOn(queryModule, "planWithin").mockImplementation((q, maxRows, shape = {}) =>
+      Effect.tap(original(q, maxRows, shape), (p) => Effect.sync(() => (counted ??= queryModule.countedColumns(q, p, shape)))),
+    );
+    try {
+      const r = await call<Result>(name, input);
+      expect(r.rijen.length).toBeGreaterThan(0);
+      let answered = 0;
+      for (const row of r.rijen) answered = Math.max(answered, Object.keys(row).length);
+      return { counted: counted ?? 0, answered };
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  const ZEELAND = { table: "03759ned", level: "gemeente", within: "Zeeland", measures: "M000352" };
+  const UTRECHT = { regions: "Utrecht (PV)", level: "gemeente" };
+  const SUMMED = { table: "85999NED", measures: "M1", aggregateTo: "veiligheidsregio" };
+
+  test.each([
+    ["a plain query", "cbs_query", { ...ZEELAND, period: "2025" }],
+    ["a trend", "cbs_query", { ...ZEELAND, period: "2024..2025" }],
+    ["rates with a trend", "cbs_query", { ...ZEELAND, period: "2024..2025", perInhabitant: true }],
+    ["ranked rates", "cbs_query", { ...ZEELAND, period: "2025", perInhabitant: true, top: 2, minInhabitants: 0 }],
+    ["summed regions", "cbs_query", { ...SUMMED, period: "2025,2026" }],
+    ["summed regions of one gemeente", "cbs_query", { ...SUMMED, region: "GM0344", period: "2026" }],
+    ["rates of summed regions", "cbs_query", { ...SUMMED, period: "2025,2026", perInhabitant: true }],
+    ["a comparison", "cbs_query", { ...ZEELAND, period: "2025", compareTo: "2024" }],
+    ["a comparison of rates", "cbs_query", { ...ZEELAND, period: "2025", compareTo: "2024", perInhabitant: true }],
+    ["a comparison of summed regions", "cbs_query", { ...SUMMED, period: "2026", compareTo: "2025" }],
+    ["age bands", "cbs_population", { ...UTRECHT, ageBands: "0-17,65+", period: "2024..2025" }],
+    ["age bands compared", "cbs_population", { ...UTRECHT, ageBands: "65+", period: "2025", compareTo: "2024" }],
+    ["a mean age", "cbs_population", { ...UTRECHT, gemiddeldeLeeftijd: true, period: "2024..2025" }],
+    ["a mean age compared", "cbs_population", { ...UTRECHT, gemiddeldeLeeftijd: true, period: "2025", compareTo: "2024" }],
+    ["population compared", "cbs_population", { ...UTRECHT, period: "2025", compareTo: "2024" }],
+    ["shares by origin", "cbs_origin", { regions: "Rotterdam,Amsterdam" }],
+    ["migration saldos", "cbs_migration", { level: "gemeente", period: "2023..2024", measures: "Immigratie,Emigratie" }],
+    ["migration by country", "cbs_migration_by_country", { level: "gemeente" }],
+  ])("%s: a row has no more columns than were counted", async (_n, name, input) => {
+    const { counted, answered } = await columns(name, input);
+    expect(answered).toBeLessThanOrEqual(counted);
   });
 });
 

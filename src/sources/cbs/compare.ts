@@ -7,12 +7,12 @@ import { Effect } from "effect";
 import { fromPure, inputError } from "../../core/errors.ts";
 import { num } from "../../lib/numbers.ts";
 import { getMeta, loadedCodes, type MetaError, type MetaServices } from "./meta.ts";
-import { column, MAX_ROWS, planWithin, run } from "./query.ts";
+import { column, MAX_ROWS, planWithin, run, type Plan } from "./query.ts";
 import { isGeo, isTime, resolvePeriods } from "./select.ts";
 import { attachInwoners, inwonersByPeriod, rateColumn, withRates, type Aggregator, type RateTarget } from "./rates.ts";
 import { change } from "./trend.ts";
 import type { Cell, CodeList, Column, Dim, Loaded, Measure, Meta, Query, Result, Row } from "./types.ts";
-import { addNote, rankOn, withoutKeys } from "./util.ts";
+import { addNote, memberColumns, rankOn, withoutKeys } from "./util.ts";
 
 export type ChangeKey = "verschil" | "verschil_pct";
 
@@ -218,7 +218,10 @@ export interface CompareOptions extends RankOptions {
  */
 export const runCompare = Effect.fn("cbs.runCompare")(function* (q: Query, cmp: ComparePeriods, o: CompareOptions): Effect.fn.Return<Result, MetaError, MetaServices> {
   const m = yield* fromPure(() => compareMeasure(q.measures, o.sortBy));
-  const fetched = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, { rows: (p) => p.rows, fixed: q.meta.dims.filter(isTime).map((d) => d.id) }));
+  // four columns take the place of the value and the period's two, rates add both periods' inwoners; summed regions
+  // of one gemeente gain their code and name (aantalGemeenten is not part of a pair)
+  const extra = (_: Query, p: Plan): number => (o.rates ? 3 : 1) + (o.aggregate && cmp.geo ? memberColumns(p.counts, cmp.geo) - 1 : 0);
+  const fetched = yield* run(q, yield* planWithin(q, o.maxRows ?? MAX_ROWS, { rows: (p) => p.rows, extra, fixed: q.meta.dims.filter(isTime).map((d) => d.id) }));
   const agg = o.aggregate ? yield* o.aggregate(fetched) : undefined;
   const r = agg?.result ?? fetched;
   // the number of member gemeenten may differ between the years: not part of a series

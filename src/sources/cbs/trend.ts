@@ -6,6 +6,7 @@
 import { withoutKeys } from "./util.ts";
 import { num, round } from "../../lib/numbers.ts";
 import { isTime } from "./select.ts";
+import type { Plan } from "./query.ts";
 import type { Query, Result, Row } from "./types.ts";
 
 /** Periods per year of each orderable CBS period kind; JJ00 is the year itself. */
@@ -33,6 +34,13 @@ export function parsePeriod(code: string): Period | undefined {
   const sub = Number(m[3]);
   if (kind === "JJ" ? sub !== 0 : sub < 1 || sub > per) return undefined;
   return { kind, ordinal: Number(m[1]) * per + (kind === "JJ" ? 0 : sub - 1) };
+}
+
+/** What withTrend and dropPrevious leave on a row: verschil and verschil_pct, for one measure over several periods. */
+export function trendColumns(q: Query, p: Plan): number {
+  const time = q.meta.dims.find(isTime);
+  const m = q.measures.length === 1 ? q.measures[0] : undefined;
+  return m && m.type !== "String" && !q.top && time && (p.counts[time.id] ?? 1) > 1 ? 2 : 0;
 }
 
 /** Which columns hold the period, the series and the value. */

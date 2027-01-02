@@ -17,7 +17,7 @@ import { buildQuery, MAX_ROWS, plan, planWithin, run } from "./query.ts";
 import { geoSel, LEVELS, regionLookup } from "./regions.ts";
 import { addNote } from "./util.ts";
 import { isGeo, isTime } from "./select.ts";
-import { dropPrevious, withTrend } from "./trend.ts";
+import { dropPrevious, trendColumns, withTrend } from "./trend.ts";
 import type { Meta, Loaded } from "./types.ts";
 
 // ---------- shared field descriptions ----------
@@ -261,7 +261,7 @@ const queryResult = Effect.fn("cbs.queryResult")(function* (input: QueryInput, f
   if (cmp) return yield* runCompare(q, cmp, { ...input, aggregate: agg && aggregator(agg), rates: rt && { target: rt, minInhabitants: input.minInhabitants } });
   if (rt) return yield* rateQuery(q, rt, { ...input, aggregate: agg && aggregator(agg) });
   if (agg) return yield* aggregateQuery(q, agg, input);
-  return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows))));
+  return dropPrevious(withTrend(q, yield* run(q, yield* planWithin(q, input.maxRows, { extra: trendColumns }))));
 });
 
 const queryTool = defineTool({

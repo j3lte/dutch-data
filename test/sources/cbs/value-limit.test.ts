@@ -261,11 +261,12 @@ describe.each([
     const e = await refused("cbs_query", { ...input(asked, 100_000), filters: { RegioS: "*", Perioden: "2015..2025" } });
     expect(e.message).toContain("reads about 220000 values");
     expect(options(e.hint)).toEqual([
-      { n: 4, of: 11, name: "Perioden" },
-      { n: 7272, of: 20_000, name: "RegioS" },
+      // one measure over several periods gets a trend: 7 columns, so 57 142 rows
+      { n: 2, of: 11, name: "Perioden" },
+      { n: 5194, of: 20_000, name: "RegioS" },
     ]);
-    await passes("cbs_query", input({ ...asked, Perioden: 4 }, 100_000));
-    await passes("cbs_query", input({ ...asked, RegioS: 7_272 }, 100_000));
+    await passes("cbs_query", input({ ...asked, Perioden: 2 }, 100_000));
+    await passes("cbs_query", input({ ...asked, RegioS: 5_194 }, 100_000));
   });
   test("rows above the highest maxRows at a low maxRows: every number comes with the maxRows it needs", async () => {
     const asked = { RegioS: 20_000, Perioden: 6, measures: 1 };
@@ -309,7 +310,7 @@ describe("a suggestion can be sent as a list of codes", () => {
   test("regions that cannot be listed are named as a level", async () => {
     serve([BIG]);
     const e = await refused("cbs_query", { table: "BIG", filters: { RegioS: "*", Perioden: "2015..2025" }, measures: "M0", maxRows: 100_000 });
-    expect(e.hint).toContain(`at most 7272 of the 20000 RegioS${LEVEL}`);
+    expect(e.hint).toContain(`at most 5194 of the 20000 RegioS${LEVEL}`);
   });
 
   test("a number of regions one argument lists stays a number", async () => {

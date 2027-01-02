@@ -93,16 +93,19 @@ export function valuesRead(q: Query, p: Plan): number {
 }
 
 /** Every row holds each measure, and a code and a name per dimension that varies and is not folded away. */
-function columnsOf(q: Query, p: Plan, together?: string): number {
+export function countedColumns(q: Query, p: Plan, shape: Shape = {}): number {
+  const together = shape.together;
   let varying = 0;
   for (const id in p.counts) if (p.counts[id] !== 1 && id !== together) varying++;
-  return q.measures.length + 2 * varying;
+  return q.measures.length + 2 * varying + (shape.extra?.(q, p) ?? 0);
 }
 
 /** How a tool shapes an answer, for its size checks. */
 export interface Shape {
   /** Rows of the answer; default resultRows. */
   rows?: (p: Plan) => number;
+  /** Columns the tool adds to a row after reading, on top of the measures and two per varying dimension. */
+  extra?: (q: Query, p: Plan) => number;
   /** Dimensions the caller of the tool cannot choose: never named as something to ask less of. */
   fixed?: readonly string[];
   /**
@@ -176,7 +179,7 @@ function askLess(q: Query, p: Planned, shape: Shape, maxRows = MAX_ROWS_CEILING)
   function passes(counts: readonly number[]): boolean {
     const [x, y] = resized(q, p, factors, counts);
     const rows = rowsOf(x, y);
-    return readable(x, y, together) && rows <= MAX_ROWS_CEILING && rows * columnsOf(x, y, together) <= MAX_CELLS;
+    return readable(x, y, together) && rows <= MAX_ROWS_CEILING && rows * countedColumns(x, y, shape) <= MAX_CELLS;
   }
   function raise(counts: readonly number[]): string {
     const rows = rowsOf(...resized(q, p, factors, counts));
@@ -225,7 +228,7 @@ function assertWithin(q: Query, p: Planned, maxRows: number, shape: Shape): void
   assertReadable(q, p, shape, maxRows);
   const rows = shape.rows ? shape.rows(p) : resultRows(q, p);
   if (rows > maxRows) assertMaxRows(rows, maxRows, maxRowsHint(q, p, shape, rows, maxRows));
-  const columns = columnsOf(q, p, shape.together);
+  const columns = countedColumns(q, p, shape);
   if (rows * columns > MAX_CELLS) assertCells(rows, columns, askLess(q, p, shape, maxRows));
 }
 

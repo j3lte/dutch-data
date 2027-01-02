@@ -9,11 +9,11 @@ import { inputError } from "../../core/errors.ts";
 import { num, round } from "../../lib/numbers.ts";
 import type { MetaError, MetaServices } from "./meta.ts";
 import { populationOf, type Population } from "./population.ts";
-import { isExpanded, planWithin, run } from "./query.ts";
+import { isExpanded, planWithin, run, type Plan } from "./query.ts";
 import { isGeo, isTime } from "./select.ts";
-import { dropPrevious, withTrend } from "./trend.ts";
+import { dropPrevious, trendColumns, withTrend } from "./trend.ts";
 import type { Cell, Column, Measure, Query, Result, Row } from "./types.ts";
-import { addNote, codeOf, rankOn } from "./util.ts";
+import { addNote, codeOf, memberColumns, rankOn } from "./util.ts";
 
 export const RATE_HINT =
   "perInhabitant divides counts: eenheid aantal, euro or ha (optionally x 1 000, mln, mld) or none. %, averages (gem.), distances, codes, years, relative and per-something measures are refused: pick a count measure.";
@@ -271,7 +271,9 @@ export interface RateQuery {
  */
 export const rateQuery = Effect.fn("cbs.rateQuery")(function* (q: Query, t: RateTarget & { m: Measure }, o: RateQuery): Effect.fn.Return<Result, MetaError, MetaServices> {
   const ranked = o.top !== undefined || o.sortBy === "per1000";
-  const p = yield* planWithin(q, o.maxRows, { rows: (x) => x.rows });
+  // inwoners and per1000, the trend of an unranked answer, and the columns of summed regions
+  const extra = (x: Query, y: Plan): number => 2 + (ranked ? 0 : trendColumns(x, y)) + (o.aggregate ? memberColumns(y.counts, t.geo) : 0);
+  const p = yield* planWithin(q, o.maxRows, { rows: (x) => x.rows, extra });
   const periods = t.time ? (p.counts[t.time] ?? 1) : 1;
   // the same region would appear once per period in one ranking
   if (ranked && periods > 1) return yield* inputError(`top and sortBy per1000 rank one period; this selection has ${periods}`, "Pick one period, or compareTo for the change between two.");

@@ -303,6 +303,12 @@ const populationRows = Effect.fn("cbs.population")(function* (input: PopulationI
 });
 export const population = withNotes(populationRows);
 
+/** leeftijd and pct (compared: leeftijd and the four of a pair, for the value and the period's two columns). */
+const BAND_COLUMNS = 2;
+/** gemiddeldeLeeftijd and mediaanLeeftijd; compared, the pair's four take the place of value, median and period. */
+const AGE_COLUMNS = 2;
+const AGE_COMPARED_COLUMNS = 1;
+
 /** Single years summed into bands with `pct` of the total, ranked on count or share, or compared between two periods. */
 const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec: { bands: readonly Band[]; open: OpenClass | undefined }, input: PopulationInput, cmp: ComparePeriods | undefined): DemoFn<Result> {
   const { bands, open } = spec;
@@ -310,7 +316,7 @@ const bandPopulation = Effect.fn("cbs.bandPopulation")(function* (q: Query, spec
   if (q.measures.length !== 1) return yield* inputError("age bands sum one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   const m = yield* fromPure(() => firstMeasure(q.measures));
   // the single years collapse into one row per band; `top` cuts after the download, so it does not lift the refusal
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], bands.length), together: "Leeftijd", fixed: cmp ? periodDims(q) : [] });
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], bands.length), extra: () => BAND_COLUMNS, together: "Leeftijd", fixed: cmp ? periodDims(q) : [] });
   const used = new Set<string>();
   const r = yield* run(q, p, { together: "Leeftijd", rows: (x) => bandShares(x, m.key, bands, open, used) });
   const rows = r.rijen;
@@ -382,7 +388,7 @@ const averageAge = Effect.fn("cbs.averageAge")(function* (input: PopulationInput
   const q = yield* buildQuery(T_BEV, f, input.measures ?? "Bevolking op 1 januari");
   if (q.measures.length !== 1) return yield* inputError("gemiddeldeLeeftijd weighs one measure", `measures matched ${q.measures.length}; pick one (e.g. "Bevolking op 1 januari").`);
   // one row per region × period × sex; `top` cuts after the download, so it does not lift the refusal
-  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], 1), together: "Leeftijd", fixed: cmp ? periodDims(q) : [] });
+  const p = yield* planWithin(q, input.maxRows ?? MAX_ROWS, { rows: (pl) => rowsWithout(pl, ["Leeftijd"], 1), extra: () => (cmp ? AGE_COMPARED_COLUMNS : AGE_COLUMNS), together: "Leeftijd", fixed: cmp ? periodDims(q) : [] });
   const m = yield* fromPure(() => firstMeasure(q.measures));
   // a measure with decimals (Gemiddelde bevolking) is rounded per cell: allow half a unit per summed cell
   const tol = m.type === "Double" ? 0.5 * (codes.single.size + 1) : 0;
@@ -780,7 +786,8 @@ const originRows = Effect.fn("cbs.origin")(function* (input: OriginInput): DemoF
   const [g, cl] = yield* Effect.all([geoSel(meta, input), getCodes(meta, "Herkomstland")], { concurrency: "unbounded" });
   const f = originFilters(input, g, cl);
   const q = yield* buildQuery(T_HERKOMST, f, undefined, { top: input.top, asc: !!input.ascending });
-  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
+  // pct
+  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS, { extra: () => 1 }));
   // no total row selected (top on one country): no shares, no pct key
   const dims = q.meta.dims.map((d) => d.id);
   const k = (yield* fromPure(() => firstMeasure(q.measures))).key;
@@ -822,21 +829,33 @@ const migrationRows = Effect.fn("cbs.migration")(function* (input: MigrationInpu
   const f = regionPeriod(yield* geoSel(meta, input), input.period);
   addSex(f, input.sex);
   const q = yield* buildQuery(T_ONTW, f, input.measures ?? MIGRATIE_DEFAULT, { top: input.top, asc: !!input.ascending });
-  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS));
+  const r = yield* run(q, yield* planWithin(q, input.maxRows ?? MAX_ROWS, { extra: (x) => saldos(x.measures).length }));
   addSaldos(r, q.measures);
   return r;
 });
 export const migration = withNotes(migrationRows);
 
+/** Each saldo: its column, the ids of the two measures it subtracts, its title. */
+const SALDOS = [
+  ["saldo_buitenlandse_migratie", "M000167", "M000168", "Immigratie − emigratie (incl. administratieve correcties)"],
+  ["saldo_binnenlandse_verhuizingen", "M003485_1", "M003485_2", "Uit andere gemeente − naar andere gemeente"],
+] as const;
+
+/** The saldos whose two parts are among the measures, with their columns. */
+function saldos(measures: readonly Measure[]): [string, string, string, string][] {
+  const keyOf = new Map(measures.map((m) => [m.id, m.key]));
+  const out: [string, string, string, string][] = [];
+  for (const [name, a, b, titel] of SALDOS) {
+    const plus = keyOf.get(a);
+    const minus = keyOf.get(b);
+    if (plus && minus) out.push([name, plus, minus, titel]);
+  }
+  return out;
+}
+
 /** Derived: net international migration (immigratie − emigratie) and net domestic moves, when both parts are there. */
 function addSaldos(r: Result, measures: readonly Measure[]): void {
-  const keyOf = new Map(measures.map((m) => [m.id, m.key]));
-  const pairs: [string, string | undefined, string | undefined, string][] = [
-    ["saldo_buitenlandse_migratie", keyOf.get("M000167"), keyOf.get("M000168"), "Immigratie − emigratie (incl. administratieve correcties)"],
-    ["saldo_binnenlandse_verhuizingen", keyOf.get("M003485_1"), keyOf.get("M003485_2"), "Uit andere gemeente − naar andere gemeente"],
-  ];
-  for (const [name, plus, minus, titel] of pairs) {
-    if (!plus || !minus) continue;
+  for (const [name, plus, minus, titel] of saldos(measures)) {
     for (const x of r.rijen) {
       const a = num(x[plus]);
       const b = num(x[minus]);
