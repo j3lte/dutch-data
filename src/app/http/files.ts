@@ -112,6 +112,8 @@ export interface HeldFiles {
   read(file: HeldFile): Stream.Stream<Uint8Array, unknown>;
   /** Run `task` after `ms`, unless the app stops first; gives what ends the timer. */
   later(ms: number, task: () => void): Effect.Effect<() => void>;
+  /** The clients that hold a place now, to make a file or to wait for their turn. */
+  clientsWithPlaces(): number;
 }
 
 interface State {
@@ -406,6 +408,7 @@ export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOpti
     hold: (file) => hold(file as OpenFile),
     letGo: (file) => letGo(state, file as OpenFile),
     read: (file) => read(file as OpenFile),
+    clientsWithPlaces: () => state.places.size,
     // a fiber of `run` can be interrupted: the end of the scope does not wait for the sleep
     later: (ms, task) =>
       Effect.sync(() => {

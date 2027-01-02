@@ -105,6 +105,14 @@ describe("the answer", () => {
     expect(a.files[0]).toContain("Vast: Perioden;Naam 2016JJ00 (2016JJ00)\r\n");
   });
 
+  test("with measures, only those columns, with their own values", async () => {
+    const two = table("TWO", 2, 1, { measures: [{ id: "M0", title: "Een" }, { id: "M1", title: "Twee" }], value: (o) => (o.Measure === "M1" ? 2 : 1) });
+    const a = await query({ table: "TWO", filters: { RegioS: "*" }, measures: "M1", asFile: true }, [two]);
+    expect(Object.keys(answer(a).kolommen)).toEqual(["twee"]);
+    const lines = (a.files[0] ?? "").split("\r\n");
+    expect(lines.slice(0, 3)).toEqual([`${BOM}Regio's (code);Regio's;Twee (aantal)`, "GM0001;Naam GM0001;2", "GM0002;Naam GM0002;2"]);
+  });
+
   test("maxRows does not count for a file", async () => {
     expect(answer(await query({ ...ALL, maxRows: 1 })).rijenTotaal).toBe(12);
   });
@@ -155,8 +163,12 @@ describe("refusals before any request", () => {
 });
 
 describe("refusals before any data request", () => {
-  test("a table of another body than CBS", async () => {
-    const a = await query({ ...ALL, table: "OTHER" }, [table("OTHER", 2, 2, { backend: "derden" })]);
+  test.each([
+    ["of another body, on the host of other bodies", { backend: "derden" }],
+    ["that the catalog gives CBS, on the host of other bodies", { backend: "derden", catalog: "CBS" }],
+    ["of another body, on the host of CBS", { backend: "v3", catalog: "Politie" }],
+  ] as const)("a table %s", async (_name, more) => {
+    const a = await query({ ...ALL, table: "OTHER" }, [table("OTHER", 2, 2, more)]);
     expect(refused(a)).toContain("asFile is only for tables of CBS itself");
   });
 

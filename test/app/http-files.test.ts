@@ -765,6 +765,30 @@ describe("two clients", () => {
       { limits: { maxFiles: 3 } },
     ));
 
+  test("the share in files counts too: many small files against one large one", () =>
+    run(
+      ({ server }) =>
+        Effect.gen(function* () {
+          const large = yield* sizedFor(server, "b", 150);
+          const a = [yield* sizedFor(server, "a", 10), yield* sizedFor(server, "a", 10), yield* sizedFor(server, "a", 10)];
+          yield* sizedFor(server, "c", 10);
+          expect(yield* held(server, [large, ...a])).toEqual([200, 404, 200, 200]);
+        }),
+      { limits: { maxFiles: 4, maxBytes: 150, totalBytes: 1_000 } },
+    ));
+
+  test("a client without places is not kept", () =>
+    run(({ files, server }) =>
+      Effect.gen(function* () {
+        const { call, release } = calls(server);
+        const fibers = [yield* call("a"), yield* call("a"), yield* call("b")];
+        expect(files.clientsWithPlaces()).toBe(2);
+        release();
+        for (const fiber of fibers) yield* Fiber.join(fiber);
+        expect(files.clientsWithPlaces()).toBe(0);
+      }),
+    ));
+
   test("the share in bytes counts too", () =>
     run(
       ({ server }) =>

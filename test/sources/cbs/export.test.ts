@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Effect, Fiber } from "effect";
 import { ToolInputError, UpstreamError } from "../../../src/core/errors.ts";
 import type { ToolServices } from "../../../src/core/tool.ts";
+import { inTurn, NO_WAIT } from "../../../src/core/value-limit.ts";
 import { FILE_VALUES, PAGE, writeTable, type Tally } from "../../../src/sources/cbs/export.ts";
 import { buildQuery, plan, planWithin, run, type Planned } from "../../../src/sources/cbs/query.ts";
 import type { Query, Row } from "../../../src/sources/cbs/types.ts";
@@ -295,6 +296,12 @@ describe("limits", () => {
     expect((await go(write(q, p))).tally.rows).toBe(10_000);
   }, LONG);
 
+  test("one value more than a file holds", async () => {
+    serve(table("T", "v4", FILE_VALUES + 1, 1, 1, () => 1));
+    const [q, p] = await query("T");
+    expect(((await failure(write(q, p))) as ToolInputError).message).toBe(`this file would hold more than ${FILE_VALUES} values, the most a file holds`);
+  }, LONG);
+
   test("more values read than one answer may, though no row is written", async () => {
     serve(table("T", "v4", 20_001, 1, 10, () => null));
     const [q, p] = await query("T");
@@ -313,6 +320,29 @@ describe("limits", () => {
 });
 
 // ---------- the waiting place of large reads ----------
+
+test("a large export waits while both places are taken, a small one does not", async () => {
+  serve(table("T", "v4", 25_000, 2, 1, () => 1));
+  const [large, largePlan] = await query("T", { RegioS: "*", Perioden: "2015" });
+  const [small, smallPlan] = await query("T", { RegioS: "GM0001", Perioden: "*" });
+  let release = () => {};
+  const taken = new Promise<void>((resolve) => (release = resolve));
+  let holding = 0;
+  const hold = inTurn(NO_WAIT + 1, Effect.suspend(() => (holding++, Effect.promise(() => taken))), "cbs");
+  await go(
+    Effect.gen(function* () {
+      const others = yield* Effect.forkChild(Effect.all([hold, hold], { concurrency: 2 }));
+      yield* until(() => holding === 2, "both places are taken");
+      expect((yield* write(small, smallPlan)).rows).toHaveLength(2);
+      const read = dataCalls().length;
+      const waiting = yield* Effect.forkChild(write(large, largePlan));
+      yield* holds(() => dataCalls().length === read, "the large export waits for a place");
+      release();
+      expect((yield* Fiber.join(waiting)).rows).toHaveLength(25_000);
+      yield* Fiber.join(others);
+    }),
+  );
+}, LONG);
 
 test("an interrupted export gives back its place", async () => {
   const t = table("T", "v4", 25_000, 1, 1, () => 1);
