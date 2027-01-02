@@ -53,6 +53,25 @@ export const cases: LiveCase[] = [
     },
   },
   {
+    name: "daily: 367 days are refused with a link to KNMI's own CSV, which answers them as a file",
+    async run() {
+      const error: unknown = await obj("knmi_daily", { stations: ["260"], van: "2024-01-01", tot: "2025-01-01" }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      const url = (error as { hint?: string } | null)?.hint?.split("\n").at(-1) ?? "";
+      assert(url.startsWith("https://"), `no link: ${String((error as { hint?: string } | null)?.hint)}`);
+      const res = await fetch(url);
+      assert(res.status === 200, `status ${res.status}`);
+      const disposition = res.headers.get("content-disposition") ?? "";
+      assert(disposition.includes("attachment"), `content-disposition: ${disposition}`);
+      const lines = (await res.text()).split("\n").filter((l) => l.trim() !== "");
+      assert(lines.some((l) => l.startsWith("#")), "no # lines");
+      const data = lines.filter((l) => !l.startsWith("#"));
+      assert(data.length === 367, `data rows: ${data.length}`);
+    },
+  },
+  {
     name: "summary: De Bilt per year 2020-2024 has 5 rows",
     async run() {
       const r = await obj("knmi_summary", { stations: ["260"], van: "2020", tot: "2024", per: "jaar" });

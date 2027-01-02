@@ -45,6 +45,8 @@ https://www.daggegevens.knmi.nl/klimatologie/daggegevens?stns=260&vars=TG:TN:TX:
 - The series are not homogenised (stations moved, methods changed). Do not read a trend from them.
 - One call covers at most 366 days of daily weather values or 31 days of hourly values. It returns at most 1,000 daily
   rows, 1,500 hourly rows or 1,000 daily rain gauge rows. A row is one station on one day or hour.
+- Daily or hourly data over those limits can often be fetched as a file: for named stations the error then ends with a
+  link to KNMI's own CSV, with raw values.
 
 <!-- reference:start -->
 

@@ -1,6 +1,7 @@
 /**
  * The pipeline of knmi_daily and knmi_hourly: validate, resolve period and variables, pick the stations, fetch once,
- * shape the rows. The two tools differ only in their `Spec` (request, time key, row cap).
+ * shape the rows. The two tools differ only in their `Spec` (request, time key, row cap). A refusal of a period that is
+ * too long ends with a link to KNMI's own CSV of it (own-csv.ts).
  */
 import { Effect } from "effect";
 import type { Cache } from "../../core/cache/cache.ts";
@@ -10,7 +11,8 @@ import { boundRows } from "../../lib/output.ts";
 import { approximate } from "../shared/pdok.ts";
 import { knmiToday } from "./client.ts";
 import type { CsvRow } from "./csv.ts";
-import { clampPeriod, latestDay, resolvePeriod, type Clamped, type Period, type PeriodKind } from "./period.ts";
+import { fileHint } from "./own-csv.ts";
+import { capDays, clampPeriod, latestDay, resolvePeriod, type Clamped, type Period, type PeriodKind } from "./period.ts";
 import { checkChoice, chooseStations, stationCount, variablesGiven, type Chosen, type Fetcher, type PlaceCall, type StationArgs } from "./select.ts";
 import { buildNotes, shapeRows, type Shaped } from "./shape.ts";
 import { dueOf, hasCertain, silentError, silentNotes, spanOf } from "./silent.ts";
@@ -23,7 +25,7 @@ const MAX_ROW_BYTES = 120_000;
 const ROW_FIXED_BYTES: Readonly<Record<"daily" | "hourly", number>> = { daily: 40, hourly: 66 };
 const VALUE_BYTES = 12;
 
-/** Throws ToolInputError when `rows` rows of these codes would exceed the byte cap: the check runs before any request. */
+/** Throws ToolInputError when `rows` rows of these codes would exceed the byte cap: the check runs before any data request. */
 export function checkBytes(kind: "daily" | "hourly", rows: number, codes: readonly string[], hint: string): void {
   const est = rows * (ROW_FIXED_BYTES[kind] + codes.length * VALUE_BYTES);
   if (est > MAX_ROW_BYTES) throw inputError(`about ${Math.round(est / 1000)} kB of rows is more than a call returns (max ${Math.round(MAX_ROW_BYTES / 1000)} kB: rows × variables)`, hint);
@@ -84,12 +86,24 @@ function output(spec: Spec, a: Assembled, codes: readonly string[], period: Peri
   };
 }
 
+/** The refusal of `e`, with what KNMI's own file can still give added behind its hint. */
+const refuse = Effect.fn("knmi.refuse")(function* (spec: Spec, input: QueryInput, codes: readonly string[], period: Period, today: string, e: ToolInputError): Effect.fn.Return<never, ToolInputError, Upstream | Cache> {
+  const more = yield* fileHint(spec, input, codes, period, today);
+  return yield* Effect.fail(more === undefined ? e : inputError(e.message, `${e.hint} ${more}`));
+});
+
+/** Throws when the period, its rows or their bytes are more than a call returns. */
+function checkLimits(spec: Spec, input: QueryInput, codes: readonly string[], period: Period): void {
+  capDays(spec.kind, period);
+  spec.cap(stationCount(input), period, codes);
+}
+
 export const runQuery = Effect.fn("knmi.query")(function* (spec: Spec, input: QueryInput): Effect.fn.Return<Record<string, unknown>, Fail, Upstream | Cache> {
   yield* fromPure(() => checkChoice(input));
   const today = yield* knmiToday();
   const codes = yield* fromPure(() => expandVars(spec.kind, input.variabelen));
   const period = yield* fromPure(() => resolvePeriod(spec.kind, input.van, input.tot, today));
-  yield* fromPure(() => spec.cap(stationCount(input), period, codes));
+  yield* fromPure(() => checkLimits(spec, input, codes, period)).pipe(Effect.catchTag("ToolInputError", (e) => refuse(spec, input, codes, period, today, e)));
   const clamp = clampPeriod(period, latestDay(today));
   const all = yield* fetchStations();
   const fetcher = clamp.period ? fetcherOf(spec, codes, clamp.period, today) : null;

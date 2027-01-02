@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import { daysInclusive } from "../../../src/lib/dates.ts";
-import { clampPeriod, compact, decadeChunks, expand, inProfileWindow, latestDay, resolvePeriod } from "../../../src/sources/knmi/period.ts";
+import { capDays, clampPeriod, compact, decadeChunks, expand, inProfileWindow, latestDay, resolvePeriod } from "../../../src/sources/knmi/period.ts";
 
 const TODAY = "2026-12-21";
 
@@ -19,17 +19,8 @@ describe("resolvePeriod", () => {
     expect(resolvePeriod(kind, van, tot, TODAY)).toEqual({ van: a, tot: b });
   });
 
-  test.each([
-    ["daily 366 days ok", "daily", "2024", undefined, true],
-    ["daily 367 days", "daily", "2024-01-01", "2025-01-01", false],
-    ["daily 2 years", "daily", "2023", "2024", false],
-    ["hourly 31 days ok", "hourly", "2025-12", undefined, true],
-    ["hourly 32 days", "hourly", "2025-12-01", "2026-01-01", false],
-    ["summary has no cap", "summary", "1901", "2026", true],
-  ] as const)("cap: %s", (_n, kind, van, tot, ok) => {
-    const run = () => resolvePeriod(kind, van, tot, TODAY);
-    if (ok) expect(run).not.toThrow();
-    else expect(run).toThrow(ToolInputError);
+  test("a long period is accepted: the cap is capDays", () => {
+    expect(resolvePeriod("daily", "2020", "2022", TODAY)).toEqual({ van: "2020-01-01", tot: "2022-12-31" });
   });
 
   test.each([
@@ -40,13 +31,25 @@ describe("resolvePeriod", () => {
   ] as const)("error: %s", (_n, kind, van, tot) => {
     expect(() => resolvePeriod(kind, van, tot, TODAY)).toThrow(ToolInputError);
   });
+});
+
+describe("capDays", () => {
+  const span = (van: string, tot?: string) => resolvePeriod("daily", van, tot, TODAY);
+
+  test.each([
+    ["daily 366 days ok", "daily", "2024", undefined, true],
+    ["daily 367 days", "daily", "2024-01-01", "2025-01-01", false],
+    ["daily 2 years", "daily", "2023", "2024", false],
+    ["hourly 31 days ok", "hourly", "2025-12", undefined, true],
+    ["hourly 32 days", "hourly", "2025-12-01", "2026-01-01", false],
+  ] as const)("%s", (_n, kind, van, tot, ok) => {
+    const run = () => capDays(kind, span(van, tot));
+    if (ok) expect(run).not.toThrow();
+    else expect(run).toThrow(ToolInputError);
+  });
 
   test("the cap error says what to do", () => {
-    try {
-      resolvePeriod("daily", "2020", "2022", TODAY);
-    } catch (e) {
-      expect((e as ToolInputError).hint).toContain("knmi_summary");
-    }
+    expect(() => capDays("daily", span("2020", "2022"))).toThrow(expect.objectContaining({ hint: expect.stringContaining("knmi_summary") }));
   });
 });
 
