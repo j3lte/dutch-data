@@ -772,7 +772,7 @@ function tooManyRead(): ToolInputError {
  * inside its stored fetch (a part is never stored as the whole), and all requests together by `total` values. Make it
  * inside the effect that uses it: it adds up what its requests brought.
  */
-function requests(q: Query, p: Plan, total: number) {
+export function requests(q: Query, p: Plan, total: number) {
   const v3 = q.meta.backend === "v3";
   // a v3 row holds every measure
   const perRow = v3 ? q.measures.length : 1;

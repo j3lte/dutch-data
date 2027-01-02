@@ -7,7 +7,7 @@ import { currentDeadline, MARGIN_MS } from "./deadline.ts";
 import { inputError, UpstreamError, type ToolInputError } from "./errors.ts";
 import { Memo } from "./memo.ts";
 
-/** One answer reads at most this many values; ordinary questions stay well below it. */
+/** One answer reads at most this many values. Ordinary questions still fit: the largest reads 180 360. */
 export const MAX_VALUES = 200_000;
 /** One answer holds at most this many cells: every row also repeats a code and a name per dimension that varies. */
 export const MAX_CELLS = 2 * MAX_VALUES;

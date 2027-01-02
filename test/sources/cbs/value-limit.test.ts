@@ -5,12 +5,14 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Effect, Fiber, Schema } from "effect";
+import { TestClock } from "effect/testing";
+import { withDeadline } from "../../../src/core/deadline.ts";
 import { ToolInputError } from "../../../src/core/errors.ts";
 import type { ToolDef, ToolServices } from "../../../src/core/tool.ts";
 import { MAX_VALUES, PLACES } from "../../../src/core/value-limit.ts";
 import { source } from "../../../src/sources/cbs/index.ts";
 import { valuesRead as libValuesRead } from "../../../src/sources/cbs/lib.ts";
-import { buildQuery, run, valuesRead, type Plan } from "../../../src/sources/cbs/query.ts";
+import { buildQuery, requests, run, valuesRead, type Plan } from "../../../src/sources/cbs/query.ts";
 import type { Query } from "../../../src/sources/cbs/types.ts";
 import { type FakeCode, type FakeDim, type FakeMeasure, type FakeTable, fakeCbs } from "../../fixtures/cbs/fake.ts";
 import { ALL_TABLES, BEVOLKING, KWB_2025, KWB_2026, ONTWIKKELING } from "../../fixtures/cbs/tables.ts";
@@ -286,6 +288,18 @@ describe("demographic shortcuts", () => {
     const e = await refused("cbs_population", input);
     expect(e.message).toMatch(OVER);
     expect(e.message).toContain("Leeftijd");
+  });
+  test.each([
+    ["mean age", { gemiddeldeLeeftijd: true }, 2_000],
+    ["age bands", { ageBands: "0-17,65+" }, 5_000],
+  ])("%s: the call a refusal suggests is accepted", async (_name, extra, n) => {
+    serve([withGemeenten(BEVOLKING, n)]);
+    const e = await refused("cbs_population", { level: "gemeente", period: "2025", ...extra });
+    // the ages cannot be chosen here, so only the regions can be fewer
+    const [option, ...others] = options(e.hint);
+    expect([option?.name, option?.of, others]).toEqual(["RegioS", n, []]);
+    const regions = gemeenten(option?.n ?? 0).map((c) => c.id).join(",");
+    await passes("cbs_population", { regions, period: "2025", maxRows: 100_000, ...extra });
   });
   test("cbs_age_pyramid counts ages x sexes", async () => {
     serve([withGemeenten(BEVOLKING, 1_000)]);
@@ -587,6 +601,45 @@ describe("more rows than estimated", () => {
     const [a, b] = (await session.run(drive(Effect.all([one, one], { concurrency: 2 })))) as ToolInputError[];
     expect([a?.message, b?.message]).toEqual([MORE, MORE]);
     expect(dataCalls().length).toBe(1);
+  });
+  /** One read of `n` requests of three rows each, with room for `total` values. */
+  function reads(n: number, total: number) {
+    return Effect.gen(function* () {
+      const q = yield* buildQuery("SMALL", { RegioS: "*" });
+      const urls = Array.from({ length: n }, (_, i) => `https://odata4.cbs.nl/CBS/SMALL/Observations?part=${i}`);
+      const p: Plan = { urls, rows: 3 * n, estimate: 3 * n, counts: {} };
+      const read = requests(q, p, total);
+      return yield* Effect.forEach(urls, read);
+    });
+  }
+
+  test.each([
+    [6, true],
+    [5, false],
+  ])("the requests of one read are added up: %i values for six rows (passes: %p)", async (total, ok) => {
+    serveRows(small, 3);
+    const got = await session.run(drive(Effect.result(reads(2, total))));
+    expect(got._tag).toBe(ok ? "Success" : "Failure");
+  });
+  test("a shared fetch that one caller's deadline cuts runs again, and its rows count once", async () => {
+    serveRows(small, 3);
+    const held = latch(current, isData);
+    current = held.route;
+    const got = await session.run(
+      Effect.gen(function* () {
+        // room for exactly the three rows: counted twice, they would be refused
+        const a = yield* Effect.forkChild(Effect.result(withDeadline("a", 6)(reads(1, 3))));
+        yield* until(() => held.started() === 1, "the first request");
+        const b = yield* Effect.forkChild(withDeadline("b", 60)(reads(1, 3)));
+        yield* holds(() => held.started() === 1, "one shared request");
+        yield* TestClock.adjust("10 seconds");
+        yield* until(() => held.started() === 2, "the fetch running again");
+        held.open();
+        return [yield* Fiber.join(a), yield* Fiber.join(b)] as const;
+      }),
+    );
+    expect(got[0]._tag).toBe("Failure");
+    expect(got[1].map((rows) => rows.length)).toEqual([3]);
   });
   test("the rows are added up anew each time the same read runs", async () => {
     serve([WIDE], (u, c) => route(u, c));
