@@ -39,6 +39,9 @@ interface Options {
   noTimers?: boolean;
 }
 
+/** Who asks: what `serve` takes from the request. */
+const Client = Context.Reference<string>("test/Client", { defaultValue: () => "one" });
+
 /** A source whose one document is "doc"; a file never asks it. */
 const UPSTREAM = {
   open: () => Effect.succeed({ contentType: "application/json", length: undefined, body: Stream.make(new TextEncoder().encode("doc")) }),
@@ -54,7 +57,7 @@ async function run<A>(body: (world: World) => Effect.Effect<A, unknown, Scope.Sc
   const program = Effect.gen(function* () {
     const files = yield* heldFiles({ dir: folder.dir, limits: o.limits ?? {}, fs: folder.fs });
     const used: HeldFiles = o.noTimers ? { ...files, later: () => Effect.succeed(() => {}) } : files;
-    return yield* body({ folder, files, server: downloadServer(BASE, UPSTREAM, used), lines });
+    return yield* body({ folder, files, server: downloadServer(BASE, UPSTREAM, used, Effect.service(Client)), lines });
   });
   try {
     const result = await Effect.runPromise(Effect.scoped(program).pipe(Effect.provide(Layer.mergeAll(TestClock.layer(), Logger.layer([log])))));
@@ -119,6 +122,9 @@ const download = (server: DownloadServer, path: string, client = "client") =>
 
 const status = (server: DownloadServer, path: string) => Effect.scoped(Effect.map(serve(server, path, "HEAD"), (r) => r.status));
 
+/** The status of each link, without using it. */
+const held = (server: DownloadServer, paths: string[]) => Effect.forEach(paths, (path) => status(server, path));
+
 /** What the tool call would answer. */
 function refusal<A>(effect: Effect.Effect<A, unknown>) {
   return Effect.map(Effect.exit(effect), (exit) => {
@@ -133,7 +139,7 @@ const warnings = (lines: string[]) => lines.filter((l) => l.startsWith("Warn"));
 
 describe("the limits", () => {
   test("are those of the plan", () => {
-    expect(FILES).toEqual({ maxBytes: 12 * MB, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, keepFree: 256 * MB, totalInMemory: 32 * MB });
+    expect(FILES).toEqual({ maxBytes: 12 * MB, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, perClient: 2, keepFree: 256 * MB, totalInMemory: 32 * MB });
   });
 });
 
@@ -386,7 +392,6 @@ describe("room", () => {
       { limits: { maxBytes: MB } },
     ));
 
-  const held = (server: DownloadServer, paths: string[]) => Effect.forEach(paths, (path) => status(server, path));
 
   test.each([
     ["totalBytes", { maxBytes: 100, totalBytes: 300 }],
@@ -643,7 +648,8 @@ describe("the disk", () => {
 
 describe("one at a time", () => {
   test("three wait and the fourth is refused; an interrupted waiter or maker gives back its place", () =>
-    run(({ folder, server }) =>
+    run(
+      ({ folder, server }) =>
       Effect.gen(function* () {
         const gates = Array.from({ length: 8 }, () => ({ asked: gate(), release: gate() }));
         const call = (i: number) =>
@@ -675,6 +681,8 @@ describe("one at a time", () => {
         expect(folder.log.opens).toBe(4);
         for (let i = 0; i < 4; i++) yield* offer(server, writing("x"));
       }),
+      // one client for all of them here; its own share of the places is tested below
+      { limits: { perClient: 4 } },
     ));
 });
 
@@ -730,6 +738,102 @@ describe("a timer", () => {
         yield* TestClock.adjust(DOWNLOAD.ttlMs);
         yield* turns(5);
         expect(ran.count).toBe(0);
+      }),
+    ));
+});
+
+describe("two clients", () => {
+  /** What `client` asks for. */
+  const as =
+    (client: string) =>
+    <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      Effect.provideService(effect, Client, client);
+
+  const sizedFor = (server: DownloadServer, client: string, bytes: number) => sized(server, bytes).pipe(as(client));
+
+  test("the client with the most files loses its oldest, never the one file of another", () =>
+    run(
+      ({ server }) =>
+        Effect.gen(function* () {
+          const b = yield* sizedFor(server, "b", 10);
+          const a = [yield* sizedFor(server, "a", 10), yield* sizedFor(server, "a", 10)];
+          a.push(yield* sizedFor(server, "a", 10), yield* sizedFor(server, "a", 10));
+          expect(yield* held(server, [b, ...a])).toEqual([200, 404, 404, 200, 200]);
+        }),
+      { limits: { maxFiles: 3 } },
+    ));
+
+  test("the share in bytes counts too", () =>
+    run(
+      ({ server }) =>
+        Effect.gen(function* () {
+          const small = [yield* sizedFor(server, "a", 10), yield* sizedFor(server, "a", 10)];
+          const large = yield* sizedFor(server, "b", 150);
+          yield* sizedFor(server, "c", 100);
+          // "b" holds more bytes than "a" has files to show for
+          expect(yield* held(server, [...small, large])).toEqual([200, 200, 404]);
+        }),
+      { limits: { maxBytes: 150, totalBytes: 300 } },
+    ));
+
+  test("a file that is being sent counts for its client, but only the others go", () =>
+    run(
+      ({ server }) =>
+        Effect.gen(function* () {
+          const other = yield* sizedFor(server, "b", 100);
+          const sent = yield* sizedFor(server, "a", 90);
+          const idle = yield* sizedFor(server, "a", 20);
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* serve(server, sent);
+              yield* sizedFor(server, "c", 100);
+              // "a" holds 110 bytes with the sent one, "b" 100
+              expect(yield* held(server, [other, sent, idle])).toEqual([200, 200, 404]);
+            }),
+          );
+        }),
+      { limits: { maxBytes: 100, totalBytes: 300 } },
+    ));
+
+  /** Calls whose makers wait until the test lets them go. */
+  function calls(server: DownloadServer) {
+    const release = gate();
+    const write: FileWriter<never, never> = (add) => Effect.andThen(Effect.promise(() => release.opened), add("x").pipe(Effect.orDie));
+    const call = (client: string) => Effect.forkChild(offer(server, write).pipe(as(client)), { startImmediately: true });
+    return { call, release: release.open, write };
+  }
+
+  test("one client has two places, also when it is interrupted, and another still gets one", () =>
+    run(({ server }) =>
+      Effect.gen(function* () {
+        const { call, release, write } = calls(server);
+        const refused = (client: string) => refusal(offer(server, write).pipe(as(client)));
+        const making = yield* call("a");
+        const waiting = yield* call("a");
+        expect((yield* refused("a"))[0]).toBe(BUSY);
+        const other = yield* call("b");
+        // one that waits leaves, then the one that makes: each place is free again
+        yield* Fiber.interrupt(waiting);
+        const again = yield* call("a");
+        expect((yield* refused("a"))[0]).toBe(BUSY);
+        yield* Fiber.interrupt(making);
+        const third = yield* call("a");
+        expect((yield* refused("a"))[0]).toBe(BUSY);
+        release();
+        for (const fiber of [other, again, third]) yield* Fiber.join(fiber);
+        const after = [yield* call("a"), yield* call("a")];
+        for (const fiber of after) yield* Fiber.join(fiber);
+      }),
+    ));
+
+  test("all places are four, whoever has them", () =>
+    run(({ server }) =>
+      Effect.gen(function* () {
+        const { call, release, write } = calls(server);
+        const fibers = [yield* call("a"), yield* call("a"), yield* call("b"), yield* call("b")];
+        expect((yield* refusal(offer(server, write).pipe(as("c"))))[0]).toBe(BUSY);
+        release();
+        for (const fiber of fibers) yield* Fiber.join(fiber);
       }),
     ));
 });
@@ -867,7 +971,7 @@ describe("files that have stopped", () => {
   test("hold on a closed file is a defect", () =>
     run(({ files }) =>
       Effect.gen(function* () {
-        const file = yield* files.make(writing("abc"), { links: () => [], register: (f) => Effect.succeed(f) });
+        const file = yield* files.make(writing("abc"), { client: "one", links: () => [], register: (f) => Effect.succeed(f) });
         files.hold(file);
         files.letGo(file);
         files.letGo(file);

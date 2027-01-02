@@ -26,6 +26,8 @@ export interface FileLimits {
   maxFiles: number;
   /** Calls that wait while one file is made. */
   waiting: number;
+  /** Of the file being made and the ones waiting, how many one client may have. */
+  perClient: number;
   /** What must stay free on the disk after a file of `maxBytes`. */
   keepFree: number;
   /** In place of `totalBytes` where the temporary folder is in memory. */
@@ -37,7 +39,7 @@ export interface FileLimits {
  * file being written always fit. `keepFree` is twice that, so that files alone never leave a machine without room for
  * the cache, the logs or the system.
  */
-export const FILES: FileLimits = { maxBytes: 12 * MB, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, keepFree: 256 * MB, totalInMemory: 32 * MB };
+export const FILES: FileLimits = { maxBytes: 12 * MB, totalBytes: 128 * MB, maxFiles: 32, waiting: 3, perClient: 2, keepFree: 256 * MB, totalInMemory: 32 * MB };
 
 /** What is written, and read back, in one call. */
 const CHUNK = 64 * 1024;
@@ -76,6 +78,8 @@ export interface HeldFile {
 
 interface OpenFile extends HeldFile {
   bytes: number;
+  /** Who asked for it. */
+  readonly client: string;
   readonly handle: Handle;
   holders: number;
   closed: boolean;
@@ -89,6 +93,8 @@ export interface FileLink {
 
 /** What the store of the links does for a file that is made. */
 export interface Shelf<A> {
+  /** Who asks: each client has its own share of the places and of the room. */
+  client: string;
   /** The links to files, the oldest first, so that some can go when room is needed. */
   links(): readonly FileLink[];
   /**
@@ -115,6 +121,8 @@ interface State {
   turn: Semaphore.Semaphore;
   /** Calls that make a file or wait for their turn. */
   calls: number;
+  /** The same per client; a client with none is not in it. */
+  places: Map<string, number>;
   /** The open files: finished, being written and being sent. */
   files: Set<OpenFile>;
   stopped: boolean;
@@ -199,9 +207,31 @@ function heldBytes(state: State): number {
   return sum;
 }
 
+/** What each client holds, as the larger of its share of the number of files and of the bytes. */
+function shares(state: State, total: number): Map<string, number> {
+  const held = new Map<string, { count: number; bytes: number }>();
+  for (const file of state.files) {
+    const of = held.get(file.client) ?? { count: 0, bytes: 0 };
+    held.set(file.client, { count: of.count + 1, bytes: of.bytes + file.bytes });
+  }
+  return new Map([...held].map(([client, h]) => [client, Math.max(h.count / state.limits.maxFiles, h.bytes / total)]));
+}
+
+/** The oldest of the links of the client with the largest share; `idle` is oldest first. */
+function nextToGo(state: State, total: number, idle: readonly FileLink[]): number {
+  const share = shares(state, total);
+  const of = (link: FileLink | undefined) => share.get((link?.file as OpenFile).client) as number;
+  let at = 0;
+  for (let i = 1; i < idle.length; i++) {
+    if (of(idle[i]) > of(idle[at])) at = i;
+  }
+  return at;
+}
+
 /**
  * Room for one more file of `maxBytes` under `total`. Only a file that its link alone holds is freed when the link
- * goes; a file that is being sent keeps its link. The oldest of those go, and none at all when they are not enough.
+ * goes; a file that is being sent keeps its link. None goes when all of those are not enough. Else the client with the
+ * largest share loses its oldest, until there is room: who makes many files loses its own.
  */
 function makeRoom(state: State, total: number, links: () => readonly FileLink[]): boolean {
   const { maxBytes, maxFiles } = state.limits;
@@ -210,10 +240,9 @@ function makeRoom(state: State, total: number, links: () => readonly FileLink[])
   const idle = links().filter((link) => (link.file as OpenFile).holders === 1);
   const freed = idle.reduce((sum, link) => sum + link.file.bytes, 0);
   if (!fits(heldBytes(state) - freed, state.files.size - idle.length)) return false;
-  // at most `maxFiles` links, and as many files to add up
-  for (const link of idle) {
-    if (fits(heldBytes(state), state.files.size)) break;
-    link.drop();
+  // at most `maxFiles` (32) files and links: adding them all up again for each one that goes stays small
+  while (idle.length > 0 && !fits(heldBytes(state), state.files.size)) {
+    for (const link of idle.splice(nextToGo(state, total, idle), 1)) link.drop();
   }
   return true;
 }
@@ -229,9 +258,9 @@ const room = Effect.fn("app.files.room")(function* (state: State, links: () => r
   if (!makeRoom(state, total, links)) return yield* Effect.fail(busy());
 });
 
-const open = Effect.fn("app.files.open")(function* (state: State): Effect.fn.Return<OpenFile, ToolInputError> {
+const open = Effect.fn("app.files.open")(function* (state: State, client: string): Effect.fn.Return<OpenFile, ToolInputError> {
   const handle = yield* disk(() => openNameless(state.fs, state.dir));
-  const file: OpenFile = { handle, bytes: state.limits.maxBytes, holders: 1, closed: false };
+  const file: OpenFile = { handle, client, bytes: state.limits.maxBytes, holders: 1, closed: false };
   // the app stopped while this file was opened, so nothing else will close it
   if (state.stopped) return yield* Effect.andThen(shut(state, file), Effect.interrupt);
   state.files.add(file);
@@ -288,7 +317,7 @@ function writer(handle: Handle, maxBytes: number) {
 const making = Effect.fn("app.files.making")(function* <A, E, R>(state: State, write: FileWriter<E, R>, shelf: Shelf<A>): Effect.fn.Return<A, E | ToolInputError, R> {
   yield* room(state, () => shelf.links());
   return yield* Effect.uninterruptibleMask((restore) =>
-    Effect.flatMap(open(state), (file) => {
+    Effect.flatMap(open(state, shelf.client), (file) => {
       const out = writer(file.handle, state.limits.maxBytes);
       // only the maker can be interrupted: what follows it is one step with the entry
       return restore(Effect.suspend(() => write(out.add))).pipe(
@@ -305,20 +334,29 @@ const making = Effect.fn("app.files.making")(function* <A, E, R>(state: State, w
   );
 });
 
-/** A place among the one that makes and the ones that wait. */
-function enter(state: State): Effect.Effect<void, ToolInputError> {
+/** A place among the one that makes and the ones that wait; one client gets only its share of them. */
+function enter(state: State, client: string): Effect.Effect<void, ToolInputError> {
   return Effect.suspend(() => {
-    if (state.stopped || state.calls > state.limits.waiting) return Effect.fail(busy());
+    const own = state.places.get(client) ?? 0;
+    if (state.stopped || state.calls > state.limits.waiting || own >= state.limits.perClient) return Effect.fail(busy());
     state.calls++;
+    state.places.set(client, own + 1);
     return Effect.void;
   });
 }
 
+function leave(state: State, client: string): void {
+  state.calls--;
+  const left = (state.places.get(client) ?? 1) - 1;
+  if (left > 0) state.places.set(client, left);
+  else state.places.delete(client);
+}
+
 const make = Effect.fn("app.files.make")(function* <A, E, R>(state: State, write: FileWriter<E, R>, shelf: Shelf<A>): Effect.fn.Return<A, E | ToolInputError, R> {
   return yield* Effect.acquireUseRelease(
-    enter(state),
+    enter(state, shelf.client),
     () => state.turn.withPermits(1)(making(state, write, shelf)),
-    () => Effect.sync(() => void state.calls--),
+    () => Effect.sync(() => leave(state, shelf.client)),
   );
 });
 
@@ -356,6 +394,7 @@ export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOpti
     ...fileSettings(o),
     turn: Semaphore.makeUnsafe(1),
     calls: 0,
+    places: new Map(),
     files: new Set(),
     stopped: false,
     run: (effect) => run(effect),
@@ -367,6 +406,7 @@ export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOpti
     hold: (file) => hold(file as OpenFile),
     letGo: (file) => letGo(state, file as OpenFile),
     read: (file) => read(file as OpenFile),
+    // a fiber of `run` can be interrupted: the end of the scope does not wait for the sleep
     later: (ms, task) =>
       Effect.sync(() => {
         const timer = state.run(Effect.sleep(ms).pipe(Effect.andThen(Effect.sync(task))));
@@ -374,4 +414,3 @@ export const heldFiles = Effect.fn("app.files.held")(function* (o: HeldFilesOpti
       }),
   };
 });
-    // a fiber of `run` can be interrupted: the end of the scope does not wait for the sleep

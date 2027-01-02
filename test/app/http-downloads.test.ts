@@ -3,10 +3,11 @@
  * token, so what it refuses and what it keeps to itself is tested as much as what it serves.
  */
 import { describe, expect, test } from "bun:test";
-import { Cause, Clock, Context, Effect, Exit, Layer, Logger, Schema, Stream, References, type Scope } from "effect";
+import { Cause, Clock, Context, Effect, Exit, Fiber, Layer, Logger, Schema, Stream, References, type Scope } from "effect";
 import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { TestClock } from "effect/testing";
 import { DOWNLOAD, downloadServer, isDownloadPath, redactCodes, type DownloadServer } from "../../src/app/http/downloads.ts";
+import type { FileLimits } from "../../src/app/http/files.ts";
 import { httpApp } from "../../src/app/http/server.ts";
 import { AppConfig } from "../../src/core/config.ts";
 import { runTool } from "../../src/core/runner.ts";
@@ -1131,4 +1132,85 @@ describe("a file on a real server", () => {
         }),
       ),
     ));
+});
+
+describe("two clients over the HTTP app", () => {
+  /** The makers that have started, and what lets them all go on. */
+  function held() {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const state = { asked: 0, release: () => release() };
+    const tool = defineTool({
+      name: "fake_slow",
+      description: "Fake.",
+      parameters: Schema.Struct({}),
+      readOnly: true,
+      exportsTable: true,
+      handler: () =>
+        Effect.gen(function* () {
+          const downloads = yield* Downloads;
+          const file = { source: "fake", filename: "table.csv", licence: "Bron: Fake, CC BY 4.0" };
+          state.asked++;
+          const offer = yield* downloads.offerFile(file, (add) => Effect.andThen(Effect.promise(() => released), add("a")));
+          return { bestand: wholeDocument(offer, file, { parts: "", cli: "" }) };
+        }),
+    });
+    return { state, tool };
+  }
+
+  /** The app with both tools, and a call of one of them by the client at `ip`, as its proxy names it. */
+  function setup(folder: TestFolder, limits: Partial<FileLimits> = {}) {
+    return Effect.gen(function* () {
+      const { state, tool } = held();
+      const { send } = yield* app([TABLES, { ...FAKE, id: "slow", tools: [tool] }], [], "info", { dir: folder.dir, fs: folder.fs, limits });
+      const headers = yield* session(send, INIT.params.protocolVersion);
+      const call = (ip: string, name = "fake_table") =>
+        Effect.gen(function* () {
+          const body = { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name, arguments: {} } };
+          const result = (yield* messages(yield* send(post(body, { ...headers, "x-forwarded-for": ip }))))[0]?.result;
+          return (result?.content as Array<{ text: string }>)[0]?.text ?? "";
+        });
+      const link = (ip: string) => Effect.map(call(ip), (text) => /\/download\/[A-Za-z0-9_-]{43}/.exec(text)?.[0] ?? "no link");
+      const head = (path: string) => Effect.map(send(new Request(`http://localhost${path}`, { method: "HEAD" })), (res) => res.status);
+      return { state, call, link, head };
+    });
+  }
+
+  const BUSY_TEXT = "The server is busy making other files.";
+  const trusted = { env: { TRUST_PROXY: "true", RATE_LIMIT_PER_MIN: "0" } };
+  const untrusted = { env: { RATE_LIMIT_PER_MIN: "0" } };
+
+  /** Four links: one of the first client, then three of the second. Their status afterwards, with room for three. */
+  const evicted = (folder: TestFolder) =>
+    Effect.gen(function* () {
+      const { link, head } = yield* setup(folder, { maxFiles: 3 });
+      const paths = [yield* link("10.0.0.2"), yield* link("10.0.0.1"), yield* link("10.0.0.1"), yield* link("10.0.0.1")];
+      return yield* Effect.forEach(paths, head);
+    });
+
+  test("one that makes many files loses its own, not the one file of another", () =>
+    withFolder((folder) => run(Effect.map(evicted(folder), (statuses) => expect(statuses).toEqual([200, 404, 200, 200])), trusted)));
+
+  test("behind one address the oldest goes", () =>
+    withFolder((folder) => run(Effect.map(evicted(folder), (statuses) => expect(statuses).toEqual([404, 200, 200, 200])), untrusted)));
+
+  /** Two calls of one client that wait on their maker, then a third of it and one of another. */
+  const places = (folder: TestFolder, refused: readonly boolean[]) =>
+    Effect.gen(function* () {
+      const { state, call } = yield* setup(folder);
+      const first = yield* Effect.forkChild(call("10.0.0.1", "fake_slow"));
+      const second = yield* Effect.forkChild(call("10.0.0.1", "fake_slow"));
+      yield* settled(() => state.asked === 2);
+      const third = yield* Effect.forkChild(call("10.0.0.1", "fake_slow"));
+      yield* settled(() => state.asked === 3);
+      const other = yield* Effect.forkChild(call("10.0.0.2", "fake_slow"));
+      yield* settled(() => state.asked === 4);
+      state.release();
+      const answers = yield* Effect.forEach([first, second, third, other], (fiber) => Fiber.join(fiber));
+      expect(answers.map((text) => text.includes(BUSY_TEXT))).toEqual([...refused]);
+    });
+
+  test("one client has two places, and another still gets one", () => withFolder((folder) => run(places(folder, [false, false, true, false]), trusted)));
+
+  test("behind one address there are two places for all", () => withFolder((folder) => run(places(folder, [false, false, true, true]), untrusted)));
 });

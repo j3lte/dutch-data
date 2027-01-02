@@ -461,14 +461,17 @@ function fallback(cause: Cause.Cause<never>): Effect.Effect<Response> {
   return clientLeft(cause) ? Effect.failCause(cause) : Effect.succeed(plain(503, "The server is shutting down."));
 }
 
-/** Without `files` the server keeps no tables: `offerFile` then dies. */
-export function downloadServer(base: string, upstream: Context.Service.Shape<typeof Upstream>, files?: HeldFiles): DownloadServer {
+/**
+ * Without `files` the server keeps no tables: `offerFile` then dies. `clientOf` names who asks for a file, from within
+ * the tool call.
+ */
+export function downloadServer(base: string, upstream: Context.Service.Shape<typeof Upstream>, files?: HeldFiles, clientOf: Effect.Effect<string> = Effect.succeed("everybody")): DownloadServer {
   const store: Store = { base, upstream, files, codes: new Map(), requests: tokenBuckets(DOWNLOAD.perClientPerMinute), active: 0, atOnce: new Map() };
   const offerFile: Context.Service.Shape<typeof Downloads>["offerFile"] = (file, write) =>
     Effect.andThen(
       checkExports,
       files
-        ? files.make(write, { links: () => fileLinks(store), register: (held) => register(store, files, file, held) })
+        ? Effect.flatMap(clientOf, (client) => files.make(write, { client, links: () => fileLinks(store), register: (held) => register(store, files, file, held) }))
         : Effect.die(new Error("offerFile on a server without a place for files (a bug)")),
     );
   return {
