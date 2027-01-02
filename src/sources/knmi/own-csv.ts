@@ -78,7 +78,7 @@ function linkText(spec: Spec, codes: readonly string[], span: Period, stations: 
   const url = spec.fetcher(codes, span).url(stations.map((s) => s.code));
   const text = [
     `Only if the user wants the data as a file: give them the link below to KNMI's own CSV, ${span.van} to ${span.tot}.`,
-    "Its values are raw: the # lines at the top give the unit of each variable, mostly tenths. Import it as comma-separated.",
+    "Its values are raw: the # lines at the top give the column names and units, mostly tenths. Import it as comma-separated.",
     ...(spec.kind === "hourly" ? ["Its hours are UT, so it starts a day early."] : []),
     ...stations.flatMap((s) => stationNotes(spec.kind, s, span, groups)),
   ].join(" ");
