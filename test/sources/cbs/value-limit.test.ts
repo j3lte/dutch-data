@@ -504,6 +504,94 @@ describe("ages added up per request", () => {
   });
 });
 
+/** The rows a v3 `$filter` selects: or-groups of padded keys or prefixes, joined with and. */
+function selectedV3(t: FakeTable, filter: string): Record<string, string>[] {
+  const clauses = new Map(filter.split(" and ").map((c) => [/^\(*(?:startswith\()?(\w+)/.exec(c)?.[1] ?? "", c]));
+  let combos: Record<string, string>[] = [{}];
+  for (const d of t.dims) {
+    const clause = clauses.get(d.id);
+    let ids = d.codes.map((c) => c.id);
+    if (clause) {
+      const listed = new Set([...clause.matchAll(/'([^']*)'/g)].map((m) => (m[1] as string).trim()));
+      const prefixes = clause.includes("startswith(") ? [...listed] : [];
+      ids = ids.filter((id) => (prefixes.length ? prefixes.some((p) => id.startsWith(p)) : listed.has(id)));
+    }
+    combos = combos.flatMap((o) => ids.map((id) => ({ ...o, [d.id]: id })));
+  }
+  return combos;
+}
+
+/**
+ * TypedDataSet of the selected codes only, as the v3 host answers: padded keys, HTTP 500 above 10 000 rows on the
+ * ODataApi and pages of 10 000 rows on the ODataFeed.
+ */
+function ageDataV3(t: FakeTable): Route {
+  const widths = new Map(t.dims.map((d) => [d.id, d.codes.reduce((w, c) => Math.max(w, c.id.length), 0)]));
+  const built = new Map<string, Record<string, unknown>[]>();
+  function rowsOf(filter: string, select: string): Record<string, unknown>[] {
+    const key = `${select}|${filter}`;
+    let rows = built.get(key);
+    if (rows) return rows;
+    const wanted = select.split(",");
+    rows = selectedV3(t, filter).map((o) => {
+      const row: Record<string, unknown> = {};
+      for (const k of wanted) row[k] = k in o ? (o[k] as string).padEnd(widths.get(k) ?? 0) : ageValue(o);
+      return row;
+    });
+    built.set(key, rows);
+    return rows;
+  }
+  return (u, c) => {
+    if (!isData(u)) return route(u, c);
+    const rows = rowsOf(u.searchParams.get("$filter") ?? "", u.searchParams.get("$select") ?? "");
+    if (u.pathname.startsWith("/ODataApi/")) {
+      if (rows.length <= 10_000) return json({ value: rows });
+      return json({ "odata.error": { message: { value: "select less than 10000 records" } } }, 500);
+    }
+    const skip = Number(u.searchParams.get("$skip") ?? 0);
+    const next = new URL(u);
+    next.searchParams.set("$skip", String(skip + 10_000));
+    return json({ value: rows.slice(skip, skip + 10_000), ...(skip + 10_000 < rows.length ? { "odata.nextLink": next.href } : {}) });
+  };
+}
+
+describe("ages added up per request on a v3 table", () => {
+  const forms: Record<string, Record<string, unknown>> = {
+    "mean age, one period": { gemiddeldeLeeftijd: true, period: "2023" },
+    "mean age, three periods": { gemiddeldeLeeftijd: true, period: "2013..2015" },
+    "age bands, one period": { ageBands: "0-17,65+", period: "2023" },
+    "age bands, three periods": { ageBands: "0-17,65+", period: "2013..2015" },
+    "mean age compared": { gemiddeldeLeeftijd: true, period: "2023", compareTo: "2014" },
+  };
+
+  /** The same call on a fresh session, so that no stored answer of another backend is used. */
+  async function answer(backend: "v4" | "v3" | "lag", regions: number, form: string): Promise<Record<string, unknown>[]> {
+    await session.dispose();
+    const t: FakeTable = { ...ageTable(regions), backend };
+    serve([t], backend === "v4" ? ageData(t) : ageDataV3(t));
+    session = testSession({ route: (u, c) => current(u, c), clock: "test" });
+    const r = await call<Answer>("cbs_population", { level: "gemeente", maxRows: 100_000, ...forms[form] });
+    const key = (x: Record<string, unknown>) => `${x.RegioS}|${x.Perioden}|${x.leeftijd}`;
+    return r.rijen.sort((a, b) => key(a).localeCompare(key(b)));
+  }
+
+  describe.each([300, 835])("%d gemeenten", (regions) => {
+    test.each(Object.keys(forms))(
+      "%s: the same answer as the v4 table gives, also when v4 lags",
+      async (form) => {
+        const want = await answer("v4", regions, form);
+        expect(want.length).toBeGreaterThanOrEqual(regions);
+        for (const backend of ["v3", "lag"] as const) {
+          const got = await answer(backend, regions, form);
+          expect(dataCalls().some((u) => u.includes("opendata.cbs.nl"))).toBe(true);
+          expect(got).toEqual(want);
+        }
+      },
+      30_000,
+    );
+  });
+});
+
 describe("what one call reads in all", () => {
   const input = { level: "gemeente", gemiddeldeLeeftijd: true, period: "*", maxRows: 100_000 };
   function thirtyYears(regions: number): FakeTable {

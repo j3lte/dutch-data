@@ -283,16 +283,40 @@ export function compile(q: Query, cls: Record<string, CodeList>, together?: stri
 /**
  * v3: over the row cap, go straight to the ODataFeed (pages of 10 000) with the original filter — OR-lists of
  * thousands of padded keys get the connection reset — unless an explicitly listed dimension splits into few short URLs.
+ * Folding per request, every request must hold all codes of `together`, and `part` says how much the largest one reads.
  */
 function compileV3(ctx: UrlContext, sizes: Sizes): Plan {
-  const { q } = ctx;
-  if (sizes.estimate <= V3_CAP || q.top) return { urls: [requestUrl(ctx, q.sel)], ...sizes };
-  const fallback = requestUrl(ctx, q.sel).replace("/ODataApi/", "/ODataFeed/");
-  const big = splitDim(q.sel, q.meta.dims, sizes.counts);
-  if (!big) return { urls: [fallback], ...sizes };
-  const urls = pageChunks(ctx, big, V3_CAP, sizes.estimate, q.sel).map((s) => requestUrl(ctx, s));
-  if (urls.length > MAX_REQUESTS || urls.some((u) => urlLength(u) > 12_000)) return { urls: [fallback], ...sizes };
-  return { urls, ...sizes, split: big.id };
+  const { q, together } = ctx;
+  const partOf = (rows: number) => (together ? { part: rows * q.measures.length } : {});
+  if (sizes.estimate <= V3_CAP || q.top) return { urls: [requestUrl(ctx, q.sel)], ...sizes, ...partOf(sizes.rows) };
+  const fallback = (): Plan => ({ urls: [asFeed(requestUrl(ctx, q.sel))], ...sizes, ...partOf(sizes.rows) });
+  const big = splitDim(q.sel, q.meta.dims, sizes.counts, together);
+  if (!big) return fallback();
+  const chunks = pageChunks(ctx, big, together ? foldingCap(sizes, big) : V3_CAP, sizes.estimate, q.sel);
+  let most = 0;
+  const urls = chunks.map((c) => {
+    const rows = chunkRows(ctx, q.sel, c, sizes);
+    most = Math.max(most, rows);
+    const url = requestUrl(ctx, c);
+    // folded requests can hold more rows than the ODataApi answers: asking it first would only cost a refusal
+    return together && rows > V3_CAP ? asFeed(url) : url;
+  });
+  if (urls.length > MAX_REQUESTS || urls.some((u) => urlLength(u) > 12_000)) return fallback();
+  return { urls, ...sizes, split: big.id, ...partOf(most) };
+}
+
+/** The same v3 request on the ODataFeed, which pages instead of refusing above the row cap. */
+function asFeed(url: string): string {
+  return url.replace("/ODataApi/", "/ODataFeed/");
+}
+
+/**
+ * The rows per folded v3 request: a page of the row cap, or more where that many requests would pass MAX_REQUESTS.
+ * One request for the whole selection is often more than one answer may fold at once, larger chunks are not.
+ */
+function foldingCap(sizes: Sizes, big: Dim): number {
+  const codes = sizes.counts[big.id] as number;
+  return Math.max(V3_CAP, Math.ceil((Math.ceil(codes / MAX_REQUESTS) * sizes.estimate) / codes));
 }
 
 /**
@@ -340,16 +364,19 @@ function fitRequests(ctx: UrlContext, sel: SelMap, sizes: Sizes): { urls: string
 /** The values of the largest of the chunks of `sel`. */
 function largestChunk(ctx: UrlContext, sel: SelMap, chunks: readonly SelMap[], sizes: Sizes): number {
   let most = 0;
-  for (const c of chunks) {
-    let n = sizes.rows;
-    // a handful of dimensions; the unchanged ones share their Sel object with `sel`
-    for (const d of ctx.q.meta.dims) {
-      const s = c[d.id];
-      if (s && s !== sel[d.id]) n = (n / (sizes.counts[d.id] as number)) * selCodes(s, codeList(ctx.cls, d.id)).length;
-    }
-    most = Math.max(most, n);
-  }
+  for (const c of chunks) most = Math.max(most, chunkRows(ctx, sel, c, sizes));
   return most * ctx.q.measures.length;
+}
+
+/** The rows one chunk of `sel` selects. */
+function chunkRows(ctx: UrlContext, sel: SelMap, chunk: SelMap, sizes: Sizes): number {
+  let n = sizes.rows;
+  // a handful of dimensions; the unchanged ones share their Sel object with `sel`
+  for (const d of ctx.q.meta.dims) {
+    const s = chunk[d.id];
+    if (s && s !== sel[d.id]) n = (n / (sizes.counts[d.id] as number)) * selCodes(s, codeList(ctx.cls, d.id)).length;
+  }
+  return n;
 }
 
 /** Without the listed codes a prefix of the same Sel already covers (they would be fetched twice once split). */
