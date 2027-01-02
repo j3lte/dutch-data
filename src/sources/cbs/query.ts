@@ -258,9 +258,9 @@ const STATLINE = "https://opendata.cbs.nl/statline/";
  */
 export function ownFiles(meta: Meta): string {
   if (!meta.bron.startsWith(STATLINE)) return "";
-  const page = `\nOn StatLine the user can select fewer than 1000000 cells and save them as CSV, with the download icon at the top right: ${meta.bron}`;
+  const page = `\nIf the user wants a file: on StatLine they can select fewer than 1000000 cells and save them as CSV, with the download icon at the top right: ${meta.bron}`;
   if (meta.backend !== "v4" || !meta.bron.includes("/CBS/nl/")) return page;
-  return `${page}\nThe whole table is a ZIP with codes, which can be hundreds of MB: https://datasets.cbs.nl/csv/CBS/nl/${meta.id}`;
+  return `${page}\nOr the whole table as a ZIP with codes, which can be hundreds of MB: https://datasets.cbs.nl/csv/CBS/nl/${meta.id}`;
 }
 
 /** The checks of planWithin, the values first: raising maxRows would not help there. */

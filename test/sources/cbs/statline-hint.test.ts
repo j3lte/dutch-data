@@ -17,8 +17,8 @@ import { pagedCbs } from "../../support/paged-cbs.ts";
 const LONG = 60_000;
 
 const statline = (lang: string) =>
-  `On StatLine the user can select fewer than 1000000 cells and save them as CSV, with the download icon at the top right: https://opendata.cbs.nl/statline/#/CBS/${lang}/dataset/T/table`;
-const ZIP = "The whole table is a ZIP with codes, which can be hundreds of MB: https://datasets.cbs.nl/csv/CBS/nl/T";
+  `If the user wants a file: on StatLine they can select fewer than 1000000 cells and save them as CSV, with the download icon at the top right: https://opendata.cbs.nl/statline/#/CBS/${lang}/dataset/T/table`;
+const ZIP = "Or the whole table as a ZIP with codes, which can be hundreds of MB: https://datasets.cbs.nl/csv/CBS/nl/T";
 
 const V4 = { backend: "v4" } as const;
 const ENGLISH = { backend: "v4", lang: "en" } as const;

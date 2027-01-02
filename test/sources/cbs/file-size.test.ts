@@ -212,6 +212,6 @@ describe("a refusal names asFile where a file would be made", () => {
     const got = await plain(table({ kinds: 3_000, years: 15, measures: 1, title: 600 }));
     expect(got.text).toContain("rows");
     expect(got.text).not.toContain("asFile");
-    expect(got.text).toContain("On StatLine the user can select");
+    expect(got.text).toContain("on StatLine they can select");
   });
 });
