@@ -160,18 +160,18 @@ describe.each(READERS)("$name", (reader) => {
   });
 });
 
+// the stations have no total, and the news shows none
+test.each(POLITIE.filter((r) => r.list === "documenten"))("$name without their total: the total is not known", async ({ read }) => {
+  const got = await runDriven(read, { route: () => json({ iterator: { offset: 0, last: true }, documenten: [{ uid: "a", titel: "b" }] }) });
+  expect(got).toMatchObject({ totaal: null, getoond: 1 });
+});
+
 describe.each(POLITIE)("$name", ({ read, list, gives }) => {
   const iterator = { offset: 0, last: true };
   const served = (answer: () => Response): Route => (u) => (u.hostname === "api.pdok.nl" ? text(LOCATIESERVER) : answer());
 
   test.each([["204 without a body", () => new Response(null, { status: 204 })], ["an empty list", () => json({ iterator, [list]: [] })]])("%s is nothing found", async (_name, answer) => {
     expect(await runDriven(read, { route: served(answer) })).toMatchObject(gives as object);
-  });
-
-  // the list of stations has no total, and the news gives none
-  test.if(list === "documenten")("items without their total: the total is not known", async () => {
-    const got = await runDriven(read, { route: served(() => json({ iterator, [list]: [{ uid: "a", titel: "b" }] })) });
-    expect(got).toMatchObject({ totaal: null, getoond: 1 });
   });
 
   test("a 200 without the list is refused and not stored", async () => {
