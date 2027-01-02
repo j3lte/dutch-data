@@ -36,7 +36,7 @@ URL (`https://opendata.cbs.nl/ODataApi/OData/85510ENG/TypedDataSet`; `$format=js
 | Latency | ~0.7–1.5 s per filtered call | ~0.6–1 s |
 | Missing data | observation absent | null column in every row |
 
-Measured (warm cache):
+Measured (warm cache; the row with every measure of all buurten is more than `cbs_query` reads in one answer):
 
 | Query | v4 | v3 |
 |---|---|---|
@@ -78,9 +78,9 @@ v3 is only leaner for few measures on many rows; `cbs_query` v3 true forces it. 
    `vast`). A split request still selects its split dimension, even with one code, or rows of different requests
    merge. `split` in a plan is a comma-separated list of the dimensions that were split (v3 reports one).
 4. Rank server-side (`$orderby=Value desc&$top=N` + `ValueAttribute eq 'None'`).
-5. Estimate size locally (product of selected codes × measures; `cbs_query` countOnly, 0 calls). Over 100 000
-   observations: split an explicitly listed dimension into parallel requests, else `$count` + parallel `$skip` pages
-   (4 at a time).
+5. Estimate size locally (product of selected codes × measures; `cbs_query` countOnly, 0 calls; on v3 it shows
+   rows, so multiply by the number of measures). One answer reads at most 200 000 values (rows x measures). Over
+   100 000 observations: split an explicitly listed dimension into parallel requests, else follow `@odata.nextLink`.
 6. v3: over 10 000 rows go straight to the Feed with the original filter (huge OR lists get the connection reset).
 7. Combine client-side only where the API can't: age bands from single years, shares (`pct`), saldo's, filling a
    wijk profile from an older table.

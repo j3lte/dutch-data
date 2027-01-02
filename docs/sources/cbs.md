@@ -168,7 +168,7 @@ dutch-data cbs raw <path> [flags]
 | Parameter | CLI flag | Type | Default | Description |
 |---|---|---|---|---|
 | `path` | `--path` | string | required | Path under datasets.cbs.nl/odata/v1 (`CBS/03759ned/Observations`), or a full opendata/dataderden.cbs.nl URL. |
-| `params` | `--params` | object or string |  | OData options (\$filter, \$select, \$top, …), object or string. |
+| `params` | `--params` | object or string |  | OData options (\$filter, \$select, \$top, …), object or string. A \$top above limit + 1 is cut; answers over 16 MB are refused. |
 | `limit` | `--limit` | integer, 1–10000 | `500` | Max rows; `afgekapt` marks a cut-off. |
 
 ### `cbs_population`

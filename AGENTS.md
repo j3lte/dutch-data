@@ -78,6 +78,8 @@ src/core/runner.ts     one tool call: length cap, decode, stale notes, deadline,
 src/core/arg-length.ts length cap on every string argument (2 000 by default, nested values and keys included;
                        `ToolDef.argLimits` raises it per argument)
 src/core/deadline.ts   per-call deadline (60 s, or 180 s for long-route tools) and each attempt's time budget
+src/core/value-limit.ts  the limit on the number of values in one answer (cbs, politie): the checks, the wait of a
+                       large read for its turn, and the numbers a refusal names
 src/core/breaker.ts    per-source cutoff: 5 counted failures in 60 s open it for 30 s, then one probe
 src/core/cache/        store.ts: per-source SQLite file <CACHE_DIR>/<source>.db (versioned, bounded, ownership
                        stamp); cache.ts: `Cache` (TTL, shared in-flight fetch, stale fallback, read-only `peek`); stale.ts: limits, notes;

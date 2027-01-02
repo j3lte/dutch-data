@@ -298,7 +298,7 @@ const rawTool = defineTool({
     path: str("Path under datasets.cbs.nl/odata/v1 (`CBS/03759ned/Observations`), or a full opendata/dataderden.cbs.nl URL.", { min: 1, trim: true }),
     params: Schema.optionalKey(
       Schema.Union([Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite])), Schema.String]).annotate({
-        description: "OData options ($filter, $select, $top, …), object or string.",
+        description: "OData options ($filter, $select, $top, …), object or string. A $top above limit + 1 is cut; answers over 16 MB are refused.",
       }),
     ),
     limit: intDefault("Max rows; `afgekapt` marks a cut-off.", 500, { min: 1, max: 10_000 }),
