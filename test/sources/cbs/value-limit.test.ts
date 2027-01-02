@@ -650,6 +650,34 @@ describe("ages added up per request on a v3 table", () => {
     return r.rijen.sort((a, b) => key(a).localeCompare(key(b)));
   }
 
+  test("280 listed gemeenten, three sexes and seven years: 40 requests on the feed, each of two pages", async () => {
+    // 69 single ages are enough to pass the row cap with a fortieth of this question
+    const full = ageTable(280);
+    const t: FakeTable = { ...full, dims: full.dims.map((d) => (d.id === "Leeftijd" ? { ...d, codes: d.codes.slice(0, 70) } : d)) };
+    const input = { regions: gemeenten(280).map((c) => c.id).join(","), sex: "totaal,m,v", period: "2012..2018", gemiddeldeLeeftijd: true, maxRows: 100_000 };
+    const key = (x: Record<string, unknown>) => `${x.RegioS}|${x.Perioden}|${x.Geslacht}`;
+    async function sorted(backend: "v4" | "v3"): Promise<Record<string, unknown>[]> {
+      await session.dispose();
+      const b: FakeTable = { ...t, backend };
+      serve([b], backend === "v4" ? ageData(b) : ageDataV3(b));
+      session = testSession({ route: (u, c) => current(u, c), clock: "test" });
+      const r = await call<Answer>("cbs_population", input);
+      return r.rijen.sort((x, y) => key(x).localeCompare(key(y)));
+    }
+    const want = await sorted("v4");
+    expect(want).toHaveLength(280 * 3 * 7);
+    expect(await sorted("v3")).toEqual(want);
+    expect(dataCalls()).toHaveLength(80);
+    // the ODataApi would refuse every one of these requests, so none is asked of it
+    expect(dataCalls().filter((u) => u.includes("/ODataApi/"))).toEqual([]);
+  }, 30_000);
+  test("one period of three sexes of every gemeente is more than one request may hold", async () => {
+    serve([{ ...ageTable(835), backend: "v3" }]);
+    const e = await refused("cbs_population", { level: "gemeente", sex: "totaal,m,v", period: "2012..2014", gemiddeldeLeeftijd: true, maxRows: 100_000 });
+    expect(e.message).toContain("reads about 270540 values");
+    expect(e.message).toContain("at most 200000");
+  });
+
   describe.each([300, 835])("%d gemeenten", (regions) => {
     test.each(Object.keys(forms))(
       "%s: the same answer as the v4 table gives, also when v4 lags",
@@ -791,6 +819,12 @@ describe("more rows than estimated", () => {
     expect((e as ToolInputError).hint).toBe(FEWER);
     return (e as ToolInputError).message;
   }
+
+  test("a ranked v4 request may bring what follows from top, not from the size of its selection", async () => {
+    const many = table("RANK", "v4", [{ id: "RegioS", kind: "GeoDimension", codes: gemeenten(10_000) }], 1);
+    serveRows(many, 30_000);
+    expect(await failure({ table: "RANK", filters: { RegioS: "*" }, top: 10 })).toBe(ONE);
+  });
 
   test.each([
     ["v4 next links", small, { table: "SMALL", filters: { RegioS: "*" } }, 9_000, 3, ONE],
